@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
@@ -17,8 +18,9 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Manages document processing within the Worldview, including retrieval doc / attachment from S3,
- * extraction of search terms, updating business objects with status and indexing status & search-terms into
+ * Manages document type object processing within the Worldview, including retrieval doc / attachment from S3,
+ * extraction of search terms through Tika processing, store it in S3 as .terms file,
+ * updating business objects with status in S3 and indexing status & search-terms into
  * AWS OpenSearch.
  */
 public class WorldviewDocumentObjectProcessor {
@@ -43,31 +45,41 @@ public class WorldviewDocumentObjectProcessor {
      * @param s3TypeEnum          The S3 type.
      * @param s3DocumentKeyRelative The S3 document key.
      * @param s3ObjectKeyRelative  The S3 object key.
+     * @param s3ObjectETag  The S3 eTag value.
      * @return Completable indicating success or failure.
      */
     public Completable process(S3TypeEnum s3TypeEnum, String s3DocumentKeyRelative,
-                               String s3ObjectKeyRelative) {
-        contextLogger.info("Processing document: " + s3DocumentKeyRelative);
+                               String s3ObjectKeyRelative, String s3ObjectETag) {
 
-        String searchTermsKey = s3DocumentKeyRelative + ".terms";
+        contextLogger.debug("WVDOPL: Start processing document type object. "
+                        + "s3TypeEnum : {}, s3DocumentKeyRelative: {}, "
+                + "s3ObjectKeyRelative:{}, s3ObjectETag:{}" + s3TypeEnum.name(), s3DocumentKeyRelative,
+                s3ObjectKeyRelative, s3ObjectETag);
+
+        String extractedTermsFileS3Key = s3DocumentKeyRelative + ".terms";
         // Check & get extracted terms file
-        return getDocumentFromS3(s3TypeEnum, searchTermsKey)
-                .switchIfEmpty(
-                        // 1. get the file from S3
-                        // 2. extract the search terms
-                        // 3. stored it into S3 with .terms extension
-                        getDocumentFromS3(s3TypeEnum, s3DocumentKeyRelative)
-                                .switchIfEmpty(Maybe.error(new RuntimeException("Document not found in S3: "
-                                        + s3DocumentKeyRelative)))
-                                .toSingle()
-                                .flatMap(this::extractSearchTerms)
-                                .flatMap(searchTerms -> storeSearchTermsInS3(s3TypeEnum, s3DocumentKeyRelative,
-                                        searchTerms)
-                                        .andThen(Single.just(searchTerms)))
-                )
-                .flatMap(searchTerms ->
-                        updateBusinessObjectInS3(s3TypeEnum, s3ObjectKeyRelative)
-                                .flatMap(businessJson -> indexIntoOpenSearch(businessJson, searchTerms)))
+        return getDocumentFromS3(s3TypeEnum, extractedTermsFileS3Key)
+                .switchIfEmpty(Maybe.defer(() -> {
+                            contextLogger.debug("WVDOPL: Extracted Terms file doesn't "
+                                    + "exist in S3, proceeding with Tika processing for " + s3DocumentKeyRelative);
+                            // If extracted terms file doesn't exist,
+                            // 1. get the document file from S3
+                            // 2. extract the search terms
+                            // 3. stored it into S3 with .terms extension
+                            return getDocumentFromS3(s3TypeEnum, s3DocumentKeyRelative)
+                                    .switchIfEmpty(Maybe.error(new KeyNotFoundException("S3 document not found in S3: "
+                                            + s3DocumentKeyRelative)))
+                                    .flatMap(doc -> extractTerms(doc).toMaybe())
+                                    .flatMap(extractedTerms -> storeExtractedTermsInS3(s3TypeEnum,
+                                            s3DocumentKeyRelative, extractedTerms)
+                                            .andThen(Maybe.just(extractedTerms)));
+                        }
+                ))
+                .toSingle()
+                .flatMap(extractedTerms ->
+                        updateStatusInS3(s3TypeEnum, s3ObjectKeyRelative)
+                                .flatMap(businessJson -> updateStatusAndExtractedTermsInOS(businessJson,
+                                        extractedTerms)))
                 .ignoreElement()
                 // in case error in flow
                 // Update S3 object with fail status and error message
@@ -87,7 +99,8 @@ public class WorldviewDocumentObjectProcessor {
                 .getUnmodeledObjectAsBytes(s3TypeEnum, s3DocumentKeyRelative)
                 .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
                 .subscribeOn(Schedulers.io())
-                .doOnSuccess(doc -> contextLogger.info("Fetched document from S3: " + s3DocumentKeyRelative));
+                .doOnSuccess(doc -> contextLogger.debug("WVDOPL: Fetched "
+                        + "document from S3: " + s3DocumentKeyRelative));
     }
 
     /**
@@ -96,10 +109,11 @@ public class WorldviewDocumentObjectProcessor {
      * @param rawData The raw document data.
      * @return Single containing extracted search terms.
      */
-    private Single<String> extractSearchTerms(String rawData) {
-        return Single.fromCallable(() -> getSearchTerms(rawData))
+    private Single<String> extractTerms(String rawData) {
+        return Single.fromCallable(() -> getTermsFromTika(rawData))
                 .subscribeOn(Schedulers.computation())
-                .doOnSuccess(terms -> contextLogger.info("Extracted search terms: " + terms));
+                .doOnSuccess(terms -> contextLogger.debug("WVDOPL: Extracted "
+                        + "terms: " + terms));
     }
 
     /**
@@ -107,16 +121,18 @@ public class WorldviewDocumentObjectProcessor {
      *
      * @param s3TypeEnum          The S3 type.
      * @param s3DocumentKeyRelative The document key.
-     * @param searchTerms         The extracted search terms.
+     * @param extractedTerms         The extracted search terms.
      * @return Completable indicating success or failure.
      */
-    private Completable storeSearchTermsInS3(S3TypeEnum s3TypeEnum, String s3DocumentKeyRelative, String searchTerms) {
-        String searchTermsKey = s3DocumentKeyRelative + ".terms";
+    private Completable storeExtractedTermsInS3(S3TypeEnum s3TypeEnum, String s3DocumentKeyRelative,
+                                                String extractedTerms) {
+        String extractedTermsFileS3Key = s3DocumentKeyRelative + ".terms";
         return dnpContextRx.worldview().s3()
-                .putUnmodeledObjectAsBytes(s3TypeEnum, searchTermsKey, searchTerms.getBytes())
+                .putUnmodeledObjectAsBytes(s3TypeEnum, extractedTermsFileS3Key, extractedTerms.getBytes())
                 .ignoreElement()
                 .subscribeOn(Schedulers.io())
-                .doOnComplete(() -> contextLogger.info("Stored search terms at: " + searchTermsKey));
+                .doOnComplete(() -> contextLogger.debug("WVDOPL: Stored extracted "
+                        + "terms at: " + extractedTermsFileS3Key));
     }
 
     /**
@@ -126,7 +142,7 @@ public class WorldviewDocumentObjectProcessor {
      * @param s3ObjectKeyRelative The object key.
      * @return Single containing updated business object JSON.
      */
-    private Single<JsonObject> updateBusinessObjectInS3(S3TypeEnum s3TypeEnum, String s3ObjectKeyRelative) {
+    private Single<JsonObject> updateStatusInS3(S3TypeEnum s3TypeEnum, String s3ObjectKeyRelative) {
         return dnpContextRx.worldview().s3()
                 .getModeledObject(s3TypeEnum, s3ObjectKeyRelative)
                 .toSingle()
@@ -136,14 +152,15 @@ public class WorldviewDocumentObjectProcessor {
                     JsonObject documentDetails = data.getJsonObject("documentDetails");
                     documentDetails.put("contentIndexStatus", "COMPLETED");
                     documentDetails.remove("contentIndexErrorDetails");
-                    contextLogger.info("updateBusinessObjectInS3 s3TypeEnum : {}, s3ObjectKeyRelative:{} ",
-                            s3TypeEnum, s3ObjectKeyRelative);
-                    contextLogger.info("updateBusinessObjectInS3 jsonObject : {},  ", jsonObject);
+                    contextLogger.debug("WVDOPL: updateStatusInS3 s3TypeEnum : {}, "
+                                    + "s3ObjectKeyRelative:{} ", s3TypeEnum, s3ObjectKeyRelative);
+                    contextLogger.debug("WVDOPL: updateStatusInS3 jsonObject : {},  ",
+                            jsonObject);
 
                     return dnpContextRx.worldview().s3()
                             .updateModeledObject(s3TypeEnum, s3ObjectKeyRelative, jsonObject)
                             .doOnSuccess(putObjectResponse ->
-                                    contextLogger.info("updateBusinessObjectInS3 successful"))
+                                    contextLogger.debug("WVDOPL: updateStatusInS3 successful"))
                             .ignoreElement()
                             .andThen(Single.just(jsonObject));
                 });
@@ -153,30 +170,31 @@ public class WorldviewDocumentObjectProcessor {
      * Indexes the document into OpenSearch with status of document processing task & search terms.
      *
      * @param businessJsonObject The business object JSON.
-     * @param searchTerms        The extracted search terms.
+     * @param extractedTerms        The extracted search terms.
      * @return Single containing the indexing response.
      */
-    private Single<BulkResponse> indexIntoOpenSearch(JsonObject businessJsonObject, String searchTerms) {
+    private Single<BulkResponse> updateStatusAndExtractedTermsInOS(JsonObject businessJsonObject,
+                                                                   String extractedTerms) {
         String schemaId = businessJsonObject.getString("schemaId");
         if (schemaId != null && businessJsonObject.containsKey("data")) {
             JsonObject dataObject = businessJsonObject.getJsonObject("data");
             if (dataObject != null) {
                 JsonObject documentDetails = dataObject.getJsonObject("documentDetails");
                 if (documentDetails != null) {
-                    documentDetails.put("searchTerms", searchTerms);
+                    documentDetails.put("extractedTerms", extractedTerms);
                 }
                 businessJsonObject.put(schemaId, dataObject);
                 businessJsonObject.remove("data");
             }
         }
 
-        contextLogger.info("indexIntoOpenSearch businessJsonObject: " + businessJsonObject);
+        contextLogger.debug("WVDOPL: UpdateStatusAndExtractedTermsInOS businessJsonObject: " + businessJsonObject);
 
         List<String> indexDocuments = Collections.singletonList(businessJsonObject.toString());
         return dnpContextRx.worldview().elasticsearch()
                 .index(ESIndexTypeEnum.MUTABLE, indexDocuments)
                 .doOnSuccess(bulkItemResponses ->
-                        contextLogger.info("indexIntoOpenSearch successful"))
+                        contextLogger.debug("WVDOPL: UpdateStatusAndExtractedTermsInOS successful"))
                 .subscribeOn(Schedulers.io());
     }
 
@@ -189,23 +207,17 @@ public class WorldviewDocumentObjectProcessor {
      * @return Completable indicating completion of failure handling.
      */
     private Completable handleFailure(S3TypeEnum s3TypeEnum, String s3ObjectKeyRelative, Throwable error) {
-        logFailure(s3ObjectKeyRelative, error);
+        String errorMsg = "WVDOPL: handleFailure: Handling failure for: " + s3ObjectKeyRelative + " due to: "
+                + error.getMessage();
+        contextLogger.warn(errorMsg, error);
 
         return dnpContextRx.worldview().s3()
                 .getModeledObject(s3TypeEnum, s3ObjectKeyRelative)
                 .subscribeOn(Schedulers.io())
                 .map(jsonObject -> updateFailureDetails(jsonObject, error))
-                .flatMapCompletable(updatedJson -> persistFailure(s3TypeEnum, s3ObjectKeyRelative, updatedJson))
+                .flatMapCompletable(updatedJson -> persistFailureInS3AndOS(s3TypeEnum, s3ObjectKeyRelative,
+                        updatedJson))
                 .onErrorComplete(); // Ensures failure handling does not crash the flow
-    }
-
-    /**
-     * Logs failure messages.
-     */
-    private void logFailure(String s3ObjectKeyRelative, Throwable error) {
-        String errorMsg = "Handling failure for: " + s3ObjectKeyRelative + " due to: " + error.getMessage();
-        contextLogger.info(errorMsg);
-        contextLogger.error(errorMsg, error);
     }
 
     /**
@@ -217,19 +229,23 @@ public class WorldviewDocumentObjectProcessor {
         documentDetails.put("contentIndexStatus", "FAILED");
         documentDetails.put("contentIndexErrorDetails", error.getMessage());
 
-        contextLogger.info("Updated JSON for failure: " + jsonObject);
         return jsonObject;
     }
 
     /**
      * Persists failure details to S3 and updates OpenSearch.
      */
-    private Completable persistFailure(S3TypeEnum s3TypeEnum, String s3ObjectKeyRelative, JsonObject jsonObject) {
+    private Completable persistFailureInS3AndOS(S3TypeEnum s3TypeEnum, String s3ObjectKeyRelative,
+                                                JsonObject jsonObject) {
+
+        contextLogger.debug("WVDOPL: handleFailure: persistFailureInS3AndOS jsonObject:" + jsonObject);
         return dnpContextRx.worldview().s3()
                 .updateModeledObject(s3TypeEnum, s3ObjectKeyRelative, jsonObject)
-                .doOnSuccess(response -> contextLogger.info("Successfully stored failure object in S3"))
-                .doOnError(throwable -> contextLogger.error("Error storing failure object in S3", throwable))
-                .flatMapCompletable(ignore -> updateOpenSearch(jsonObject));
+                .doOnSuccess(response -> contextLogger.debug("WVDOPL: handleFailure: Successfully "
+                        + "stored failure object in S3"))
+                .doOnError(throwable -> contextLogger.error("WVDOPL: handleFailure: Error storing "
+                        + "failure object in S3", throwable))
+                .flatMapCompletable(ignore -> persistFailureInOS(jsonObject));
     }
 
     /**
@@ -238,7 +254,7 @@ public class WorldviewDocumentObjectProcessor {
      * @param jsonObject The JSON object to update.
      * @return Completable indicating completion.
      */
-    private Completable updateOpenSearch(JsonObject jsonObject) {
+    private Completable persistFailureInOS(JsonObject jsonObject) {
         String schemaId = jsonObject.getString("schemaId");
 
         if (schemaId != null && jsonObject.containsKey("data")) {
@@ -250,13 +266,14 @@ public class WorldviewDocumentObjectProcessor {
             }
         }
 
-        contextLogger.info("updateOpenSearch jsonObject:" + jsonObject);
-
-        // Need to change the data to schema-name in jsonObject as it's index to OS. Sheetal & Yogi
+        contextLogger.debug("WVDOPL: handleFailure: persistFailureInOS jsonObject:" + jsonObject);
         List<String> payload = Collections.singletonList(String.valueOf(jsonObject.encode()));
         return dnpContextRx.worldview().elasticsearch()
-                .update(ESIndexTypeEnum.MUTABLE, payload) // Step 23
-                .doOnSuccess(bulkItemResponses -> contextLogger.info("updateOpenSearch successful"))
+                .index(ESIndexTypeEnum.MUTABLE, payload)
+                .doOnSuccess(bulkItemResponses -> contextLogger.debug("WVDOPL: handleFailure: "
+                        + "updateOpenSearch successful"))
+                .doOnError(throwable -> contextLogger.error("WVDOPL: handleFailure: Error storing"
+                        + " failure object in OS", throwable))
                 .ignoreElement();
     }
 
@@ -266,7 +283,7 @@ public class WorldviewDocumentObjectProcessor {
      * @param rawData The raw document data.
      * @return Extracted search terms.
      */
-    private String getSearchTerms(String rawData) {
+    private String getTermsFromTika(String rawData) {
         // Integration with Tika will be done as a part of integration ticket TL-62182
         return "dummy-search-terms"; // Placeholder for real processing logic
     }

@@ -326,7 +326,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         WorldviewDocumentObjectProcessor worldviewDocumentObjectProcessor =
                 new WorldviewDocumentObjectProcessor(dnpContextRx);
-        worldviewDocumentObjectProcessor.process(s3TypeEnum, "rpastagiya/test/s3FielRef1.pdf", keyRelative)
+        worldviewDocumentObjectProcessor.process(s3TypeEnum, "rpastagiya/test/s3FielRef1.pdf",
+                        keyRelative, "eTag")
                 .doOnComplete(() -> contextLogger.info("Process executed successfully"))
                 .subscribe();
 

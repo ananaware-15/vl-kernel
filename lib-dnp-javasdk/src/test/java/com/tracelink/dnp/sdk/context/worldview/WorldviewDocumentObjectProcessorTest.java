@@ -59,6 +59,7 @@ public class WorldviewDocumentObjectProcessorTest {
     public void testProcess_Success() {
         S3TypeEnum s3Type = S3TypeEnum.DYNAMIC;
         String docKey = "/folder1/folder2/doc1";
+        String extractedTermsDocKey = docKey + ".terms";
         String objKey = "/folder1/folder2/obj1";
         String docContent = "raw-document-content";
         String searchTerms = "dummy-search-terms";
@@ -70,21 +71,64 @@ public class WorldviewDocumentObjectProcessorTest {
         BulkResponse bulkResponse = mock(BulkResponse.class);
         PutObjectResponse putObjectResponse = PutObjectResponse.builder().build();
 
-        when(s3.getUnmodeledObjectAsBase64Encoded(s3Type, docKey)).thenReturn(Maybe.just(docContent));
-        when(s3.putUnmodeledObjectAsBase64Encoded(eq(s3Type), any(), eq(searchTerms))).thenReturn(Single.just(putObjectResponse));
+        when(s3.getUnmodeledObjectAsBytes(s3Type, extractedTermsDocKey)).thenReturn(Maybe.empty());
+        when(s3.getUnmodeledObjectAsBytes(s3Type, docKey)).thenReturn(Maybe.just(docContent.getBytes()));
+        when(s3.putUnmodeledObjectAsBytes(eq(s3Type), any(), eq(searchTerms.getBytes()))).thenReturn(Single.just(putObjectResponse));
         when(s3.getModeledObject(s3Type, objKey)).thenReturn(Maybe.just(dnpCityData));
-        when(s3.putModeledObject(any(), any(), any())).thenReturn(Single.just(putObjectResponse));
+        when(s3.updateModeledObject(any(), any(), any())).thenReturn(Single.just(putObjectResponse));
         when(elasticsearch.index(eq(ESIndexTypeEnum.MUTABLE), anyList())).thenReturn(Single.just(bulkResponse));
 
-        TestObserver<Void> testObserver = processor.process(s3Type, docKey, objKey).test();
+        TestObserver<Void> testObserver = processor.process(s3Type, docKey, objKey, "eTag").test();
         testObserver.awaitTerminalEvent();
         testObserver.assertComplete();
 
         // Verifications
-        verify(s3, times(1)).getUnmodeledObjectAsBase64Encoded(s3Type, docKey);
-        verify(s3, times(1)).putUnmodeledObjectAsBase64Encoded(eq(s3Type), any(), eq(searchTerms));
+        verify(s3, times(1)).getUnmodeledObjectAsBytes(s3Type, extractedTermsDocKey);
+        verify(s3, times(1)).getUnmodeledObjectAsBytes(s3Type, docKey);
+        verify(s3, times(1)).putUnmodeledObjectAsBytes(eq(s3Type), any(), eq(searchTerms.getBytes()));
         verify(s3, times(1)).getModeledObject(s3Type, objKey);
-        verify(s3, times(1)).putModeledObject(any(), any(), any());
+        verify(s3, times(1)).updateModeledObject(any(), any(), any());
+        verify(elasticsearch, times(1)).index(eq(ESIndexTypeEnum.MUTABLE), anyList());
+    }
+
+
+    /**
+     * Tests successful execution of {@code processDocument} when extracted-search-terms file is exist on
+     * expected s3 location  , ensuring all dependencies return expected results.
+     */
+    @Test
+    public void testProcess_Success_extractedTermsExists() {
+        S3TypeEnum s3Type = S3TypeEnum.DYNAMIC;
+        String docKey = "/folder1/folder2/doc1";
+        String extractedTermsDocKey = docKey + ".terms";
+        String objKey = "/folder1/folder2/obj1";
+        String docContent = "raw-document-content";
+        String searchTerms = "dummy-search-terms";
+
+        // load a user object from a local json file
+        String dnpCityDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpCityDocType.data.json");
+        JsonObject dnpCityData = JsonObject.fromJson(dnpCityDataStr).get();
+
+        BulkResponse bulkResponse = mock(BulkResponse.class);
+        PutObjectResponse putObjectResponse = PutObjectResponse.builder().build();
+
+        when(s3.getUnmodeledObjectAsBytes(s3Type, extractedTermsDocKey)).thenReturn(Maybe.just(docContent.getBytes()));
+        when(s3.getUnmodeledObjectAsBytes(s3Type, docKey)).thenReturn(Maybe.just(docContent.getBytes()));
+        when(s3.putUnmodeledObjectAsBytes(eq(s3Type), any(), eq(searchTerms.getBytes()))).thenReturn(Single.just(putObjectResponse));
+        when(s3.getModeledObject(s3Type, objKey)).thenReturn(Maybe.just(dnpCityData));
+        when(s3.updateModeledObject(any(), any(), any())).thenReturn(Single.just(putObjectResponse));
+        when(elasticsearch.index(eq(ESIndexTypeEnum.MUTABLE), anyList())).thenReturn(Single.just(bulkResponse));
+
+        TestObserver<Void> testObserver = processor.process(s3Type, docKey, objKey, "eTag").test();
+        testObserver.awaitTerminalEvent();
+        testObserver.assertComplete();
+
+        // Verifications
+        verify(s3, times(1)).getUnmodeledObjectAsBytes(s3Type, extractedTermsDocKey);
+        verify(s3, times(0)).getUnmodeledObjectAsBytes(s3Type, docKey);
+        verify(s3, times(0)).putUnmodeledObjectAsBytes(eq(s3Type), any(), eq(searchTerms.getBytes()));
+        verify(s3, times(1)).getModeledObject(s3Type, objKey);
+        verify(s3, times(1)).updateModeledObject(any(), any(), any());
         verify(elasticsearch, times(1)).index(eq(ESIndexTypeEnum.MUTABLE), anyList());
     }
 
@@ -96,8 +140,10 @@ public class WorldviewDocumentObjectProcessorTest {
     public void testProcess_DocumentNotFound() {
         S3TypeEnum s3Type = S3TypeEnum.DYNAMIC;
         String docKey = "/folder1/folder2/doc1";
+        String extractedTermsDocKey = docKey + ".terms";
         String objKey = "/folder1/folder2/obj1";
         String searchTerms = "dummy-search-terms";
+        String docContent = "raw-document-content";
 
         String dnpCityDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpCityDocType.data.json");
         JsonObject dnpCityData = JsonObject.fromJson(dnpCityDataStr).get();
@@ -105,26 +151,27 @@ public class WorldviewDocumentObjectProcessorTest {
         BulkResponse bulkResponse = mock(BulkResponse.class);
         PutObjectResponse putObjectResponse = PutObjectResponse.builder().build();
 
-        when(s3.getUnmodeledObjectAsBase64Encoded(s3Type, docKey)).thenReturn(Maybe.empty());  // missing document
-        when(s3.putUnmodeledObjectAsBase64Encoded(eq(s3Type), any(), eq(searchTerms))).thenReturn(Single.just(putObjectResponse));
+        when(s3.getUnmodeledObjectAsBytes(s3Type, extractedTermsDocKey)).thenReturn(Maybe.empty());
+        when(s3.getUnmodeledObjectAsBytes(s3Type, docKey)).thenReturn(Maybe.empty());  // missing document
+        when(s3.putUnmodeledObjectAsBytes(eq(s3Type), any(), eq(searchTerms.getBytes()))).thenReturn(Single.just(putObjectResponse));
         when(elasticsearch.index(eq(ESIndexTypeEnum.MUTABLE), anyList())).thenReturn(Single.just(bulkResponse));
         when(s3.getModeledObject(s3Type, objKey)).thenReturn(Maybe.just(dnpCityData));
-        when(s3.putModeledObject(any(), any(), any())).thenReturn(Single.just(putObjectResponse));
-        when(elasticsearch.update(eq(ESIndexTypeEnum.MUTABLE), anyList())).thenReturn(Single.just(bulkResponse));
+        when(s3.updateModeledObject(any(), any(), any())).thenReturn(Single.just(putObjectResponse));
+        when(elasticsearch.index(eq(ESIndexTypeEnum.MUTABLE), anyList())).thenReturn(Single.just(bulkResponse));
 
-        TestObserver<Void> testObserver = processor.process(s3Type, docKey, objKey).test();
+        TestObserver<Void> testObserver = processor.process(s3Type, docKey, objKey, "eTag").test();
         testObserver.awaitTerminalEvent();
         testObserver.assertComplete(); // Process should continue gracefully
 
         // Verifications
-        verify(s3, times(1)).getUnmodeledObjectAsBase64Encoded(s3Type, docKey);
-        verify(s3, never()).putUnmodeledObjectAsBase64Encoded(eq(s3Type), any(), eq(searchTerms));
-        verify(elasticsearch, never()).index(eq(ESIndexTypeEnum.MUTABLE), anyList());
+        verify(s3, times(1)).getUnmodeledObjectAsBytes(s3Type, extractedTermsDocKey);
+        verify(s3, times(1)).getUnmodeledObjectAsBytes(s3Type, docKey);
+        verify(s3, never()).putUnmodeledObjectAsBytes(eq(s3Type), any(), eq(searchTerms.getBytes()));
 
         // Error handling flow verifications
         verify(s3, times(1)).getModeledObject(s3Type, objKey);
-        verify(s3, times(1)).putModeledObject(any(), any(), any());
-        verify(elasticsearch, times(1)).update(eq(ESIndexTypeEnum.MUTABLE), anyList());
+        verify(s3, times(1)).updateModeledObject(any(), any(), any());
+        verify(elasticsearch, times(1)).index(eq(ESIndexTypeEnum.MUTABLE), anyList());
     }
 
     /**
@@ -135,6 +182,7 @@ public class WorldviewDocumentObjectProcessorTest {
     public void testProcess_SearchTermStorageFails() {
         S3TypeEnum s3Type = S3TypeEnum.DYNAMIC;
         String docKey = "/folder1/folder2/doc1";
+        String extractedTermsDocKey = docKey + ".terms";
         String objKey = "/folder1/folder2/obj1";
         String docContent = "raw-document-content";
         String searchTerms = "dummy-search-terms";
@@ -145,27 +193,27 @@ public class WorldviewDocumentObjectProcessorTest {
         BulkResponse bulkResponse = mock(BulkResponse.class);
         PutObjectResponse putObjectResponse = PutObjectResponse.builder().build();
 
-        when(s3.getUnmodeledObjectAsBase64Encoded(s3Type, docKey)).thenReturn(Maybe.just(docContent));
-        when(s3.putUnmodeledObjectAsBase64Encoded(eq(s3Type), any(), eq(searchTerms)))
+        when(s3.getUnmodeledObjectAsBytes(s3Type, extractedTermsDocKey)).thenReturn(Maybe.empty());
+        when(s3.getUnmodeledObjectAsBytes(s3Type, docKey)).thenReturn(Maybe.just(docContent.getBytes()));
+        when(s3.putUnmodeledObjectAsBytes(eq(s3Type), any(), eq(searchTerms.getBytes())))
                 .thenReturn(Single.error(new RuntimeException("S3 store failed"))); // failure
         when(elasticsearch.index(eq(ESIndexTypeEnum.MUTABLE), anyList())).thenReturn(Single.just(bulkResponse));
         when(s3.getModeledObject(s3Type, objKey)).thenReturn(Maybe.just(dnpCityData));
-        when(s3.putModeledObject(any(), any(), any())).thenReturn(Single.just(putObjectResponse));
-        when(elasticsearch.update(eq(ESIndexTypeEnum.MUTABLE), anyList())).thenReturn(Single.just(bulkResponse));
+        when(s3.updateModeledObject(any(), any(), any())).thenReturn(Single.just(putObjectResponse));
 
-        TestObserver<Void> testObserver = processor.process(s3Type, docKey, objKey).test();
+        TestObserver<Void> testObserver = processor.process(s3Type, docKey, objKey, "eTag").test();
         testObserver.awaitTerminalEvent();
         testObserver.assertComplete(); // Process should continue despite failure
 
         // Verifications
-        verify(s3, times(1)).getUnmodeledObjectAsBase64Encoded(s3Type, docKey);
-        verify(s3, times(1)).putUnmodeledObjectAsBase64Encoded(eq(s3Type), any(), eq(searchTerms));
-        verify(elasticsearch, never()).index(eq(ESIndexTypeEnum.MUTABLE), anyList());
+        verify(s3, times(1)).getUnmodeledObjectAsBytes(s3Type, extractedTermsDocKey);
+        verify(s3, times(1)).getUnmodeledObjectAsBytes(s3Type, docKey);
+        verify(s3, times(1)).putUnmodeledObjectAsBytes(eq(s3Type), any(), eq(searchTerms.getBytes()));
 
         // Error handling flow verifications
         verify(s3, times(1)).getModeledObject(s3Type, objKey);
-        verify(s3, times(1)).putModeledObject(any(), any(), any());
-        verify(elasticsearch, times(1)).update(eq(ESIndexTypeEnum.MUTABLE), anyList());
+        verify(s3, times(1)).updateModeledObject(any(), any(), any());
+        verify(elasticsearch, times(1)).index(eq(ESIndexTypeEnum.MUTABLE), anyList());
     }
 
     /**
@@ -176,6 +224,7 @@ public class WorldviewDocumentObjectProcessorTest {
     public void testProcess_IndexingFails() {
         S3TypeEnum s3Type = S3TypeEnum.DYNAMIC;
         String docKey = "/folder1/folder2/doc1";
+        String extractedTermsDocKey = docKey + ".terms";
         String objKey = "/folder1/folder2/obj1";
         String docContent = "raw-document-content";
         String searchTerms = "dummy-search-terms";
@@ -187,25 +236,25 @@ public class WorldviewDocumentObjectProcessorTest {
         BulkResponse bulkResponse = mock(BulkResponse.class);
         PutObjectResponse putObjectResponse = PutObjectResponse.builder().build();
 
-        when(s3.getUnmodeledObjectAsBase64Encoded(s3Type, docKey)).thenReturn(Maybe.just(docContent));
-        when(s3.putUnmodeledObjectAsBase64Encoded(eq(s3Type), any(), eq(searchTerms))).thenReturn(Single.just(putObjectResponse));
+        when(s3.getUnmodeledObjectAsBytes(s3Type, extractedTermsDocKey)).thenReturn(Maybe.empty());
+        when(s3.getUnmodeledObjectAsBytes(s3Type, docKey)).thenReturn(Maybe.just(docContent.getBytes()));
+        when(s3.putUnmodeledObjectAsBytes(eq(s3Type), any(), eq(searchTerms.getBytes()))).thenReturn(Single.just(putObjectResponse));
         when(elasticsearch.index(eq(ESIndexTypeEnum.MUTABLE), anyList()))
-                .thenReturn(Single.error(new RuntimeException("Indexing failed"))); // indexing failure
+                .thenReturn(Single.error(new RuntimeException("Indexing failed"))).thenReturn(Single.just(bulkResponse));
         when(s3.getModeledObject(s3Type, objKey)).thenReturn(Maybe.just(dnpCityData), Maybe.just(dnpCityDataOriginal));
-        when(s3.putModeledObject(any(), any(), any())).thenReturn(Single.just(putObjectResponse));
-        when(elasticsearch.update(eq(ESIndexTypeEnum.MUTABLE), anyList())).thenReturn(Single.just(bulkResponse));
+        when(s3.updateModeledObject(any(), any(), any())).thenReturn(Single.just(putObjectResponse));
 
-        TestObserver<Void> testObserver = processor.process(s3Type, docKey, objKey).test();
+        TestObserver<Void> testObserver = processor.process(s3Type, docKey, objKey, "eTag").test();
         testObserver.awaitTerminalEvent();
         testObserver.assertComplete(); // Process should continue even if indexing fails
 
         // Verifications
-        verify(s3, times(1)).getUnmodeledObjectAsBase64Encoded(s3Type, docKey);
-        verify(s3, times(1)).putUnmodeledObjectAsBase64Encoded(eq(s3Type), any(), eq(searchTerms));
-        verify(elasticsearch, times(1)).index(eq(ESIndexTypeEnum.MUTABLE), anyList());
+        verify(s3, times(1)).getUnmodeledObjectAsBytes(s3Type, extractedTermsDocKey);
+        verify(s3, times(1)).getUnmodeledObjectAsBytes(s3Type, docKey);
+        verify(s3, times(1)).putUnmodeledObjectAsBytes(eq(s3Type), any(), eq(searchTerms.getBytes()));
+        verify(elasticsearch, times(2)).index(eq(ESIndexTypeEnum.MUTABLE), anyList());
         verify(s3, times(2)).getModeledObject(s3Type, objKey); // One for success and one for failure
-        verify(s3, times(2)).putModeledObject(any(), any(), any()); // One for success and one for failure
-        verify(elasticsearch, times(1)).update(eq(ESIndexTypeEnum.MUTABLE), anyList()); // Only for failure
+        verify(s3, times(2)).updateModeledObject(any(), any(), any()); // One for success and one for failure
     }
 
 }

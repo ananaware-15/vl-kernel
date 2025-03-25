@@ -1262,19 +1262,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             //#5 save data into s3
                             return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
                                     isUpdate, obj);
-                        }))
-                .onErrorResumeNext(ex ->  {
-                    if (ex instanceof NotFoundException) {
-                        s3FileToBeCheckedOnOldPath.remove(keyRelative);
-                        initializeDataVersionForCreate(jsonObject, s3Options);
-                        return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
-                                WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
-                                .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum,
-                                        keyRelative, jsonObject, false, null));
-                    }
-                    contextLogger.error("Error in upsertModeledObject: {}", ex.getMessage(), ex);
-                    return Single.error(ex);
-                });
+                        }));
     }
 
     /**
@@ -3100,6 +3088,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         jsonObject, s3Options, elasticsearchClientRx, esIndexTypeEnum,
                                         objectFromStore, true));
                     } else {
+                        s3FileToBeCheckedOnOldPath.remove(keyRelative);
+                        initializeDataVersionForCreate(jsonObject, s3Options);
                         return upsertModeledObjectInternal(s3TypeEnum, keyRelative,
                                jsonObject, s3Options, elasticsearchClientRx, esIndexTypeEnum, null, false);
                     }

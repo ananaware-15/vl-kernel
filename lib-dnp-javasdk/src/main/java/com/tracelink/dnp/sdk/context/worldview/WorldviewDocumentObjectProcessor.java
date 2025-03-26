@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.sdk.context.worldview.tikanew.TikaProcessor;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
 import io.reactivex.Completable;
@@ -14,6 +15,7 @@ import io.reactivex.schedulers.Schedulers;
 import org.elasticsearch.action.bulk.BulkResponse;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -75,6 +77,7 @@ public class WorldviewDocumentObjectProcessor {
                                             .andThen(Maybe.just(extractedTerms)));
                         }
                 ))
+                .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
                 .toSingle()
                 .flatMap(extractedTerms ->
                         updateStatusInS3(s3TypeEnum, s3ObjectKeyRelative)
@@ -94,10 +97,9 @@ public class WorldviewDocumentObjectProcessor {
      * @param s3DocumentKeyRelative The S3 document key.
      * @return Maybe containing the document content as a String.
      */
-    private Maybe<String> getDocumentFromS3(S3TypeEnum s3TypeEnum, String s3DocumentKeyRelative) {
+    private Maybe<byte[]> getDocumentFromS3(S3TypeEnum s3TypeEnum, String s3DocumentKeyRelative) {
         return dnpContextRx.worldview().s3()
                 .getUnmodeledObjectAsBytes(s3TypeEnum, s3DocumentKeyRelative)
-                .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
                 .subscribeOn(Schedulers.io())
                 .doOnSuccess(doc -> contextLogger.debug("WVDOPL: Fetched "
                         + "document from S3: " + s3DocumentKeyRelative));
@@ -109,11 +111,11 @@ public class WorldviewDocumentObjectProcessor {
      * @param rawData The raw document data.
      * @return Single containing extracted search terms.
      */
-    private Single<String> extractTerms(String rawData) {
-        return Single.fromCallable(() -> getTermsFromTika(rawData))
+    private Single<byte[]> extractTerms(byte[] rawData) {
+        return getTermsFromTika(rawData)
                 .subscribeOn(Schedulers.computation())
                 .doOnSuccess(terms -> contextLogger.debug("WVDOPL: Extracted "
-                        + "terms: " + terms));
+                        + "terms: " + Arrays.toString(terms)));
     }
 
     /**
@@ -125,10 +127,10 @@ public class WorldviewDocumentObjectProcessor {
      * @return Completable indicating success or failure.
      */
     private Completable storeExtractedTermsInS3(S3TypeEnum s3TypeEnum, String s3DocumentKeyRelative,
-                                                String extractedTerms) {
+                                                byte[] extractedTerms) {
         String extractedTermsFileS3Key = s3DocumentKeyRelative + ".terms";
         return dnpContextRx.worldview().s3()
-                .putUnmodeledObjectAsBytes(s3TypeEnum, extractedTermsFileS3Key, extractedTerms.getBytes())
+                .putUnmodeledObjectAsBytes(s3TypeEnum, extractedTermsFileS3Key, extractedTerms)
                 .ignoreElement()
                 .subscribeOn(Schedulers.io())
                 .doOnComplete(() -> contextLogger.debug("WVDOPL: Stored extracted "
@@ -283,8 +285,10 @@ public class WorldviewDocumentObjectProcessor {
      * @param rawData The raw document data.
      * @return Extracted search terms.
      */
-    private String getTermsFromTika(String rawData) {
+    private Single<byte[]> getTermsFromTika(byte[] rawData) {
         // Integration with Tika will be done as a part of integration ticket TL-62182
-        return "dummy-search-terms"; // Placeholder for real processing logic
+//        return TikaProcessor.getInstance().process(rawData)
+//                .map(tikaProcessingResult -> tikaProcessingResult.getContent().getBytes());
+        return Single.just("dummy-search-terms".getBytes()); // Placeholder for real processing logic
     }
 }

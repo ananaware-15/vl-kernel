@@ -45,7 +45,6 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Matchers.any;
 import static org.mockito.Matchers.eq;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -99,7 +98,7 @@ public class MPFKafkaClientTest {
         mpfKafkaClient.setPartitionsAssignedHandler(partitions -> {});
         mpfKafkaClient.setPartitionsRevokedHandler(partitions -> {});
         Map<TopicPartition, Long> latestOffsets = new ConcurrentHashMap<>(Map.of(t1p0, 101L, t1p1, 201L, t2p0, 301L));
-        mpfKafkaClient.setLatestOffsetsSupplier(() -> latestOffsets);
+        mpfKafkaClient.setLatestOffsetsSupplier(() -> Single.just(latestOffsets));
         kafkaConsumer = mock(KafkaConsumer.class);
         consumerDelegate = mock(io.vertx.kafka.client.consumer.KafkaConsumer.class);
         when(kafkaConsumer.getDelegate()).thenReturn(consumerDelegate);
@@ -195,7 +194,7 @@ public class MPFKafkaClientTest {
 
     @Test
     public void testLatestOffsetSupplier() {
-        Supplier<Map<TopicPartition, Long>> latestOffsetSupplier = () -> Map.of(t1p0, 101L, t1p1, 201L, t2p0, 301L);
+        Supplier<Single<Map<TopicPartition, Long>>> latestOffsetSupplier = () -> Single.just(Map.of(t1p0, 101L, t1p1, 201L, t2p0, 301L));
         mpfKafkaClient.setLatestOffsetsSupplier(latestOffsetSupplier);
         Supplier<Map<TopicPartition, Long>>  supplier = Whitebox.getInternalState(mpfKafkaClient, "latestOffsetsSupplier", MPFKafkaClient.class);
         assertEquals(latestOffsetSupplier, supplier);

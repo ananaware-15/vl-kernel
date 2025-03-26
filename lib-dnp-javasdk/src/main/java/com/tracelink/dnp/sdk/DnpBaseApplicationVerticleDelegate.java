@@ -37,6 +37,7 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
+import com.tracelink.dnp.sdk.redis.MPFRedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
@@ -77,6 +78,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
         MPFConfigRetriever.getInstance().init(getVertex());
+        MPFRedisClient.getInstance().init(getVertex(), parent.baseLogger);
         MPFPartitionGroupInfoRetriever.getInstance().init(getVertex());
         MPFPayloadScanner.init(parent.moduleContext);
         MPFKafkaProducer.init(getVertex(), parent.moduleContext);

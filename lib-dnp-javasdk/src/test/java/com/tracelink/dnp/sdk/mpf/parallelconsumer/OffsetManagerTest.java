@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.reactivex.Completable;
+import io.reactivex.observers.TestObserver;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Handler;
@@ -518,7 +519,8 @@ public class OffsetManagerTest {
             offsetManager.onCompletedProcessing(getConsumerRecord("topic", i % 2, i));
         }
 
-        Map<TopicPartition, Long> offsetMap = offsetManager.getLatestOffsets();
+        TestObserver<Map<TopicPartition, Long>> testObserver = offsetManager.getLatestOffsets().test();
+        Map<TopicPartition, Long> offsetMap = testObserver.awaitCount(1).values().get(0);
         assertEquals(Long.valueOf(11), offsetMap.get(new TopicPartition("topic", 0)));
         assertEquals(Long.valueOf(10), offsetMap.get(new TopicPartition("topic", 1)));
     }

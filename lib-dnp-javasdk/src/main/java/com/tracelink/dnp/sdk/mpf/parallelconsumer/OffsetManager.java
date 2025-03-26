@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.redis.MPFRedisClient;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -20,6 +21,8 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.common.errors.WakeupException;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -31,6 +34,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_REDIS_COMMIT_SIZE;
 
 /*
  * Class responsible for managing offsets for the parallel consumer.
@@ -38,25 +42,35 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE;
  * Created by Alex Stucki on 17DEC2024
  */
 public class OffsetManager {
+    public static final String FIELD_KEY_DELIMITER = ":";
     private final Map<TopicPartition, Long> offsetTracker = new ConcurrentHashMap<>();
-    private final Map<TopicPartition, Long> committedOffsets = new ConcurrentHashMap<>();
+    private final Map<TopicPartition, Long> kafkaCommittedOffsets = new ConcurrentHashMap<>();
+    private final Map<String, Long> redisCommittedOffsets = new ConcurrentHashMap<>();
     private final Vertx vertx;
     private final ContextLogger logger;
     private final MPFKafkaClient mpfKafkaClient;
     private final long kafkaCommitIntervalMs;
     private final int kafkaCommitIntervalMessages;
+    private final long redisCommitIntervalMs;
+    private final int redisCommitIntervalMessages;
     private Long kafkaPollingTimerId;
+    private Long redisPollingTimerId;
     private final AtomicInteger kafkaMessageBufferSize = new AtomicInteger(0);
+    private final AtomicInteger redisMessageBufferSize = new AtomicInteger(0);
     private final AtomicBoolean isStarted = new AtomicBoolean(false);
-    private final AtomicBoolean timerIsSet = new AtomicBoolean(false);
+    private final AtomicBoolean kafkaTimerIsSet = new AtomicBoolean(false);
+    private final AtomicBoolean redisTimerIsSet = new AtomicBoolean(false);
     private final AtomicBoolean isConsumerRestarting = new AtomicBoolean(false);
     private final Set<TopicPartition> revokedPartitions = new ConcurrentHashSet<>();
+    private final Set<String> assignedPartitions = new ConcurrentHashSet<>();
     private static final int COMMIT_FAILURE_THRESHOLD = 5;
     private final AtomicInteger commitFailureCount = new AtomicInteger(0);
     private Runnable recreateConsumerRunnable;
     private final DefaultMetricRegistry metricRegistry;
     private final String consumerGroupName;
+    private final String offsetHashKey;
     public static final String RECREATE_CONSUMER_RUNNABLE_IS_NULL = "Recreate consumer runnable cannot be null";
+    public static final String OFFSET_HASH_KEY_PREFIX = "MPF-OFFSETS:";
 
     /**
      * Constructor.
@@ -74,9 +88,12 @@ public class OffsetManager {
         this.logger = contextLogger;
         this.kafkaCommitIntervalMs = consumerConfig.getKafkaCommitIntervalMs();
         this.kafkaCommitIntervalMessages = consumerConfig.getKafkaCommitIntervalMessages();
+        this.redisCommitIntervalMs = consumerConfig.getRedisCommitIntervalMs();
+        this.redisCommitIntervalMessages = consumerConfig.getRedisCommitIntervalMessages();
         this.mpfKafkaClient = mpfKafkaClient;
         this.metricRegistry = metricRegistry;
         this.consumerGroupName = consumerGroupName;
+        this.offsetHashKey = OFFSET_HASH_KEY_PREFIX + consumerGroupName;
     }
 
     /**
@@ -90,7 +107,8 @@ public class OffsetManager {
         }
         this.recreateConsumerRunnable = recreateConsumerRunnable;
         if (isStarted.compareAndSet(false, true)) {
-            setCommitTimer();
+            setKafkaCommitTimer();
+            setRedisCommitTimer();
         }
     }
 
@@ -103,14 +121,17 @@ public class OffsetManager {
         TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
         long offsetToCommit = record.offset() + 1;
         if (revokedPartitions.contains(topicPartition)) {
-            logger.info("Commit of offset {} for partition {} will be skipped because the partition has been "
-                    + "revoked", offsetToCommit, topicPartition);
-            // TODO TL-60841 commit to redis and release lock for partition
+            logger.info("Commit of offset {} for partition {} to Kafka will be skipped because the partition has"
+                    + " been revoked. Offset will be committed to Redis", offsetToCommit, topicPartition);
+            // TODO TL-60842 release lock for partition
+            commitLatestOffsetsToRedis()
+                    .doOnEvent(this::handleCompletedRedisCommit)
+                    .subscribeOn(Schedulers.io()).subscribe();
         } else {
             Long currentOffset = offsetTracker.computeIfAbsent(topicPartition, tp -> 0L);
             if (offsetToCommit > currentOffset) {
                 offsetTracker.put(topicPartition, offsetToCommit);
-                incrementKafkaMessageBuffer();
+                incrementMessageBuffers();
             }
         }
     }
@@ -123,8 +144,20 @@ public class OffsetManager {
         .flatMapCompletable(offsetTrackerIsEmpty -> offsetTrackerIsEmpty
                 ? Completable.complete()
                 : commitLatestOffsetsToKafka())
-                .doOnEvent(this::handleCompletedCommit)
+                .doOnEvent(this::handleCompletedKafkaCommit)
         .subscribeOn(Schedulers.io()).subscribe();
+    }
+
+    /**
+     * Performs a commit to redis if there are any offsets to commit and then sets a timer to commit again.
+     */
+    private void commitToRedisIfNeeded() {
+        Single.fromCallable(offsetTracker::isEmpty)
+                .flatMapCompletable(offsetTrackerIsEmpty -> offsetTrackerIsEmpty
+                        ? Completable.complete()
+                        : commitLatestOffsetsToKafka())
+                .doOnEvent(this::handleCompletedRedisCommit)
+                .subscribeOn(Schedulers.io()).subscribe();
     }
 
     /**
@@ -136,7 +169,7 @@ public class OffsetManager {
         Map<TopicPartition, Long> latestOffsets = Map.copyOf(offsetTracker);
         Map<TopicPartition, OffsetAndMetadata> offsetMap = latestOffsets.entrySet().stream()
                 .filter(entry -> !isPartitionRevoked(entry.getKey())
-                        && committedOffsets.computeIfAbsent(entry.getKey(), tp -> 0L) < entry.getValue())
+                        && kafkaCommittedOffsets.computeIfAbsent(entry.getKey(), tp -> 0L) < entry.getValue())
                 .peek(entry -> logger.info(() -> "Committing offset of " + entry.getValue() + " for topicPartition "
                         + entry.getKey() + " to Kafka"))
                 .collect(Collectors.toMap(Map.Entry::getKey,
@@ -146,7 +179,7 @@ public class OffsetManager {
             logger.debug(() -> "Sending Kafka commit");
             return mpfKafkaClient.commitOffsets(offsetMap)
                     .doOnComplete(() -> {
-                        committedOffsets.putAll(offsetMap.entrySet().stream()
+                        kafkaCommittedOffsets.putAll(offsetMap.entrySet().stream()
                                 .collect(Collectors.toMap(Map.Entry::getKey,
                                         entry -> entry.getValue().getOffset())));
                         metricRegistry.summary(this.getClass(), PC_KAFKA_COMMIT_SIZE,
@@ -154,7 +187,41 @@ public class OffsetManager {
                                 .record(commitSize);
                     });
         } else {
-            logger.debug(() -> "No offsets to commit");
+            logger.debug(() -> "No offsets to commit to Kafka");
+        }
+        return Completable.complete();
+    }
+
+    /**
+     * Commit the latest offsets to Redis.
+     *
+     * @return Completable
+     */
+    private Completable commitLatestOffsetsToRedis() {
+        Map<TopicPartition, Long> latestOffsets = Map.copyOf(offsetTracker);
+        Map<String, String> offsetMap = latestOffsets.entrySet().stream()
+                .filter(entry -> !isPartitionRevoked(entry.getKey()))
+                .map(entry ->
+                        Pair.of(convertPartitionToFieldKey(entry.getKey()), entry.getValue()))
+                .filter(pair ->
+                        redisCommittedOffsets.computeIfAbsent(pair.getLeft(), p -> 0L) < pair.getRight())
+                .peek(pair -> logger.info(() -> "Committing offset of " + pair.getValue() + " for topicPartition "
+                        + pair.getKey() + " to Redis"))
+                .collect(Collectors.toMap(Map.Entry::getKey, pair -> pair.getValue().toString()));
+        if (!offsetMap.isEmpty()) {
+            int commitSize = redisMessageBufferSize.getAndSet(0);
+            logger.debug(() -> "Sending Redis commit");
+            return MPFRedisClient.getInstance().rxSetMultipleHashFields(offsetHashKey, offsetMap)
+                    .doOnComplete(() -> {
+                        redisCommittedOffsets.putAll(offsetMap.entrySet().stream()
+                                .collect(Collectors.toMap(Map.Entry::getKey,
+                                        entry -> Long.valueOf(entry.getValue()))));
+                        metricRegistry.summary(this.getClass(), PC_REDIS_COMMIT_SIZE,
+                                        List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, consumerGroupName)))
+                                .record(commitSize);
+                    });
+        } else {
+            logger.debug(() -> "No offsets to commit to Redis");
         }
         return Completable.complete();
     }
@@ -166,23 +233,30 @@ public class OffsetManager {
      *
      * @param err Instance of error
      */
-    private void handleCompletedCommit(Throwable err) {
+    private void handleCompletedKafkaCommit(Throwable err) {
         if (Objects.nonNull(err)) {
             if (err instanceof WakeupException) {
                 logger.warn("Error occurred during kafka commit but will be ignored", err);
-                setCommitTimer();
+                setKafkaCommitTimer();
             } else {
                 if (commitFailureCount.incrementAndGet() >= COMMIT_FAILURE_THRESHOLD) {
                     markKafkaConsumerForRestart();
                 } else {
                     logger.error("Error occurred during Kafka commit.", err);
-                    setCommitTimer();
+                    setKafkaCommitTimer();
                 }
             }
         } else {
             commitFailureCount.set(0);
-            setCommitTimer();
+            setKafkaCommitTimer();
         }
+    }
+
+    private void handleCompletedRedisCommit(Throwable err) {
+        if (Objects.nonNull(err)) {
+            logger.error("Error occurred during Redis commit.", err);
+        }
+        setRedisCommitTimer();
     }
 
     /**
@@ -215,21 +289,22 @@ public class OffsetManager {
      */
     private void setCommitTimerAfterRecreate() {
         isConsumerRestarting.set(true);
-        setCommitTimer(kafkaCommitIntervalMs * 3);
+        setKafkaCommitTimer(kafkaCommitIntervalMs * 3);
+//        setRedisCommitTimer(); is this needed?
     }
 
-    private void setCommitTimer() {
-        setCommitTimer(kafkaCommitIntervalMs);
+    private void setKafkaCommitTimer() {
+        setKafkaCommitTimer(kafkaCommitIntervalMs);
     }
 
     /**
      * Set timer to commit to Kafka.
      */
-    private synchronized void setCommitTimer(long intervalMs) {
-        if (timerIsSet.compareAndSet(false, true)) {
-            logger.debug(() -> "Setting commit timer for " + intervalMs + " ms");
+    private synchronized void setKafkaCommitTimer(long intervalMs) {
+        if (kafkaTimerIsSet.compareAndSet(false, true)) {
+            logger.debug(() -> "Setting Kafka commit timer for " + intervalMs + " ms");
             kafkaPollingTimerId = vertx.setTimer(intervalMs, id -> {
-                timerIsSet.set(false);
+                kafkaTimerIsSet.set(false);
                 isConsumerRestarting.set(false);
                 commitToKafkaIfNeeded();
             });
@@ -237,20 +312,64 @@ public class OffsetManager {
     }
 
     /**
-     * Increment the commit buffer and call to commit offsets to Kafka if the buffer size is reached.
+     * Set timer to commit to Kafka.
      */
-    private synchronized void incrementKafkaMessageBuffer() {
-        int bufferSize = kafkaMessageBufferSize.incrementAndGet();
-        if (bufferSize >= kafkaCommitIntervalMessages) {
+    private synchronized void setRedisCommitTimer() {
+        if (redisTimerIsSet.compareAndSet(false, true)) {
+            logger.debug(() -> "Setting Redis commit timer for " + redisCommitIntervalMs + " ms");
+            redisPollingTimerId = vertx.setTimer(redisCommitIntervalMs, id -> {
+                redisTimerIsSet.set(false);
+                commitToRedisIfNeeded();
+            });
+        }
+    }
+
+    /**
+     * Increment the commit buffers and call to commit offsets to Redis and/or Kafka if the buffer's size is reached.
+     */
+    private synchronized void incrementMessageBuffers() {
+        List<Completable> completables = new ArrayList<>();
+        incrementRedisMessageBuffer(completables);
+        incrementKafkaMessageBuffer(completables);
+        if (!completables.isEmpty()) {
+            Completable.mergeDelayError(completables).subscribeOn(Schedulers.io()).subscribe();
+        }
+    }
+
+    /**
+     * Increment the redis buffer and commit offsets to Redis if the buffer's size is reached.'
+     *
+     * @param completables List of completables to add redis commit completable
+     */
+    private void incrementRedisMessageBuffer(List<Completable> completables) {
+        int redisBufferSize = redisMessageBufferSize.incrementAndGet();
+        if (redisBufferSize >= redisCommitIntervalMessages) {
+            if (Objects.nonNull(redisPollingTimerId)) {
+                vertx.cancelTimer(redisPollingTimerId);
+                redisTimerIsSet.set(false);
+            }
+            logger.debug(() -> "Redis buffer has reached size of " + redisBufferSize + ". Committing offsets to Redis");
+            completables.add(commitLatestOffsetsToRedis()
+                    .doOnEvent(this::handleCompletedRedisCommit));
+        }
+    }
+
+    /**
+     * Increment the kafka buffer and commit offsets to Kafka if the buffer's size is reached.
+     *
+     * @param completables List of completables to add kafka commit completable
+     */
+    private void incrementKafkaMessageBuffer(List<Completable> completables) {
+        int kafkaBufferSize = kafkaMessageBufferSize.incrementAndGet();
+        if (kafkaBufferSize >= kafkaCommitIntervalMessages) {
             if (Objects.nonNull(kafkaPollingTimerId)) {
                 vertx.cancelTimer(kafkaPollingTimerId);
-                timerIsSet.set(false);
+                kafkaTimerIsSet.set(false);
             }
-            logger.debug(() -> "Buffer has reached size of " + bufferSize + ". Committing offsets to Kafka");
+            logger.debug(() -> "Kafka buffer has reached size of " + kafkaBufferSize + ". Committing offsets to Kafka");
             if (!isConsumerRestarting.get()) {
-                commitLatestOffsetsToKafka()
-                        .doOnEvent(this::handleCompletedCommit)
-                        .subscribeOn(Schedulers.io()).subscribe();
+                completables.add(commitLatestOffsetsToKafka()
+                        .doOnEvent(this::handleCompletedKafkaCommit));
             }
         }
     }
@@ -263,6 +382,8 @@ public class OffsetManager {
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
         revokedPartitions.forEach(offsetTracker::remove);
         this.revokedPartitions.addAll(revokedPartitions);
+        revokedPartitions.forEach(partition ->
+                assignedPartitions.remove(convertPartitionToFieldKey(partition)));
     }
 
     /**
@@ -273,6 +394,29 @@ public class OffsetManager {
     public void partitionsAssigned(Set<TopicPartition> assignedPartitions) {
         // removeAll not supported by ConcurrentHashSet
         assignedPartitions.forEach(revokedPartitions::remove);
+        assignedPartitions.forEach(partition ->
+                this.assignedPartitions.add(convertPartitionToFieldKey(partition)));
+    }
+
+    /**
+     * Convert from a TopicPartition to a field key.
+     *
+     * @param partition Partition to convert
+     * @return String field key
+     */
+    private String convertPartitionToFieldKey(TopicPartition partition) {
+        return partition.getTopic() + FIELD_KEY_DELIMITER + partition.getPartition();
+    }
+
+    /**
+     * Convert from a field key to a TopicPartition.
+     *
+     * @param fieldKey Field key to convert
+     * @return TopicPartition
+     */
+    private TopicPartition convertFieldKeyToPartition(String fieldKey) {
+        String[] parts = fieldKey.split(FIELD_KEY_DELIMITER);
+        return new TopicPartition(parts[0], Integer.parseInt(parts[1]));
     }
 
     /**
@@ -298,11 +442,41 @@ public class OffsetManager {
     }
 
     /**
-     * Get the latest recorded offsets;
+     * Get the latest recorded offsets from redis and compare with the in-memory offsets. The higher value will be used
+     * as the latest offset.
      *
      * @return Map of TopicPartition to offset
      */
-    public Map<TopicPartition, Long> getLatestOffsets() {
-        return new ConcurrentHashMap<>(offsetTracker);
+    public Single<Map<TopicPartition, Long>> getLatestOffsets() {
+        // TODO  need to test behavior when hash key and/or field does not exist
+        return MPFRedisClient.getInstance().rxGetMultiHashFieldValue(offsetHashKey, new ArrayList<>(assignedPartitions))
+                .onErrorReturn(err -> {
+                    logger.error("Error retrieving latest offsets from Redis. Error will be ignored and offsets "
+                            + "will be retrieved from Kafka and/or from in-memory", err);
+                    return Collections.emptyMap();
+                })
+                .map(offsetMap -> {
+                    offsetMap.forEach((fieldKey, offsetString) -> {
+                        try {
+                            long redisOffset = Long.parseLong(offsetString);
+                            TopicPartition partition = convertFieldKeyToPartition(fieldKey);
+                            long latestInMemOffset = offsetTracker.computeIfAbsent(partition, tp -> 0L);
+                            if (redisOffset > latestInMemOffset) {
+                                logger.info("Updating in-memory offset for partition {} to {}", partition,
+                                        redisOffset);
+                                offsetTracker.put(partition, redisOffset);
+                            }
+                        } catch (NumberFormatException nfe) {
+                            logger.error("Invalid offset returned from redis for message pipeline: " + offsetHashKey
+                                    + " and partition: " + fieldKey + ", Value was: " + offsetString, nfe);
+                        }
+                    });
+                    return Map.copyOf(offsetTracker);
+                })
+                .onErrorReturn(err -> {
+                    logger.error("Error computing latest offsets. The error will be ignored and tracked offsets in"
+                            + " memory will be used.", err);
+                    return Map.copyOf(offsetTracker);
+                });
     }
 }

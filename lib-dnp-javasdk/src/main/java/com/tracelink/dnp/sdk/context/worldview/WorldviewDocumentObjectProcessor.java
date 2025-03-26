@@ -5,7 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.sdk.context.worldview.tikanew.TikaProcessor;
+import com.tracelink.dnp.sdk.context.worldview.tika.TikaProcessor;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
 import io.reactivex.Completable;
@@ -286,9 +286,7 @@ public class WorldviewDocumentObjectProcessor {
      * @return Extracted search terms.
      */
     private Single<byte[]> getTermsFromTika(byte[] rawData) {
-        // Integration with Tika will be done as a part of integration ticket TL-62182
-//        return TikaProcessor.getInstance().process(rawData)
-//                .map(tikaProcessingResult -> tikaProcessingResult.getContent().getBytes());
-        return Single.just("dummy-search-terms".getBytes()); // Placeholder for real processing logic
+        return TikaProcessor.getInstance().process(rawData)
+                .map(tikaProcessingResult -> tikaProcessingResult.getContent().getBytes());
     }
 }

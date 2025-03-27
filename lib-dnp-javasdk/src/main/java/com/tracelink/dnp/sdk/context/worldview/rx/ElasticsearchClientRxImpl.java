@@ -113,6 +113,7 @@ import java.util.stream.Stream;
 
 import static com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils.performCommonCustomAttributeSubstitution;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_4717_OPENSEARCH_BATCH_PROCESSING;
+import static io.reactivex.Single.defer;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 /**
@@ -214,7 +215,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         Single<BulkResponse> action = initialize(isRetryWithNewESClient)
-                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX, apiVersion, false))
+                .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX, apiVersion,
+                        false)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.INDEX);
@@ -251,8 +253,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         Single<BulkResponse> action = initialize(isRetryWithNewESClient)
-                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX, apiVersion,
-                        isTLS3Request))
+                .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX, apiVersion,
+                        isTLS3Request)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.INDEX);
@@ -423,7 +425,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         Single<SearchResponse> action = initialize(isRetryWithNewESClient)
-                .andThen(Single.defer(() -> buildSearchSourceBuilder(indexType,
+                .andThen(defer(() -> buildSearchSourceBuilder(indexType,
                         queryObject, fromDate, toDate)))
                 .map((searchSourceBuilder) -> {
                     contextLogger.debug("Search : Final ES Query : " + searchSourceBuilder);
@@ -1227,7 +1229,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         return initialize(isRetryWithNewESClient)
-                .andThen(Single.defer(() ->
+                .andThen(defer(() ->
                         restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT)
                         .observeOn(Schedulers.io())))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
@@ -1247,17 +1249,17 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         return initialize(isRetryWithNewESClient)
-                .andThen(Single.defer(() ->
+                .andThen(defer(() ->
                         restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT)
                         .observeOn(Schedulers.io())))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
     }
 
-    private Single<BulkResponse> indexInternal(ESIndexTypeEnum indexType,
-                                               List<String> payload,
-                                               DocWriteRequest.OpType opType,
-                                               ESApiVersionEnum apiVersion,
-                                               Boolean isTLS3Request) {
+    Single<BulkResponse> indexInternal(ESIndexTypeEnum indexType,
+                                       List<String> payload,
+                                       DocWriteRequest.OpType opType,
+                                       ESApiVersionEnum apiVersion,
+                                       Boolean isTLS3Request) {
 
         contextLogger.debug("received index request for {} with payload  {}", indexType, payload);
 
@@ -1354,7 +1356,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         String requestedSubType = payloadJson.getString("subType");
 
                         String schemaId = payloadJson.getString("schemaId");
-                        contextLogger.info("schemaId for {} CREATION_DATE_TIME", schemaId);
                         // For an existing data, instead of the write alias we need to know which index the they're from
                         // and write it back to the original location
                         if (s.getDocId() != null && validationLists.idToIndexMap.get(s.getDocId()) != null) {
@@ -1387,12 +1388,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                         + payloadJson.getString("id"));
                             }
                         } else {
-                            if (isTLS3Request) {
-                                docMap.put(CREATION_DATE_TIME, payloadJson
-                                        .getValue(CREATION_DATE_TIME));
-                            } else {
-                                docMap.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
-                            }
+                            var creationTime = isTLS3Request
+                                    ? payloadJson.getValue(CREATION_DATE_TIME) : String.valueOf(DnpUtils.utcNow());
+                            docMap.put(CREATION_DATE_TIME, creationTime);
                             docMap.put(CREATED_BY_USER_ID, getUserId());
                         }
                         var docId = new StringBuilder();

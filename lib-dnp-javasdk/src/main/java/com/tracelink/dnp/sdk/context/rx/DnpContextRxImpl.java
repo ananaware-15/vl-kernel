@@ -314,32 +314,26 @@ public class DnpContextRxImpl implements DnpContextRx {
         return getMemcachedRx(vertx, headers, moduleContext, tokenClient, memcachedClientDelegateMap)
                 .doOnEvent((ign, ex) -> memcachedSample.stop(
                         metricRegistry.timer(getClass(), metric + ".memcached")))
-                .map(memcachedClientRx ->
-                        Pair.of(WorldviewClientRxImpl.builder()
-                                        .withMemcached(memcachedClientRx)
-                                        .withS3(getS3(vertx, moduleContext, tokenClient, redisClient,
-                                                getS3CacheAdapter(memcachedClientRx, moduleContext),
-                                                this, isLinking, s3ClientOwner))
-                                        .withElasticsearch(getElasticsearch(vertx,
-                                                headers.event(),
-                                                logger,
-                                                moduleContext,
-                                                tokenClient,
-                                                redisClient,
-                                                this,
-                                                isLinking))
-                                        .withTLS3Client(getTLS3Client(vertx,
-                                                headers.event(),
-                                                logger,
-                                                moduleContext,
-                                                tokenClient,
-                                                redisClient,
-                                                this,
-                                                isLinking,
-                                                s3ClientOwner,
-                                                memcachedClientRx
-                                                )),
-                                memcachedClientRx))
+                .map(memcachedClientRx -> {
+                    var s3Client = getS3(vertx, moduleContext, tokenClient, redisClient,
+                            getS3CacheAdapter(memcachedClientRx, moduleContext),
+                            this, isLinking, s3ClientOwner);
+                    var esClient = getElasticsearch(vertx,
+                            headers.event(),
+                            logger,
+                            moduleContext,
+                            tokenClient,
+                            redisClient,
+                            this,
+                            isLinking);
+                    var tlS3Client = new TLS3ClientRxFactory(esClient, s3Client, logger).createClient();
+                    var wvClientRx = WorldviewClientRxImpl.builder()
+                            .withMemcached(memcachedClientRx)
+                            .withS3(s3Client)
+                            .withElasticsearch(esClient)
+                            .withTLS3Client(tlS3Client);
+                    return Pair.of(wvClientRx, memcachedClientRx);
+                })
                 .flatMapMaybe(pair -> {
                     WorldviewClientRxImpl.WALRxClientBuilder builder = pair.getLeft();
                     MemcachedClientRxImpl memcachedClientRx = pair.getRight();

@@ -41,7 +41,7 @@ public class TLS3ClientJs {
      * Opensearch. For S3 the data is inserted into specified s3TypeEnum
      * and keyRelative while for Opensearch data is inserted in indexType
      *
-     * @param s3Type                S3 compartment type
+     * @param s3Type                S3 bucket type
      * @param indexType             type of index. Possible values are WRITE_ONCE for non-changing data and
      *                              MUTABLE for updatable data
      * @param keyRelative           message specific suffix string to be appended to keyPrefix
@@ -77,8 +77,6 @@ public class TLS3ClientJs {
                         String keyRelative, JsonObject data, TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         ESIndexTypeEnum enumIndexType = JsS3Type.convertStringIndexValueToEnum(indexType);
-        //usharma make .map(JsPutObjectResponse::fromAwsResponse); to output from AWS
-        // is transformed to tracelink to keep in sync with S3
 
         var result = tls3ClientRx.upsert(
                 s3TypeEnum,
@@ -95,7 +93,7 @@ public class TLS3ClientJs {
      * Opensearch. For S3 the data is inserted into specified s3TypeEnum
      * and keyRelative while for Opensearch data is inserted in indexType
      *
-     * @param s3Type                S3 compartment type
+     * @param s3Type                S3 bucket type
      * @param indexType             type of index. Possible values are WRITE_ONCE for non-changing data and
      *                              MUTABLE for updatable data
      * @param keyRelative           message specific suffix string to be appended to keyPrefix

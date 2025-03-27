@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResultEntry;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
+import org.elasticsearch.action.DocWriteRequest;
 
 import java.util.List;
 
@@ -56,10 +57,25 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
                     jsonObject.put(schemaId, jsonObject.getValue("data"));
                     jsonObject.remove("data");
                     contextLogger.debug("Upsert request paylaod for opensearch: {}", jsonObject.toString());
-                    return elasticsearchClientRx.index(esIndexTypeEnum, List.of(jsonObject.toString()),
-                                    ESApiVersionEnum.V1, true)
+                    ElasticsearchClientRxImpl elasticsearchClientRxImpl =
+                            getElasticsearchClientRxImplInstance(elasticsearchClientRx);
+                    return elasticsearchClientRxImpl.indexInternal(esIndexTypeEnum, List.of(jsonObject.toString()),
+                                     DocWriteRequest.OpType.INDEX, ESApiVersionEnum.V1,true)
                             .flatMap(indexResponse -> Single.just(res));
                 });
 
+    }
+
+    private static ElasticsearchClientRxImpl getElasticsearchClientRxImplInstance(ElasticsearchClientRx
+                                                                                          elasticsearchClientRx) {
+        ElasticsearchClientRxImpl elasticsearchClientRxImpl;
+        if (elasticsearchClientRx instanceof ElasticsearchClientRx) {
+            elasticsearchClientRxImpl = (ElasticsearchClientRxImpl) elasticsearchClientRx;
+        } else {
+            elasticsearchClientRxImpl = null;
+            throw new IllegalStateException("The Elasticsearch Client Impl needs to be passed in "
+                    + "order to index the data into opensearch");
+        }
+        return elasticsearchClientRxImpl;
     }
 }

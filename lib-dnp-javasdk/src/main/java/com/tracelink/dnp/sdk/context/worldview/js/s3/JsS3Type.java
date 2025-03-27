@@ -24,7 +24,7 @@ public class JsS3Type {
     private static final String S3TYPE_FAIL_FORMAT = "Invalid S3Type '%s', expecting one of "
             + Arrays.toString(S3TypeEnum.values());
 
-    private static final String ESTYPE_FAIL_FORMAT = "Invalid S3Type '%s', expecting one of "
+    private static final String ESINDEXTYPE_FAIL_FORMAT = "Invalid S3Type '%s', expecting one of "
             + Arrays.toString(ESIndexTypeEnum.values());
 
     /**
@@ -50,6 +50,7 @@ public class JsS3Type {
         return Try.ofNullable(esIndexTypeEnum)
                 .map(String::toUpperCase)
                 .map(ESIndexTypeEnum::valueOf)
-                .orElseThrow(ex -> new IllegalArgumentException(String.format(ESTYPE_FAIL_FORMAT, esIndexTypeEnum)));
+                .orElseThrow(ex -> new IllegalArgumentException(String.format(ESINDEXTYPE_FAIL_FORMAT,
+                        esIndexTypeEnum)));
     }
 }

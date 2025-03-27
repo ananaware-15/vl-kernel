@@ -51,7 +51,8 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
         String id = jsonObject.getString(ID);
         contextLogger.debug("Upsert request paylaod: {}", jsonObject.toString());
         return s3ClientRx.upsertModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options)
-                .map(putObjectResponse -> new WriteResult(List.of(new WriteResultEntry(id))))
+                .map(putObjectResponse -> new WriteResult(List.of(new WriteResultEntry(id, putObjectResponse.eTag(),
+                        putObjectResponse.versionId()))))
                 .flatMap(res -> {
                     String schemaId = jsonObject.getString("schemaId");
                     jsonObject.put(schemaId, jsonObject.getValue("data"));

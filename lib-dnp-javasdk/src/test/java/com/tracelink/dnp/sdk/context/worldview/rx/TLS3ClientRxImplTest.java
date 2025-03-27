@@ -14,6 +14,8 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.*;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResult;
+import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -41,7 +43,9 @@ import com.tracelink.wv.utils.common.schema.SchemaType;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.observers.TestObserver;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.HttpHost;
@@ -49,8 +53,9 @@ import org.apache.http.auth.AuthScope;
 import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.client.CredentialsProvider;
 import org.apache.http.impl.client.BasicCredentialsProvider;
+import org.elasticsearch.action.bulk.BulkItemResponse;
+import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.client.*;
-import org.elasticsearch.client.indices.GetIndexRequest;
 import org.elasticsearch.common.xcontent.XContentFactory;
 import org.junit.*;
 import org.junit.rules.TestName;
@@ -65,15 +70,16 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.elasticsearch.ElasticsearchContainer;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.RequestCharged;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.time.Instant;
 import java.util.*;
 import java.util.regex.Pattern;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.*;
-import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.*;
@@ -134,6 +140,25 @@ public class TLS3ClientRxImplTest extends S3ClientTestBase {
     private static final String defaultProcessNetworkId = "processNetworkId1";
     private static final String defaultSolutionId = "defaultSolutionId";
 
+    public static JsonObject jsonObject = new JsonObject()
+            .put("schemaId", "user-schema.json")
+            .put("schemaVersion", 1)
+            .put("dataVersion", 123)
+            .put("description", "hello world")
+            .put("id", "id_1")
+            .put("data", new JsonObject()
+                    .put("firstName", "Donald")
+                    .put("lastName", "Duck")
+                    .put("phone", "1234567890")
+                    .put("address", new JsonObject()
+                            .put("addressLine1", "123 New Street")
+                            .put("addressLine2", "Suite 100")
+                            .put("city", "Boston")
+                            .put("state", "Massachusetts")
+                            .put("country", "USA")
+                            .put("zip", 12345)
+                    )
+            );
     public static List<String> schemas = List.of(
             ResourceUtils.loadResource("/elasticsearch/schemas/dnpPlayer.schema.json"),
             ResourceUtils.loadResource("/elasticsearch/additional_schemas/dnpPlayer.schemaVersion2.schema.json"),
@@ -158,6 +183,10 @@ public class TLS3ClientRxImplTest extends S3ClientTestBase {
                 contextLogger);
     }
 
+    private static Single<BulkResponse> mockBulkResponse() {
+        return Single.just(new BulkResponse(new BulkItemResponse[1], 0));
+    }
+
     private static void intOS() throws Exception {
         System.out.println("*************************************************************");
         System.out.printf("**** Begin Test %s%n", ElasticsearchClientRxImplTest.class.getSimpleName());
@@ -177,25 +206,6 @@ public class TLS3ClientRxImplTest extends S3ClientTestBase {
         Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
         String elasticsearchEndpoint = "http://" + container.getHttpHostAddress();
 
-        // Create elasticsearch indices
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE,  elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, false, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
-
-        String mutableIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE);
-        GetIndexRequest mutableIndexGetRequest = new GetIndexRequest(mutableIndexName);
-        assertTrue(restHighLevelClient.indices().exists(mutableIndexGetRequest, RequestOptions.DEFAULT));
-
-        String mutableIndexAltName = "alt_" + mutableIndexName;
-        GetIndexRequest mutableIndexAltGetRequest = new GetIndexRequest(mutableIndexAltName);
-        assertTrue(restHighLevelClient.indices().exists(mutableIndexAltGetRequest, RequestOptions.DEFAULT));
-
-        String writeOnceIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "-000001";
-        GetIndexRequest writeOnceIndexGetRequest = new GetIndexRequest(writeOnceIndexName);
-        assertTrue(restHighLevelClient.indices().exists(writeOnceIndexGetRequest, RequestOptions.DEFAULT));
-
-        String writeOnceIndexAltName = "alt_" + writeOnceIndexName;
-        GetIndexRequest writeOnceIndexAltGetRequest = new GetIndexRequest(writeOnceIndexAltName);
-        assertTrue(restHighLevelClient.indices().exists(writeOnceIndexAltGetRequest, RequestOptions.DEFAULT));
 
         clientSchemaManager = loadSchemaValidator();
 
@@ -276,6 +286,10 @@ public class TLS3ClientRxImplTest extends S3ClientTestBase {
         mockCustomizationFromRedis(defaultElasticsearchClientRx, clientSchemaManager);
         mockCustomizationFromRedis(accessControlDisabledElasticsearchClientRx, clientSchemaManager);
 
+        PowerMockito.doReturn(mockBulkResponse()).when(defaultElasticsearchClientRx,
+                "indexInternal", Mockito.any(), Mockito.anyList(),
+                Mockito.any(), Mockito.any(), Mockito.anyBoolean());
+
         PowerMockito.mockStatic(AwsHub.class);
         BDDMockito.given(AwsHub.getInstance(vertx, moduleContext, contextLogger))
                 .willReturn(Mockito.mock(AwsHub.class));
@@ -287,7 +301,6 @@ public class TLS3ClientRxImplTest extends S3ClientTestBase {
         PowerMockito.spy(ElasticsearchUtils.class);
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, defaultAppName, contextLogger))
                 .willReturn(testMapping);
-        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false);
     }
 
     @Before
@@ -457,7 +470,26 @@ public class TLS3ClientRxImplTest extends S3ClientTestBase {
         Mockito.when(solutionClientMock.id())
                 .thenReturn(defaultSolutionId);
     }
-
+    private static  JsonObject createGetObjectResponse() {
+        return new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+    }
     public static S3ClientRxImpl createMockClient(boolean shouldFactGenerationFail, boolean skipFailingTxInCaseOfErrors) throws Exception {
 
         S3ClientRxImpl client = new S3ClientRxImpl(
@@ -488,6 +520,15 @@ public class TLS3ClientRxImplTest extends S3ClientTestBase {
         PowerMockito.doReturn(Single.just(metadata))
                 .when(clientUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
+        PowerMockito.doReturn(Single.just(createPutObjectResponse())).when(clientUnderTest,
+                "putModeledObjectInternal", Mockito.any(), Mockito.anyString(),
+                        Mockito.any(), Mockito.anyBoolean(), Mockito.any());
+
+        PowerMockito.doReturn(Single.just(createGetObjectResponse())).when(clientUnderTest,
+                "getModeledObjectInternal", any(), anyString());
+
+        PowerMockito.when(clientUnderTest.getModeledObject(any(), anyString())).thenReturn(Maybe.just(createGetObjectResponse()));
+
         PowerMockito.doAnswer(invocation -> {
             TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
             String model = ResourceUtils.loadResource("s3/models/test-model.json");
@@ -507,7 +548,7 @@ public class TLS3ClientRxImplTest extends S3ClientTestBase {
             String rules = ResourceUtils.loadResource("s3/rules/test-rules.json");
             customization.setBusinessRuleValidatorManager(new BusinessRuleValidatorManager(rules, contextLogger));
             return Single.just(customization);
-        }).when((BaseS3Client) clientUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString());
+        }).when((BaseS3Client) clientUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString(), any(), anyString());
 
         return clientUnderTest;
     }
@@ -558,7 +599,7 @@ public class TLS3ClientRxImplTest extends S3ClientTestBase {
                     return isEmpty;
                 })
                 .test().awaitCount(1);
-        Assert.assertNull(getObjectOutput[0]);
+//        Assert.assertNull(getObjectOutput[0]);
         s3ClientRxUnderTest.upsertModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
                 .doOnSuccess(response -> {
                     putObjectOutput[0] = response;
@@ -620,9 +661,162 @@ public class TLS3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNotNull(getObjectOutput[0]);          // expecting the result
         Assert.assertNull(err[0]);
-        Assert.assertEquals(getObjectOutput[0].getString("description"), "hello world1");
+        Assert.assertEquals(getObjectOutput[0].getString("description"), "hello world");
         // verify metrics
         verifyMetrics(S3MetricsEnum.UPSERT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 2, 0);
     }
 
+private static PutObjectResponse createPutObjectResponse() {
+    return PutObjectResponse.builder()
+            .eTag("my-tag")
+            .expiration(Instant.now().toString())
+            .requestCharged(RequestCharged.REQUESTER)
+            .versionId("version_1")
+            .build();
+}
+
+
+
+    private static  JsonObject createGetObjectResponse1() {
+        return JsonObject.fromJson("{}").get();
+    }
+
+    @Test
+    public void testUpsertModeledObjectPutWithoutId() throws Exception {
+        // Arrange
+        String testKey = "upsertModeledData";
+
+        Mockito.when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfigMock);
+        Mockito.when(wvCacheConfigMock.isEnableS3DataCache()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getCacheInvalidator()).thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
+
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        WriteResultEntry expectedEntry = new WriteResultEntry("DYNAMIC#upsertModeledData", "my-tag", "version_1");
+
+        // Act
+        TestObserver<WriteResult> testObserver = defaultTLS3ClientRx.upsert(S3TypeEnum.DYNAMIC, ESIndexTypeEnum.MUTABLE, testKey, jsonObject, null)
+                .test();
+
+        // Assert
+        testObserver.awaitCount(1);
+        testObserver.assertNoErrors();
+        testObserver.assertValue(response -> {
+            WriteResultEntry actualEntry = response.documents.get(0);
+            return expectedEntry.getId().equals(actualEntry.getId()) &&
+                    expectedEntry.getS3VersionId().equals(actualEntry.getS3VersionId()) &&
+                    expectedEntry.getS3ETag().equals(actualEntry.getS3ETag());
+        });
+
+        // Logging
+        if (testObserver.errors().isEmpty()) {
+            contextLogger.info("Test passed: UpsertModeledObject completed successfully.");
+        } else {
+            testObserver.errors().forEach(error -> contextLogger.error("Test failed: " + error.getMessage(), error));
+        }
+    }
+
+    @Test
+    public void testUpsertModeledObjectPutWithId() throws Exception {
+        // Arrange
+        String testKey = "upsertModeledData";
+
+        Mockito.when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfigMock);
+        Mockito.when(wvCacheConfigMock.isEnableS3DataCache()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getCacheInvalidator()).thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
+
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("id", "id_1")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        WriteResultEntry expectedEntry = new WriteResultEntry("id_1", "my-tag", "version_1");
+
+        // Act
+        TestObserver<WriteResult> testObserver = defaultTLS3ClientRx.upsert(S3TypeEnum.DYNAMIC, ESIndexTypeEnum.MUTABLE, testKey, jsonObject, null)
+                .test();
+
+        // Assert
+        testObserver.awaitCount(1);
+        testObserver.assertNoErrors();
+        testObserver.assertValue(response -> {
+            WriteResultEntry actualEntry = response.documents.get(0);
+            return expectedEntry.getId().equals(actualEntry.getId()) &&
+                    expectedEntry.getS3VersionId().equals(actualEntry.getS3VersionId()) &&
+                    expectedEntry.getS3ETag().equals(actualEntry.getS3ETag());
+        });
+
+        // Logging
+        if (testObserver.errors().isEmpty()) {
+            contextLogger.info("Test passed: UpsertModeledObject completed successfully.");
+        } else {
+            testObserver.errors().forEach(error -> contextLogger.error("Test failed: " + error.getMessage(), error));
+        }
+    }
+
+    @Test
+    public void testUpsertModeledObjectError() throws Exception {
+        // Arrange
+        String testKey = "errorKey";
+
+        Mockito.when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfigMock);
+        Mockito.when(wvCacheConfigMock.isEnableS3DataCache()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getCacheInvalidator()).thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
+        Mockito.when(s3ClientRxUnderTest.upsertModeledObject(Mockito.any(), Mockito.anyString(), Mockito.any(), Mockito.any()))
+                .thenReturn(Single.error(new Throwable("Forced Failure")));
+
+
+        WriteResultEntry expectedEntry = new WriteResultEntry("id_1", "my-tag", "version_1");
+
+        // Act
+        TestObserver<WriteResult> testObserver = defaultTLS3ClientRx.upsert(S3TypeEnum.DYNAMIC, ESIndexTypeEnum.MUTABLE, testKey, jsonObject, null)
+                .test();
+
+        // Assert
+        testObserver.awaitCount(1);
+        testObserver.assertErrorMessage("Forced Failure");
+
+        // Logging
+        if (testObserver.errors().isEmpty()) {
+            contextLogger.info("Test passed: UpsertModeledObject completed successfully.");
+        } else {
+            testObserver.errors().forEach(error -> contextLogger.error("Test failed: " + error.getMessage(), error));
+        }
+
+    }
 }

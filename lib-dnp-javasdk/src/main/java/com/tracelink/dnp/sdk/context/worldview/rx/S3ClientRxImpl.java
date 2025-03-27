@@ -1195,16 +1195,18 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         .flatMap(authorizedJsonObject ->
                                 putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
                                 true, objectFromStore)))
-                .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
-                        () -> updateModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options),
-                        () -> {
-                            if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
-                                return Single.error(keyRelativeNotFoundException(keyRelative));
-                            }
-                            contextLogger.error("Error in putModeledObject: {}", ex.getMessage(), ex);
-                            return Single.error(ex);
-                        },
-                        Single.class));
+                .onErrorResumeNext(ex -> {
+                    if (ex instanceof NotFoundException) {
+                        s3FileToBeCheckedOnOldPath.remove(keyRelative);
+                        initializeDataVersionForCreate(jsonObject, s3Options);
+                        return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
+                                WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
+                                .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum,
+                                        keyRelative, jsonObject, false, null));
+                    }
+                    contextLogger.error("Error in updateModeledObject: {}", ex.getMessage(), ex);
+                    return Single.error(ex);
+                });
     }
 
     /**
@@ -1810,7 +1812,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .map(getObjectResponse -> S3Utils.convertGetResponseToJsonObject(contextLogger, getObjectResponse));
     }
 
-    private Single<JsonObject> getModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+    Single<JsonObject> getModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
         return getModeledObjectInternal(s3TypeEnum, keyRelative, null);
     }
 
@@ -1834,7 +1836,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @param update      update
      * @return PutObjectResponse
      */
-    private Single<PutObjectResponse> putModeledObjectInternal(
+    Single<PutObjectResponse> putModeledObjectInternal(
             S3TypeEnum s3TypeEnum,
             String keyRelative,
             JsonObject originalJsonObject,
@@ -2960,18 +2962,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 keyRelative,
                 cacheKeyForOptimisticLocking)
                 .andThen(updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options))
-                .onErrorResumeNext(ex ->  {
-                    if (ex instanceof NotFoundException) {
-                        s3FileToBeCheckedOnOldPath.remove(keyRelative);
-                        initializeDataVersionForCreate(jsonObject, s3Options);
-                        return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
-                                WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
-                                .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum,
-                                        keyRelative, jsonObject, false, null));
-                    }
-                    contextLogger.error("Error in upsertModeledObject: {}", ex.getMessage(), ex);
-                    return Single.error(ex);
-                })
                 .delay(OPTIMISTIC_LOCK_INVALIDATION_DELAY_MS, TimeUnit.MILLISECONDS)
                 .doFinally(() -> {
                     if (s3Options != null

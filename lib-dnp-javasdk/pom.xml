@@ -193,7 +193,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-dnp-polyglot</artifactId>
-            <version>1.13.0</version>
+            <version>1.14.0-integration-TL-68545-SNAPSHOT</version>
         </dependency>
 
         <dependency>

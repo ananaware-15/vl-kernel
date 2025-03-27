@@ -467,7 +467,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 .withDefaultNumberOfProcessors(25)
                 .withWorkQueuePollingDelayMs(500)
                 .withProcessorPollingDelayMs(500)
-                .withWaitCycleInterval(5000);
+                .withWaitCycleInterval(5000)
+                .withClassificationType("SIMPLE");
         messagePipelineConfig.setParallelConsumer(parallelConsumerConfig);
 
         PartitionQueueManager partitionQueueManager = mock(PartitionQueueManager.class);

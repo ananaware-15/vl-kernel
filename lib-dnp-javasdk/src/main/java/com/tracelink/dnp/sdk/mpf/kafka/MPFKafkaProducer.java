@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.ContainerMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SizeBasedWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -226,6 +227,8 @@ public class MPFKafkaProducer implements TLKafkaProducer {
                                                  DistributionSummary recordSize,
                                                  Timer sendTimer) {
         KafkaProducerRecord<Object, String> record = kafkaOutboundMessageWrapper.toProducerRecord();
+        record.addHeader(SizeBasedWorkQueueManager.MPF_TOTAL_MESSAGE_SIZE_HEADER,
+                String.valueOf(kafkaOutboundMessageWrapper.getTotalMessageSize()));
         recordSize.record(record.value().getBytes(StandardCharsets.UTF_8).length);
         Timer.Sample sample = Timer.start();
         String partitionGroupName = kafkaOutboundMessageWrapper.getPartitionGroupConfiguration()

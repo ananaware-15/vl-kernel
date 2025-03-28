@@ -1196,7 +1196,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
                                 true, objectFromStore)))
                 .onErrorResumeNext(ex -> {
-                    if (ex instanceof NotFoundException) {
+                    if (ex instanceof NoSuchKeyException) {
                         s3FileToBeCheckedOnOldPath.remove(keyRelative);
                         initializeDataVersionForCreate(jsonObject, s3Options);
                         return authorizeByS3ClientOwner(jsonObject, new JsonObject(),

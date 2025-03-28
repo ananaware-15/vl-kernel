@@ -1195,6 +1195,52 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         .flatMap(authorizedJsonObject ->
                                 putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
                                 true, objectFromStore)))
+                .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
+                        () -> updateModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options),
+                        () -> {
+                            if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+                                return Single.error(keyRelativeNotFoundException(keyRelative));
+                            }
+                            contextLogger.error("Error in putModeledObject: {}", ex.getMessage(), ex);
+                            return Single.error(ex);
+                        },
+                        Single.class));
+    }
+
+
+    /**
+     * Helper method for update modeled object.
+     *
+     * @param s3TypeEnum s3TypeEnum
+     * @param keyRelative keyRelative
+     * @param jsonObject jsonObject
+     * @param s3Options s3Options
+     * @return jsonObject
+     */
+    private Single<PutObjectResponse> upsertModeledObjectHelper(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                                JsonObject jsonObject, S3Options s3Options) {
+        return getObjectMetadata(s3TypeEnum, keyRelative)
+                .map(metadata -> {
+                    boolean hasAccess = hasAccess(keyRelative, metadata, true);
+                    if (!hasAccess) {
+                        throw accessDeniedException();
+                    }
+                    String schemaId = getSchemaIdFromJsonObject(jsonObject);
+                    int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+                    isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadata);
+                    if (s3Options != null
+                            && s3Options.getEnableOptimisticLocking()) {
+                        return validateDataVersionForOptimisticLocking(keyRelative, jsonObject,
+                                metadata);
+                    }
+                    return metadata;
+                })
+                .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
+                .flatMap(objectFromStore -> authorizeByS3ClientOwner(jsonObject, objectFromStore,
+                        WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
+                        .flatMap(authorizedJsonObject ->
+                                putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
+                                        true, objectFromStore)))
                 .onErrorResumeNext(ex -> {
                     if (ex instanceof NoSuchKeyException) {
                         s3FileToBeCheckedOnOldPath.remove(keyRelative);
@@ -1204,7 +1250,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum,
                                         keyRelative, jsonObject, false, null));
                     }
-                    contextLogger.error("Error in updateModeledObject: {}", ex.getMessage(), ex);
+                    contextLogger.error("Error in upsertModeledObject: {}", ex.getMessage(), ex);
                     return Single.error(ex);
                 });
     }
@@ -2961,7 +3007,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 s3TypeEnum,
                 keyRelative,
                 cacheKeyForOptimisticLocking)
-                .andThen(updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options))
+                .andThen(upsertModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options))
                 .delay(OPTIMISTIC_LOCK_INVALIDATION_DELAY_MS, TimeUnit.MILLISECONDS)
                 .doFinally(() -> {
                     if (s3Options != null

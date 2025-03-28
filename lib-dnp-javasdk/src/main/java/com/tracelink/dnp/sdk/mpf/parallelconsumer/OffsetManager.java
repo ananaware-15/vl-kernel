@@ -153,6 +153,8 @@ public class OffsetManager {
                                 List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, consumerGroupName)))
                                 .record(commitSize);
                     });
+        } else {
+            logger.debug(() -> "No offsets to commit");
         }
         return Completable.complete();
     }
@@ -225,11 +227,11 @@ public class OffsetManager {
      */
     private synchronized void setCommitTimer(long intervalMs) {
         if (timerIsSet.compareAndSet(false, true)) {
-            vertx.setTimer(intervalMs, id -> {
-                isConsumerRestarting.set(false);
-                kafkaPollingTimerId = id;
-                commitToKafkaIfNeeded();
+            logger.debug(() -> "Setting commit timer for " + intervalMs + " ms");
+            kafkaPollingTimerId = vertx.setTimer(intervalMs, id -> {
                 timerIsSet.set(false);
+                isConsumerRestarting.set(false);
+                commitToKafkaIfNeeded();
             });
         }
     }

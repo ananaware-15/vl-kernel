@@ -400,7 +400,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.77.0-CB-PR-315-DRAFT-SNAPSHOT</version>
+            <version>5.77.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

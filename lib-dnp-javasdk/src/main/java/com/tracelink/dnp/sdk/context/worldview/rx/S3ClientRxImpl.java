@@ -1247,7 +1247,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         s3FileToBeCheckedOnOldPath.remove(keyRelative);
                         initializeDataVersionForCreate(jsonObject, s3Options);
                         return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
-                                true, null);
+                                false, null);
                     }
                 });
 

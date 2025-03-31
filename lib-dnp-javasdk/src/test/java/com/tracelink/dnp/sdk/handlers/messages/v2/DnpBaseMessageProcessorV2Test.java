@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -21,6 +21,8 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -31,6 +33,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpNotificationProcessorRxV
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.TestMpfMessageV2;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
@@ -75,6 +78,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGION_PROCESSOR_MESSAGE_COUNT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
@@ -104,7 +108,6 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     private TLMessagePipelineManager pipelineManager;
     private DnpNotificationProcessorRxV2 processor;
     private final DnpContextRx context = mock(DnpContextRx.class);
-    private static TranslateClient translate;
     private MPFS3Helper mpfs3Helper;
 
     @Before
@@ -129,7 +132,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         when(pipelineManager.getContextLogger()).thenReturn(contextLogger);
         processor = createProcessor(new MessageHandlerV2());
         initTLBuilderMock(context, intermediateMessageV2);
-        translate = mock(TranslateClient.class);
+        TranslateClient translate = mock(TranslateClient.class);
         when(context.translate()).thenReturn(translate);
         PowerMockito.mockStatic(MultiRegionMessageUtils.class, CALLS_REAL_METHODS);
         PowerMockito.mockStatic(NotificationMessageUtils.class);
@@ -212,10 +215,53 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testGetHandlerExecutionTimeout() {
+        int msInMin = 60 * 1000;
+        when(pipelineManager.getMessagePipelines()).thenReturn(List.of());
+        assertEquals(msInMin * MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT,
+                processor.getHandlerExecutionTimeout());
+
+        TLMessagePipeline pipeline = mock(TLMessagePipeline.class);
+        when(pipelineManager.getMessagePipelines()).thenReturn(List.of(pipeline));
+        when(pipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                .withMaxMessageProcessingTimeInMins(2));
+        assertEquals(msInMin * 2, processor.getHandlerExecutionTimeout());
+        when(pipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                .withMaxMessageProcessingTimeInMins(2)
+                .withIsParallelConsumerEnabled(false)
+                .withParallelConsumer(new ParallelConsumer()
+                        .withMaxMessageProcessingTimeInMins(4)));
+        assertEquals(msInMin * 2, processor.getHandlerExecutionTimeout());
+        when(pipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                .withMaxMessageProcessingTimeInMins(2)
+                .withIsParallelConsumerEnabled(true));
+        assertEquals(msInMin * 2, processor.getHandlerExecutionTimeout());
+        when(pipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                .withMaxMessageProcessingTimeInMins(2)
+                .withIsParallelConsumerEnabled(true)
+                .withParallelConsumer(new ParallelConsumer()));
+        assertEquals(msInMin * MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT,
+                processor.getHandlerExecutionTimeout());
+        when(pipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                .withMaxMessageProcessingTimeInMins(2)
+                .withIsParallelConsumerEnabled(true)
+                .withParallelConsumer(new ParallelConsumer()
+                        .withMaxMessageProcessingTimeInMins(4)));
+        assertEquals(msInMin * 4, processor.getHandlerExecutionTimeout());
+
+        TLMessagePipeline pipeline2 = mock(TLMessagePipeline.class);
+        when(pipelineManager.getMessagePipelines()).thenReturn(List.of(pipeline, pipeline2));
+        when(pipeline2.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                .withMaxMessageProcessingTimeInMins(6));
+        assertEquals(msInMin * 6, processor.getHandlerExecutionTimeout());
+    }
+
+    @Test
     public void testFormatTimeoutErrorRx() {
         processor.formatTimeoutError(new TimeoutException())
                 .test()
-                .assertFailureAndMessage(TimeoutException.class, String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
+                .assertError(TimeoutException.class)
+                .assertErrorMessage(String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
                         MessageHandlerV2.class.getSimpleName()));
     }
 
@@ -224,7 +270,8 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         DnpNotificationProcessorRxV2 processor = createJsProcessor(new MessageHandlerV2());
         processor.formatTimeoutError(new TimeoutException())
                 .test()
-                .assertFailureAndMessage(TimeoutException.class, String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
+                .assertError(TimeoutException.class)
+                .assertErrorMessage(String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
                         "/js/handler.js"));
     }
 

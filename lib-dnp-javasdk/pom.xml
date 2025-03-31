@@ -239,7 +239,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.41.0</version>
+            <version>1.42.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -400,7 +400,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.76.0</version>
+            <version>5.77.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

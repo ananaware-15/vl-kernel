@@ -13,6 +13,8 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.reactivex.Completable;
+import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Handler;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
@@ -27,6 +29,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -55,6 +58,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -63,6 +67,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.spy;
 import static org.powermock.api.mockito.PowerMockito.verifyPrivate;
+import static org.powermock.api.support.membermodification.MemberMatcher.method;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -307,6 +312,8 @@ public class OffsetManagerTest {
 
     @Test
     public void testCommitToKafkaIfNeededCalledPeriodically() {
+        RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
+
         OffsetManager spiedOffsetManager = spy(offsetManager);
 
         // Capture the timer handler
@@ -524,5 +531,31 @@ public class OffsetManagerTest {
         } catch (IllegalArgumentException e) {
             assertEquals(OffsetManager.RECREATE_CONSUMER_RUNNABLE_IS_NULL, e.getMessage());
         }
+    }
+
+    @Test
+    public void testSetCommitTimerRaceCondition() throws Exception {
+        OffsetManager spy = spy(offsetManager);
+
+        TopicPartition tp1 = new TopicPartition("topic1", 0);
+        TopicPartition tp2 = new TopicPartition("topic2", 1);
+        Whitebox.setInternalState(spy, "offsetTracker", new ConcurrentHashMap<TopicPartition, Long>() {{
+            put(tp1, 100L);
+            put(tp2, 200L);
+        }});
+        Whitebox.setInternalState(spy, "timerIsSet", new AtomicBoolean(false));
+
+        PowerMockito.when(spy, method(OffsetManager.class, "commitToKafkaIfNeeded"))
+                .withNoArguments()
+                .thenAnswer(invocation -> {
+                    assertFalse(((AtomicBoolean) Whitebox.getInternalState(spy, "timerIsSet")).get());
+                    return null;
+                });
+
+        Whitebox.invokeMethod(spy, "setCommitTimer", 100L);
+
+        ArgumentCaptor<Handler<Long>> handlerCaptor = ArgumentCaptor.forClass(Handler.class);
+        verify(vertx, atLeastOnce()).setTimer(anyLong(), handlerCaptor.capture());
+        handlerCaptor.getValue().handle(1234L);
     }
 }

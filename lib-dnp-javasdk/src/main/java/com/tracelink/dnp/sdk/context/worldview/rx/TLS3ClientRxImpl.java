@@ -67,8 +67,8 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
 
     }
 
-    private static ElasticsearchClientRxImpl getElasticsearchClientRxImplInstance(ElasticsearchClientRx
-                                                                                          elasticsearchClientRx) {
+    static ElasticsearchClientRxImpl getElasticsearchClientRxImplInstance(ElasticsearchClientRx
+                                                                                  elasticsearchClientRx) {
         ElasticsearchClientRxImpl elasticsearchClientRxImpl;
         if (elasticsearchClientRx instanceof ElasticsearchClientRx) {
             elasticsearchClientRxImpl = (ElasticsearchClientRxImpl) elasticsearchClientRx;

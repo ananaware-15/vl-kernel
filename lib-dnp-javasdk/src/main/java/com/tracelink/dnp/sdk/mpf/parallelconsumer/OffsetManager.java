@@ -124,8 +124,7 @@ public class OffsetManager {
             logger.info("Commit of offset {} for partition {} to Kafka will be skipped because the partition has"
                     + " been revoked. Offset will be committed to Redis", offsetToCommit, topicPartition);
             // TODO TL-60842 release lock for partition
-            commitLatestOffsetsToRedis()
-                    .doOnEvent(this::handleCompletedRedisCommit)
+            commitOffsetToRedis(topicPartition, offsetToCommit)
                     .subscribeOn(Schedulers.io()).subscribe();
         } else {
             Long currentOffset = offsetTracker.computeIfAbsent(topicPartition, tp -> 0L);
@@ -155,7 +154,7 @@ public class OffsetManager {
         Single.fromCallable(offsetTracker::isEmpty)
                 .flatMapCompletable(offsetTrackerIsEmpty -> offsetTrackerIsEmpty
                         ? Completable.complete()
-                        : commitLatestOffsetsToKafka())
+                        : commitLatestOffsetsToRedis())
                 .doOnEvent(this::handleCompletedRedisCommit)
                 .subscribeOn(Schedulers.io()).subscribe();
     }
@@ -200,7 +199,6 @@ public class OffsetManager {
     private Completable commitLatestOffsetsToRedis() {
         Map<TopicPartition, Long> latestOffsets = Map.copyOf(offsetTracker);
         Map<String, String> offsetMap = latestOffsets.entrySet().stream()
-                .filter(entry -> !isPartitionRevoked(entry.getKey()))
                 .map(entry ->
                         Pair.of(convertPartitionToFieldKey(entry.getKey()), entry.getValue()))
                 .filter(pair ->
@@ -224,6 +222,20 @@ public class OffsetManager {
             logger.debug(() -> "No offsets to commit to Redis");
         }
         return Completable.complete();
+    }
+
+    /**
+     * Commit a specific offset to redis.
+     *
+     * @param partition Partition to commit offset for
+     * @param offset    Offset to commit
+     * @return Completable
+     */
+    private Completable commitOffsetToRedis(TopicPartition partition, Long offset) {
+        return MPFRedisClient.getInstance().rxSetMultipleHashFields(offsetHashKey,
+                Map.of(convertPartitionToFieldKey(partition), offset.toString()))
+                .doOnComplete(() -> logger.info("Committed offset of {} for topicPartition {} to Redis",
+                        offset, partition));
     }
 
     /**
@@ -290,7 +302,6 @@ public class OffsetManager {
     private void setCommitTimerAfterRecreate() {
         isConsumerRestarting.set(true);
         setKafkaCommitTimer(kafkaCommitIntervalMs * 3);
-//        setRedisCommitTimer(); is this needed?
     }
 
     private void setKafkaCommitTimer() {
@@ -429,7 +440,8 @@ public class OffsetManager {
             if (Objects.nonNull(kafkaPollingTimerId)) {
                 vertx.cancelTimer(kafkaPollingTimerId);
             }
-        }).andThen(commitLatestOffsetsToKafka())
+        }).andThen(Completable.defer(() -> Completable.mergeDelayError(List.of(commitLatestOffsetsToKafka(),
+                        commitLatestOffsetsToRedis()))))
                 .andThen(Completable.defer(mpfKafkaClient::closeKafkaConsumer).onErrorComplete(err -> {
                     if (err instanceof WakeupException) {
                         logger.warn("Ignoring wakeup exception during parallel consumer shutdown", err);

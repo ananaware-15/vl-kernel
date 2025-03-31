@@ -9,10 +9,12 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.redis.MPFRedisClient;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
@@ -37,6 +39,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import javax.naming.ServiceUnavailableException;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -49,6 +52,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_REDIS_COMMIT_SIZE;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
@@ -58,6 +62,7 @@ import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doNothing;
@@ -66,15 +71,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.spy;
-import static org.powermock.api.mockito.PowerMockito.verifyPrivate;
 import static org.powermock.api.support.membermodification.MemberMatcher.method;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({OffsetManager.class})
+@PrepareForTest({OffsetManager.class, MPFRedisClient.class})
 public class OffsetManagerTest {
 
     private ContextLogger contextLogger;
@@ -85,6 +90,8 @@ public class OffsetManagerTest {
     private Vertx vertx;
     private final ArgumentCaptor<Map<TopicPartition, OffsetAndMetadata>> commitCaptor = ArgumentCaptor.forClass(Map.class);
     private final String consumerGroupName = "dummyConsumerGroup";
+    private final String OFFSET_HASH_KEY = "MPF-OFFSETS:" + consumerGroupName;
+    private MPFRedisClient mpfRedisClient;
 
 
     @BeforeClass
@@ -111,15 +118,26 @@ public class OffsetManagerTest {
         when(mpfKafkaClient.commitOffsets(commitCaptor.capture())).thenReturn(Completable.complete());
         when(mpfKafkaClient.closeKafkaConsumer()).thenReturn(Completable.complete());
         offsetManager = new OffsetManager(vertx, new ParallelConsumer()
+                .withRedisCommitIntervalMessages(5)
+                .withRedisCommitIntervalMs(500)
                 .withKafkaCommitIntervalMessages(50)
                 .withKafkaCommitIntervalMs(1000), mpfKafkaClient, metricRegistry, consumerGroupName, contextLogger);
         offsetManager.init(() -> {});
         verify(vertx).setTimer(eq(1000L), any());
+        verify(vertx).setTimer(eq(500L), any());
 
         summary = mock(DistributionSummary.class);
         doNothing().when(summary).record(anyDouble());
         when(metricRegistry.summary(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE), anyList()))
                 .thenReturn(summary);
+        when(metricRegistry.summary(any(Class.class), eq(PC_REDIS_COMMIT_SIZE), anyList()))
+                .thenReturn(summary);
+
+        mpfRedisClient = mock(MPFRedisClient.class);
+        when(mpfRedisClient.rxSetMultipleHashFields(anyString(), anyMap())).thenReturn(Completable.complete());
+        when(mpfRedisClient.rxGetMultiHashFieldValue(anyString(), anyList())).thenReturn(Single.just(Collections.emptyMap()));
+        mockStatic(MPFRedisClient.class);
+        when(MPFRedisClient.getInstance()).thenReturn(mpfRedisClient);
     }
 
     @Test
@@ -138,6 +156,9 @@ public class OffsetManagerTest {
         offsetTrackerField.setAccessible(true);
         Map<TopicPartition, Long> offsetTracker = (Map<TopicPartition, Long>) offsetTrackerField.get(offsetManager);
         assertFalse(offsetTracker.containsKey(topicPartition));
+        verify(mpfKafkaClient, never()).commitOffsets(anyMap());
+        verify(mpfRedisClient).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY),
+                eq(Map.of("test-topic:0", "11")));
     }
 
     @Test
@@ -230,6 +251,7 @@ public class OffsetManagerTest {
         verify(vertx).cancelTimer(anyLong());
         verify(mpfKafkaClient).commitOffsets(anyMap());
         verify(mpfKafkaClient).closeKafkaConsumer();
+        verify(mpfRedisClient).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY), eq(Map.of("topic1:0", "11")));
     }
 
     @Test
@@ -272,6 +294,8 @@ public class OffsetManagerTest {
     public void testCommitFailureThreshold() {
         when(mpfKafkaClient.commitOffsets(anyMap())).thenReturn(Completable.error(new KafkaException()));
         offsetManager = new OffsetManager(vertx, new ParallelConsumer()
+                .withRedisCommitIntervalMessages(5)
+                .withRedisCommitIntervalMs(2000)
                 .withKafkaCommitIntervalMessages(1)
                 .withKafkaCommitIntervalMs(10000), mpfKafkaClient, metricRegistry, consumerGroupName, contextLogger);
         AtomicBoolean invoked = new AtomicBoolean(false);
@@ -297,6 +321,8 @@ public class OffsetManagerTest {
     public void testCommitFailureWakeupException() {
         when(mpfKafkaClient.commitOffsets(anyMap())).thenReturn(Completable.error(new WakeupException()));
         offsetManager = new OffsetManager(vertx, new ParallelConsumer()
+                .withRedisCommitIntervalMs(2000)
+                .withRedisCommitIntervalMessages(5)
                 .withKafkaCommitIntervalMessages(1)
                 .withKafkaCommitIntervalMs(10000), mpfKafkaClient, metricRegistry, consumerGroupName, contextLogger);
         offsetManager.onCompletedProcessing(getConsumerRecord("topic", 0, 1));
@@ -344,6 +370,54 @@ public class OffsetManagerTest {
     }
 
     @Test
+    public void testCommitToRedisIfNeededCalledPeriodically() {
+        OffsetManager spiedOffsetManager = spy(offsetManager);
+
+        // Capture the timer handler
+        ArgumentCaptor<Handler<Long>> timerHandlerCaptor = ArgumentCaptor.forClass(Handler.class);
+        verify(vertx).setTimer(eq(500L), timerHandlerCaptor.capture());
+        Handler<Long> timerHandler = timerHandlerCaptor.getValue();
+
+        // Simulate timer firing twice
+        timerHandler.handle(1L);
+
+        TestUtils.sleep(1000);
+
+        spiedOffsetManager.onCompletedProcessing(getConsumerRecord("topic", 2));
+
+        timerHandler.handle(2L);
+
+        TestUtils.sleep(1500);
+
+        verify(mpfRedisClient).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY), eq(Map.of("topic:2", "1")));
+        verify(metricRegistry).summary(any(Class.class), eq(PC_REDIS_COMMIT_SIZE), anyList());
+
+        // Verify that the timer was set up again after each call
+        verify(vertx, times(3)).setTimer(eq(500L), any());
+    }
+
+    @Test
+    public void testCommitToRedisException() {
+        when(mpfRedisClient.rxSetMultipleHashFields(anyString(), anyMap()))
+                .thenReturn(Completable.error(new ServiceUnavailableException()));
+        ContextLogger sspiedLogger = spy(contextLogger);
+        offsetManager = new OffsetManager(vertx, new ParallelConsumer()
+                .withRedisCommitIntervalMs(2000)
+                .withRedisCommitIntervalMessages(1)
+                .withKafkaCommitIntervalMessages(10)
+                .withKafkaCommitIntervalMs(10000), mpfKafkaClient, metricRegistry, consumerGroupName, sspiedLogger);
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic", 0, 1));
+        offsetManager.init(() -> {});
+        Whitebox.setInternalState(offsetManager, "redisPollingTimerId", 1234L, OffsetManager.class);
+
+        TestUtils.sleep(100);
+        verify(mpfRedisClient).rxSetMultipleHashFields(anyString(), anyMap());
+        verify(metricRegistry, never()).summary(any(Class.class), eq(PC_REDIS_COMMIT_SIZE), anyList());
+        verify(sspiedLogger).error(eq("Error occurred during Redis commit."), any(Throwable.class));
+        verify(vertx).setTimer(eq(2000L), any(Handler.class));
+    }
+
+    @Test
     public void testOnCompletedProcessingHandlesMultipleRecordsForSameTopicPartition() {
         KafkaConsumerRecord<String, String> record1 = getConsumerRecord("topic1", 0, 10);
         KafkaConsumerRecord<String, String> record2 = getConsumerRecord("topic1", 0, 15);
@@ -368,20 +442,27 @@ public class OffsetManagerTest {
             put(tp1, 100L);
             put(tp2, 200L);
         }});
-        Whitebox.setInternalState(offsetManager, "committedOffsets", new ConcurrentHashMap<TopicPartition, Long>() {{
+        Whitebox.setInternalState(offsetManager, "kafkaCommittedOffsets", new ConcurrentHashMap<TopicPartition, Long>() {{
             put(tp1, 100L);
             put(tp2, 200L);
         }});
+        Whitebox.setInternalState(offsetManager, "redisCommittedOffsets", new ConcurrentHashMap<String, Long>() {{
+            put("topic1:0", 100L);
+            put("topic2:1", 200L);
+        }});
 
-        // Call the method under test
+        // Call the methods under test
         Whitebox.invokeMethod(offsetManager, "commitToKafkaIfNeeded");
+        Whitebox.invokeMethod(offsetManager, "commitToRedisIfNeeded");
 
         // Verify that no commit was made
         verify(mpfKafkaClient, never()).commitOffsets(anyMap());
         verify(metricRegistry, never()).summary(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE), anyList());
-
-        // Verify that the timer was set again
+        verify(mpfRedisClient, never()).rxSetMultipleHashFields(anyString(), anyMap());
+        verify(metricRegistry, never()).summary(any(Class.class), eq(PC_REDIS_COMMIT_SIZE), anyList());
+        // Verify that the timers were set again
         verify(vertx).setTimer(eq(1000L), any());
+        verify(vertx).setTimer(eq(500L), any());
     }
 
     @Test
@@ -397,12 +478,14 @@ public class OffsetManagerTest {
 
         // Simulate empty committed offsets
         Map<TopicPartition, Long> committedOffsetsMock = new ConcurrentHashMap<>();
-        Whitebox.setInternalState(offsetManager, "committedOffsets", committedOffsetsMock);
+        Whitebox.setInternalState(offsetManager, "kafkaCommittedOffsets", committedOffsetsMock);
+        Whitebox.setInternalState(offsetManager, "redisCommittedOffsets", new ConcurrentHashMap<>());
         int commitSize = 34;
         Whitebox.setInternalState(offsetManager, "kafkaMessageBufferSize", new AtomicInteger(commitSize));
 
-        // Call the method under test
+        // Call the methods under test
         Whitebox.invokeMethod(offsetManager, "commitToKafkaIfNeeded");
+        Whitebox.invokeMethod(offsetManager, "commitToRedisIfNeeded");
 
         // Wait for async operations to complete
         TestUtils.sleep(1000);
@@ -415,9 +498,10 @@ public class OffsetManagerTest {
         verify(summary).record(eq(Double.valueOf(commitSize)));
         assertEquals(100L, commitMap.get(tp1).getOffset());
         assertEquals(200L, commitMap.get(tp2).getOffset());
+        verify(mpfRedisClient).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY), eq(Map.of("topic1:0", "100", "topic2:1", "200")));
 
         // Verify committedOffsets were updated
-        Map<TopicPartition, Long> updatedCommittedOffsets = Whitebox.getInternalState(offsetManager, "committedOffsets");
+        Map<TopicPartition, Long> updatedCommittedOffsets = Whitebox.getInternalState(offsetManager, "kafkaCommittedOffsets");
         assertEquals(2, updatedCommittedOffsets.size());
         assertEquals(100L, updatedCommittedOffsets.get(tp1).longValue());
         assertEquals(200L, updatedCommittedOffsets.get(tp2).longValue());
@@ -442,7 +526,7 @@ public class OffsetManagerTest {
             return Completable.complete();
         });
 
-        Whitebox.setInternalState(offsetManager, "timerIsSet", new AtomicBoolean(false));
+        Whitebox.setInternalState(offsetManager, "kafkaTimerIsSet", new AtomicBoolean(false));
         // Trigger commit
         Whitebox.invokeMethod(offsetManager, "commitToKafkaIfNeeded");
 
@@ -462,7 +546,7 @@ public class OffsetManagerTest {
         assertEquals(251L, updatedOffsetTracker.get(tp2).longValue());
 
         // Verify committedOffsets were updated after the commit
-        Map<TopicPartition, Long> updatedCommittedOffsets = Whitebox.getInternalState(offsetManager, "committedOffsets");
+        Map<TopicPartition, Long> updatedCommittedOffsets = Whitebox.getInternalState(offsetManager, "kafkaCommittedOffsets");
         assertEquals(100L, updatedCommittedOffsets.get(tp1).longValue());
         assertEquals(200L, updatedCommittedOffsets.get(tp2).longValue());
 
@@ -471,7 +555,7 @@ public class OffsetManagerTest {
     }
 
     @Test
-    public void testIncrementKafkaMessageBufferWhenBufferSizeReachesCommitInterval() throws Exception {
+    public void testIncrementKafkaMessageBufferWhenBufferSizeReachesCommitInterval() {
         OffsetManager spyOffsetManager = spy(offsetManager);
         spyOffsetManager.init(() -> {});
         Whitebox.setInternalState(spyOffsetManager, "kafkaPollingTimerId", 123L);
@@ -480,8 +564,22 @@ public class OffsetManagerTest {
         }
 
         verify(vertx).cancelTimer(123L);
-        verifyPrivate(spyOffsetManager, times(50)).invoke("incrementKafkaMessageBuffer");
-        verifyPrivate(spyOffsetManager).invoke("commitLatestOffsetsToKafka");
+        verify(mpfKafkaClient).commitOffsets(anyMap());
+    }
+
+    @Test
+    public void testIncrementRedisMessageBufferWhenBufferSizeReachesCommitInterval() {
+        OffsetManager spyOffsetManager = spy(offsetManager);
+        spyOffsetManager.init(() -> {});
+        Whitebox.setInternalState(spyOffsetManager, "redisPollingTimerId", 123L);
+        for (int i = 0; i < 20; i++) {
+            spyOffsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, i));
+        }
+
+        TestUtils.sleep(500);
+
+        verify(vertx, atLeastOnce()).cancelTimer(123L);
+        verify(mpfRedisClient, times(4)).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY), anyMap());
     }
 
     @Test
@@ -514,7 +612,37 @@ public class OffsetManagerTest {
     }
 
     @Test
+    public void testPartitionRevokedCommitToRedis() {
+        TopicPartition t1p0 = new TopicPartition("topic1", 0);
+        TopicPartition t1p1 = new TopicPartition("topic1", 1);
+        TopicPartition t2p0 = new TopicPartition("topic2", 0);
+        TopicPartition t2p1 = new TopicPartition("topic2", 1);
+        offsetManager.partitionsAssigned(Set.of(t1p0, t1p1, t2p0, t2p1));
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, 100));
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 1, 200));
+
+        offsetManager.partitionsRevoked(Set.of(new TopicPartition("topic1", 0),
+                new TopicPartition("topic2", 1)));
+
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, 101));
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 1, 201));
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 0, 301));
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 1, 401));
+
+        AtomicInteger redisMessageBufferSize = Whitebox.getInternalState(offsetManager, "redisMessageBufferSize", OffsetManager.class);
+        assertEquals(4, redisMessageBufferSize.get());
+        Map<TopicPartition, Long> offsetTracker = Whitebox.getInternalState(offsetManager, "offsetTracker", OffsetManager.class);
+        assertFalse(offsetTracker.containsKey(t1p0));
+        assertEquals(202L, offsetTracker.get(t1p1).longValue());
+        assertEquals(302L, offsetTracker.get(t2p0).longValue());
+        assertFalse(offsetTracker.containsKey(t2p1));
+        verify(mpfRedisClient).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY), eq(Map.of("topic1:0", "102")));
+        verify(mpfRedisClient).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY), eq(Map.of("topic2:1", "402")));
+    }
+
+    @Test
     public void testGetLatestOffsets() {
+        offsetManager.partitionsAssigned(Set.of(new TopicPartition("topic", 0), new TopicPartition("topic", 1)));
         for (int i = 1; i <= 10; i++) {
             offsetManager.onCompletedProcessing(getConsumerRecord("topic", i % 2, i));
         }
@@ -523,6 +651,71 @@ public class OffsetManagerTest {
         Map<TopicPartition, Long> offsetMap = testObserver.awaitCount(1).values().get(0);
         assertEquals(Long.valueOf(11), offsetMap.get(new TopicPartition("topic", 0)));
         assertEquals(Long.valueOf(10), offsetMap.get(new TopicPartition("topic", 1)));
+        verify(mpfRedisClient).rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), eq(List.of("topic:0", "topic:1")));
+    }
+
+    @Test
+    public void testGetLatestOffsetsRedisContainsLaterOffsets() {
+        when(mpfRedisClient.rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), eq(List.of("topic:0", "topic:1"))))
+                .thenReturn(Single.just(Map.of("topic:0", "11", "topic:1", "20")));
+        offsetManager.partitionsAssigned(Set.of(new TopicPartition("topic", 0), new TopicPartition("topic", 1)));
+        for (int i = 1; i <= 10; i++) {
+            offsetManager.onCompletedProcessing(getConsumerRecord("topic", i % 2, i));
+        }
+
+        TestObserver<Map<TopicPartition, Long>> testObserver = offsetManager.getLatestOffsets().test();
+        Map<TopicPartition, Long> offsetMap = testObserver.awaitCount(1).values().get(0);
+        assertEquals(Long.valueOf(11), offsetMap.get(new TopicPartition("topic", 0)));
+        assertEquals(Long.valueOf(20), offsetMap.get(new TopicPartition("topic", 1)));
+        verify(mpfRedisClient).rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), eq(List.of("topic:0", "topic:1")));
+    }
+
+    @Test
+    public void testGetLatestOffsetsRedisContainsEarlierOffsets() {
+        when(mpfRedisClient.rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), eq(List.of("topic:0", "topic:1"))))
+                .thenReturn(Single.just(Map.of("topic:0", "10", "topic:1", "10")));
+        offsetManager.partitionsAssigned(Set.of(new TopicPartition("topic", 0), new TopicPartition("topic", 1)));
+        for (int i = 1; i <= 10; i++) {
+            offsetManager.onCompletedProcessing(getConsumerRecord("topic", i % 2, i));
+        }
+
+        TestObserver<Map<TopicPartition, Long>> testObserver = offsetManager.getLatestOffsets().test();
+        Map<TopicPartition, Long> offsetMap = testObserver.awaitCount(1).values().get(0);
+        assertEquals(Long.valueOf(11), offsetMap.get(new TopicPartition("topic", 0)));
+        assertEquals(Long.valueOf(10), offsetMap.get(new TopicPartition("topic", 1)));
+        verify(mpfRedisClient).rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), eq(List.of("topic:0", "topic:1")));
+    }
+
+    @Test
+    public void testGetLatestOffsetsRedisError() {
+        when(mpfRedisClient.rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), eq(List.of("topic:0", "topic:1"))))
+                .thenReturn(Single.error(new ServiceUnavailableException()));
+        offsetManager.partitionsAssigned(Set.of(new TopicPartition("topic", 0), new TopicPartition("topic", 1)));
+        for (int i = 1; i <= 10; i++) {
+            offsetManager.onCompletedProcessing(getConsumerRecord("topic", i % 2, i));
+        }
+
+        TestObserver<Map<TopicPartition, Long>> testObserver = offsetManager.getLatestOffsets().test();
+        Map<TopicPartition, Long> offsetMap = testObserver.awaitCount(1).values().get(0);
+        assertEquals(Long.valueOf(11), offsetMap.get(new TopicPartition("topic", 0)));
+        assertEquals(Long.valueOf(10), offsetMap.get(new TopicPartition("topic", 1)));
+        verify(mpfRedisClient).rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), eq(List.of("topic:0", "topic:1")));
+    }
+
+    @Test
+    public void testGetLatestOffsetsNumberFormatException() {
+        when(mpfRedisClient.rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), eq(List.of("topic:0", "topic:1"))))
+                .thenReturn(Single.just(Map.of("topic:0", "NaN", "topic:1", "20")));
+        offsetManager.partitionsAssigned(Set.of(new TopicPartition("topic", 0), new TopicPartition("topic", 1)));
+        for (int i = 1; i <= 10; i++) {
+            offsetManager.onCompletedProcessing(getConsumerRecord("topic", i % 2, i));
+        }
+
+        TestObserver<Map<TopicPartition, Long>> testObserver = offsetManager.getLatestOffsets().test();
+        Map<TopicPartition, Long> offsetMap = testObserver.awaitCount(1).values().get(0);
+        assertEquals(Long.valueOf(11), offsetMap.get(new TopicPartition("topic", 0)));
+        assertEquals(Long.valueOf(20), offsetMap.get(new TopicPartition("topic", 1)));
+        verify(mpfRedisClient).rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), eq(List.of("topic:0", "topic:1")));
     }
 
     @Test
@@ -545,16 +738,16 @@ public class OffsetManagerTest {
             put(tp1, 100L);
             put(tp2, 200L);
         }});
-        Whitebox.setInternalState(spy, "timerIsSet", new AtomicBoolean(false));
+        Whitebox.setInternalState(spy, "kafkaTimerIsSet", new AtomicBoolean(false));
 
         PowerMockito.when(spy, method(OffsetManager.class, "commitToKafkaIfNeeded"))
                 .withNoArguments()
                 .thenAnswer(invocation -> {
-                    assertFalse(((AtomicBoolean) Whitebox.getInternalState(spy, "timerIsSet")).get());
+                    assertFalse(((AtomicBoolean) Whitebox.getInternalState(spy, "kafkaTimerIsSet")).get());
                     return null;
                 });
 
-        Whitebox.invokeMethod(spy, "setCommitTimer", 100L);
+        Whitebox.invokeMethod(spy, "setKafkaCommitTimer", 100L);
 
         ArgumentCaptor<Handler<Long>> handlerCaptor = ArgumentCaptor.forClass(Handler.class);
         verify(vertx, atLeastOnce()).setTimer(anyLong(), handlerCaptor.capture());

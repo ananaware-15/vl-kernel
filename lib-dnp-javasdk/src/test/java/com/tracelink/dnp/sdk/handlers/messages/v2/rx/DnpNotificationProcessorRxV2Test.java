@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -35,6 +35,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ApplicationManagerFetchAppMessageInfoResponseV6;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -156,6 +157,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     private MPFIntermediateMessageV2 mpfIntermediateMessageOutbound;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private EventHeaders eventHeaders;
+    private TLMessagePipeline pipeline;
     private static ModuleContext moduleContext;
     private static ContextLogger logger;
     private static MPFS3Helper mpfS3Helper;
@@ -251,7 +253,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
-        TLMessagePipeline pipeline = mock(TLMessagePipeline.class);
+        pipeline = mock(TLMessagePipeline.class);
         when(pipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
                 .withMaxMessageProcessingTimeInMins(1));
         TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
@@ -405,6 +407,36 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
         RxJavaPlugins.setIoSchedulerHandler(null);
     }
+
+    @Test
+    public void notificationParallelConsumerTimeoutTest() {
+        when(pipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                .withMaxMessageProcessingTimeInMins(5)
+                .withIsParallelConsumerEnabled(true)
+                .withParallelConsumer(new ParallelConsumer()
+                        .withMaxMessageProcessingTimeInMins(1)));
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+
+        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
+        TLFactMessageV2 tlFactMessage = new TLFactMessageV2();
+        tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
+        tlFactMessage.setPayload(new MessagePayload());
+        returnSuccess.setFactList(List.of(tlFactMessage));
+
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
+                .thenAnswer(inv -> Completable.fromAction(() -> testScheduler.advanceTimeBy(2, TimeUnit.MINUTES))
+                        .andThen(Single.fromCallable(() -> returnSuccess)));
+
+        dnpNotificationProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .assertError(TimeoutException.class)
+                .assertErrorMessage(String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
+                        notificationMessageHandlerRx.getClass().getSimpleName()));
+        verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
+        RxJavaPlugins.setIoSchedulerHandler(null);
+    }
+
     @Test
     public void notificationRetryableTimeoutTest() {
         RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);

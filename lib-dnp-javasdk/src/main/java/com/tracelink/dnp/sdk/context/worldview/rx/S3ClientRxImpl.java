@@ -8,6 +8,9 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedRequest;
@@ -41,6 +44,7 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
@@ -887,7 +891,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             String keyRelative,
             JsonObject jsonObject,
             S3Options s3Options) {
-        contextLogger.debug("Invoked updateObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+        contextLogger.info("Invoked updateObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
 
         // handle empty relativeKey
@@ -1281,6 +1285,31 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 }));
 
         return wrapInMetricsSingle(action, S3MetricsEnum.DELETE_OBJECT);
+    }
+
+    /**
+     * Descriptiopm
+     * @param s3TypeEnum s3TypeEnum
+     * @param keyRelative keyRelative
+     * @param jsonObject jsonObject
+     * @param s3Options s3Options
+     * @param objectFromStore objectFromStore
+     * @param isUpdate isUpdate
+     * @return PutObjectResponse
+     */
+    public Single<PutObjectResponse> putModeledObjectForTLS3(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                             JsonObject jsonObject, S3Options s3Options,
+                                                             JsonObject objectFromStore,
+                                                             Boolean isUpdate) {
+        contextLogger.info("Inside putModeledObjectForTLS3 with paylaod: {}", jsonObject.toString());
+        return Single.just(jsonObject)
+                .flatMap(obj -> authorizeByS3ClientOwner(jsonObject, obj,
+                        WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
+                        .flatMap(authorizedJsonObject -> {
+                            //#5 save data into s3
+                            return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
+                                    isUpdate, obj);
+                        }));
     }
 
     /**
@@ -1886,6 +1915,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             JsonObject originalJsonObject,
             boolean update,
             JsonObject objectFromStore) {
+        contextLogger.info("Inside putModeledObjectInternal: {}", originalJsonObject.toString());
         WorkflowS3Adapter workflowS3Adapter = createWorkflowWorldviewAdapter(s3TypeEnum);
         CommonConditionV1 condition = new CommonConditionV1();
         AtomicBoolean isWorkflowObject = new AtomicBoolean(false);
@@ -1940,7 +1970,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     .map(transitionedJsonObject -> JsonObject.fromJson(transitionedJsonObject).get());
                         }
                     } else {
-                        contextLogger.debug("S3 WORKFLOW: After ownerCheck, with: " + condition);
+                        contextLogger.info("S3 WORKFLOW: After ownerCheck, with: " + condition);
                         return Single.just(modifiedJsonObject);
                     }
                 })
@@ -1948,7 +1978,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             objectFromStore, jsonObject))
                 .flatMap(result -> {
                     if (isWorkflowObject.get()) {
-                        contextLogger.debug("S3 WORKFLOW: post-transition processing with: " + condition);
+                        contextLogger.info("S3 WORKFLOW: post-transition processing with: " + condition);
                         return getModeledObjectInternal(s3TypeEnum, keyRelative)
                                 .flatMap(writtenJsonObject -> {
                                     workflowS3Adapter.setData(writtenJsonObject);
@@ -2441,6 +2471,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         CompletableFuture<PutObjectResponse> response =
                 s3AsyncClient.putObject(request, AsyncRequestBody.fromBytes(bytes));
+        contextLogger.info("Inside putObjectInternal: response: {}", response.toString());
         return ScheduledRxUtils.singleFromFuture(response);
     }
 
@@ -2994,7 +3025,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
 
         String versionId = getVersionId(s3TypeEnum, s3Options);
-        generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
         AtomicReference<String> cacheKeyForOptimisticLocking = new AtomicReference<>("");
         /***
          * For S3_OPTIMISTIC_LOCKING:
@@ -3005,7 +3035,19 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 s3TypeEnum,
                 keyRelative,
                 cacheKeyForOptimisticLocking)
-                .andThen(upsertModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options))
+                .andThen(upsertModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options))
+                .onErrorResumeNext(ex ->  {
+                    if (ex instanceof NotFoundException) {
+                        s3FileToBeCheckedOnOldPath.remove(keyRelative);
+                        initializeDataVersionForCreate(jsonObject, s3Options);
+                        return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
+                                WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
+                                .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum,
+                                        keyRelative, jsonObject, false, null));
+                    }
+                    contextLogger.error("Error in upsertModeledObject: {}", ex.getMessage(), ex);
+                    return Single.error(ex);
+                })
                 .delay(OPTIMISTIC_LOCK_INVALIDATION_DELAY_MS, TimeUnit.MILLISECONDS)
                 .doFinally(() -> {
                     if (s3Options != null
@@ -3020,6 +3062,264 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
 
         return wrapInMetricsSingle(action, S3MetricsEnum.UPSERT_MODELED_OBJECT);
+    }
+
+    @Override
+    public Single<PutObjectResponse> upsertModeledObject(S3TypeEnum s3TypeEnum,
+                                                         String keyRelative,
+                                                         JsonObject jsonObject,
+                                                         S3Options s3Options,
+                                                         ElasticsearchClientRx elasticsearchClientRx,
+                                                         ESIndexTypeEnum esIndexTypeEnum) {
+
+        contextLogger.info("Invoked upsertModeledObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+                s3TypeEnum, keyRelative);
+        if (isEmpty(keyRelative)) {
+            return Single.error(emptyKeyRelativeException());
+        }
+
+        String versionId = getVersionId(s3TypeEnum, s3Options);
+        AtomicReference<String> cacheKeyForOptimisticLocking = new AtomicReference<>("");
+        /***
+         * For S3_OPTIMISTIC_LOCKING:
+         * Acquire the lock before fetching metadata to ensure that another transaction doesn't
+         * update the object in the window between our metadata fetch and memcache lock acquire.
+         */
+        Single<PutObjectResponse> action = lockEntryInMemcacheForOptimisticLocking(s3Options,
+                s3TypeEnum,
+                keyRelative,
+                cacheKeyForOptimisticLocking)
+                .andThen(upsertModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options,
+                        elasticsearchClientRx, esIndexTypeEnum))
+                .delay(OPTIMISTIC_LOCK_INVALIDATION_DELAY_MS, TimeUnit.MILLISECONDS)
+                .doFinally(() -> {
+                    if (s3Options != null
+                            && s3Options.getEnableOptimisticLocking()) {
+                        invalidateCacheKey(cacheKeyForOptimisticLocking.get())
+                                .subscribeOn(Schedulers.io())
+                                .subscribe();
+                    }
+                });
+
+
+
+
+        return wrapInMetricsSingle(action, S3MetricsEnum.UPSERT_MODELED_OBJECT);
+    }
+
+    /**
+     * Helper method for update modeled object.
+     *
+     * @param s3TypeEnum s3TypeEnum
+     * @param keyRelative keyRelative
+     * @param jsonObject jsonObject
+     * @param s3Options s3Options
+     * @return jsonObject
+     */
+    private Single<PutObjectResponse> upsertModeledObjectHelper(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                                       JsonObject jsonObject, S3Options s3Options,
+                                                                       ElasticsearchClientRx elasticsearchClientRx,
+                                                                       ESIndexTypeEnum esIndexTypeEnum) {
+        contextLogger.info("Inside upsertModeledObjectHelper with payload: {}", jsonObject.toString());
+        return doesObjectExistInternal(s3TypeEnum, keyRelative)
+                .flatMap(exists -> {
+                    if (exists) {
+                        return getObjectMetadata(s3TypeEnum, keyRelative)
+                                .map(metadata -> {
+                                    boolean hasAccess = hasAccess(keyRelative, metadata, true);
+                                    if (!hasAccess) {
+                                        throw accessDeniedException();
+                                    }
+                                    String schemaId = getSchemaIdFromJsonObject(jsonObject);
+                                    int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+                                    isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadata);
+                                    if (s3Options != null
+                                            && s3Options.getEnableOptimisticLocking()) {
+                                        return validateDataVersionForOptimisticLocking(keyRelative, jsonObject,
+                                                metadata);
+                                    }
+                                    return metadata;
+                                })
+                                .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
+                                .flatMap(objectFromStore -> upsertModeledObjectInternal(s3TypeEnum, keyRelative,
+                                        jsonObject, s3Options, elasticsearchClientRx, esIndexTypeEnum,
+                                        objectFromStore, true));
+                    } else {
+                        s3FileToBeCheckedOnOldPath.remove(keyRelative);
+                        initializeDataVersionForCreate(jsonObject, s3Options);
+                        return upsertModeledObjectInternal(s3TypeEnum, keyRelative,
+                               jsonObject, s3Options, elasticsearchClientRx, esIndexTypeEnum, null, false);
+                    }
+                });
+    }
+
+    private Single<PutObjectResponse> upsertModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                                  JsonObject jsonObject, S3Options s3Options,
+                                                                  ElasticsearchClientRx elasticsearchClientRx,
+                                                                  ESIndexTypeEnum esIndexTypeEnum,
+                                                                  JsonObject objectFromStore,
+                                                                  Boolean isUpdate) {
+        contextLogger.info("Inside upsertModeledObjectInternal : {}", jsonObject.toString());
+        return Single.just(jsonObject)
+                .flatMap(jsonObject1 -> {
+                    Boolean isDocument = false; //schema lookup for isDocument
+
+                    //#3 check for the document details present
+                    AtomicReference<String> schemaId = new AtomicReference<>(getSchemaIdFromJsonObject(jsonObject));
+                    int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+
+                    Schema schema = clientSchemaManager.getSchema(schemaId.get(), schemaVersion).isEmpty()
+                            ? null : clientSchemaManager.getSchema(schemaId.get(), schemaVersion).get();
+                    contextLogger.info("s3AccessControl: schemaId: {}, schemaVersion: {}", schemaId,
+                            schemaVersion);
+                    if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
+                            && schema.getDataNode().get(PROPERTIES_NODE) != null
+                            && schema.getDataNode().get(PROPERTIES_NODE).get("isDocument") != null) {
+                        isDocument = schema.getDataNode().get(PROPERTIES_NODE).get("isDocument").asBoolean();
+                    }
+                    contextLogger.info("Inside upsertModeledObjectInternal isDocument: {}", isDocument);
+                    //Point 2 check doucment details presence in schema
+                    if (isDocument) {
+                        contextLogger.info("Inside upsertModeledObjectInternal inside isDocument: {}", isDocument);
+                        String status = null;
+                        String s3ObjectReferenceAlreadySaved = null;
+                        if (!Objects.isNull(objectFromStore)) {
+                            status = objectFromStore.getJsonObject("data").getJsonObject("documentDetails")
+                                    .getString("contentIndexStatus");
+                            s3ObjectReferenceAlreadySaved = objectFromStore.getJsonObject("data")
+                                    .getJsonObject("documentDetails").getJsonObject("document")
+                                    .getString("s3ObjectReference");
+                        }
+
+                        String s3ObjectReferenceInRequest = jsonObject.getJsonObject("data")
+                                .getJsonObject("documentDetails").getJsonObject("document")
+                                .getString("s3ObjectReference");
+
+                        boolean isFailedStatus = status.equals("FAILED");
+                        boolean isCompletedStatus = status.equals("COMPLETED");
+                        boolean isSameS3ObjectReference = s3ObjectReferenceInRequest
+                                .equals(s3ObjectReferenceAlreadySaved);
+
+                        // Check for not-null condition
+                        boolean isS3ObjectReferenceNotNull = s3ObjectReferenceInRequest != null
+                                && s3ObjectReferenceAlreadySaved != null;
+
+                        //Point 4 existing object for update and none for create
+                        if (Objects.isNull(objectFromStore)
+                                || (isS3ObjectReferenceNotNull && isSameS3ObjectReference && isFailedStatus)
+                                || (isS3ObjectReferenceNotNull && !isSameS3ObjectReference && (isFailedStatus
+                                || isCompletedStatus))) {
+                            //Point 5 update status to IN_PROGRESS
+                            jsonObject.getJsonObject("data").getJsonObject("documentDetails")
+                                    .put("contentIndexStatus", "IN_PROGRESS");
+                            //Point 5 save into s3
+                            return putModeledObjectForTLS3(s3TypeEnum, keyRelative, jsonObject, s3Options,
+                                    objectFromStore, isUpdate)
+                                    .flatMap(res -> {
+                                        jsonObject.put(schemaId.get(), jsonObject.getValue("data"));
+                                        jsonObject.remove("data");
+                                        contextLogger.debug("Upsert request paylaod for opensearch: {}",
+                                                jsonObject.toString());
+                                        //Point 6 index into opensearch Also #27 and #30
+                                        return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum,
+                                                jsonObject, res)
+                                                //point 7 decider request
+                                                .flatMap(result -> sendRequestToDeciderHandler(res));
+                                    }).doOnError(err -> contextLogger.error("Error while inserting data"
+                                                    + " into s3 for tls3upsert: {}",
+                                            err));
+                        } else if (isS3ObjectReferenceNotNull && isSameS3ObjectReference && isCompletedStatus) {
+                            String searchTermsKey = keyRelative + ".terms";
+
+                            //Point 25 save modeled object
+                            return putModeledObjectForTLS3(s3TypeEnum, keyRelative, jsonObject, s3Options,
+                                    objectFromStore, isUpdate)
+                                    .flatMap(res -> {
+                                        jsonObject.put(schemaId.get(), jsonObject.getValue("data"));
+                                        jsonObject.remove("data");
+
+                                        contextLogger.debug("Upsert request payload for OpenSearch: {}",
+                                                jsonObject.toString());
+                                        //Point 26 read s3 search terms file
+                                        return getSearchTermsFromS3(s3TypeEnum, searchTermsKey)
+                                                .map(searchTerms -> {
+                                                    //Point 27 merge paylaod with searchTerms
+                                                    jsonObject.getJsonObject(schemaId.get())
+                                                            .getJsonObject("documentDetails")
+                                                            .put("searchTerms", searchTerms);
+                                                    //Point 28 index into opensearch
+                                                    return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum,
+                                                            jsonObject, res);
+                                                })
+                                                .ignoreElement()
+                                                .toSingleDefault(res);
+                                    });
+                        } else {
+                            //Point 30
+                            return putModeledObjectForTLS3(s3TypeEnum, keyRelative, jsonObject, s3Options,
+                                    objectFromStore, isUpdate)
+                                    .flatMap(res -> {
+                                        schemaId.set(jsonObject.getString("schemaId"));
+                                        jsonObject.put(schemaId.get(), jsonObject.getValue("data"));
+                                        jsonObject.remove("data");
+                                        contextLogger.debug("Upsert request paylaod for opensearch: {}",
+                                                jsonObject.toString());
+                                        //Point 31
+                                        return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum, jsonObject,
+                                                res);
+
+                                    }).doOnError(err -> contextLogger.error("Error while inserting data"
+                                                    + " into s3 for tls3upsert: {}",
+                                            err));
+                        }
+                    } else {
+                        return putModeledObjectForTLS3(s3TypeEnum, keyRelative, jsonObject, s3Options, objectFromStore,
+                                isUpdate)
+                                .flatMap(res -> {
+                                    schemaId.set(jsonObject.getString("schemaId"));
+                                    jsonObject.put(schemaId.get(), jsonObject.getValue("data"));
+                                    jsonObject.remove("data");
+                                    contextLogger.debug("Upsert request paylaod for opensearch: {}",
+                                            jsonObject.toString());
+                                    return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum, jsonObject, res);
+                                }).doOnError(err -> contextLogger.error("Error while inserting data into s3 for "
+                                                + "tls3upsert: {}",
+                                        err));
+                    }
+                }).doOnError(err -> contextLogger.error("Error while inserting data into s3 for tls3upsert: {}",
+                        err));
+    }
+
+    /**
+     * Retrieves a document from S3
+     *
+     * @param s3TypeEnum          The S3 type.
+     * @param s3DocumentKeyRelative The S3 document key.
+     * @return Maybe containing the document content.
+     */
+    private Maybe<String> getSearchTermsFromS3(S3TypeEnum s3TypeEnum, String s3DocumentKeyRelative) {
+        return dnpContextRx.worldview().s3()
+                .getUnmodeledObjectAsBase64Encoded(s3TypeEnum, s3DocumentKeyRelative)
+                .subscribeOn(Schedulers.io())
+                .doOnSuccess(doc -> contextLogger.debug("Fetched document from S3: " + s3DocumentKeyRelative));
+    }
+
+    private Single<PutObjectResponse> indexIntoOpensearch(ElasticsearchClientRx elasticsearchClientRx,
+                                                          ESIndexTypeEnum esIndexTypeEnum,
+                                                          JsonObject jsonObject,
+                                                          PutObjectResponse res) {
+        return elasticsearchClientRx.index(esIndexTypeEnum,
+                        List.of(jsonObject.toString()),
+                        ESApiVersionEnum.V1, true)
+                .flatMap(indexResponse -> {
+                    //#8 return combined response also #28 and #31
+                    return Single.just(res);
+                });
+    }
+
+    private Single<PutObjectResponse> sendRequestToDeciderHandler(PutObjectResponse putObjectResponse) {
+        return Single.just(putObjectResponse);
+        // Logic to send request to decider handler goes here
     }
 
     /**

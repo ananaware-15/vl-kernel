@@ -72,6 +72,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import org.elasticsearch.action.DocWriteRequest;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -1209,52 +1210,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             return Single.error(ex);
                         },
                         Single.class));
-    }
-
-    /**
-     * Helper method for update modeled object.
-     *
-     * @param s3TypeEnum s3TypeEnum
-     * @param keyRelative keyRelative
-     * @param jsonObject jsonObject
-     * @param s3Options s3Options
-     * @return jsonObject
-     */
-    private Single<PutObjectResponse> upsertModeledObjectHelper(S3TypeEnum s3TypeEnum, String keyRelative,
-                                                                JsonObject jsonObject, S3Options s3Options) {
-        return doesObjectExistInternal(s3TypeEnum, keyRelative)
-                .flatMap(exists -> {
-                    if (exists) {
-                        return getObjectMetadata(s3TypeEnum, keyRelative)
-                                .map(metadata -> {
-                                    boolean hasAccess = hasAccess(keyRelative, metadata, true);
-                                    if (!hasAccess) {
-                                        throw accessDeniedException();
-                                    }
-                                    String schemaId = getSchemaIdFromJsonObject(jsonObject);
-                                    int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
-                                    isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadata);
-                                    if (s3Options != null
-                                            && s3Options.getEnableOptimisticLocking()) {
-                                        return validateDataVersionForOptimisticLocking(keyRelative, jsonObject,
-                                                metadata);
-                                    }
-                                    return metadata;
-                                })
-                                .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
-                                .flatMap(objectFromStore -> authorizeByS3ClientOwner(jsonObject, objectFromStore,
-                                        WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
-                                        .flatMap(authorizedJsonObject ->
-                                                putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
-                                                        true, objectFromStore)));
-                    } else {
-                        s3FileToBeCheckedOnOldPath.remove(keyRelative);
-                        initializeDataVersionForCreate(jsonObject, s3Options);
-                        return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
-                                false, null);
-                    }
-                });
-
     }
 
     /**
@@ -3018,7 +2973,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                          JsonObject jsonObject,
                                                          S3Options s3Options) {
 
-        contextLogger.debug("Invoked upsertModeledObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+        contextLogger.info("Invoked upsertModeledObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         if (isEmpty(keyRelative)) {
             return Single.error(emptyKeyRelativeException());
@@ -3035,19 +2990,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 s3TypeEnum,
                 keyRelative,
                 cacheKeyForOptimisticLocking)
-                .andThen(upsertModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options))
-                .onErrorResumeNext(ex ->  {
-                    if (ex instanceof NotFoundException) {
-                        s3FileToBeCheckedOnOldPath.remove(keyRelative);
-                        initializeDataVersionForCreate(jsonObject, s3Options);
-                        return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
-                                WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
-                                .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum,
-                                        keyRelative, jsonObject, false, null));
-                    }
-                    contextLogger.error("Error in upsertModeledObject: {}", ex.getMessage(), ex);
-                    return Single.error(ex);
-                })
+                .andThen(updateModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options))
                 .delay(OPTIMISTIC_LOCK_INVALIDATION_DELAY_MS, TimeUnit.MILLISECONDS)
                 .doFinally(() -> {
                     if (s3Options != null
@@ -3064,8 +3007,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return wrapInMetricsSingle(action, S3MetricsEnum.UPSERT_MODELED_OBJECT);
     }
 
-    @Override
-    public Single<PutObjectResponse> upsertModeledObject(S3TypeEnum s3TypeEnum,
+    /**
+     * Creates or Replaces the modeled JSON object in Amazon S3 and opensearch under the specified s3Type/indexType
+     * and keyRelative.
+     *
+     * @param s3TypeEnum          S3 bucket type
+     * @param keyRelative         message specific suffix string to be appended to keyPrefix
+     * @param jsonObject          The input object containing both metadata and data to be uploaded to Amazon S3/OS.
+     * @param s3Options           The {@link S3Options} object built using the {@link S3Options.Builder}
+     *                             containing optional information
+     * @param elasticsearchClientRx elasticsearchClientRx
+     * @param esIndexTypeEnum esIndexTypeEnum
+     * @return A Single {@link PutObjectResponse} object containing the information returned by
+     *      Amazon S3 for the newly created object.
+     */
+    public Single<PutObjectResponse> upsertModeledObjectTLS3(S3TypeEnum s3TypeEnum,
                                                          String keyRelative,
                                                          JsonObject jsonObject,
                                                          S3Options s3Options,
@@ -3308,13 +3264,25 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                           ESIndexTypeEnum esIndexTypeEnum,
                                                           JsonObject jsonObject,
                                                           PutObjectResponse res) {
-        return elasticsearchClientRx.index(esIndexTypeEnum,
-                        List.of(jsonObject.toString()),
-                        ESApiVersionEnum.V1, true)
-                .flatMap(indexResponse -> {
-                    //#8 return combined response also #28 and #31
-                    return Single.just(res);
-                });
+
+        ElasticsearchClientRxImpl elasticsearchClientRxImpl =
+                getElasticsearchClientRxImplInstance(elasticsearchClientRx);
+        return elasticsearchClientRxImpl.indexInternal(esIndexTypeEnum, List.of(jsonObject.toString()),
+                        DocWriteRequest.OpType.INDEX, ESApiVersionEnum.V1,true)
+                .flatMap(indexResponse -> Single.just(res));
+    }
+
+    static ElasticsearchClientRxImpl getElasticsearchClientRxImplInstance(ElasticsearchClientRx
+                                                                                  elasticsearchClientRx) {
+        ElasticsearchClientRxImpl elasticsearchClientRxImpl;
+        if (elasticsearchClientRx instanceof ElasticsearchClientRx) {
+            elasticsearchClientRxImpl = (ElasticsearchClientRxImpl) elasticsearchClientRx;
+        } else {
+            elasticsearchClientRxImpl = null;
+            throw new IllegalStateException("The Elasticsearch Client Impl needs to be passed in "
+                    + "order to index the data into opensearch");
+        }
+        return elasticsearchClientRxImpl;
     }
 
     private Single<PutObjectResponse> sendRequestToDeciderHandler(PutObjectResponse putObjectResponse) {

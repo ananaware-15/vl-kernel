@@ -3294,6 +3294,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     private Single<PutObjectResponse> sendRequestToDeciderHandler(PutObjectResponse putObjectResponse) {
+        contextLogger.info("Called sendRequestToDeciderHandler");
         return Single.just(putObjectResponse);
         // Logic to send request to decider handler goes here
     }

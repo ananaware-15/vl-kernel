@@ -26,6 +26,7 @@ import org.elasticsearch.client.indices.GetIndexTemplatesRequest;
 import org.elasticsearch.client.indices.GetIndexTemplatesResponse;
 import org.elasticsearch.client.indices.IndexTemplatesExistRequest;
 import org.elasticsearch.client.indices.CreateIndexResponse;
+import org.elasticsearch.common.settings.Settings;
 
 import java.io.IOException;
 import java.net.URI;
@@ -39,9 +40,12 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 
+import static com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils.updateTemplate;
+
 public class ElasticsearchIndexUtils {
 
     private static final Map<String, String> WRITE_ALIAS_VS_CUR_INDEX_CACHE = new ConcurrentHashMap<>();
+    private static final Integer DEFAULT_NUMBER_OF_PRI_SHARDS = 1;
     protected static ContextLogger staticLogger = DnpLoggerFactory
             .builder().createLogger(ElasticsearchIndexUtils.class);
 
@@ -409,25 +413,57 @@ public class ElasticsearchIndexUtils {
                 RequestOptions.DEFAULT);
 
         if (!indexTemplateExists) {
+            //Create Template:
             createElasticsearchISMComponent(indexType, "template", templateUrl, elasticsearchEndpoint);
         } else {
-            // This section is a temporary code to handle the deprecation of
-            // index.opendistro.index_state_management.policy_id
-
+            //Update Template:
             GetIndexTemplatesRequest request = new GetIndexTemplatesRequest(indexTemplate);
             GetIndexTemplatesResponse getTemplatesResponse = restHighLevelClient
                     .indices()
                     .getIndexTemplate(request, RequestOptions.DEFAULT);
 
             if (getTemplatesResponse.getIndexTemplates().size() == 1) {
-                if (getTemplatesResponse.getIndexTemplates().get(0).settings()
-                        .get("index.opendistro.index_state_management.policy_id") != null) {
+                var existingTemplateSettings = getTemplatesResponse.getIndexTemplates().get(0).settings();
+
+                boolean isPolicyIdPresentWithinDeprecatedConfig = existingTemplateSettings
+                        .get("index.opendistro.index_state_management.policy_id") != null;
+
+                boolean isShardsMissingInServer = existingTemplateSettings.get("index.number_of_shards") == null;
+                Integer numberOfShardsInSDK = getNumberOfShardsInSDK(indexType);
+                boolean isShardsMismatch = isShardsMissingInServer ? false :
+                        numberOfShardsInSDK != existingTemplateSettings.getAsInt("index.number_of_shards", 5);
+
+                staticLogger.debug("isPolicyIdPresentWithinDeprecatedConfig: {}, "
+                                + "isShardsMissing: {}, isShardsMismatch: {}",
+                        isPolicyIdPresentWithinDeprecatedConfig, isShardsMissingInServer, isShardsMismatch);
+
+                if (isPolicyIdPresentWithinDeprecatedConfig) {
                     createElasticsearchISMComponent(indexType, "template", templateUrl, elasticsearchEndpoint);
+                } else if (isShardsMissingInServer || isShardsMismatch) {
+                    Settings updatedSettings = Settings.builder()
+                            .put(existingTemplateSettings)
+                            .put("index.number_of_shards", numberOfShardsInSDK)
+                            .build();
+                    updateTemplate(indexType, restHighLevelClient, null,
+                            updatedSettings,
+                            getTemplatesResponse);
                 }
             }
         }
         createIndexAndAliases(restHighLevelClient, indexType, true, elasticsearchEndpoint,
                 shouldPushISMPolicyAndUltrawarmEnabled);
+    }
+
+    private static Integer getNumberOfShardsInSDK(ESIndexTypeEnum indexTypeEnum) {
+        return getElasticsearchFile(indexTypeEnum, "template")
+                .map(componentDefFromSDK -> {
+                    JsonObject templateFromSDK = JsonObject.fromJson(componentDefFromSDK).get();
+                    return templateFromSDK.containsKey("settings")
+                            && templateFromSDK.getJsonObject("settings")
+                            .containsKey("number_of_shards")
+                            ? templateFromSDK.getJsonObject("settings")
+                                    .getInteger("number_of_shards") : DEFAULT_NUMBER_OF_PRI_SHARDS;
+                }).orElse(DEFAULT_NUMBER_OF_PRI_SHARDS);
     }
 
     protected static void createElasticsearchISMComponent(ESIndexTypeEnum indexType,

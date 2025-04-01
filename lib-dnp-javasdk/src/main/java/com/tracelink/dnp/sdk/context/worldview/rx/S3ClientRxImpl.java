@@ -3208,7 +3208,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                     //Point 27 merge paylaod with searchTerms
                                                     jsonObject.getJsonObject(schemaId.get())
                                                             .getJsonObject("documentDetails")
-                                                            .put("searchTerms", searchTerms);
+                                                            .put("extractedTerms", searchTerms);
                                                     contextLogger.debug("Upsert request payload for OpenSearch: {}",
                                                             jsonObject.toString());
                                                     //Point 28 index into opensearch

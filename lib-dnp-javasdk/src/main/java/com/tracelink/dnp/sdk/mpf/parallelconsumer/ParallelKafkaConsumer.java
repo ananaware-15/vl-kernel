@@ -243,6 +243,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
      * After the poll cycle, check all paused partitions and resume them if necessary.
      */
     private void poll() {
+        System.out.println("Polling");
         Single.fromCallable(this::isShuttingDown)
                 .flatMapCompletable(shuttingDown -> {
                     if (shuttingDown) {

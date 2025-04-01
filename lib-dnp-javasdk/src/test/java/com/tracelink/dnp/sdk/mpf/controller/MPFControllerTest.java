@@ -62,6 +62,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.redis.MPFRedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -191,7 +192,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({MPFKafkaProducer.class, MessageAdapterV2Impl.class, JsonSchemaManager.class, RedisClientHolder.class,
-        DefaultMetricRegistry.class})
+        DefaultMetricRegistry.class, MPFRedisClient.class})
 public class MPFControllerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
@@ -212,6 +213,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     private DistributionSummary messageSizeSummary;
     private DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor1;
     private DnpBaseDeciderErrorMessageProcessorV2 dnpBaseDeciderErrorMessageProcessorV2;
+    private MPFRedisClient mpfRedisClient;
 
     @TLMessageHandler(
             messageType = "app1:decider-message-type:v1",
@@ -394,9 +396,11 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     public void beforeEach() throws Exception {
         init();
         Vertx vertx = VERTX;
-        redisClient = RedisClientHolder.getInstance(vertx);
-        Mockito.doReturn(Single.just("nil")).when(redisClient).rxGetKey(anyString(), any(ContextLogger.class));
-        Mockito.doReturn(Single.just("OK")).when(redisClient).setKeyWithExpiry(anyString(),anyLong(), anyString(), any(ContextLogger.class));
+        mpfRedisClient = mock(MPFRedisClient.class);
+        Mockito.doReturn(Single.just("nil")).when(mpfRedisClient).rxGetKey(anyString(), any(ContextLogger.class));
+        Mockito.doReturn(Single.just("OK")).when(mpfRedisClient).setKeyWithExpiry(anyString(),anyLong(), anyString(), any(ContextLogger.class));
+        mockStatic(MPFRedisClient.class);
+        when(MPFRedisClient.getInstance()).thenReturn(mpfRedisClient);
 
         offsetTracker = mock(OffsetTracker.class);
         doNothing().when(offsetTracker).updateRecordWithMessageId(any(), any());

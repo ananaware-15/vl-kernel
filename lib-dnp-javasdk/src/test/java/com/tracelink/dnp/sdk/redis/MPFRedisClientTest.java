@@ -6,16 +6,18 @@
 
 package com.tracelink.dnp.sdk.redis;
 
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -24,46 +26,74 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.List;
 import java.util.Map;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
-import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({RedisEnvironment.class, MPFRedisClient.class})
+@PrepareForTest({RedisEnvironment.class, MPFRedisClient.class, TLRedisClientRegistry.class})
 public class MPFRedisClientTest {
 
-    private static RedisClient redisClient;
+    private static TLRedisClient redisClient;
     private static Vertx vertx;
     private static ContextLogger logger;
 
     @BeforeClass
     public static void beforeClass() throws Exception {
-        PowerMockito.mockStatic(RedisEnvironment.class);
+        mockStatic(RedisEnvironment.class);
         when(RedisEnvironment.getRedisAddr()).thenReturn("localhost");
         when(RedisEnvironment.getRedisPort()).thenReturn(42);
 
         vertx = mock(Vertx.class);
         logger = mock(ContextLogger.class);
-        redisClient = mock(RedisClient.class);
-        whenNew(RedisClient.class).withArguments("localhost", 42, vertx)
-                .thenReturn(redisClient);
+        redisClient = mock(TLRedisClient.class);
+        mockStatic(TLRedisClientRegistry.class);
+        TLRedisClientProvider provider = mock(TLRedisClientProvider.class);
+        when(provider.getClient(any(TLRedisClientConfig.class))).thenReturn(Single.just(redisClient));
+        when(TLRedisClientRegistry.getProvider()).thenReturn(provider);
 
-        MPFRedisClient.getInstance().rxGetHashFieldValue("hashkey", "feildKey")
+        MPFRedisClient.getInstance().rxGetHashFieldValue("hashkey", "fieldKey")
                 .test()
                 .assertFailureAndMessage(IllegalStateException.class, "MPFRedisClient instance has not been initialized");
 
-        MPFRedisClient.getInstance().init(vertx, logger);
+        MPFRedisClient.getInstance().init(vertx, logger).test().awaitCount(1).assertNoErrors();
     }
 
-    @Before
-    public void beforeEach() throws Exception {
+    @Test
+    public void rxGetKeyTest() {
+        String hashKey = "hashKey";
+        String returnVal = "returnValue";
+        when(redisClient.rxGetKey(eq(hashKey), any(ContextLogger.class)))
+                .thenReturn(Single.just(returnVal));
 
+        MPFRedisClient.getInstance().rxGetKey(hashKey, logger)
+                .test().assertNoErrors()
+                .assertValue(returnVal);
+
+        verify(redisClient).rxGetKey(eq(hashKey), eq(logger));
+    }
+
+    @Test
+    public void rxSetKeyWithExpiryTest() {
+        String hashKey = "hashKey";
+        String val = "value1";
+        String retVal = "OK";
+        when(redisClient.setKeyWithExpiry(anyString(), anyLong(), anyString(), any(ContextLogger.class)))
+                .thenReturn(Single.just(retVal));
+
+        MPFRedisClient.getInstance().setKeyWithExpiry(hashKey, 5000L, val, logger)
+                .test().assertNoErrors()
+                .assertValue(retVal);
+
+        verify(redisClient).setKeyWithExpiry(eq(hashKey), eq(5000L), eq(val), eq(logger));
     }
 
     @Test

@@ -6,6 +6,9 @@
 
 package com.tracelink.dnp.sdk.redis;
 
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Completable;
@@ -24,7 +27,7 @@ import java.util.function.Supplier;
  */
 public class MPFRedisClient {
 
-    private RedisClient redisClient;
+    private TLRedisClient redisClient;
     private static final MPFRedisClient INSTANCE = new MPFRedisClient();
     private final AtomicBoolean initialized = new AtomicBoolean(false);
 
@@ -44,14 +47,55 @@ public class MPFRedisClient {
      *
      * @param vertx     Vertx instance
      * @param logger    ContextLogger
+     * @return Completable
      */
-    public synchronized void init(Vertx vertx, ContextLogger logger) {
-        if (initialized.compareAndSet(false, true)) {
-            String address = RedisEnvironment.getRedisAddr();
-            int port = RedisEnvironment.getRedisPort();
-            logger.info("Initializing MPFRedisClient with address: {}, and port: {}", address, port);
-            this.redisClient = new RedisClient(address, port, vertx);
-        }
+    public Completable init(Vertx vertx, ContextLogger logger) {
+        return Single.fromCallable(() -> initialized.compareAndSet(false, true))
+                .flatMapCompletable(doInit -> {
+                    if (doInit) {
+                        String address = RedisEnvironment.getRedisAddr();
+                        int port = RedisEnvironment.getRedisPort();
+                        logger.info("Initializing MPFRedisClient with address: {}, and port: {}", address, port);
+                        TLRedisClientConfig config = new TLRedisClientConfig()
+                                .withVertx(vertx)
+                                .withHost(address)
+                                .withPort(port)
+                                .withOwner("mpf"); // This will distinguish from other clients in the registry
+                        return TLRedisClientRegistry.getProvider().getClient(config)
+                                .doOnSuccess(client -> {
+                                    logger.info("Successfully initialized MPFRedisClient", address, port);
+                                    this.redisClient = client;
+                                })
+                                .doOnError(err -> {
+                                    logger.error("Error initializing MPFRedisClient", err);
+                                    initialized.set(false);
+                                })
+                                .ignoreElement();
+                    }
+                    return Completable.complete();
+                });
+    }
+
+    /**
+     * Get the value of key. If the key does not exist the special value 'nil' is returned.
+     *
+     * @param key       key to fetch from redis
+     * @param logger    context logger
+     * @return String value stored at the key else return 'nil'
+     */
+    public Single<String> rxGetKey(String key, ContextLogger logger) {
+        return executeIfInitialized(() -> redisClient.rxGetKey(key, logger));
+    }
+
+    /**
+     * @param key       key to be set
+     * @param secs      time in seconds to be set for expiration
+     * @param value     the value to be set for the key
+     * @param logger     context logger
+     * @return OK for success
+     */
+    public Single<String> setKeyWithExpiry(String key, long secs, String value, ContextLogger logger) {
+        return executeIfInitialized(() -> redisClient.setKeyWithExpiry(key, secs, value, logger));
     }
 
     /**

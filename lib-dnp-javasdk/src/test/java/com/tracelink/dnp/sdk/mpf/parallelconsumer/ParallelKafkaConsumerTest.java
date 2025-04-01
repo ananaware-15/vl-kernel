@@ -260,6 +260,8 @@ public class ParallelKafkaConsumerTest {
                 .awaitCount(1)
                 .assertNoErrors();
 
+        UnitTestUtils.sleep(500);
+
         testScheduler.advanceTimeBy((long) config.getParallelConsumer().getConsumerPollIntervalMs() * 3, TimeUnit.MILLISECONDS);
         healthCheckHandler.get().handle(0L);
 

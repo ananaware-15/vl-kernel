@@ -25,8 +25,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.BootstrapServerCache;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.metrics.ContainerMetricRegistry;
-import com.tracelink.dnp.sdk.redis.RedisClient;
-import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.redis.MPFRedisClient;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
@@ -62,7 +61,6 @@ public class MPFConfigRetriever implements TLCache {
 
     private static final ContextLogger CONTEXT_LOGGER =
             DnpLoggerFactory.builder().createLogger(MPFConfigRetriever.class);
-    private RedisClient redisClient;
     private BootstrapServerCache bootstrapServerCache;
     private Cache<String, String> redisCache;
     private Counter getAppMsgInfoFailuresCounter;
@@ -88,7 +86,6 @@ public class MPFConfigRetriever implements TLCache {
      */
     public synchronized void init(Vertx vertx) {
         if (!initialized) {
-            this.redisClient = RedisClientHolder.getInstance(vertx);
             bootstrapServerCache = new BootstrapServerCache(1, 5, TimeUnit.MINUTES);
             this.redisCache = getCache(10_000, 1, TimeUnit.MINUTES);
             getAppMsgInfoFailuresCounter = ContainerMetricRegistry.getInstance()
@@ -358,7 +355,7 @@ public class MPFConfigRetriever implements TLCache {
                     return Single.just(val);
                 } else {
                     CONTEXT_LOGGER.debug(() -> getCacheLog(false, hashKey, field));
-                    return redisClient.rxGetHashFieldValue(hashKey, field)
+                    return MPFRedisClient.getInstance().rxGetHashFieldValue(hashKey, field)
                             .doOnSuccess(str -> redisCache.put(key, str));
                 }
             default:
@@ -375,7 +372,7 @@ public class MPFConfigRetriever implements TLCache {
         String cachedAddress = bootstrapServerCache.getBootstrapServerAddress(BOOTSTRAP_SERVER_ADDRESS);
         if (cachedAddress == null) {
             CONTEXT_LOGGER.debug("Cached value for {} not found. Getting from redis", BOOTSTRAP_SERVER_ADDRESS);
-            return redisClient.rxGetHashFieldValue(KAFKA_INFO, BOOTSTRAP_SERVER_ADDRESS)
+            return MPFRedisClient.getInstance().rxGetHashFieldValue(KAFKA_INFO, BOOTSTRAP_SERVER_ADDRESS)
                     .flatMap(address -> {
                         CONTEXT_LOGGER.info("Key: {}, Bootstrap address being stored in cache: {}",
                                 BOOTSTRAP_SERVER_ADDRESS, address);

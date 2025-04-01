@@ -8,8 +8,7 @@ package com.tracelink.dnp.sdk.config;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroupRangeTypeDefinition;
-import com.tracelink.dnp.sdk.redis.RedisClient;
-import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.redis.MPFRedisClient;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
@@ -31,7 +30,6 @@ import java.util.List;
 import java.util.Map;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -42,11 +40,11 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({RedisClientHolder.class})
+@PrepareForTest({MPFRedisClient.class})
 public class MPFPartitionGroupInfoRetrieverTest {
 
     private static Vertx vertx;
-    protected RedisClient redisClient = PowerMockito.mock(RedisClient.class);
+    protected MPFRedisClient redisClient;
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
@@ -65,9 +63,9 @@ public class MPFPartitionGroupInfoRetrieverTest {
     @Before
     public void beforeEach() {
         vertx = mock(Vertx.class);
-        mockStatic(RedisClientHolder.class);
-        redisClient = PowerMockito.mock(RedisClient.class);
-        when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
+        mockStatic(MPFRedisClient.class);
+        redisClient = PowerMockito.mock(MPFRedisClient.class);
+        when(MPFRedisClient.getInstance()).thenReturn(redisClient);
         ActionFetchMessageTopicMessageTopicTypeDef topicTypeDef = new ActionFetchMessageTopicMessageTopicTypeDef();
         List<PartitionGroup> pgs = new ArrayList<>();
         List<PartitionGroupRangeTypeDefinition> ranges = new ArrayList<>();

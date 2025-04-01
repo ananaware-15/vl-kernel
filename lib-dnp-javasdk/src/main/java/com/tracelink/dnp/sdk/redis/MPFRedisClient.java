@@ -55,6 +55,17 @@ public class MPFRedisClient {
     }
 
     /**
+     * Returns the value associated with field in the hash stored at key.
+     *
+     * @param hashKey the hash key
+     * @param field   the key of the hash
+     * @return the value associated with field
+     */
+    public Single<String> rxGetHashFieldValue(String hashKey, String field) {
+        return executeIfInitialized(() -> redisClient.rxGetHashFieldValue(hashKey, field));
+    }
+
+    /**
      * Update multiple fields for the given Hash Key.
      *
      * @param key   Key to update

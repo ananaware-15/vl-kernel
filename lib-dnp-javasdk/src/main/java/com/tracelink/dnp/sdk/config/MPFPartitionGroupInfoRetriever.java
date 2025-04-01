@@ -16,8 +16,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.P
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroupRangeTypeDefinition;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
-import com.tracelink.dnp.sdk.redis.RedisClient;
-import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.redis.MPFRedisClient;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Single;
@@ -43,7 +42,6 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
 
     private static final ContextLogger LOGGER = DnpLoggerFactory.builder()
             .createLogger(MPFPartitionGroupInfoRetriever.class);
-    private RedisClient redisClient;
     private Cache<String, Map<String, PartitionGroup>> partitionGroupCache;
     private static final MPFPartitionGroupInfoRetriever INSTANCE = new MPFPartitionGroupInfoRetriever();
     private volatile boolean initialized = false;
@@ -67,7 +65,6 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
      */
     public synchronized void init(Vertx vertx) {
         if (!initialized) {
-            this.redisClient = RedisClientHolder.getInstance(vertx);
             this.partitionGroupCache = getNoExpireCache();
             initialized = true;
         }
@@ -114,7 +111,7 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
             return Single.just(val);
         } else {
             LOGGER.debug(() -> getCacheLog(false, hashKey, topicFqn));
-            return redisClient.rxGetHashFieldValue(hashKey, topicFqn)
+            return MPFRedisClient.getInstance().rxGetHashFieldValue(hashKey, topicFqn)
                     .flatMap(str -> Json.decodeValue(str, ActionFetchMessageTopicMessageTopicTypeDef.class)
                             .toSingle()).map(topicTypeDef ->
                                 verifyDefaultPartitionGroup(topicTypeDef, topicFqn));

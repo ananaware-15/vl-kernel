@@ -222,6 +222,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                     docId = generateDocId(docMap.get(SCHEMA_ID).toString(),
                                             docMap.get("id").toString());
                                 }
+                                contextLogger.debug("index: validateDoc: docId: {}", docId);
                                 JsonNode propertiesNode = Optional.ofNullable(schema.getDataNode().get(PROPERTIES_NODE))
                                         .orElseGet(NullNode::getInstance);
                                 var partnerNetworkNodeId = propertiesNode.get(PARTNER_NETWORK_NODE_ID) != null

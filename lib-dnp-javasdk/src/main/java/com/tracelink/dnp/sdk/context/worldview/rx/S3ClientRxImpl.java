@@ -3201,8 +3201,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         jsonObject.put(schemaId.get(), jsonObject.getValue("data"));
                                         jsonObject.remove("data");
 
-                                        contextLogger.debug("Upsert request payload for OpenSearch: {}",
-                                                jsonObject.toString());
                                         //Point 26 read s3 search terms file
                                         return getSearchTermsFromS3(s3TypeEnum, searchTermsKey)
                                                 .map(searchTerms -> {
@@ -3210,6 +3208,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                     jsonObject.getJsonObject(schemaId.get())
                                                             .getJsonObject("documentDetails")
                                                             .put("searchTerms", searchTerms);
+                                                    contextLogger.debug("Upsert request payload for OpenSearch: {}",
+                                                            jsonObject.toString());
                                                     //Point 28 index into opensearch
                                                     return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum,
                                                             jsonObject, res);

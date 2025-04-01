@@ -11,6 +11,7 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -101,14 +102,14 @@ public class MPFRedisClientTest {
         String hashKey = "hashKey";
         String fieldKey = "fieldKey";
         String returnVal = "returnValue";
-        when(redisClient.rxGetHashFieldValue(eq(hashKey), eq(fieldKey)))
+        when(redisClient.rxGetHashFieldValue(eq(hashKey), eq(fieldKey), any(ContextLogger.class)))
                 .thenReturn(Single.just(returnVal));
 
         MPFRedisClient.getInstance().rxGetHashFieldValue(hashKey, fieldKey)
                 .test().assertNoErrors()
                 .assertValue(returnVal);
 
-        verify(redisClient).rxGetHashFieldValue(eq(hashKey), eq(fieldKey));
+        verify(redisClient).rxGetHashFieldValue(eq(hashKey), eq(fieldKey), any(ContextLogger.class));
     }
 
     @Test
@@ -122,7 +123,7 @@ public class MPFRedisClientTest {
         String value3 = "1003";
         List<String> fields = List.of(fieldKey1, fieldKey2, fieldKey3);
         Map<String, String> map = Map.of(fieldKey1, value1, fieldKey2, value2, fieldKey3, value3);
-        when(redisClient.rxGetMultiHashFieldValue(anyString(), anyList()))
+        when(redisClient.rxGetMultiHashFieldValue(anyString(), anyList(), any(ContextLogger.class)))
                 .thenReturn(Single.just(map));
 
         MPFRedisClient.getInstance().rxGetMultiHashFieldValue(hashKey, fields)
@@ -130,7 +131,7 @@ public class MPFRedisClientTest {
                 .assertNoErrors()
                 .assertValue(map);
 
-        verify(redisClient).rxGetMultiHashFieldValue(eq(hashKey), eq(fields));
+        verify(redisClient).rxGetMultiHashFieldValue(eq(hashKey), eq(fields), any(ContextLogger.class));
     }
 
     @Test
@@ -140,12 +141,12 @@ public class MPFRedisClientTest {
         String returnVal = "ok";
         String value = "1001";
         Map<String, String> map = Map.of(fieldKey, value);
-        when(redisClient.rxSetMultipleHashFields(eq(hashKey), eq(map)))
+        when(redisClient.rxSetMultipleHashFields(eq(hashKey), eq(map), any(ContextLogger.class)))
                 .thenReturn(Single.just(returnVal));
 
         MPFRedisClient.getInstance().rxSetMultipleHashFields(hashKey, map)
                 .test().assertNoErrors();
 
-        verify(redisClient).rxSetMultipleHashFields(eq(hashKey), eq(map));
+        verify(redisClient).rxSetMultipleHashFields(eq(hashKey), eq(map), any(ContextLogger.class));
     }
 }

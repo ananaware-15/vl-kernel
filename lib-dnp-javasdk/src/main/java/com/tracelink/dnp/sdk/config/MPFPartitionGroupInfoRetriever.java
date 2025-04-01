@@ -16,7 +16,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.P
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroupRangeTypeDefinition;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
-import com.tracelink.dnp.sdk.redis.MPFRedisClient;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Single;

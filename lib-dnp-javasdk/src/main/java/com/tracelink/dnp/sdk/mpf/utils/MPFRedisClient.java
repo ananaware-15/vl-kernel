@@ -4,7 +4,7 @@
  * www.tracelink.com
  */
 
-package com.tracelink.dnp.sdk.redis;
+package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
@@ -30,6 +30,7 @@ public class MPFRedisClient {
     private TLRedisClient redisClient;
     private static final MPFRedisClient INSTANCE = new MPFRedisClient();
     private final AtomicBoolean initialized = new AtomicBoolean(false);
+    private ContextLogger logger;
 
     private MPFRedisClient() {}
 
@@ -53,6 +54,7 @@ public class MPFRedisClient {
         return Single.fromCallable(() -> initialized.compareAndSet(false, true))
                 .flatMapCompletable(doInit -> {
                     if (doInit) {
+                        this.logger = logger;
                         String address = RedisEnvironment.getRedisAddr();
                         int port = RedisEnvironment.getRedisPort();
                         logger.info("Initializing MPFRedisClient with address: {}, and port: {}", address, port);
@@ -106,7 +108,7 @@ public class MPFRedisClient {
      * @return the value associated with field
      */
     public Single<String> rxGetHashFieldValue(String hashKey, String field) {
-        return executeIfInitialized(() -> redisClient.rxGetHashFieldValue(hashKey, field));
+        return executeIfInitialized(() -> redisClient.rxGetHashFieldValue(hashKey, field, logger));
     }
 
     /**
@@ -117,7 +119,7 @@ public class MPFRedisClient {
      * @return Completable
      */
     public Completable rxSetMultipleHashFields(String key, Map<String, String> map) {
-        return executeIfInitialized(() -> redisClient.rxSetMultipleHashFields(key, map))
+        return executeIfInitialized(() -> redisClient.rxSetMultipleHashFields(key, map, logger))
                 .ignoreElement();
     }
 
@@ -129,7 +131,7 @@ public class MPFRedisClient {
      * @return Map of fields keys to values
      */
     public Single<Map<String, String>> rxGetMultiHashFieldValue(String hashKey, List<String> fields) {
-        return executeIfInitialized(() -> redisClient.rxGetMultiHashFieldValue(hashKey, fields));
+        return executeIfInitialized(() -> redisClient.rxGetMultiHashFieldValue(hashKey, fields, logger));
     }
 
     /**

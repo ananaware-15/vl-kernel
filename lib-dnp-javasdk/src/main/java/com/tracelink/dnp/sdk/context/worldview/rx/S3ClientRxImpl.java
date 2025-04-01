@@ -3128,9 +3128,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             ? null : clientSchemaManager.getSchema(schemaId.get(), schemaVersion).get();
                     contextLogger.info("s3AccessControl: schemaId: {}, schemaVersion: {}", schemaId,
                             schemaVersion);
-                    if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
-                            && schema.getDataNode().get(PROPERTIES_NODE) != null
-                            && schema.getDataNode().get(PROPERTIES_NODE).get("isDocument") != null) {
+                    if (Objects.nonNull(schema) && Objects.nonNull(schema.getSchemaNode())
+                            && schema.getSchemaNode().get("isDocument") != null) {
                         isDocument = schema.getSchemaNode().get("isDocument").asBoolean();
                     }
                     contextLogger.info("Inside upsertModeledObjectInternal isDocument: {}", isDocument);

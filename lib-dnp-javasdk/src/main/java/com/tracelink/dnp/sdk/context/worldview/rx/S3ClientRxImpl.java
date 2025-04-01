@@ -3131,7 +3131,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
                             && schema.getDataNode().get(PROPERTIES_NODE) != null
                             && schema.getDataNode().get(PROPERTIES_NODE).get("isDocument") != null) {
-                        isDocument = schema.getDataNode().get(PROPERTIES_NODE).get("isDocument").asBoolean();
+                        isDocument = schema.getSchemaNode().get("isDocument").asBoolean();
                     }
                     contextLogger.info("Inside upsertModeledObjectInternal isDocument: {}", isDocument);
                     //Point 2 check doucment details presence in schema

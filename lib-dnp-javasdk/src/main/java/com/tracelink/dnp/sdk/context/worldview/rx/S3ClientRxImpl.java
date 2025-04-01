@@ -3160,6 +3160,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         boolean isS3ObjectReferenceNotNull = s3ObjectReferenceInRequest != null
                                 && s3ObjectReferenceAlreadySaved != null;
 
+
+                        contextLogger.info("upsertModeledObjectInternal status {} "
+                                        + " s3ObjectReferenceAlreadySaved {},  s3ObjectReferenceInRequest {}", status,
+                                s3ObjectReferenceAlreadySaved, s3ObjectReferenceInRequest);
+
+                        contextLogger.info("upsertModeledObjectInternal isS3ObjectReferenceNotNull {} "
+                                + " isSameS3ObjectReference {},  isCompletedStatus {}", isS3ObjectReferenceNotNull,
+                                isSameS3ObjectReference, isCompletedStatus);
                         //Point 4 existing object for update and none for create
                         if (Objects.isNull(objectFromStore)
                                 || (isS3ObjectReferenceNotNull && isSameS3ObjectReference && isFailedStatus)

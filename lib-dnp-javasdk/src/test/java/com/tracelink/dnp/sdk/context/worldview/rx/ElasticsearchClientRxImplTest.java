@@ -51,6 +51,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -113,6 +114,7 @@ import org.junit.Test;
 import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.mockito.BDDMockito;
 import org.mockito.Mockito;
 import org.mockito.invocation.InvocationOnMock;
@@ -128,6 +130,7 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.time.Instant;
+import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -136,6 +139,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -143,8 +147,8 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_DOCKER_IMAGE;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_PASSWORD;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_USERNAME;
-import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.esMappings;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -154,6 +158,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyObject;
@@ -162,7 +167,6 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.doThrow;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
@@ -323,6 +327,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         dnpContextRx = Mockito.mock(DnpContextRx.class);
         Mockito.when(dnpContextRx.solution()).thenReturn(solutionClient);
+        ContextLogger logger = Mockito.mock(ContextLogger.class);
+        Mockito.when(dnpContextRx.log()).thenReturn(logger);
         PowerMockito.mockStatic(FeatureToggleClient.class);
         PowerMockito.when(
                 FeatureToggleClient.check(anyString(), anyBoolean(), (DnpContextRx) anyObject()))
@@ -581,6 +587,63 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         // verify metrics
         verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 0, 1);
         verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 1);
+    }
+
+    @Test
+    public void testWriteOnceSearchWithoutDateRange_disableFeatureFlagTrue() {
+        QueryObject queryObject = QueryObject.builder(
+                        "dnpPlayer",
+                        "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        PowerMockito.mockStatic(FeatureToggleClient.class);
+        PowerMockito.when(
+                        FeatureToggleClient.check(eq(TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE),
+                                anyBoolean(),
+                                (DnpContextRx) anyObject()))
+                .thenReturn(true);
+        Single<SearchResponse> searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.WRITE_ONCE, queryObject);
+        searchResponse.test().assertErrorMessage("Unbounded search queries "
+                + "against WRITE_ONCE are now disabled, "
+                + "please use the searchWithinDateRange API instead.");
+    }
+
+    @Test
+    public void testWriteOnceSearchWithoutDateRange_disableFeatureFlagFalse() throws Exception {
+        QueryObject queryObject = QueryObject.builder(
+                        "dnpPlayer",
+                        "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        PowerMockito.mockStatic(FeatureToggleClient.class);
+        PowerMockito.when(
+                        FeatureToggleClient.check(eq(TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE),
+                                anyBoolean(),
+                                (DnpContextRx) anyObject()))
+                .thenReturn(false);
+
+
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.WRITE_ONCE, queryObject).blockingGet();
+        verify(defaultElasticsearchClientRx)
+                .searchWithinDateRange(eq(ESIndexTypeEnum.WRITE_ONCE),
+                        eq(queryObject), anyLong(), anyLong());
+        ArgumentCaptor<Long> longCaptorFrom = ArgumentCaptor.forClass(Long.class);
+        ArgumentCaptor<Long> longCaptorTo = ArgumentCaptor.forClass(Long.class);
+        verify(defaultElasticsearchClientRx).searchWithinDateRange(eq(ESIndexTypeEnum.WRITE_ONCE),
+                eq(queryObject), longCaptorFrom.capture(), longCaptorTo.capture());
+        Long expectedToDateTime = ZonedDateTime
+                .now(TimeZone.getTimeZone("UTC").toZoneId())
+                .toInstant()
+                .toEpochMilli();
+        Long expectedFromDateTime = ZonedDateTime
+                .now(TimeZone.getTimeZone("UTC").toZoneId())
+                .minusDays(7)
+                .toInstant()
+                .toEpochMilli();
+        System.out.println("expectedFromDateTime: " + expectedFromDateTime + " longCaptorFrom.getValue(): " + longCaptorFrom.getValue());
+        //Expected and actual values might differ by around a couple of seconds taken to execute the unit test method itself
+        assertTrue(expectedFromDateTime - longCaptorFrom.getValue() < 6000);
+        assertTrue(expectedToDateTime - longCaptorTo.getValue() < 6000);
     }
 
     @Test

@@ -69,7 +69,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -565,7 +564,6 @@ public class MPFTestBaseHelper {
         Mockito.when(redisClient.rxGetHashFieldValue(eq("MESSAGE_TOPICS_TABLE"), anyString()))
                 .thenReturn(Single.just(Json.encode(topicTypeDef)));
         MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
-        MPFRedisClient.getInstance().init(vertx, logger).test().assertNoErrors();
     }
 
     /**

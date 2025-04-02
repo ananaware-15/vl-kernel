@@ -51,14 +51,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.HashSet;
-import java.util.HashMap;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.DEFAULT_DELETE_MANY_LIMIT;
 import static com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
-import static com.tracelink.wv.utils.common.schema.Gen2SchemaParser.RDM_ACTIVE_ITEM_LIST;
 
 /**
  * Base for shared functionalities for tldb client delegators.
@@ -101,6 +98,9 @@ public abstract class TLDBClientBase {
 
     protected abstract Single<PipelineRequestContextPack> sendFactMessageRequest(
             PipelineRequestContextPack pipelineRequestContextPack);
+
+    protected abstract Single<List<PipelineRequestContext>> sendFactMessagesForBatch(
+            List<PipelineRequestContext> pipelineRequestContextList, ContextLogger contextLogger);
 
     protected TLCustomizationCache tlCustomizationCache;
     protected TLROTSchemaInfoCache tlrotSchemaInfoCache;

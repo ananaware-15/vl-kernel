@@ -26,6 +26,7 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
+        <lib.dnp.polyglot.version>1.14.0</lib.dnp.polyglot.version>
     </properties>
 
     <reporting>
@@ -193,7 +194,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-dnp-polyglot</artifactId>
-            <version>1.13.0</version>
+            <version>${lib.dnp.polyglot.version}</version>
         </dependency>
 
         <dependency>
@@ -764,6 +765,33 @@
                     <release>11</release>
                     <encoding>UTF-8</encoding>
                 </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>2.10</version>
+                <executions>
+                    <execution>
+                        <id>resource-dependencies</id>
+                        <phase>test-compile</phase>
+                        <goals>
+                            <goal>unpack</goal>
+                        </goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>com.tracelink</groupId>
+                                    <artifactId>lib-dnp-polyglot</artifactId>
+                                    <version>${lib.dnp.polyglot.version}</version>
+                                    <type>jar</type>
+                                    <overWrite>true</overWrite>
+                                    <includes>node_modules/**</includes>
+                                    <outputDirectory>${project.build.outputDirectory}/../test-classes</outputDirectory>
+                                </artifactItem>
+                            </artifactItems>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

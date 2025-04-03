@@ -3261,7 +3261,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @param s3DocumentKeyRelative The S3 document key.
      * @return Maybe containing the document content.
      */
-    private Maybe<String> getSearchTermsFromS3(S3TypeEnum s3TypeEnum, String s3DocumentKeyRelative) {
+    Maybe<String> getSearchTermsFromS3(S3TypeEnum s3TypeEnum, String s3DocumentKeyRelative) {
         return dnpContextRx.worldview().s3()
                 .getUnmodeledObjectAsBase64Encoded(s3TypeEnum, s3DocumentKeyRelative)
                 .subscribeOn(Schedulers.io())
@@ -3280,7 +3280,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .flatMap(indexResponse -> Single.just(res));
     }
 
-    static ElasticsearchClientRxImpl getElasticsearchClientRxImplInstance(ElasticsearchClientRx
+   ElasticsearchClientRxImpl getElasticsearchClientRxImplInstance(ElasticsearchClientRx
                                                                                   elasticsearchClientRx) {
         ElasticsearchClientRxImpl elasticsearchClientRxImpl;
         if (elasticsearchClientRx instanceof ElasticsearchClientRx) {

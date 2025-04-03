@@ -430,14 +430,18 @@ public class ElasticsearchIndexUtils {
 
                 boolean isShardsMissingInServer = existingTemplateSettings.get("index.number_of_shards") == null;
                 Integer numberOfShardsInSDK = getNumberOfShardsInSDK(indexType);
-                boolean isShardsMismatch = isShardsMissingInServer ? false :
-                        numberOfShardsInSDK != existingTemplateSettings.getAsInt("index.number_of_shards", 5);
+                boolean isShardsMismatch = !isShardsMissingInServer
+                        && numberOfShardsInSDK
+                        != existingTemplateSettings.getAsInt("index.number_of_shards", 5);
 
                 staticLogger.debug("isPolicyIdPresentWithinDeprecatedConfig: {}, "
                                 + "isShardsMissing: {}, isShardsMismatch: {}",
                         isPolicyIdPresentWithinDeprecatedConfig, isShardsMissingInServer, isShardsMismatch);
 
                 if (isPolicyIdPresentWithinDeprecatedConfig) {
+                    staticLogger.info("isPolicyIdPresentWithinDeprecatedConfig is true: "
+                            + "This will replace the template in the opensearch server "
+                            + "with what is present in SDK");
                     createElasticsearchISMComponent(indexType, "template", templateUrl, elasticsearchEndpoint);
                 } else if (isShardsMissingInServer || isShardsMismatch) {
                     Settings updatedSettings = Settings.builder()

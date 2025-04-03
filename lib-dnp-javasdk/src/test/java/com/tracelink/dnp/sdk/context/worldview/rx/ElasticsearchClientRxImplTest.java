@@ -589,6 +589,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 1);
     }
 
+    /***
+     * This unit test verifies that enabling the feature flag will start throwing exceptions on the unbounded/traditional
+     * search API for write once.
+     */
     @Test
     public void testWriteOnceSearchWithoutDateRange_disableFeatureFlagTrue() {
         QueryObject queryObject = QueryObject.builder(
@@ -608,6 +612,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 + "please use the searchWithinDateRange API instead.");
     }
 
+    /***
+     * This unit test verifies that disabling the feature flag will execute the write once queries against the last one week
+     * even when the write once query arrives for non date range traditional search.
+     */
     @Test
     public void testWriteOnceSearchWithoutDateRange_disableFeatureFlagFalse() throws Exception {
         QueryObject queryObject = QueryObject.builder(
@@ -625,11 +633,11 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.WRITE_ONCE, queryObject).blockingGet();
         verify(defaultElasticsearchClientRx)
-                .searchWithinDateRange(eq(ESIndexTypeEnum.WRITE_ONCE),
+                .search(eq(ESIndexTypeEnum.WRITE_ONCE),
                         eq(queryObject), anyLong(), anyLong());
         ArgumentCaptor<Long> longCaptorFrom = ArgumentCaptor.forClass(Long.class);
         ArgumentCaptor<Long> longCaptorTo = ArgumentCaptor.forClass(Long.class);
-        verify(defaultElasticsearchClientRx).searchWithinDateRange(eq(ESIndexTypeEnum.WRITE_ONCE),
+        verify(defaultElasticsearchClientRx).search(eq(ESIndexTypeEnum.WRITE_ONCE),
                 eq(queryObject), longCaptorFrom.capture(), longCaptorTo.capture());
         Long expectedToDateTime = ZonedDateTime
                 .now(TimeZone.getTimeZone("UTC").toZoneId())

@@ -385,7 +385,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 dnpContextRx.log().debug("Opensearch WRITE_ONCE: No date range was supplied, "
                         + "executing search against default date range "
                         + "with from {} and to {}", defaultFromDate, defaultToDate);
-                return searchWithinDateRange(indexType, queryObject, defaultFromDate, defaultToDate);
+                return search(indexType, queryObject, defaultFromDate, defaultToDate);
             }
         } else {
             return search(indexType, queryObject, 0L, 0L);
@@ -401,7 +401,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param toDate      The end date of the date range for the search.
      * @return A {@link Single} emitting the {@link SearchResponse} result of the search operation.
      */
-    private Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject,
+    protected Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject,
                                           long fromDate,
                                           long toDate) {
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.

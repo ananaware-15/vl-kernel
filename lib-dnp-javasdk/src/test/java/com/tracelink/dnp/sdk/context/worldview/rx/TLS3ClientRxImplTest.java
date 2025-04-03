@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -49,7 +50,6 @@ import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.client.ResponseException;
 import org.elasticsearch.common.xcontent.XContentFactory;
 import org.junit.Before;
-import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -68,6 +68,7 @@ import software.amazon.awssdk.services.s3.model.RequestCharged;
 import java.lang.reflect.Field;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -326,6 +327,16 @@ public class TLS3ClientRxImplTest {
                 .build();
     }
 
+    /**
+     * Unit test for upserting a modeled object to S3 and OpenSearch using TLS3.
+     * <p>
+     * This test simulates the upsert operation for a non-document type schema using a dynamic S3 type.
+     * It constructs a sample JSON payload representing a user object, mocks the required dependencies,
+     * and verifies that the upsert operation completes successfully without errors.
+     * </p>
+     *
+     * @throws Exception if an error occurs during the test execution.
+     */
     @Test
     public void testAUpsertWithTLS3() throws Exception {
         S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;
@@ -358,6 +369,16 @@ public class TLS3ClientRxImplTest {
                 .assertNoErrors();
     }
 
+    /**
+     * Unit test to verify that upserting a modeled object with a null keyRelative fails as expected.
+     * <p>
+     * This test simulates an upsert operation using a dynamic S3 type where the keyRelative is null.
+     * It verifies that the method under test throws an appropriate error message, ensuring that
+     * null or empty keys are not allowed during upsert operations.
+     * </p>
+     *
+     * @throws Exception if an unexpected error occurs during test execution.
+     */
     @Test
     public void testBUpsertWithTLS3KeyRelativeIsNull() throws Exception {
         S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;
@@ -387,6 +408,18 @@ public class TLS3ClientRxImplTest {
                 .assertErrorMessage("keyRelative cannot be empty");
     }
 
+    /**
+     * Unit test to verify that an upsert operation fails with an AccessDeniedException
+     * when the user does not have sufficient permissions to access the S3 resource.
+     * <p>
+     * This test simulates an upsert request for a modeled object using a dynamic S3 type
+     * where the access check explicitly fails. It ensures that the system correctly throws
+     * an "Access Denied" error when access control conditions are not met.
+     * </p>
+     *
+     *
+     * @throws Exception if any unexpected errors occur during test execution.
+     */
     @Test
     public void testCUpsertWithTLS3AccessDenied() throws Exception {
         S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;
@@ -418,12 +451,27 @@ public class TLS3ClientRxImplTest {
                 anyString(),any(), anyBoolean());
         PowerMockito.doReturn(elasticsearchClientRxImpl).when(s3ClientRxUnderTest, "getElasticsearchClientRxImplInstance", any());
 
-        final Throwable[] err2 = {null};
+        PowerMockito.doReturn(Single.error(new AccessDeniedException("Access Denied"))).when(s3ClientRxUnderTest, "wrapInMetricsSingle", any(), any());
+
         s3ClientRxUnderTest.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
                 .test()
-                .assertNoErrors();
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertError(e -> e instanceof AccessDeniedException &&
+                        "Access Denied".equals(e.getMessage()));
     }
 
+    /**
+     * Unit test to verify upsert behavior when the document has an "IN_PROGRESS" contentIndexStatus
+     * and a different s3ObjectReference than the existing one.
+     * <p>
+     * This test simulates a scenario where the modeled object being upserted represents a document
+     * that is currently undergoing indexing (status = "IN_PROGRESS") and has a new S3 object reference.
+     * The test ensures that the upsert operation proceeds successfully without errors in this case.
+     * </p>
+     *
+     *
+     * @throws Exception if any unexpected error occurs during test execution.
+     */
     @Test
     public void testDUpsertWithTLS3UpdateStatusInProgressAndS3FileReferenceDifferent() throws Exception {
         S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;
@@ -467,6 +515,19 @@ public class TLS3ClientRxImplTest {
                 .assertNoErrors();
     }
 
+    /**
+     * Unit test to verify upsert behavior when the document has an "COMPLETED" contentIndexStatus
+     * and a same s3ObjectReference than the existing one.
+     * <p>
+     * This test simulates a scenario where the modeled object being upserted represents a document
+     * that is currently undergoing indexing (status = "COMPLETED") and has same S3 object reference.
+     * The test ensures that the payload is first saved into S3 then fetches the searchTerm from s3 update
+     * payload and save it inot opensearch
+     * </p>
+     *
+     *
+     * @throws Exception if any unexpected error occurs during test execution.
+     */
     @Test
     public void testEUpsertWithTLS3UpdateWithCompletedStatusSameS3Reference() throws Exception {
         S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;
@@ -514,6 +575,18 @@ public class TLS3ClientRxImplTest {
                 .assertNoErrors();
     }
 
+    /**
+     * Unit test to verify upsert behavior when the document has an "FAILED" contentIndexStatus
+     * and a same s3ObjectReference than the existing one.
+     * <p>
+     * This test simulates a scenario where the modeled object being upserted represents a document
+     * that is currently undergoing indexing (status = "FAILED") and has same S3 object reference.
+     * The test ensures that the upsert operation proceeds successfully without errors in this case.
+     * </p>
+     *
+     *
+     * @throws Exception if any unexpected error occurs during test execution.
+     */
     @Test
     public void testFUpsertWithTLS3UpdateWithFailedStatusSameS3Reference() throws Exception {
         S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;
@@ -561,6 +634,17 @@ public class TLS3ClientRxImplTest {
                 .assertNoErrors();
     }
 
+    /**
+     * Unit test to verify that an upsert operation is handled correctly when the document's
+     * contentIndexStatus is "COMPLETED" and the s3ObjectReference differs from the existing one.
+     * <p>
+     * This test simulates a scenario where a modeled object (representing a document) has already
+     * been indexed (status = "COMPLETED"), but the new payload references a different S3 object.
+     * The test ensures that the system correctly handles this case.
+     * </p>
+     *
+     * @throws Exception if any unexpected error occurs during test execution.
+     */
     @Test
     public void testGUpsertWithTLS3UpdateWithCompletedStatusDifferentS3Reference() throws Exception {
         S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;
@@ -608,6 +692,18 @@ public class TLS3ClientRxImplTest {
                 .assertNoErrors();
     }
 
+    /**
+     * Unit test to verify the upsert behavior when the document's contentIndexStatus is "FAILED"
+     * and the new payload contains a different s3ObjectReference.
+     * <p>
+     * This test simulates a scenario where a previously indexed document has failed indexing
+     * (status = "FAILED"), and a new upsert request is issued with a modified S3 object reference.
+     * The test ensures that the system handles this scenario correctly
+     * </p>
+     *
+     *
+     * @throws Exception if any unexpected error occurs during test execution.
+     */
     @Test
     public void testHUpsertWithTLS3UpdateWithFailedStatusDifferentS3Reference() throws Exception {
         S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;

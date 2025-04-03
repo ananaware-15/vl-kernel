@@ -3118,7 +3118,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                   ESIndexTypeEnum esIndexTypeEnum,
                                                                   JsonObject objectFromStore,
                                                                   Boolean isUpdate) {
-        contextLogger.info("Inside upsertModeledObjectInternal : {}", jsonObject.toString());
         return Single.just(jsonObject)
                 .flatMap(jsonObject1 -> {
                     Boolean isDocument = false; //schema lookup for isDocument
@@ -3129,19 +3128,22 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                     Schema schema = clientSchemaManager.getSchema(schemaId.get(), schemaVersion).isEmpty()
                             ? null : clientSchemaManager.getSchema(schemaId.get(), schemaVersion).get();
-                    contextLogger.info("s3AccessControl: schemaId: {}, schemaVersion: {}", schemaId,
+                    contextLogger.debug("s3AccessControl: schemaId: {}, schemaVersion: {}", schemaId,
                             schemaVersion);
                     if (Objects.nonNull(schema) && Objects.nonNull(schema.getSchemaNode())
                             && schema.getSchemaNode().get("isDocument") != null) {
                         isDocument = schema.getSchemaNode().get("isDocument").asBoolean();
                     }
-                    contextLogger.info("Inside upsertModeledObjectInternal isDocument: {}", isDocument);
                     //Point 2 check doucment details presence in schema
                     if (isDocument) {
-                        contextLogger.info("Inside upsertModeledObjectInternal inside isDocument: {}", isDocument);
                         String status = null;
                         String s3ObjectReferenceAlreadySaved = null;
-                        if (!Objects.isNull(objectFromStore)) {
+                        if (Objects.nonNull(objectFromStore) && Objects.nonNull(objectFromStore
+                                .getJsonObject("data")) && Objects.nonNull(objectFromStore
+                                .getJsonObject("data").getJsonObject("documentDetails")
+                                .getString("contentIndexStatus")) && Objects.nonNull(objectFromStore
+                                .getJsonObject("data").getJsonObject("documentDetails")
+                                .getString("s3ObjectReference"))) {
                             status = objectFromStore.getJsonObject("data").getJsonObject("documentDetails")
                                     .getString("contentIndexStatus");
                             s3ObjectReferenceAlreadySaved = objectFromStore.getJsonObject("data")
@@ -3191,7 +3193,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum,
                                                 jsonObject, res)
                                                 //point 7 decider request
-                                                .flatMap(result -> sendRequestToDeciderHandler(res));
+                                                .flatMap(result -> {
+                                                    sendRequestToDeciderHandler();
+                                                    return Single.just(result);
+                                                });
                                     }).doOnError(err -> contextLogger.error("Error while inserting data"
                                                     + " into s3 for tls3upsert: {}",
                                             err));
@@ -3296,12 +3301,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return elasticsearchClientRxImpl;
     }
 
-    private Single<PutObjectResponse> sendRequestToDeciderHandler(PutObjectResponse putObjectResponse) {
+    private void sendRequestToDeciderHandler() {
         // Logic to send request to decider handler goes here
-        contextLogger.info("Called sendRequestToDeciderHandler");
-        return Single.fromCallable(() -> putObjectResponse)
-                .subscribeOn(Schedulers.from(EXEC));
-
+        EXEC.submit(() -> contextLogger.info("Called sendRequestToDeciderHandler"));
     }
 
     /**

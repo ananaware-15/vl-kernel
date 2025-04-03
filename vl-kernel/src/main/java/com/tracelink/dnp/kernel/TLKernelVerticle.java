@@ -3,6 +3,8 @@ package com.tracelink.dnp.kernel;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
+import com.tracelink.dnp.adminutils.k8probe.startup.StartupProbeSettings;
+import com.tracelink.dnp.adminutils.k8probe.startup.StartupProbeSettingsClient;
 import com.tracelink.dnp.adminutils.mpf.MessageClientRegistry;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.adminutils.sdk.PropertiesUtils;
@@ -307,13 +309,33 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private void getStart(RoutingContext routingContext) {
-        int code = isStarted.get() ? 200 : 503;
-        routingContext.response().setStatusCode(code).end("");
+        Single<StartupProbeSettings> startupProbeSettingsChain;
+        if (deploymentConfig.getTldbConfig() != null) {
+            // Ask Redis whether we should enable the startup probe
+            StartupProbeSettingsClient client = new StartupProbeSettingsClient();
+            startupProbeSettingsChain = client.getSettings(kernelLogger, deploymentConfig.getDeploymentTag());
+        } else {
+            // Startup probe is enabled
+            startupProbeSettingsChain = Single.just(new StartupProbeSettings().withEnabled(true));
+        }
+
+        startupProbeSettingsChain
+                .doOnSuccess(settings -> {
+                    int code = settings.isEnabled()
+                            ? isStarted.get() ? 200 : 503   // Wait for startup to complete
+                            : 200;                          // Simply return OK
+                    routingContext.response().setStatusCode(code).end(StringUtils.EMPTY);
+                })
+                .doOnError(ex -> {
+                    kernelLogger.error("Failed to get startup probe settings", ex);
+                    routingContext.response().setStatusCode(500).end(StringUtils.EMPTY);
+                })
+                .subscribeOn(Schedulers.io()).subscribe();
     }
 
     private void getReady(RoutingContext routingContext) {
         int code = isStarted.get() && ResourceCircuitBreakerMonitor.getInstance().isHealthy() ? 200 : 503;
-        routingContext.response().setStatusCode(code).end("");
+        routingContext.response().setStatusCode(code).end(StringUtils.EMPTY);
     }
 
     private void getAlive(RoutingContext routingContext) {
@@ -321,7 +343,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
         int livenessStatusCode = livenessStatus.getIsAlive() ? 200 : 503;
 
         JsonObject livenessStatusJson = new JsonObject();
-
         if (!livenessStatus.getIsAlive()) {
             livenessStatusJson.put("reasonCode", livenessStatus.getReasonCode());
         }
@@ -439,7 +460,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
         }
     }
 
-    @SuppressWarnings("ResultOfMethodCallIgnored")
     private void reloadWVcache(RoutingContext routingContext) {
         // /reload-cache?appname=?&envname=?&dataspace=?
         final String appName = routingContext.request().getParam("appname");

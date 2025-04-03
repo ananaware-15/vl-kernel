@@ -122,6 +122,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -150,6 +152,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private final S3ClientRxCacheAdapter cacheAdapter;
     private static ServerSchemaManager serverSchemaManager;
     private S3ClientOwner s3ClientOwner;
+    ExecutorService EXEC = Executors.newFixedThreadPool(4);
 
     /**
      * Package-private Constructor. Use S3ClientRxBuilder with build() method
@@ -3276,7 +3279,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         ElasticsearchClientRxImpl elasticsearchClientRxImpl =
                 getElasticsearchClientRxImplInstance(elasticsearchClientRx);
         return elasticsearchClientRxImpl.indexInternal(esIndexTypeEnum, List.of(jsonObject.toString()),
-                        DocWriteRequest.OpType.INDEX, ESApiVersionEnum.V1,true)
+                        DocWriteRequest.OpType.INDEX, ESApiVersionEnum.V1, true)
                 .flatMap(indexResponse -> Single.just(res));
     }
 
@@ -3294,9 +3297,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     private Single<PutObjectResponse> sendRequestToDeciderHandler(PutObjectResponse putObjectResponse) {
-        contextLogger.info("Called sendRequestToDeciderHandler");
-        return Single.just(putObjectResponse);
         // Logic to send request to decider handler goes here
+        contextLogger.info("Called sendRequestToDeciderHandler");
+        return Single.fromCallable(() -> putObjectResponse)
+                .subscribeOn(Schedulers.from(EXEC));
+
     }
 
     /**

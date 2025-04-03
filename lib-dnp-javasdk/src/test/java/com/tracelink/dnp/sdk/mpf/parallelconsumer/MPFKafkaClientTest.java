@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import io.reactivex.Completable;
@@ -30,6 +31,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -228,7 +230,8 @@ public class MPFKafkaClientTest {
         initClient();
         mpfKafkaClient.seekOffsetsAndResume()
                 .test()
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(true);
 
         verify(kafkaConsumer).rxAssignment();
         verify(kafkaConsumer).rxCommitted(eq(t1p0));
@@ -242,6 +245,48 @@ public class MPFKafkaClientTest {
         verify(kafkaConsumer).rxSeek(eq(t2p0), eq(301L));
         verify(kafkaConsumer).rxPaused();
         verify(kafkaConsumer).rxResume(eq(Set.of(t1p0, t2p0, t1p1)));
+    }
+
+    @Test
+    public void testGetLatestOffsetsDifferentOffsetsInRedis() {
+        Map<TopicPartition, Long> latestOffsets = new HashMap<>();
+        latestOffsets.putAll(Map.of(t1p0, 102L, t1p1, 199L, t2p0, 301L));
+        mpfKafkaClient.setLatestOffsetsFunction(partitions -> Single.just(latestOffsets));
+        initClient();
+        mpfKafkaClient.seekOffsetsAndResume()
+                .test()
+                .assertNoErrors()
+                .assertValue(true);
+
+        verify(kafkaConsumer).rxAssignment();
+        verify(kafkaConsumer).rxCommitted(eq(t1p0));
+        verify(kafkaConsumer).rxCommitted(eq(t1p1));
+        verify(kafkaConsumer).rxCommitted(eq(t2p0));
+        verify(kafkaConsumer).rxBeginningOffsets(eq(t1p0));
+        verify(kafkaConsumer).rxBeginningOffsets(eq(t1p1));
+        verify(kafkaConsumer).rxBeginningOffsets(eq(t2p0));
+        verify(kafkaConsumer).rxSeek(eq(t1p0), eq(102L));
+        verify(kafkaConsumer).rxSeek(eq(t1p1), eq(202L));
+        verify(kafkaConsumer).rxSeek(eq(t2p0), eq(301L));
+        verify(kafkaConsumer).rxPaused();
+        verify(kafkaConsumer).rxResume(eq(Set.of(t1p0, t2p0, t1p1)));
+    }
+
+    @Test
+    public void testGetLatestOffsetsError() {
+        mpfKafkaClient.setLatestOffsetsFunction(partitions -> Single.error(new ServiceTemporaryUnavailableException("Error")));
+        initClient();
+        mpfKafkaClient.seekOffsetsAndResume()
+                .test()
+                .assertNoErrors()
+                .assertValue(false);
+
+        verify(kafkaConsumer).rxAssignment();
+        verify(kafkaConsumer, never()).rxCommitted(any(TopicPartition.class));
+        verify(kafkaConsumer, never()).rxBeginningOffsets(any(TopicPartition.class));
+        verify(kafkaConsumer, never()).rxSeek(any(TopicPartition.class), anyLong());
+        verify(kafkaConsumer, never()).rxPaused();
+        verify(kafkaConsumer, never()).rxResume(eq(Set.of(t1p0, t2p0, t1p1)));
     }
 
     @Test

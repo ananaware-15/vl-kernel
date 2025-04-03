@@ -34,7 +34,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Supplier;
+import java.util.function.Function;
 
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
@@ -98,7 +98,7 @@ public class MPFKafkaClientTest {
         mpfKafkaClient.setPartitionsAssignedHandler(partitions -> {});
         mpfKafkaClient.setPartitionsRevokedHandler(partitions -> {});
         Map<TopicPartition, Long> latestOffsets = new ConcurrentHashMap<>(Map.of(t1p0, 101L, t1p1, 201L, t2p0, 301L));
-        mpfKafkaClient.setLatestOffsetsSupplier(() -> Single.just(latestOffsets));
+        mpfKafkaClient.setLatestOffsetsFunction(partitions -> Single.just(latestOffsets));
         kafkaConsumer = mock(KafkaConsumer.class);
         consumerDelegate = mock(io.vertx.kafka.client.consumer.KafkaConsumer.class);
         when(kafkaConsumer.getDelegate()).thenReturn(consumerDelegate);
@@ -194,9 +194,9 @@ public class MPFKafkaClientTest {
 
     @Test
     public void testLatestOffsetSupplier() {
-        Supplier<Single<Map<TopicPartition, Long>>> latestOffsetSupplier = () -> Single.just(Map.of(t1p0, 101L, t1p1, 201L, t2p0, 301L));
-        mpfKafkaClient.setLatestOffsetsSupplier(latestOffsetSupplier);
-        Supplier<Map<TopicPartition, Long>>  supplier = Whitebox.getInternalState(mpfKafkaClient, "latestOffsetsSupplier", MPFKafkaClient.class);
+        Function<Set<TopicPartition>, Single<Map<TopicPartition, Long>>> latestOffsetSupplier = partitions -> Single.just(Map.of(t1p0, 101L, t1p1, 201L, t2p0, 301L));
+        mpfKafkaClient.setLatestOffsetsFunction(latestOffsetSupplier);
+        Function<Set<TopicPartition>, Map<TopicPartition, Long>>  supplier = Whitebox.getInternalState(mpfKafkaClient, "latestOffsetsFunction", MPFKafkaClient.class);
         assertEquals(latestOffsetSupplier, supplier);
     }
 
@@ -256,8 +256,8 @@ public class MPFKafkaClientTest {
         verify(kafkaConsumer, never()).rxCommitted(any(TopicPartition.class));
         verify(kafkaConsumer, never()).rxBeginningOffsets(any(TopicPartition.class));
         verify(kafkaConsumer, never()).rxSeek(any(TopicPartition.class), anyLong());
-        verify(kafkaConsumer).rxPaused();
-        verify(kafkaConsumer).rxResume(anySet());
+        verify(kafkaConsumer, never()).rxPaused();
+        verify(kafkaConsumer, never()).rxResume(anySet());
     }
 
     @Test
@@ -271,7 +271,7 @@ public class MPFKafkaClientTest {
 
         verify(kafkaConsumer).rxAssignment();
         verify(kafkaConsumer, times(3)).rxCommitted(any(TopicPartition.class));
-        verify(kafkaConsumer, never()).rxBeginningOffsets(any(TopicPartition.class));
+        verify(kafkaConsumer, times(3)).rxBeginningOffsets(any(TopicPartition.class));
         verify(kafkaConsumer, never()).rxSeek(any(TopicPartition.class), anyLong());
         verify(kafkaConsumer).rxPaused();
         verify(kafkaConsumer).rxResume(anySet());

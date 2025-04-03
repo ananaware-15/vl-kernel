@@ -482,9 +482,11 @@ public class OffsetManager {
                         try {
                             long redisOffset = Long.parseLong(offsetString);
                             long latestInMemOffset = latestOffsets.computeIfAbsent(partition, tp -> 0L);
+                            redisCommittedOffsets.put(fieldKey, redisOffset);
                             if (redisOffset > latestInMemOffset) {
                                 logger.info("Updating in-memory offset for partition {} to {}", partition,
                                         redisOffset);
+                                offsetTracker.put(partition, redisOffset);
                                 latestOffsets.put(partition, redisOffset);
                             }
                         } catch (NumberFormatException nfe) {

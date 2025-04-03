@@ -152,7 +152,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private final S3ClientRxCacheAdapter cacheAdapter;
     private static ServerSchemaManager serverSchemaManager;
     private S3ClientOwner s3ClientOwner;
-    ExecutorService EXEC = Executors.newFixedThreadPool(4);
+    ExecutorService executorService = Executors.newFixedThreadPool(4);
 
     /**
      * Package-private Constructor. Use S3ClientRxBuilder with build() method
@@ -3288,8 +3288,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .flatMap(indexResponse -> Single.just(res));
     }
 
-   ElasticsearchClientRxImpl getElasticsearchClientRxImplInstance(ElasticsearchClientRx
-                                                                                  elasticsearchClientRx) {
+    ElasticsearchClientRxImpl getElasticsearchClientRxImplInstance(ElasticsearchClientRx elasticsearchClientRx) {
         ElasticsearchClientRxImpl elasticsearchClientRxImpl;
         if (elasticsearchClientRx instanceof ElasticsearchClientRx) {
             elasticsearchClientRxImpl = (ElasticsearchClientRxImpl) elasticsearchClientRx;
@@ -3303,7 +3302,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     private void sendRequestToDeciderHandler() {
         // Logic to send request to decider handler goes here
-        EXEC.submit(() -> contextLogger.info("Called sendRequestToDeciderHandler"));
+        executorService.submit(() -> contextLogger.info("Called sendRequestToDeciderHandler"));
     }
 
     /**

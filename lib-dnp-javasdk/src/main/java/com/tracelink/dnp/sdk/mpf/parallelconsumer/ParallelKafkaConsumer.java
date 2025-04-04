@@ -30,6 +30,7 @@ import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import org.apache.kafka.clients.consumer.CooperativeStickyAssignor;
 
 import java.time.Duration;
@@ -142,7 +143,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
      * Set the state after initialization.
      */
     private void setInitializedState() {
-        setState(ConsumerState.PAUSED);
+        setMultipleStates(ConsumerState.PAUSED, ConsumerState.NEEDS_SEEK);
         clearMultipleStates(ConsumerState.INITIALIZING, ConsumerState.RESTARTING, ConsumerState.CLOSED);
     }
 
@@ -200,12 +201,12 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
     public Completable resumeMessageConsumption() {
         return Completable.defer(() -> {
             if (mpfKafkaClient.isConsumerNull()) {
-                logger.debug(() -> "Resuming message consumption. Consumer is null and will be recreated");
+                logger.info(() -> "Resuming message consumption. Consumer is null and will be recreated");
                 return init().andThen(Completable.defer(() -> startPoll(true)));
             } else if (isInState(ConsumerState.PAUSED)) {
-                logger.debug(() -> "Resuming message consumption. Consumer will seek to the latest offset and "
+                logger.info(() -> "Resuming message consumption. Consumer will seek to the latest offset and "
                         + "resume");
-                return mpfKafkaClient.seekOffsetsAndResume().andThen(Completable.defer(() -> startPoll(true)));
+                return seekAndResume().ignoreElement().andThen(Completable.defer(() -> startPoll(true)));
             } else {
                 logger.debug(() -> "The consumer has already resumed");
                 return Completable.complete();
@@ -245,7 +246,6 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
      * After the poll cycle, check all paused partitions and resume them if necessary.
      */
     private void poll() {
-        System.out.println("Polling");
         Single.fromCallable(this::isShuttingDown)
                 .flatMapCompletable(shuttingDown -> {
                     if (shuttingDown) {
@@ -256,34 +256,66 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                                 lastPollTimeEpochMs.set(MessageUtils.getTimeNow());
                                 logger.debug(() -> "Polled " + records.size() + " records from Kafka");
                             })
-                            .flatMapCompletable(records -> Observable.range(0, records.size())
-                                    .map(records::recordAt)
-                                    .filter(Objects::nonNull)
-                                    .map(partitionQueueManager::addRecord)
-                                    .concatMapCompletable(partitionOptional -> Completable.defer(() -> {
-                                        if (partitionOptional.isPresent()) {
-                                            return pausePartition(partitionOptional.get());
-                                        } else {
-                                            return Completable.complete();
-                                        }
-                                    })).andThen(Completable.defer(this::resumePartitionsIfNeeded))
-                                    .andThen(Completable.defer(() -> {
-                                        if (isInState(ConsumerState.NEEDS_RESTART)) {
-                                            return closeAndRecreateConsumer();
-                                        }
-                                        if (records.isEmpty()) {
-                                            return Completable.fromAction(this::pollWithDelay);
-                                        } else {
-                                            return Completable.fromAction(this::poll);
-                                        }
-                                    })))
-                            .onErrorComplete(err -> {
-                                logger.error("Error polling Kafka records", err);
-                                pollWithDelay();
-                                return true;
+                            .flatMapCompletable(records -> {
+                                if (isInState(ConsumerState.NEEDS_SEEK)) {
+                                    logger.info("Kafka consumer is polling but a seek is required");
+                                    return seekAndResume()
+                                            .doOnSuccess(seekComplete -> {
+                                                if (seekComplete) {
+                                                    poll();
+                                                } else {
+                                                    pollWithDelay();
+                                                }
+                                            }).ignoreElement();
+                                }
+                                return processPolledRecords(records);
                             });
                 })
+                .onErrorComplete(err -> {
+                    logger.error("Error polling Kafka records", err);
+                    pollWithDelay();
+                    return true;
+                })
                 .subscribeOn(Schedulers.io()).subscribe();
+    }
+
+    private Completable processPolledRecords(KafkaConsumerRecords<String, String> records) {
+        return Observable.range(0, records.size())
+                .map(records::recordAt)
+                .filter(Objects::nonNull)
+                .map(partitionQueueManager::addRecord)
+                .concatMapCompletable(partitionOptional -> Completable.defer(() -> {
+                    if (partitionOptional.isPresent()) {
+                        return pausePartition(partitionOptional.get());
+                    } else {
+                        return Completable.complete();
+                    }
+                }))
+                .andThen(Completable.defer(this::resumePartitionsIfNeeded))
+                .andThen(Completable.defer(() -> {
+                    if (isInState(ConsumerState.NEEDS_RESTART)) {
+                        return closeAndRecreateConsumer();
+                    }
+                    if (records.isEmpty()) {
+                        return Completable.fromAction(this::pollWithDelay);
+                    } else {
+                        return Completable.fromAction(this::poll);
+                    }
+                }));
+    }
+
+    /**
+     * Call Kafka client to perform seek and resume. Clear the NEEDS_SEEK state if the seek was successful.
+     *
+     * @return Single of Boolean. True if seek was successful else false.
+     */
+    private Single<Boolean> seekAndResume() {
+        return mpfKafkaClient.seekOffsetsAndResume()
+                .doOnSuccess(seekComplete -> {
+                    if (seekComplete) {
+                        clearState(ConsumerState.NEEDS_SEEK);
+                    }
+                });
     }
 
     /**
@@ -573,6 +605,22 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
     }
 
     /**
+     * Set multiple states at once.
+     *
+     * @param states States to set
+     */
+    private void setMultipleStates(ConsumerState... states) {
+        final int statesToSet = Arrays.stream(states)
+                .mapToInt(ConsumerState::getBit)
+                .reduce(0, (left, right) -> left | right);
+
+        int updatedState = consumerState.updateAndGet(currentState -> currentState | statesToSet);
+
+        logger.info("Added consumer states: {}. Updated state is {}.",
+                Arrays.toString(states), ConsumerState.fromBitMask(updatedState));
+    }
+
+    /**
      * Return the set of current states
      *
      * @return Set of current states
@@ -590,7 +638,8 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
         CLOSED(1 << 2),
         NEEDS_RESTART(1 << 3),
         RESTARTING(1 << 4),
-        INITIALIZING(1 << 5);
+        INITIALIZING(1 << 5),
+        NEEDS_SEEK(1 << 6);
 
         private final int bit;
 

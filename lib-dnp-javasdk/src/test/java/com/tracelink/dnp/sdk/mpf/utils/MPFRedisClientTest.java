@@ -4,14 +4,13 @@
  * www.tracelink.com
  */
 
-package com.tracelink.dnp.sdk.redis;
+package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -41,6 +41,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ApplicationManagerFetchAppMessageInfoResponseV6;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -160,6 +161,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     private Message responseMessage;
     private MPFIntermediateMessageV2 responseMpfIntermediateMessage;
     private Message parentDeciderMessage;
+    private TLMessagePipeline pipeline;
     private EventHeaders eventHeaders;
     private DnpContextRx context = mock(DnpContextRx.class);
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
@@ -271,7 +273,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
-        TLMessagePipeline pipeline = mock(TLMessagePipeline.class);
+        pipeline = mock(TLMessagePipeline.class);
         when(pipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
                 .withMaxMessageProcessingTimeInMins(1));
         TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
@@ -512,6 +514,37 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         when(deciderMessageHandlerRx.processMessage(any(), any()))
                         .thenAnswer(inv -> Completable.fromAction(() -> testScheduler.advanceTimeBy(2, TimeUnit.MINUTES))
                                 .andThen(Single.fromCallable(() -> returnSuccess)));
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
+                .test()
+                .assertError(TimeoutException.class)
+                .assertErrorMessage(String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
+                        deciderMessageHandlerRx.getClass().getSimpleName()));
+        verify(deciderMessageHandlerRx, times(1)).processMessage(any(), any());
+        RxJavaPlugins.setIoSchedulerHandler(null);
+    }
+
+    @Test
+    public void deciderParallelConsumerTimeoutTest() {
+        when(pipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                .withMaxMessageProcessingTimeInMins(5)
+                .withIsParallelConsumerEnabled(true)
+                .withParallelConsumer(new ParallelConsumer()
+                        .withMaxMessageProcessingTimeInMins(1)));
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+        moduleContext.getConfigMap().put(IS_RETRYABLE_BY_DEFAULT, true);
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
+        requestMessage.setMessageType(ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setPayload(new MessagePayload());
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        returnSuccess.setRequestList(List.of(requestMessage));
+
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenAnswer(inv -> Completable.fromAction(() -> testScheduler.advanceTimeBy(2, TimeUnit.MINUTES))
+                        .andThen(Single.fromCallable(() -> returnSuccess)));
 
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)

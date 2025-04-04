@@ -26,9 +26,7 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
-import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -38,12 +36,14 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv4.DatameshPipelineManagerDataMeshFactV4;
 import com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.WorkflowManagerActionTransitionMessageV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.ActionGetTransitionActionsResponseData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.WorkflowManagerGetTransitionActionsResponseV1;
@@ -56,7 +56,6 @@ import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Wor
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
-import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
@@ -64,6 +63,8 @@ import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
+import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.database.worldview.util.MockDnpContextRx;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
@@ -82,6 +83,7 @@ import com.tracelink.wv.utils.common.util.Guid;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
+import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
@@ -116,6 +118,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.HashMap;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.APP_OWNER_SOLUTION_ASSOCIATION;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.REDIS_REBUILD_FLAG;
@@ -196,7 +200,8 @@ public class TLDBClientRxPositiveTest {
     private static ContextCache cache = mock(ContextCache.class);
     private static DistributionSummary summary;
     S3ClientRxImpl s3ClientRx;
-
+    private WvFactGenerationConfig wvFactGenerationConfig;
+    private PipelineRequestContextPack contextPack;
 
     EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
 
@@ -235,10 +240,12 @@ public class TLDBClientRxPositiveTest {
 
         clientRx = new TLDBProcessorChainRxBase(delegator);
         clientRx = spy(clientRx);
+        wvFactGenerationConfig = WvFactGenerationConfig.create(false, false);
         tlCustomizationCache = mock(TLCustomizationCache.class);
         Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
         Whitebox.setInternalState(clientRx, "tldbMetricRegistry", tldbMetricRegistry);
         Whitebox.setInternalState(clientRx, "tlCustomizationCache", tlCustomizationCache);
+        Whitebox.setInternalState(clientRx, "wvFactGenerationConfig", wvFactGenerationConfig);
         doReturn(spy(TransportClientRx.class)).when(dnpContext).transport();
         doReturn(spy(Headers.class)).when(dnpContext).headers();
         when(dnpContext.transport().events()).thenReturn(spy(EventClientRx.class));
@@ -1860,5 +1867,86 @@ public class TLDBClientRxPositiveTest {
 
     private Single<String> mockJavascriptResponse(boolean success) {
         return Single.just(Boolean.toString(success));
+    }
+
+    @Test
+    public void publishFactsTest() {
+        createMockContextPack();
+        Completable completable = Completable.timer(100, TimeUnit.MILLISECONDS);
+        when(dnpContext.transport().messages().publishFact(anyString(), any())).thenReturn(completable);
+
+        clientRx.publishFactMessage(contextPack)
+                .test()
+                .assertSubscribed()
+                .assertComplete()
+                .assertValue(contextPack);
+        verify(dnpContext.transport().messages(), times(12)).publishFact(anyString(), any());
+    }
+
+    @Test
+    public void publishFactsFailureTest() {
+        createMockContextPack();
+        DatameshPipelineManagerDataMeshFactV4 failingFact = new DatameshPipelineManagerDataMeshFactV4().withId(UUID.randomUUID().toString());
+        PipelineRequestContext failingContext = new PipelineRequestContext();
+        failingContext.setDataMeshFactMessage(failingFact);
+        contextPack.getPipelineRequestContextList().set(5, failingContext);
+
+        Completable completable = Completable.timer(100, TimeUnit.MILLISECONDS);
+        when(dnpContext.transport().messages().publishFact(anyString(), any())).thenReturn(completable);
+        when(dnpContext.transport().messages().publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE, failingFact))
+                .thenReturn(Completable.error(new RuntimeException("Test exception")));
+
+        clientRx.publishFactMessage(contextPack)
+                .test()
+                .assertSubscribed()
+                .assertError(BadRequestException.class);
+    }
+
+    private void createMockContextPack() {
+        if (contextPack != null) {
+            return;
+        }
+        contextPack = new PipelineRequestContextPack();
+        DatameshPipelineManagerDataMeshFactV4 factv4 = new DatameshPipelineManagerDataMeshFactV4()
+                .withId(UUID.randomUUID().toString());
+        List<PipelineRequestContext> list = new ArrayList<>();
+        PipelineRequestContext context1 = new PipelineRequestContext();
+        context1.setDataMeshFactMessage(factv4);
+        PipelineRequestContext context2 = new PipelineRequestContext();
+        context2.setDataMeshFactMessage(factv4);
+        PipelineRequestContext context3 = new PipelineRequestContext();
+        context3.setDataMeshFactMessage(factv4);
+        PipelineRequestContext context4 = new PipelineRequestContext();
+        context4.setDataMeshFactMessage(factv4);
+        PipelineRequestContext context5 = new PipelineRequestContext();
+        context5.setDataMeshFactMessage(factv4);
+        PipelineRequestContext context6 = new PipelineRequestContext();
+        context6.setDataMeshFactMessage(factv4);
+        PipelineRequestContext context7 = new PipelineRequestContext();
+        context7.setDataMeshFactMessage(factv4);
+        PipelineRequestContext context8 = new PipelineRequestContext();
+        context8.setDataMeshFactMessage(factv4);
+        PipelineRequestContext context9 = new PipelineRequestContext();
+        context9.setDataMeshFactMessage(factv4);
+        PipelineRequestContext context10 = new PipelineRequestContext();
+        context10.setDataMeshFactMessage(factv4);
+        PipelineRequestContext context11 = new PipelineRequestContext();
+        context11.setDataMeshFactMessage(factv4);
+        PipelineRequestContext context12 = new PipelineRequestContext();
+        context12.setDataMeshFactMessage(factv4);
+        list.add(context1);
+        list.add(context2);
+        list.add(context3);
+        list.add(context4);
+        list.add(context5);
+        list.add(context6);
+        list.add(context7);
+        list.add(context8);
+        list.add(context9);
+        list.add(context10);
+        list.add(context11);
+        list.add(context12);
+        contextPack.setPipelineRequestContextList(list);
+        contextPack.setContextLogger(logger);
     }
 }

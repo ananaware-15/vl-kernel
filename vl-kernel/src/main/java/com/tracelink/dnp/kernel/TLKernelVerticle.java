@@ -62,6 +62,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
 import io.vertx.reactivex.ext.healthchecks.HealthChecks;
+import io.vertx.reactivex.ext.web.RequestBody;
 import io.vertx.reactivex.ext.web.Route;
 import io.vertx.reactivex.ext.web.Router;
 import io.vertx.reactivex.ext.web.RoutingContext;
@@ -334,8 +335,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
     private void performShutdown(RoutingContext routingContext) {
-        TitleBanner.logAlert(kernelLogger, "Received shutdown request, stopping all modules.  Request: "
-                + routingContext.getBodyAsJson());
+        StringBuilder alert = new StringBuilder("Received shutdown request, stopping all modules.");
+        Optional.ofNullable(routingContext.body())
+                .map(RequestBody::asJsonObject)
+                .map(JsonObject::toString)
+                .ifPresent(body -> alert.append("  Request: ").append(body));
+
+        TitleBanner.logAlert(kernelLogger, alert.toString());
         isShutdown.set(true);
         TLLauncher.setShutdownInProgress();
         createUndeployWork(mapModuleToDeployIdAndIsoGroup.keySet())

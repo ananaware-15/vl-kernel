@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -72,6 +72,7 @@ import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.FilenameUtils;
+import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -993,7 +994,13 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected long getHandlerExecutionTimeout() {
         int maxMessageProcessingTimeInMins = pipelineManager.getMessagePipelines().stream()
                 .map(TLMessagePipeline::getConfig)
-                .map(ActionFetchAppMessageInfoMessagePipelineTypeDef::getMaxMessageProcessingTimeInMins)
+                .map(config -> {
+                    if (BooleanUtils.isTrue(config.getIsParallelConsumerEnabled())
+                            && Objects.nonNull(config.getParallelConsumer())) {
+                        return config.getParallelConsumer().getMaxMessageProcessingTimeInMins();
+                    }
+                    return config.getMaxMessageProcessingTimeInMins();
+                })
                 .filter(Objects::nonNull)
                 .max(Comparator.naturalOrder())
                 .orElse(MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT);

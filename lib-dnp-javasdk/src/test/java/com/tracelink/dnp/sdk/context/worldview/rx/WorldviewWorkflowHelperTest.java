@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.WorkflowUtils.WorkflowState;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.adminutils.workflow.TransitionPostActionStatus;
@@ -35,10 +36,12 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Metadata;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
+import com.tracelink.dnp.pojos.workflowmanager.actionretrieveworkflowresponsev5.WorkflowManagerActionRetrieveWorkflowResponseV5;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.ActionGetTransitionActionsResponseData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.WorkflowManagerGetTransitionActionsResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.CodeSnippetTypeDefinition;
@@ -51,10 +54,13 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.StringUtils;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -73,6 +79,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
@@ -105,7 +112,9 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
@@ -127,13 +136,14 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({DnpContextRx.class, TLDBClientRxImpl.class, WorkflowUtils.class, S3ClientRxImpl.class})
+@PrepareForTest({DnpContextRx.class, TLDBClientRxImpl.class, WorkflowUtils.class, S3ClientRxImpl.class, Schedulers.class})
 public class WorldviewWorkflowHelperTest {
 
     private static DnpContextRx context;
     private static WorldviewClientRx worldview;
     private static TLDBClientRxImpl tldb;
     private static S3ClientRxImpl s3Client;
+    private static EventClientRx eventClient;
     private static Headers headers;
     private static EventHeaders eventHeaders;
     private static TransportClientRx transport;
@@ -152,6 +162,7 @@ public class WorldviewWorkflowHelperTest {
 
     @BeforeClass
     public static void beforeClass() {
+        TestUtils.setupThreading();
         System.out.println("*************************************************************");
         System.out.println(String.format("**** Begin Test %s", WorldviewWorkflowHelperTest.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
@@ -168,12 +179,13 @@ public class WorldviewWorkflowHelperTest {
     @Before
     public void before() throws Exception {
         context = spy(DnpContextRx.class);
-        contextLogger = spy(ContextLogger.class);
-        when(context.log()).thenReturn(mock(ContextLogger.class));
+        contextLogger = UnitTestUtils.createUnitTestLogger(getClass());
+        when(context.log()).thenReturn(contextLogger);
         headers = mock(Headers.class);
         when(context.headers()).thenReturn(headers);
         transport = mock(TransportClientRx.class);
         when(context.transport()).thenReturn(transport);
+        eventClient = mock(EventClientRx.class);
         events = mock(EventClientRx.class);
         when(transport.events()).thenReturn(events);
         eventHeaders = mock(EventHeaders.class);
@@ -551,6 +563,210 @@ public class WorldviewWorkflowHelperTest {
                 .test()
                 .assertNoErrors()
                 .assertValue(data -> Objects.isNull(data.getSubWorkflow()));
+    }
+
+    @Test
+    public void testBaseWorkflowEndToEndPath() {
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockWorkflowVersionId", "",
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")))
+                .thenReturn(Single.just(Map.of("mockWorkflowVersionId", TLDBTestUtils.baseWorkflowBlob(),
+                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));;
+        when(redisClient.rxGetKey(any(), any()))
+                .thenReturn(Single.error(new KeyNotFoundException("Key Not found")));
+        doReturn(Single.just("OK"))
+                .when(redisClient).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
+        when(context.transport().events()
+                .send(anyString(), anyString(), any(), any(Class.class)))
+                .thenReturn(Single.just(mockResponseSendEvent("baseWorkflow")));
+        WorldviewWorkflowHelper.getWorkflowData(
+                        context, "", "mockWorkflowVersionId", redisClient)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors();
+        verify(context.transport().events(), times(1))
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerActionRetrieveWorkflowResponseV5.class));
+        verify(redisClient, times(2)).rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
+                anyList());
+        verify(redisClient, times(2)).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
+        verify(redisClient, times(1)).rxGetKey(anyString(), any());
+
+    }
+
+    @Test
+    public void testBaseWorkflowReloadDone() {
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockWorkflowVersionId", "",
+                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")))
+                .thenReturn(Single.just(Map.of("mockWorkflowVersionId", TLDBTestUtils.baseWorkflowBlob(),
+                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));;
+        when(redisClient.rxGetKey(any(), any()))
+                .thenReturn(Single.just("DONE"));
+        doReturn(Single.just("OK"))
+                .when(redisClient).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
+        when(context.transport().events()
+                .send(anyString(), anyString(), any(), any(Class.class)))
+                .thenReturn(Single.just(mockResponseSendEvent("baseWorkflow")));
+        WorldviewWorkflowHelper.getWorkflowData(
+                        context, "", "mockWorkflowVersionId", redisClient)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors();
+        verify(context.transport().events(), times(0))
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerActionRetrieveWorkflowResponseV5.class));
+        verify(redisClient, times(2)).rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
+                anyList());
+        verify(redisClient, times(0)).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
+        verify(redisClient, times(1)).rxGetKey(anyString(), any());
+
+    }
+
+    @Test
+    public void testBaseWorkflowReloadFail() {
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockWorkflowVersionId", "",
+                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")))
+                .thenReturn(Single.just(Map.of("mockWorkflowVersionId", TLDBTestUtils.baseWorkflowBlob(),
+                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(redisClient.rxGetKey(any(), any()))
+                .thenReturn(Single.just("FAILURE"));
+        doReturn(Single.just("OK"))
+                .when(redisClient).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
+        when(context.transport().events()
+                .send(anyString(), anyString(), any(), any(Class.class)))
+                .thenReturn(Single.just(mockResponseSendEvent("baseWorkflow")));
+        WorldviewWorkflowHelper.getWorkflowData(
+                        context, "", "mockWorkflowVersionId", redisClient)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains("Workflow Processing Suspended"));
+        verify(context.transport().events(), times(0))
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerActionRetrieveWorkflowResponseV5.class));
+        verify(redisClient, times(1)).rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
+                anyList());
+        verify(redisClient, times(0)).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
+        verify(redisClient, times(1)).rxGetKey(anyString(), any());
+
+    }
+
+    @Test
+    public void testBaseWorkflowInProgressToDone() throws InterruptedException {
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockWorkflowVersionId", "",
+                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")))
+                .thenReturn(Single.just(Map.of("mockWorkflowVersionId", TLDBTestUtils.baseWorkflowBlob(),
+                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(redisClient.rxGetKey(any(), any()))
+                .thenReturn(Single.just("IN_PROGRESS"))
+                .thenReturn(Single.just("DONE"));
+        doReturn(Single.just("OK"))
+                .when(redisClient).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
+        when(context.transport().events()
+                .send(anyString(), anyString(), any(), any(Class.class)))
+                .thenReturn(Single.just(mockResponseSendEvent("baseWorkflow")));
+        WorldviewWorkflowHelper.getWorkflowData(
+                        context, "", "mockWorkflowVersionId", redisClient)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .await()
+                .assertNoErrors();
+        verify(context.transport().events(), times(0))
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerActionRetrieveWorkflowResponseV5.class));
+        verify(redisClient, times(2)).rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
+                anyList());
+        verify(redisClient, times(0)).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
+        verify(redisClient, times(2)).rxGetKey(anyString(), any());
+
+    }
+
+    @Test
+    public void testBaseWorkflowInProgressToFail() throws InterruptedException {
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockWorkflowVersionId", "",
+                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(redisClient.rxGetKey(any(), any()))
+                .thenReturn(Single.just("IN_PROGRESS"))
+                .thenReturn(Single.just("IN_PROGRESS"))
+                .thenReturn(Single.just("IN_PROGRESS"));
+        doReturn(Single.just("OK"))
+                .when(redisClient).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
+        when(context.transport().events()
+                .send(anyString(), anyString(), any(), any(Class.class)))
+                .thenReturn(Single.just(mockResponseSendEvent("baseWorkflow")));
+        WorldviewWorkflowHelper.getWorkflowData(
+                        context, "", "mockWorkflowVersionId", redisClient)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .await()
+                .assertError(err -> err.getMessage().contains("Workflow Processing Suspended"));
+        verify(context.transport().events(), times(0))
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerActionRetrieveWorkflowResponseV5.class));
+        verify(redisClient, times(1)).rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
+                anyList());
+        verify(redisClient, times(0)).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
+        verify(redisClient, times(3)).rxGetKey(anyString(), any());
+
+    }
+
+    @Test
+    public void testSubWorkflowDataNotFoundHappyPath() {
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of(WORKFLOW_DIRECTORY_KEY_NOT_FOUND, "",
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")))
+                .thenReturn(Single.just(Map.of("mockSubWorkflowId", TLDBTestUtils.subWorkflowBlob(),
+                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(context.transport().events()
+                .send(anyString(), anyString(), any(), any(Class.class)))
+                .thenReturn(Single.just(mockResponseSendEvent("subWorkflow")));
+        when(redisClient.rxGetKey(any(), any()))
+                .thenReturn(Single.just(""));
+        doReturn(Single.just("OK"))
+                .when(redisClient).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
+        WorldviewWorkflowHelper.getWorkflowData(
+                        context, "mockSubWorkflowId", "mockWorkflowVersionId", redisClient)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors();
+        verify(context.transport().events(), times(1))
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerActionRetrieveWorkflowResponseV5.class));
+        verify(redisClient, times(2)).rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
+                anyList());
+        verify(redisClient, times(2)).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
+        verify(redisClient, times(1)).rxGetKey(anyString(), any());
+    }
+
+    @Test
+    public void testSubWorkflowDataErrorInSendEvent() {
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of(WORKFLOW_DIRECTORY_KEY_NOT_FOUND, "",
+                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")))
+                .thenReturn(Single.just(Map.of("mockSubWorkflowId", TLDBTestUtils.subWorkflowBlob(),
+                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(context.transport().events()
+                .send(anyString(), anyString(), any(), any(Class.class)))
+                .thenReturn(Single.error(new WorkflowProcessingException("Workflow processing suspended.")));
+        when(redisClient.rxGetKey(any(), any()))
+                .thenReturn(Single.just(""));
+        doReturn(Single.just("OK"))
+                .when(redisClient).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
+        WorldviewWorkflowHelper.getWorkflowData(
+                        context, "mockSubWorkflowId", "mockWorkflowVersionId", redisClient)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains("Workflow Processing Suspended"));
+        verify(context.transport().events(), times(1))
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerActionRetrieveWorkflowResponseV5.class));
+        verify(redisClient, times(1)).rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
+                anyList());
+        verify(redisClient, times(2)).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
+        verify(redisClient, times(1)).rxGetKey(anyString(), any());
     }
 
     @Test
@@ -1978,6 +2194,127 @@ public class WorldviewWorkflowHelperTest {
         entries.add(entry);
         return Single.just(new ReadResultImpl(entries));
     }
+
+    public WorkflowManagerActionRetrieveWorkflowResponseV5 mockResponseSendEvent(String baseOrSub) {
+        WorkflowManagerActionRetrieveWorkflowResponseV5 response = new WorkflowManagerActionRetrieveWorkflowResponseV5();
+
+        JsonObject jsonSubData = new JsonObject()
+                .put("baseStates", new JsonArray()) // Empty array
+                .put("subWorkflow", new JsonObject()
+                        .put("customTransitions", new JsonArray()
+                                .add(new JsonObject()
+                                        .put("customTransitionName", "Approve")
+                                        .put("customTransitionDescription", "Approval")
+                                        .put("fromSubStateName", "qacsub1")
+                                        .put("postCustomTransitionActionSnippet", new JsonArray())
+                                        .put("customTransitionConditionSnippet", new JsonArray())
+                                        .put("fromBaseStateName", "Qa")
+                                        .put("toBaseStateName", "Approval"))
+                                .add(new JsonObject()
+                                        .put("toSubStateName", "qacsub1")
+                                        .put("customTransitionName", "StartQa")
+                                        .put("customTransitionDescription", "StartQa")
+                                        .put("fromSubStateName", "devcsub2")
+                                        .put("postCustomTransitionActionSnippet", new JsonArray())
+                                        .put("customTransitionConditionSnippet", new JsonArray())
+                                        .put("fromBaseStateName", "Dev")
+                                        .put("toBaseStateName", "Qa"))
+                                .add(new JsonObject()
+                                        .put("customTransitionName", "SoftSkip")
+                                        .put("customTransitionDescription", "toapproval")
+                                        .put("fromSubStateName", "devcsub2")
+                                        .put("postCustomTransitionActionSnippet", new JsonArray())
+                                        .put("customTransitionConditionSnippet", new JsonArray())
+                                        .put("fromBaseStateName", "Dev")
+                                        .put("toBaseStateName", "Approval")))
+                        .put("subStates", new JsonArray()
+                                .add(new JsonObject()
+                                        .put("baseStateName", "Dev")
+                                        .put("subStateName", "devcsub2"))
+                                .add(new JsonObject()
+                                        .put("baseStateName", "Dev")
+                                        .put("subStateName", "devcsub1"))
+                                .add(new JsonObject()
+                                        .put("baseStateName", "Qa")
+                                        .put("subStateName", "qacsub1"))))
+                .put("transitions", new JsonArray());
+
+        JsonObject jsonBaseData = new JsonObject()
+                .put("objectTypeId", "6675fef3-d3c1-4995-bbf9-b380d13b93e3")
+                .put("baseStates", new JsonArray()
+                        .add(new JsonObject().put("baseStateName", "draft"))
+                        .add(new JsonObject().put("baseStateName", "new"))
+                        .add(new JsonObject().put("baseStateName", "Begin"))
+                        .add(new JsonObject().put("baseStateName", "pendingApproval"))
+                        .add(new JsonObject().put("baseStateName", "approved"))
+                        .add(new JsonObject().put("baseStateName", "original")))
+                .put("workflowVersion", "88bd9c2d-b953-43b7-91c3-3e2e043a5376")
+                .put("transitions", new JsonArray()
+                        .add(new JsonObject()
+                                .put("fromState", "new")
+                                .put("toState", "draft")
+                                .put("isDefault", false)
+                                .put("transitionDescription", "descriptions")
+                                .put("transitionName", "SameNameForTesting"))
+                        .add(new JsonObject()
+                                .put("fromState", "new")
+                                .put("toState", "original")
+                                .put("isDefault", false)
+                                .put("transitionDescription", "descriptions")
+                                .put("transitionName", "SameNameForTesting"))
+                        .add(new JsonObject()
+                                .put("fromState", "original")
+                                .put("toState", "new")
+                                .put("isDefault", false)
+                                .put("transitionDescription", "descriptions")
+                                .put("transitionName", "SameNameForTesting"))
+                        .add(new JsonObject()
+                                .put("fromState", "pendingApproval")
+                                .put("toState", "approved")
+                                .put("isDefault", false)
+                                .put("transitionDescription", "description2")
+                                .put("transitionName", "SameNameForTesting"))
+                        .add(new JsonObject()
+                                .put("fromState", "Begin")
+                                .put("toState", "original")
+                                .put("isDefault", false)
+                                .put("transitionDescription", "descriptions")
+                                .put("transitionName", "begin"))
+                        .add(new JsonObject()
+                                .put("fromState", "draft")
+                                .put("toState", "pendingApproval")
+                                .put("isDefault", false)
+                                .put("transitionDescription", "descriptions")
+                                .put("transitionName", "SameNameForTesting")))
+                .put("workflowId", "2a151f9a-af6c-4db1-9802-b1cba89a6b45");
+
+        try {
+            // Select the correct JSON data
+            Map<String, Object> jsonMap = baseOrSub.equals("subWorkflow") ? jsonSubData.getMap() : jsonBaseData.getMap();
+
+            com.tracelink.dnp.pojos.workflowmanager.actionretrieveworkflowresponsev5.Data dataObject =
+                    new com.tracelink.dnp.pojos.workflowmanager.actionretrieveworkflowresponsev5.Data();
+
+            // Convert JsonArray to List before adding it to additional properties
+            jsonMap.forEach((key, value) -> {
+                if (value instanceof JsonArray) {
+                    List<Object> convertedList = ((JsonArray) value).stream()
+                            .map(obj -> obj instanceof JsonObject ? ((JsonObject) obj).getMap() : obj)
+                            .collect(Collectors.toList());
+                    dataObject.withAdditionalProperty(key, convertedList);
+                } else {
+                    dataObject.withAdditionalProperty(key, value);
+                }
+            });
+
+            response.withData(dataObject);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return response;
+    }
+
+
 
     private Single<TLObject> mockConditionResponse() {
         return Single.just(new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true)));

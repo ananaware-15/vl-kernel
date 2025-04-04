@@ -56,6 +56,6 @@ public class TLDBProcessorChainRxBase extends TLDBClientRxImpl {
     @Override
     public Single<PipelineRequestContextPack> publishFactMessage(
             PipelineRequestContextPack pipelineRequestContextPack) {
-        return Single.just(pipelineRequestContextPack);
+        return super.publishFactMessage(pipelineRequestContextPack);
     }
 }

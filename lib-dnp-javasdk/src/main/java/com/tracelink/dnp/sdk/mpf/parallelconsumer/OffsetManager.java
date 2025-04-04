@@ -391,6 +391,7 @@ public class OffsetManager {
      * @param revokedPartitions Set of revoked partitions
      */
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
+        // todo: try to commit to kafka and fallback to redis on revoke?
         revokedPartitions.forEach(offsetTracker::remove);
         this.revokedPartitions.addAll(revokedPartitions);
         revokedPartitions.forEach(partition ->

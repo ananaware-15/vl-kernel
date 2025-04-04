@@ -45,6 +45,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager.isPodShuttingDown;
+
 /**
  * Responsible for Kafka Consumer creation and polling Kafka for messages.
  *
@@ -471,15 +473,6 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
             return Completable.complete();
         }
         return init().andThen(Completable.defer(() -> startPoll(true)));
-    }
-
-    /**
-     * Determine if the pod is in the process of shutting down.
-     *
-     * @return True if the pod is shutting down. False if it is not shutting down.
-     */
-    private boolean isPodShuttingDown() {
-        return TLLauncher.isShutdownInProgress() || !LivenessManager.getInstance().getLivenessStatus().getIsAlive();
     }
 
     /**

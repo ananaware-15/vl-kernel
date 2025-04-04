@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
@@ -73,6 +74,7 @@ public class ProcessingManagerTest {
     private WorkClassification simpleWorkClassification;
     private DefaultMetricRegistry metricRegistry;
     private Timer processorIdleTimer;
+    private ParallelConsumer parallelConsumerConfig;
     private final int defaultNumOfProcessors = 20;
     private final String consumerGroupName = "dummyConsumerGroup";
 
@@ -106,7 +108,11 @@ public class ProcessingManagerTest {
                 .counter(any(Class.class), eq(MESSAGE_S3_THROTTLING_ERROR_COUNTER), ArgumentMatchers.<Pair<String, String>>any());
         offsetManager = mock(OffsetManager.class);
         workQueueManager = mock(BaseWorkQueueManager.class);
-        processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, 500, contextLogger,
+        parallelConsumerConfig = new ParallelConsumer()
+                .withProcessorPollingDelayMs(500)
+                .withRedisPartitionLockTimeoutMs(30000)
+                .withMaxMessageProcessingTimeInMins(2);
+        processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, parallelConsumerConfig, contextLogger,
                 records -> Completable.complete(), metricRegistry, consumerGroupName);
         simpleWorkClassification = new WorkClassification(SimpleWorkQueueManager.SIMPLE_CLASS_NAME,
                 defaultNumOfProcessors);
@@ -223,7 +229,7 @@ public class ProcessingManagerTest {
                 .thenReturn(Optional.of(getConsumerRecord(TEST_TOPIC, 0)));
         TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
         when(pipelineManager.handleSqsRateLimitError(anyList())).thenReturn(Completable.complete());
-        processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, 500, contextLogger,
+        processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, parallelConsumerConfig, contextLogger,
                 pipelineManager::handleSqsRateLimitError, metricRegistry, consumerGroupName);
         processingManager.startProcessing(Set.of(simpleWorkClassification));
 
@@ -242,7 +248,7 @@ public class ProcessingManagerTest {
                 .thenReturn(Optional.empty());
         TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
         when(pipelineManager.handleSqsRateLimitError(anyList())).thenReturn(Completable.error(SqsException.builder().build()));
-        processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, 500, contextLogger,
+        processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, parallelConsumerConfig, contextLogger,
                 pipelineManager::handleSqsRateLimitError, metricRegistry, consumerGroupName);
         processingManager.startProcessing(Set.of(simpleWorkClassification));
 
@@ -263,7 +269,7 @@ public class ProcessingManagerTest {
                 .thenReturn(Optional.of(record))
                 .thenReturn(Optional.empty());
         AtomicBoolean invoked = new AtomicBoolean(false);
-        processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, 500, contextLogger,
+        processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, parallelConsumerConfig, contextLogger,
                 records -> Completable.fromAction(() -> invoked.set(true)), metricRegistry, consumerGroupName);
         processingManager.startProcessing(Set.of(simpleWorkClassification));
 

@@ -276,7 +276,7 @@ public class TLMessagePipeline {
                 metricRegistry, consumerConfig.getConsumerGroupName(),
                 getLogger().createChildLogger());
         processingManager = new ProcessingManager(mpfController, workQueueManager, offsetManager,
-                parallelConsumerConfig.getProcessorPollingDelayMs(), getLogger().createChildLogger(),
+                parallelConsumerConfig, getLogger().createChildLogger(),
                 pipelineManager::handleSqsRateLimitError, metricRegistry, consumerConfig.getConsumerGroupName());
         parallelKafkaConsumer = new ParallelKafkaConsumer(config, partitionQueueManager, this, mpfKafkaClient,
                 getLogger().createChildLogger(), pipelineManager.getVertx());

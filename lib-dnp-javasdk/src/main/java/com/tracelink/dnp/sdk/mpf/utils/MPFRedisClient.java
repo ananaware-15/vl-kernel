@@ -135,6 +135,35 @@ public class MPFRedisClient {
     }
 
     /**
+     * Acquire lock with wait time, expiry time and threadId
+     *
+     * @param lockName       the lock name
+     * @param waitTimeInMs   wait time in ms for acquiring the lock
+     * @param expirationInMs The lock's expiration time in milliseconds. After this duration,
+     *                       the lock will be automatically released if not manually released.
+     * @param threadId a long value used to acquire lock. The same value is needed to release the lock
+     * @return Boolean value. If the value is true then locking is successful
+     */
+    public Single<Boolean> rxAcquireLockWithExpiry(String lockName,
+                                                   long waitTimeInMs,
+                                                   long expirationInMs,
+                                                   long threadId) {
+        return executeIfInitialized(() ->
+                redisClient.rxAcquireLockWithExpiry(lockName, waitTimeInMs, expirationInMs, threadId));
+    }
+
+    /**
+     * Release lock
+     *
+     * @param lockName the lock name
+     * @param threadId the same long value used for locking
+     * @return Completable
+     */
+    public Completable rxReleaseLock(String lockName, long threadId) {
+        return executeCompletableIfInitialized(() -> redisClient.rxReleaseLock(lockName, threadId));
+    }
+
+    /**
      * Execute operation if MPFRedisClient instance is initialized, otherwise throw IllegalStateException.
      *
      * @param operation Operation to run
@@ -144,5 +173,17 @@ public class MPFRedisClient {
         return initialized.get()
                 ? operation.get()
                 : Single.error(new IllegalStateException("MPFRedisClient instance has not been initialized"));
+    }
+
+    /**
+     * Execute operation if MPFRedisClient instance is initialized, otherwise throw IllegalStateException.
+     *
+     * @param operation Operation to run
+     * @return Single of the result
+     */
+    private Completable executeCompletableIfInitialized(Supplier<Completable> operation) {
+        return initialized.get()
+                ? operation.get()
+                : Completable.error(new IllegalStateException("MPFRedisClient instance has not been initialized"));
     }
 }

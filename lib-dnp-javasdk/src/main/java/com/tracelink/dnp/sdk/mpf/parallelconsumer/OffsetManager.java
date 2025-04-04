@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
+import com.tracelink.dnp.utils.ExponentialRetryRx;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -23,6 +24,7 @@ import org.apache.kafka.common.errors.WakeupException;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,6 +34,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.PROCESSOR_PARTITION_LOCK_THREAD_ID;
+import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.getPartitionLockKey;
+import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.getPartitionLockRetryBackoff;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_REDIS_COMMIT_SIZE;
@@ -123,8 +128,9 @@ public class OffsetManager {
         if (revokedPartitions.contains(topicPartition)) {
             logger.info("Commit of offset {} for partition {} to Kafka will be skipped because the partition has"
                     + " been revoked. Offset will be committed to Redis", offsetToCommit, topicPartition);
-            // TODO TL-60842 release lock for partition
             commitOffsetToRedis(topicPartition, offsetToCommit)
+                    .onErrorComplete()
+                    .andThen(Completable.defer(() -> releasePartitionLock(topicPartition)))
                     .subscribeOn(Schedulers.io()).subscribe();
         } else {
             Long currentOffset = offsetTracker.computeIfAbsent(topicPartition, tp -> 0L);
@@ -133,6 +139,22 @@ public class OffsetManager {
                 incrementMessageBuffers();
             }
         }
+    }
+
+    /**
+     * Release lock for the given partition.
+     *
+     * @param partition Partition to release lock for
+     * @return Completable once lock is released
+     */
+    private Completable releasePartitionLock(TopicPartition partition) {
+        // TODO only do if feature flag is enabled.
+        ExponentialRetryRx backoff = getPartitionLockRetryBackoff();
+        return MPFRedisClient.getInstance().rxReleaseLock(getPartitionLockKey(partition, consumerGroupName),
+                        PROCESSOR_PARTITION_LOCK_THREAD_ID)
+                .retryWhen(backoff)
+                .doOnComplete(() -> logger.debug(() -> "Released lock for revoked partition " + partition))
+                .doOnError(err -> logger.error("Error releasing lock for revoked partition " + partition, err));
     }
 
     /**
@@ -160,12 +182,21 @@ public class OffsetManager {
     }
 
     /**
-     * Commit the latest offsets to Kafka.
+     * Commit the latest offsets for all partitions to Kafka.
      *
      * @return Completable
      */
     private Completable commitLatestOffsetsToKafka() {
-        Map<TopicPartition, Long> latestOffsets = Map.copyOf(offsetTracker);
+        return commitLatestOffsetsToKafka(Map.copyOf(offsetTracker));
+    }
+
+    /**
+     * Commit the latest offsets to Kafka.
+     *
+     * @param latestOffsets Map of latest offsets to commit
+     * @return Completable
+     */
+    private Completable commitLatestOffsetsToKafka(Map<TopicPartition, Long> latestOffsets) {
         Map<TopicPartition, OffsetAndMetadata> offsetMap = latestOffsets.entrySet().stream()
                 .filter(entry -> !isPartitionRevoked(entry.getKey())
                         && kafkaCommittedOffsets.computeIfAbsent(entry.getKey(), tp -> 0L) < entry.getValue())
@@ -192,12 +223,21 @@ public class OffsetManager {
     }
 
     /**
-     * Commit the latest offsets to Redis.
+     * Commit the latest offsets for all partitions to Redis.
      *
      * @return Completable
      */
     private Completable commitLatestOffsetsToRedis() {
-        Map<TopicPartition, Long> latestOffsets = Map.copyOf(offsetTracker);
+        return commitLatestOffsetsToRedis(Map.copyOf(offsetTracker));
+    }
+
+    /**
+     * Commit the latest offsets to Redis.
+     *
+     * @param latestOffsets Map of latest offsets to commit
+     * @return Completable
+     */
+    private Completable commitLatestOffsetsToRedis(Map<TopicPartition, Long> latestOffsets) {
         Map<String, String> offsetMap = latestOffsets.entrySet().stream()
                 .map(entry ->
                         Pair.of(convertPartitionToFieldKey(entry.getKey()), entry.getValue()))
@@ -235,7 +275,9 @@ public class OffsetManager {
         return MPFRedisClient.getInstance().rxSetMultipleHashFields(offsetHashKey,
                 Map.of(convertPartitionToFieldKey(partition), offset.toString()))
                 .doOnComplete(() -> logger.info("Committed offset of {} for topicPartition {} to Redis",
-                        offset, partition));
+                        offset, partition))
+                .doOnError(err -> logger.error("Error occurred during Redis commit of offset " + offset
+                        + " for partition " + partition, err));
     }
 
     /**
@@ -391,11 +433,26 @@ public class OffsetManager {
      * @param revokedPartitions Set of revoked partitions
      */
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
-        // todo: try to commit to kafka and fallback to redis on revoke?
-        revokedPartitions.forEach(offsetTracker::remove);
-        this.revokedPartitions.addAll(revokedPartitions);
-        revokedPartitions.forEach(partition ->
-                assignedPartitions.remove(convertPartitionToFieldKey(partition)));
+        // TODO consider blocking in order to better commit to kafka/make sure commit completes before resume.
+        Single.fromCallable(() -> {
+            Map<TopicPartition, Long> revokedPartitionOffsets = new HashMap<>();
+            revokedPartitions.forEach(partition -> {
+                if (offsetTracker.containsKey(partition)) {
+                    revokedPartitionOffsets.put(partition, offsetTracker.remove(partition));
+                }
+            });
+            return revokedPartitionOffsets;
+        }).flatMapCompletable(latestRevokedOffsets -> {
+            Completable kafkaCommit = commitLatestOffsetsToKafka(latestRevokedOffsets)
+                    .doOnError(err -> logger.error("Error occurred during Kafka commit for revoked partitions.", err));
+            Completable redisCommit = commitLatestOffsetsToRedis(latestRevokedOffsets)
+                    .doOnError(err -> logger.error("Error occurred during Redis commit for revoked partitions.", err));
+            return Completable.mergeDelayError(List.of(kafkaCommit, redisCommit))
+                    .onErrorComplete();
+        }).doOnComplete(() -> {
+            this.revokedPartitions.addAll(revokedPartitions);
+            revokedPartitions.forEach(partition -> assignedPartitions.remove(convertPartitionToFieldKey(partition)));
+        }).subscribeOn(Schedulers.io()).subscribe();;
     }
 
     /**

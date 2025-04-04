@@ -76,7 +76,7 @@ public class ProcessingManager {
     private final String consumerGroupName;
     private final DefaultMetricRegistry metricRegistry;
     public static final String PARTITION_LOCK_KEY_PREFIX = "MPF-PARTITION-LOCK:";
-    private static final long PROCESSOR_THREAD_ID = 0L;
+    static final long PROCESSOR_PARTITION_LOCK_THREAD_ID = 0L;
     // Allow buffer for 1+3 retries of acquiring the lock to timeout after 10 seconds, plus backoff between retries.
     private static final long LOCK_EXPIRY_BUFFER_MS = 45000L;
 
@@ -205,8 +205,6 @@ public class ProcessingManager {
                 .onErrorResumeNext(err -> handleProcessingError(err, record, topicPartition))
                 .doOnEvent(err -> handleCompletedProcessing(record, topicPartition, err))
                 .onErrorComplete()
-                .andThen(Completable.defer(() -> releasePartitionLock(topicPartition)))
-                .onErrorComplete()
                 .subscribeOn(Schedulers.io());
     }
 
@@ -295,9 +293,9 @@ public class ProcessingManager {
      * @return True if able to acquire lock, false if unable after exhausting retries.
      */
     private Single<Boolean> acquirePartitionLock(TopicPartition partition) {
-        ExponentialRetryRx backoff = getLockRetryBackoff();
-        return MPFRedisClient.getInstance().rxAcquireLockWithExpiry(getLockKeyForPartition(partition), 0L,
-                partitionLockTimeoutMs + LOCK_EXPIRY_BUFFER_MS, PROCESSOR_THREAD_ID)
+        ExponentialRetryRx backoff = getPartitionLockRetryBackoff();
+        return MPFRedisClient.getInstance().rxAcquireLockWithExpiry(getPartitionLockKey(partition, consumerGroupName),
+                        0L, partitionLockTimeoutMs + LOCK_EXPIRY_BUFFER_MS, PROCESSOR_PARTITION_LOCK_THREAD_ID)
                 .retryWhen(backoff)
                 .onErrorReturn(err -> {
                     logger.error("Error acquiring lock for revoked partition " + partition, err);
@@ -311,7 +309,7 @@ public class ProcessingManager {
                             revokedPartitionRefreshCountMap.put(partition, currentRefreshCount + 1);
                         } else {
                             logger.debug(() -> "Lock for partition " + partition + " has already refreshed "
-                                    + currentRefreshCount + " times.");
+                                    + currentRefreshCount + " times. Will not refresh lock for this partition again.");
                         }
                     } else {
                         logger.warn(() -> "Unable to acquire lock for revoked partition " + partition);
@@ -320,26 +318,11 @@ public class ProcessingManager {
     }
 
     /**
-     * Release lock for the given partition.
-     *
-     * @param partition Partition to release lock for
-     * @return Completable once lock is released
-     */
-    private Completable releasePartitionLock(TopicPartition partition) {
-        // TODO only do if feature flag is enabled.
-        ExponentialRetryRx backoff = getLockRetryBackoff();
-        return MPFRedisClient.getInstance().rxReleaseLock(getLockKeyForPartition(partition), PROCESSOR_THREAD_ID)
-                .retryWhen(backoff)
-                .doOnComplete(() -> logger.debug(() -> "Released lock for revoked partition " + partition))
-                .doOnError(err -> logger.error("Error releasing lock for revoked partition " + partition, err));
-    }
-
-    /**
      * Get exponential retry backoff config for acquiring/releasing partition lock.
      *
      * @return Exponential retry backoff config for acquiring/releasing partition lock
      */
-    private ExponentialRetryRx getLockRetryBackoff() {
+    static ExponentialRetryRx getPartitionLockRetryBackoff() {
         return ExponentialRetryRx.builder()
                 .withMaximumRetryCount(3)
                 .withExponentialDelay(500, 2)
@@ -369,7 +352,7 @@ public class ProcessingManager {
      * @param topicPartition Partition to get lock key for
      * @return Lock key for the given partition
      */
-    private String getLockKeyForPartition(TopicPartition topicPartition) {
+    static String getPartitionLockKey(TopicPartition topicPartition, String consumerGroupName) {
         return String.format("%s:%s:%s:%s", PARTITION_LOCK_KEY_PREFIX, consumerGroupName, topicPartition.getTopic(),
                 topicPartition.getPartition());
     }

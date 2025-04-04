@@ -25,6 +25,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.errors.WakeupException;
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -68,6 +69,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -111,7 +113,7 @@ public class OffsetManagerTest {
     }
 
     @Before
-    public void beforeEach() {
+    public void beforeEach() throws Exception {
         PowerMockito.mockStatic(MPFRedisClient.class);
         mpfRedisClient = mock(MPFRedisClient.class);
         when(mpfRedisClient.rxSetMultipleHashFields(anyString(), anyMap())).thenReturn(Completable.complete());
@@ -143,6 +145,11 @@ public class OffsetManagerTest {
 
         fieldKeyCaptor = ArgumentCaptor.forClass(List.class);
         fieldKeyValueCaptor = ArgumentCaptor.forClass(Map.class);
+    }
+
+    @After
+    public void afterEach() {
+        reset(mpfRedisClient);
     }
 
     @Test
@@ -746,7 +753,9 @@ public class OffsetManagerTest {
             offsetManager.onCompletedProcessing(getConsumerRecord(topicName, i % 2, i));
         }
 
-        offsetManager.getLatestOffsets(assignedPartitions).test().awaitCount(1)
+        offsetManager.getLatestOffsets(assignedPartitions).test()
+                .awaitCount(1)
+                .assertNoErrors()
                 .assertValue(val -> 11L == val.get(new TopicPartition(topicName, 0)))
                 .assertValue(val -> 20L == val.get(new TopicPartition(topicName, 1)));
 

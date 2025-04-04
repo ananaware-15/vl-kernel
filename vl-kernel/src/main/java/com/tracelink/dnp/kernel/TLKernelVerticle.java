@@ -321,9 +321,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         startupProbeSettingsChain
                 .doOnSuccess(settings -> {
+                    // If enabled wait for startup to complete, otherwise simply return 200 OK
                     int code = settings.isEnabled()
-                            ? isStarted.get() ? 200 : 503   // Wait for startup to complete
-                            : 200;                          // Simply return OK
+                            ? isStarted.get() ? 200 : 503
+                            : 200;
                     routingContext.response().setStatusCode(code).end(StringUtils.EMPTY);
                 })
                 .doOnError(ex -> {
@@ -334,8 +335,29 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private void getReady(RoutingContext routingContext) {
-        int code = isStarted.get() && ResourceCircuitBreakerMonitor.getInstance().isHealthy() ? 200 : 503;
-        routingContext.response().setStatusCode(code).end(StringUtils.EMPTY);
+        Single<StartupProbeSettings> startupProbeSettingsChain;
+        if (deploymentConfig.getTldbConfig() != null) {
+            // Ask Redis whether we should enable the startup probe
+            StartupProbeSettingsClient client = new StartupProbeSettingsClient();
+            startupProbeSettingsChain = client.getSettings(kernelLogger, deploymentConfig.getDeploymentTag());
+        } else {
+            // Startup probe is enabled
+            startupProbeSettingsChain = Single.just(new StartupProbeSettings().withEnabled(true));
+        }
+
+        startupProbeSettingsChain
+                .doOnSuccess(settings -> {
+                    // If enabled wait for startup to complete, otherwise simply return 200 OK
+                    int code = settings.isEnabled()
+                            ? isStarted.get() && ResourceCircuitBreakerMonitor.getInstance().isHealthy() ? 200 : 503
+                            : 200;
+                    routingContext.response().setStatusCode(code).end(StringUtils.EMPTY);
+                })
+                .doOnError(ex -> {
+                    kernelLogger.error("Failed to get startup probe settings", ex);
+                    routingContext.response().setStatusCode(500).end(StringUtils.EMPTY);
+                })
+                .subscribeOn(Schedulers.io()).subscribe();
     }
 
     private void getAlive(RoutingContext routingContext) {

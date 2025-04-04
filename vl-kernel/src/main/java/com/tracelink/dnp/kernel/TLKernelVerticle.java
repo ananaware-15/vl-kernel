@@ -312,6 +312,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         Single<StartupProbeSettings> startupProbeSettingsChain;
         if (deploymentConfig.getTldbConfig() != null) {
             // Ask Redis whether we should enable the startup probe
+            kernelLogger.info("Fetching startup probe settings from Redis for [{}]",
+                    deploymentConfig.getDeploymentTag());
             StartupProbeSettingsClient client = new StartupProbeSettingsClient();
             startupProbeSettingsChain = client.getSettings(kernelLogger, deploymentConfig.getDeploymentTag());
         } else {
@@ -319,19 +321,23 @@ public class TLKernelVerticle extends TLBaseVerticle {
             startupProbeSettingsChain = Single.just(new StartupProbeSettings().withEnabled(true));
         }
 
+        //noinspection ResultOfMethodCallIgnored
         startupProbeSettingsChain
-                .doOnSuccess(settings -> {
+                .observeOn(Schedulers.io())
+                .map(settings -> {
+                    kernelLogger.info("Startup probe settings for [{}]: {}",
+                            deploymentConfig.getDeploymentTag(), settings);
                     // If enabled wait for startup to complete, otherwise simply return 200 OK
-                    int code = settings.isEnabled()
+                    return settings.isEnabled()
                             ? isStarted.get() ? 200 : 503
                             : 200;
-                    routingContext.response().setStatusCode(code).end(StringUtils.EMPTY);
                 })
-                .doOnError(ex -> {
-                    kernelLogger.error("Failed to get startup probe settings", ex);
-                    routingContext.response().setStatusCode(500).end(StringUtils.EMPTY);
+                .onErrorResumeNext(ex -> {
+                    kernelLogger.error("Failed to get startup probe settings for "
+                            + deploymentConfig.getDeploymentTag(), ex);
+                    return Single.just(500);
                 })
-                .subscribeOn(Schedulers.io()).subscribe();
+                .subscribe(code -> routingContext.response().setStatusCode(code).end(StringUtils.EMPTY));
     }
 
     private void getReady(RoutingContext routingContext) {
@@ -345,19 +351,21 @@ public class TLKernelVerticle extends TLBaseVerticle {
             startupProbeSettingsChain = Single.just(new StartupProbeSettings().withEnabled(true));
         }
 
+        //noinspection ResultOfMethodCallIgnored
         startupProbeSettingsChain
-                .doOnSuccess(settings -> {
+                .observeOn(Schedulers.io())
+                .map(settings -> {
                     // If enabled wait for startup to complete, otherwise simply return 200 OK
-                    int code = settings.isEnabled()
+                    return settings.isEnabled()
                             ? isStarted.get() && ResourceCircuitBreakerMonitor.getInstance().isHealthy() ? 200 : 503
                             : 200;
-                    routingContext.response().setStatusCode(code).end(StringUtils.EMPTY);
                 })
-                .doOnError(ex -> {
-                    kernelLogger.error("Failed to get startup probe settings", ex);
-                    routingContext.response().setStatusCode(500).end(StringUtils.EMPTY);
+                .onErrorResumeNext(ex -> {
+                    kernelLogger.error("Failed to get startup probe settings for "
+                            + deploymentConfig.getDeploymentTag(), ex);
+                    return Single.just(500);
                 })
-                .subscribeOn(Schedulers.io()).subscribe();
+                .subscribe(code -> routingContext.response().setStatusCode(code).end(StringUtils.EMPTY));
     }
 
     private void getAlive(RoutingContext routingContext) {

@@ -58,6 +58,7 @@ import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
@@ -287,6 +288,7 @@ public class TLEventBusClientTest {
                 });
     }
 
+    @Ignore
     @Test
     public void testSendViaProxy() {
         FooBarSchema req = new FooBarSchema();

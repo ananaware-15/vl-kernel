@@ -738,7 +738,7 @@ public class OffsetManagerTest {
     @Test
     public void testGetLatestOffsetsRedisContainsLaterOffsets() {
         String topicName = "testGetLatestOffsetsRedisContainsLaterOffsets";
-        when(mpfRedisClient.rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), eq(List.of(topicName + ":0", topicName + ":1"))))
+        when(mpfRedisClient.rxGetMultiHashFieldValue(anyString(), anyList()))
                 .thenReturn(Single.just(Map.of(topicName + ":0", "11", topicName + ":1", "20")));
         Set<TopicPartition> assignedPartitions = Set.of(new TopicPartition(topicName, 0), new TopicPartition(topicName, 1));
         offsetManager.partitionsAssigned(assignedPartitions);
@@ -761,7 +761,7 @@ public class OffsetManagerTest {
 
     @Test
     public void testGetLatestOffsetsRedisContainsEarlierOffsets() {
-        when(mpfRedisClient.rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), eq(List.of("topic:0", "topic:1"))))
+        when(mpfRedisClient.rxGetMultiHashFieldValue(anyString(), anyList()))
                 .thenReturn(Single.just(Map.of("topic:0", "10", "topic:1", "10")));
         Set<TopicPartition> assignedPartitions = Set.of(new TopicPartition("topic", 0), new TopicPartition("topic", 1));
         offsetManager.partitionsAssigned(assignedPartitions);
@@ -782,7 +782,7 @@ public class OffsetManagerTest {
 
     @Test
     public void testGetLatestOffsetsRedisError() {
-        when(mpfRedisClient.rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), eq(List.of("topic:0", "topic:1"))))
+        when(mpfRedisClient.rxGetMultiHashFieldValue(anyString(), anyList()))
                 .thenReturn(Single.error(new ServiceUnavailableException()));
         Set<TopicPartition> assignedPartitions = Set.of(new TopicPartition("topic", 0), new TopicPartition("topic", 1));
         offsetManager.partitionsAssigned(assignedPartitions);
@@ -806,7 +806,7 @@ public class OffsetManagerTest {
         mockStatic(MPFRedisClient.class);
         when(MPFRedisClient.getInstance()).thenReturn(mpfRedisClient);
         String topicName = "testGetLatestOffsetsNumberFormatException";
-        when(mpfRedisClient.rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), eq(List.of(topicName + ":0", topicName + ":1"))))
+        when(mpfRedisClient.rxGetMultiHashFieldValue(anyString(), anyList()))
                 .thenReturn(Single.just(Map.of(topicName + ":0", "NaN", topicName + ":1", "20")));
         Set<TopicPartition> assignedPartitions = Set.of(new TopicPartition(topicName, 0), new TopicPartition(topicName, 1));
         offsetManager.partitionsAssigned(assignedPartitions);

@@ -81,6 +81,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         MPFPartitionGroupInfoRetriever.getInstance().init(getVertex());
         MPFPayloadScanner.init(parent.moduleContext);
         MPFKafkaProducer.init(getVertex(), parent.moduleContext);
+        MPFRedisClient.getInstance().init(getVertex(), parent.baseLogger);
         parent.getPipelineManagerRegistry().addPipelineManagerForApp(parent.moduleContext, parent.baseLogger,
                 getVertex(), parent.getMessageHandlerRegistry());
         messagePipelineManager = parent.getPipelineManagerRegistry()
@@ -154,7 +155,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .andThen(Completable.defer(() -> registerConditionTransitions(moduleContext, scannerResults)))
                 .doOnError(err -> logRegisterError("condition/transition handlers", err))
                 .andThen(Completable.defer(() -> MPFKafkaProducer.getInstance().createKafkaProducer()))
-                .andThen(Completable.defer(() -> MPFRedisClient.getInstance().init(getVertex(), defaultLogger)))
                 .andThen(Completable.defer(() -> postRegistration(moduleContext, scannerResults)))
                 .doOnError(err -> logRegisterError("post registration", err))
                 .doOnComplete(() -> defaultLogger.info("Finished registering application module and handlers"));

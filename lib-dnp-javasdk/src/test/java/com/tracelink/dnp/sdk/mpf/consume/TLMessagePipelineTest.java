@@ -334,6 +334,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         pipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry));
         pipelineManager.setContextReqs(contextReqs);
+        pipelineManager.setTLContext(mock(TLContext.class));
 
         ReceiveMessageResponse response = getMockEmptyReceiveMessageResponse();
         mpfSqsClient = mock(MPFSqsClient.class);
@@ -504,7 +505,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
          pipeline.start().test().awaitCount(1).assertNoErrors();
 
         verify(parallelKafkaConsumer).init();
-        verify(offsetManager).init(any(Runnable.class), mock(TLContext.class));
+        verify(offsetManager).init(any(Runnable.class), any(TLContext.class));
         verify(processingManager, never()).shutdown();
         verify(workQueueManager, never()).clearQueues();
         verify(partitionQueueManager, never()).clearQueues();

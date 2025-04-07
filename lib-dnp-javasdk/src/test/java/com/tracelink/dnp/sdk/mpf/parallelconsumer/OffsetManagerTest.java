@@ -277,6 +277,27 @@ public class OffsetManagerTest {
     }
 
     @Test
+    public void testShutDownNoRedis() {
+        when(FeatureToggleClient.check(eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT), anyBoolean(), any(DnpContextRx.class)))
+                .thenReturn(false);
+        KafkaConsumerRecord<String, String> record1 = getConsumerRecord("topic1", 0, 10);
+
+        offsetManager.onCompletedProcessing(record1);
+
+        Whitebox.setInternalState(offsetManager, "kafkaPollingTimerId", 1234L, OffsetManager.class);
+
+        offsetManager.shutdown()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(vertx).cancelTimer(anyLong());
+        verify(mpfKafkaClient).commitOffsets(anyMap());
+        verify(mpfKafkaClient).closeKafkaConsumer();
+        verify(mpfRedisClient, never()).rxSetMultipleHashFields(anyString(), anyMap());
+    }
+
+    @Test
     public void testShutDownWakeupException() {
         when(mpfKafkaClient.closeKafkaConsumer()).thenReturn(Completable.error(new WakeupException()));
         KafkaConsumerRecord<String, String> record1 = getConsumerRecord("topic1", 0, 10);
@@ -662,6 +683,32 @@ public class OffsetManagerTest {
         List<Map<String, String>> fieldKeyValues = fieldKeyValueCaptor.getAllValues();
         assertTrue(fieldKeyValues.stream().anyMatch(map -> "102".equals(map.get("topic1:0"))));
         assertTrue(fieldKeyValues.stream().anyMatch(map -> "402".equals(map.get("topic2:1"))));
+    }
+
+    @Test
+    public void testPartitionRevokedNoRedis() {
+        when(FeatureToggleClient.check(eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT), anyBoolean(), any(DnpContextRx.class)))
+                .thenReturn(false);
+        TopicPartition t1p0 = new TopicPartition("topic1", 0);
+        TopicPartition t1p1 = new TopicPartition("topic1", 1);
+        TopicPartition t2p0 = new TopicPartition("topic2", 0);
+        TopicPartition t2p1 = new TopicPartition("topic2", 1);
+        offsetManager.partitionsAssigned(Set.of(t1p0, t1p1, t2p0, t2p1));
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, 100));
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 1, 200));
+
+        offsetManager.partitionsRevoked(Set.of(new TopicPartition("topic1", 0),
+                new TopicPartition("topic2", 1)));
+
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, 101));
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 1, 201));
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 0, 301));
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 1, 401));
+
+        AtomicInteger redisMessageBufferSize = Whitebox.getInternalState(offsetManager, "redisMessageBufferSize", OffsetManager.class);
+        assertEquals(0, redisMessageBufferSize.get());
+
+        verify(mpfRedisClient, never()).rxSetMultipleHashFields(anyString(), anyMap());
     }
 
     @Test

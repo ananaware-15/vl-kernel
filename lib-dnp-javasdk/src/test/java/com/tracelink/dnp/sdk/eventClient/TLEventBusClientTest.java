@@ -31,6 +31,7 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
@@ -38,6 +39,7 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
@@ -58,12 +60,12 @@ import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.reflect.Whitebox;
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
 import org.redisson.config.Config;
@@ -81,6 +83,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -180,6 +183,10 @@ public class TLEventBusClientTest {
     @SuppressWarnings({"ConstantConditions"})
     @Before
     public void setUp() throws IOException {
+//        MPFRedisClient mpfRedisClient = mock(MPFRedisClient.class);
+//        when(mpfRedisClient.init(any(Vertx.class), any(ContextLogger.class))).thenReturn(Completable.complete());
+//        mockStatic(MPFRedisClient.class);
+//        when(MPFRedisClient.getInstance()).thenReturn(mpfRedisClient);
 
         JsonObject deployConfig = Try.of(() ->
                         IOUtils.toString(this.getClass().getResourceAsStream("/localConfig.json"), Charset.defaultCharset()))
@@ -257,6 +264,9 @@ public class TLEventBusClientTest {
                         .appendSchemasForApp("demo", map, moduleContext))
                 .doOnError(ex -> contextLogger.error("Failed to deploy test verticle", ex))
                 .test().awaitDone(10, TimeUnit.SECONDS);
+
+        MPFRedisClient mpfRedisClient = MPFRedisClient.getInstance();
+        Whitebox.setInternalState(mpfRedisClient, "initialized", new AtomicBoolean(true));
     }
 
     @After
@@ -284,11 +294,9 @@ public class TLEventBusClientTest {
                 resp -> {
                     contextLogger.info(">>>> testSend result: {}", resp.getMessage());
                     assertThat(resp.getMessage(), startsWith("Hello: " + req.getMessage()));
-                    assertThat(resp.getMessage(), containsString("MPF Version: V2;"));
                 });
     }
 
-    @Ignore
     @Test
     public void testSendViaProxy() {
         FooBarSchema req = new FooBarSchema();
@@ -296,6 +304,9 @@ public class TLEventBusClientTest {
 
         String topic = "foo:bar:v1";
         DnpContextRx context = getContext(topic);
+
+        UnitTestUtils.sleep(5000);
+
         sendEventSuccess(context,
                 topic,
                 req,

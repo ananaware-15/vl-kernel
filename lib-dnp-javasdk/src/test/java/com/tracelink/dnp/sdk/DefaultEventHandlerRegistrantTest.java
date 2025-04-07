@@ -143,7 +143,9 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
                 EventUtils.DataObjectEventType.UPDATE, EventUtils.DataObjectEventType.DELETE,
                 EventUtils.DataObjectEventType.QUERY, EventUtils.DataObjectEventType.BROWSE,
                 EventUtils.DataObjectEventType.IDENTITY, EventUtils.DataObjectEventType.DOWNLOAD_ATTACHMENT,
-                EventUtils.DataObjectEventType.ADD_ATTACHMENT);
+                EventUtils.DataObjectEventType.ADD_ATTACHMENT, EventUtils.DataObjectEventType.EXPORT);
+
+        var expectedGenericsCount = EventUtils.DataObjectEventType.values().length - 8;
 
         Whitebox.setInternalState(delegateDnp, "eventProcessors", dnpProcessors);
 
@@ -158,12 +160,15 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
                 EventUtils.DataObjectEventType.CREATE, EventUtils.DataObjectEventType.READ,
                 EventUtils.DataObjectEventType.QUERY, EventUtils.DataObjectEventType.BROWSE,
                 EventUtils.DataObjectEventType.BULK_READ, EventUtils.DataObjectEventType.DOWNLOAD_ATTACHMENT,
-                EventUtils.DataObjectEventType.ADD_ATTACHMENT);
+                EventUtils.DataObjectEventType.ADD_ATTACHMENT, EventUtils.DataObjectEventType.IMPORT);
+
+        expectedGenericsCount += EventUtils.DataObjectEventType.values().length - 8;
 
         // Setup rxBar with CREATE, READ, UPDATE, and DELETE
         List<TLEventProcessor> rxBarProcessors = mockEventProcessors("rx:rxBar:v1",
                 EventUtils.DataObjectEventType.CREATE, EventUtils.DataObjectEventType.READ,
                 EventUtils.DataObjectEventType.UPDATE, EventUtils.DataObjectEventType.DELETE);
+        expectedGenericsCount += EventUtils.DataObjectEventType.values().length - 4;
 
         Whitebox.setInternalState(delegateRx,
                 "eventProcessors",
@@ -194,18 +199,9 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
 
         registrant.registerHandlers().test().assertNoErrors();
 
-        int genericHandlerForTwoProcessors = 2;
-        int genericHandlerForOneProcessor = 1;
-
-        // Get generic handler count. Add new generic handler types here
-        int genericHandlersTotal = genericHandlerForOneProcessor + genericHandlerForOneProcessor + genericHandlerForOneProcessor
-                + genericHandlerForOneProcessor +  genericHandlerForOneProcessor + genericHandlerForOneProcessor
-                + genericHandlerForOneProcessor + genericHandlerForOneProcessor
-                + genericHandlerForTwoProcessors + genericHandlerForTwoProcessors;
-
         // Make sure the missing events generate generic handlers.
         List<TLEventProcessor> eventProcessors = Whitebox.getInternalState(delegateRx, "eventProcessors");
-        assertThat(eventProcessors.size(), is(rxFooProcessors.size() + rxBarProcessors.size() + genericHandlersTotal));
+        assertThat(eventProcessors.size(), is(rxFooProcessors.size() + rxBarProcessors.size() + expectedGenericsCount));
 
         List<DnpEventProcessorGeneric> genericProcessors = eventProcessors.stream()
                 .filter(p -> p instanceof DnpEventProcessorGeneric)
@@ -213,7 +209,7 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
                 .collect(Collectors.toList());
 
         // Verify all of the input event names were created correctly
-        assertThat(genericProcessors.size(), is(genericHandlersTotal));
+        assertThat(genericProcessors.size(), is(expectedGenericsCount));
 
         genericProcessors.forEach(proc -> {
             String input = proc.getInput();
@@ -223,10 +219,11 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
             var eventType = typeTry.get();
 
             var eventParts = input.split(":");
-
             assertEquals(3, eventParts.length);
-            var part = eventParts[1].replace(eventType.prefix(), "");
-            String dataObject = eventParts[0] + ":" + part + ":" + eventParts[2];
+
+            var dataObjectTry = EventUtils.dataObjectFromEventName(input);
+            assertThat("Bad data object: " + eventType, dataObjectTry.isSuccess(), is(true));
+            var dataObject = dataObjectTry.get();
 
             // Ensure request event
             assertThat(input, is(EventUtils.constructRequestEvent(dataObject, eventType)));
@@ -256,10 +253,11 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
                                                        EventUtils.DataObjectEventType... eventTypes) {
         String[] dataParts = dataObjects.split(":");
         return Arrays.stream(eventTypes)
-                .map(type -> String.join(":", dataParts[0], type.prefix() + dataParts[1], dataParts[2]))
-                .map(name -> {
+                .map(eventType -> eventType.getEventName(dataParts[1]))
+                .map(eventName -> String.join(":", dataParts[0], eventName, dataParts[2]))
+                .map(fqn -> {
                     TLEventProcessor processor = PowerMockito.mock(TLEventProcessor.class);
-                    PowerMockito.when(processor.getInput()).thenReturn(name);
+                    PowerMockito.when(processor.getInput()).thenReturn(fqn);
                     return processor;
                 })
                 .collect(Collectors.toList());

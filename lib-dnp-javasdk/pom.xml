@@ -59,11 +59,6 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
-            <dependency>
-                <groupId>commons-io</groupId>
-                <artifactId>commons-io</artifactId>
-                <version>2.17.0</version>
-            </dependency>
         </dependencies>
     </dependencyManagement>
 
@@ -151,32 +146,11 @@
             <artifactId>tika-parsers-standard-package</artifactId>
             <version>3.0.0</version>
         </dependency>
-        <!-- https://mvnrepository.com/artifact/org.apache.tika/tika-langdetect -->
-        <dependency>
-            <groupId>org.apache.tika</groupId>
-            <artifactId>tika-langdetect</artifactId>
-            <version>3.0.0</version>
-            <type>pom</type>
-        </dependency>
         <!-- https://mvnrepository.com/artifact/org.apache.tika/tika-langdetect-optimaize -->
         <dependency>
             <groupId>org.apache.tika</groupId>
             <artifactId>tika-langdetect-optimaize</artifactId>
             <version>3.0.0</version>
-        </dependency>
-<!--        &lt;!&ndash; https://mvnrepository.com/artifact/org.apache.tika/tika-parser-zip-commons &ndash;&gt;-->
-<!--        <dependency>-->
-<!--            <groupId>org.apache.tika</groupId>-->
-<!--            <artifactId>tika-parser-zip-commons</artifactId>-->
-<!--            <version>3.0.0</version>-->
-<!--        </dependency>-->
-
-        <!-- https://mvnrepository.com/artifact/org.apache.tika/tika-parsers -->
-        <dependency>
-            <groupId>org.apache.tika</groupId>
-            <artifactId>tika-parsers</artifactId>
-            <version>3.0.0</version>
-            <type>pom</type>
         </dependency>
 
         <dependency>

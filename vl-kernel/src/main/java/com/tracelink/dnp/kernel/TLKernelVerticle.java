@@ -328,7 +328,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     kernelLogger.info("Startup probe settings for [{}]: {}",
                             deploymentConfig.getDeploymentTag(), settings);
                     // If enabled wait for startup to complete, otherwise simply return 200 OK
-                    return settings.isEnabled()
+                    return settings.isEnable()
                             ? isStarted.get() ? 200 : 503
                             : 200;
                 })
@@ -356,7 +356,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .observeOn(Schedulers.io())
                 .map(settings -> {
                     // If enabled wait for startup to complete, otherwise simply return 200 OK
-                    return settings.isEnabled()
+                    return settings.isEnable()
                             ? isStarted.get() && ResourceCircuitBreakerMonitor.getInstance().isHealthy() ? 200 : 503
                             : 200;
                 })

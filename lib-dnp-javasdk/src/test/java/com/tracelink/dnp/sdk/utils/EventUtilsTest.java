@@ -570,24 +570,36 @@ public class EventUtilsTest extends JavaTestBase {
     }
 
     @Test
+    public void dataObjectFromEventName() {
+        String[] eventTypes = {"app:create-foo:v1", "app:browse-foo:v1", "app:bulkread-foo:v1", "app:delete-foo:v1",
+                "app:identity-foo:v1", "app:query-foo:v1", "app:read-foo:v1", "app:update-foo:v1",
+                "app:foo-export:v1", "app:foo-import:v1", "app:download-attachment-foo:v1", "app:add-attachment-foo:v1"};
+        for (var eventFqn : eventTypes) {
+            assertTrue(EventUtils.dataObjectFromEventName(eventFqn)
+                    .onSuccess(dataObjectName -> contextLogger.debug("EventName {}, type: {}",
+                            eventFqn, dataObjectName))
+                    .onFailure(ex -> contextLogger.error("Error getting objectType for: {}", eventFqn))
+                    .onSuccess(dataObjectName -> assertEquals("app:foo:v1", dataObjectName))
+                    .isSuccess());
+        }
+        var eventType = "app:INVALID";
+        assertTrue(EventUtils.dataObjectFromEventName(eventType).isFailure());
+        eventType = "app:other-foo:v1";
+        assertTrue(EventUtils.dataObjectFromEventName(eventType).isFailure());
+    }
+
+    @Test
     public void testGetEventType() {
-        String eventType = "app:" + EventUtils.DataObjectEventType.CREATE.prefix();
-        assertTrue(EventUtils.getEventType(eventType).isSuccess());
-        eventType = "app:" + EventUtils.DataObjectEventType.BROWSE.prefix();
-        assertTrue(EventUtils.getEventType(eventType).isSuccess());
-        eventType = "app:" + EventUtils.DataObjectEventType.BULK_READ.prefix();
-        assertTrue(EventUtils.getEventType(eventType).isSuccess());
-        eventType = "app:" + EventUtils.DataObjectEventType.DELETE.prefix();
-        assertTrue(EventUtils.getEventType(eventType).isSuccess());
-        eventType = "app:" + EventUtils.DataObjectEventType.IDENTITY.prefix();
-        assertTrue(EventUtils.getEventType(eventType).isSuccess());
-        eventType = "app:" + EventUtils.DataObjectEventType.QUERY.prefix();
-        assertTrue(EventUtils.getEventType(eventType).isSuccess());
-        eventType = "app:" + EventUtils.DataObjectEventType.READ.prefix();
-        assertTrue(EventUtils.getEventType(eventType).isSuccess());
-        eventType = "app:" + EventUtils.DataObjectEventType.UPDATE.prefix();
-        assertTrue(EventUtils.getEventType(eventType).isSuccess());
-        eventType = "app:" + "INVALID";
-        assertTrue(EventUtils.getEventType(eventType).isFailure());
+        assertTrue(EventUtils.getEventType("app:create-foo:v1")
+                .onSuccess(eventType -> assertEquals(EventUtils.DataObjectEventType.CREATE, eventType))
+                .isSuccess());
+        assertTrue(EventUtils.getEventType("app:add-attachment-foo:v1")
+                .onSuccess(eventType -> assertEquals(EventUtils.DataObjectEventType.ADD_ATTACHMENT, eventType))
+                .isSuccess());
+        assertTrue(EventUtils.getEventType("app:foo-export:v1")
+                .onSuccess(eventType -> assertEquals(EventUtils.DataObjectEventType.EXPORT, eventType))
+                .isSuccess());
+        assertTrue( EventUtils.getEventType("app:other-foo:v1")
+                .isFailure());
     }
 }

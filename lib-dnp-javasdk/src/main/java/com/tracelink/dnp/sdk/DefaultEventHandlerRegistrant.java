@@ -9,11 +9,13 @@ import com.tracelink.dnp.sdk.handlers.events.generic.GenericAddAttachmentEventHa
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericBrowseEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericBulkReadEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericDeleteEventHandlerRx;
+import com.tracelink.dnp.sdk.handlers.events.generic.GenericExportEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericIdentityEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericQueryEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericReadEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericUpdateEventHandlerRx;
+import com.tracelink.dnp.sdk.handlers.events.generic.GenericImportEventHandlerRx;
 import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.utils.EventUtils.DataObjectEventType;
@@ -183,6 +185,14 @@ class DefaultEventHandlerRegistrant {
 
                 case ADD_ATTACHMENT:
                     handler = new GenericAddAttachmentEventHandlerRx(dataObject);
+                    break;
+
+                case EXPORT:
+                    handler = new GenericExportEventHandlerRx(dataObject);
+                    break;
+
+                case IMPORT:
+                    handler = new GenericImportEventHandlerRx(dataObject);
                     break;
 
                 default:

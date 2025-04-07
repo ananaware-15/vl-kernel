@@ -3277,7 +3277,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                 })
                                                 .ignoreElement()
                                                 .toSingleDefault(res);
-                                    });
+                                    }).doOnError(err -> contextLogger.error("Error while inserting data"
+                                                    + " into s3 for tls3upsert: {}",
+                                            err));
                         } else {
                             //Point 30
                             return putModeledObjectForTLS3(s3TypeEnum, keyRelative, jsonObject, s3Options,
@@ -3356,8 +3358,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return elasticsearchClientRxImpl;
     }
 
-    private void sendRequestToDeciderHandler() {
+    private void sendRequestToDeciderHandler() throws InterruptedException {
         // Logic to send request to decider handler goes here
+        Thread.sleep(5000);
         executorService.submit(() -> contextLogger.info("Called sendRequestToDeciderHandler"));
     }
 

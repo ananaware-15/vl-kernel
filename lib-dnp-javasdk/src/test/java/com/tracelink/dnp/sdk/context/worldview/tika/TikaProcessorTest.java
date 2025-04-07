@@ -1,9 +1,5 @@
-package com.tracelink.dnp.sdk.context.worldview.tikanew;
+package com.tracelink.dnp.sdk.context.worldview.tika;
 
-import com.tracelink.dnp.sdk.context.worldview.tika.ContentCleaner;
-import com.tracelink.dnp.sdk.context.worldview.tika.TikaProcessingException;
-import com.tracelink.dnp.sdk.context.worldview.tika.TikaProcessingResult;
-import com.tracelink.dnp.sdk.context.worldview.tika.TikaProcessor;
 import io.reactivex.observers.TestObserver;
 import org.junit.Before;
 import org.junit.Test;

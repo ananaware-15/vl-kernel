@@ -30,12 +30,16 @@ import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
+import com.tracelink.dnp.pojos.workflowmanager.actionretrieveworkflowresponsev5.BaseState;
+import com.tracelink.dnp.pojos.workflowmanager.actionretrieveworkflowresponsev5.SubWorkflowInfo;
 import com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.WorkflowManagerActionTransitionMessageV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.WorkflowManagerGetTransitionActionsResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.ActionGetTransitionActionsRequestData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.WorkflowManagerGetTransitionActionsV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.CodeSnippetTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.WorkflowManagerRebuildCacheMessageV1;
+import com.tracelink.dnp.pojos.workflowmanager.repopulateworkflowrequestdatav1.WorkflowManagerRepopulateWorkflowRequestDataV1;
+import com.tracelink.dnp.pojos.workflowmanager.actionretrieveworkflowresponsev5.WorkflowManagerActionRetrieveWorkflowResponseV5;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
@@ -51,6 +55,8 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.Flowable;
+
 
 import io.vertx.core.json.Json;
 import org.apache.commons.collections4.CollectionUtils;
@@ -62,6 +68,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -80,18 +87,26 @@ public class WorldviewWorkflowHelper {
     private static final String KEY = "id";
     private static final String SCHEMA_ID = "schemaId";
     public static final String SCHEMA_CONNECTOR = "#";
+    public static final String FAIL = "fail";
+    public static final String RETRY = "retry";
+    public static final String CONTINUE = "continue";
+    public static final String FAILURE = "FAILURE";
+    public static final String IN_PROGRESS = "IN_PROGRESS";
+    public static final String DONE = "DONE";
+    public static final String REDIS_KEY_PRE_RELOAD = "reloadWorkflow_";
+    public static final long EXPIRY_TIME = 300L;
     public static final String TRANSITION_MESSAGE = "workflow-manager:workflow-transition:v1";
     public static final String TRANSITION_MESSAGE_V2 = "workflow-manager:workflow-transition:v2";
     private static final String WORKFLOW_ROUTE_CACHE_REBUILD_MESSAGE =
             "environment-manager:rebuildWorkflowRoutesCacheMessage:v1";
-    private static final String WORKFLOW_DATA_CACHE_REBUILD_MESSAGE =
-            "workflow-manager:rebuildWorkflowDataCacheMessage:v1";
     private static final String WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE_V2 =
             "environment-manager:rebuildWorkflowVersionCacheMessage:v2";
     private static final String WORKFLOW_ROUTE_CACHE_REBUILD_MESSAGE_V2 =
             "environment-manager:rebuildWorkflowRoutesCacheMessage:v2";
     private static final String WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2 =
             "workflow-manager:rebuildWorkflowDataCacheMessage:v2";
+    private static final String WORKFLOW_RELOAD_WORKFLOW_EVENT_V1 =
+            "workflow-manager:reload-workflow:v1";
     public static final String BEGIN_STATE = "Begin";
     public static final String END_STATE = "End";
     public static final String NULL_SUB_STATE = "null";
@@ -1498,17 +1513,6 @@ public class WorldviewWorkflowHelper {
     }
 
     /**
-     * Gets the message type for sending a redis rebuild data message to WM.
-     *
-     * @param context DNP Context
-     * @return V1 or V2 message type
-     */
-    private static String getWorkflowDataCacheRebuildMessageType(DnpContextRx context) {
-        return context.transport().messages().getMpfVersion() == MPFVersion.V1
-                ? WORKFLOW_DATA_CACHE_REBUILD_MESSAGE : WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2;
-    }
-
-    /**
      * Checks if the redis table being read is being rebuilt.
      *
      * @param redisMap          map returned from multiHashfield read
@@ -1643,6 +1647,187 @@ public class WorldviewWorkflowHelper {
     }
 
     /**
+     * Sends an event to reload a workflow in the Workflow Manager after a delay.
+     *
+     * <p>This method first logs the event trigger, updates the cache to mark the workflow as "IN_PROGRESS",
+     * and then sends an event to reload the workflow using the transport mechanism. If the event response
+     * is valid, it returns the response; otherwise, it throws an error.</p>
+     *
+     * @param context The {@link DnpContextRx} containing the execution context and logging.
+     * @param request The {@link WorkflowManagerRepopulateWorkflowRequestDataV1} containing workflow details.
+     * @return A {@link Single} emitting {@link WorkflowManagerActionRetrieveWorkflowResponseV5} on success,
+     *         or an error if the event response is null or invalid.
+     */
+    private static Single<WorkflowManagerActionRetrieveWorkflowResponseV5> sendEventReloadWorkflow(
+            DnpContextRx context, RedisClient redisClient, WorkflowManagerRepopulateWorkflowRequestDataV1 request) {
+        context.log().debug("SendEventReloadWorkflow called.");
+        String workflowVersionId = request.getData().getWorkflowVersionId();
+        String subWorkflowId = request.getData().getSubWorkflowId();
+        var workflowId = workflowVersionId == null ? subWorkflowId : workflowVersionId;
+        return redisClient.setKeyWithExpiry(REDIS_KEY_PRE_RELOAD + workflowId, EXPIRY_TIME, IN_PROGRESS, context.log())
+                        .flatMap(resp -> context.transport().events()
+                                .send(WORKFLOW_RELOAD_WORKFLOW_EVENT_V1, WORKFLOW_MANAGER_APP_NAME, request,
+                                        WorkflowManagerActionRetrieveWorkflowResponseV5.class));
+    }
+
+
+    /**
+     * Verifies if an entry is present in the cache and determines the next action.
+     *
+     * <p>This method checks whether the workflow version ID or sub-workflow ID exists in the cache.
+     * If the cache entry is found with a status of "DONE" or "FAILURE", it stops further execution.
+     * If no entry is found, it retries up to three times with a 10-second interval.
+     * If no valid status is found after retries, it defaults to "retry".</p>
+     *
+     * @param context The {@link DnpContextRx} containing the execution context and logging.
+     * @param request The {@link WorkflowManagerRepopulateWorkflowRequestDataV1} containing workflow details.
+     * @return A {@link Single} emitting:
+     *         - "retry" if the cache entry is not found after retries.
+     *         - "fail" if the cache entry is marked as "FAILURE".
+     *         - "continue" if the cache entry is marked as "DONE".
+     */
+    protected static Single<String> verifyEntryInCache(DnpContextRx context, RedisClient redisClient,
+                                                       WorkflowManagerRepopulateWorkflowRequestDataV1 request) {
+
+        String workflowVersionId = request.getData().getWorkflowVersionId();
+        String subWorkflowId = request.getData().getSubWorkflowId();
+        var workflowId = workflowVersionId != null ? workflowVersionId : subWorkflowId;
+        return Single.defer(() -> redisClient.rxGetKey(REDIS_KEY_PRE_RELOAD + workflowId, context.log())
+                        .flatMap(value -> {
+                            context.log().debug("Redis value for " + REDIS_KEY_PRE_RELOAD + workflowId
+                                    + " is " + value);
+                            switch (StringUtils.defaultIfEmpty(value, "")) {
+                                case "":
+                                    return Single.just(RETRY);
+                                case FAILURE:
+                                    return Single.just(FAIL);
+                                case DONE:
+                                    return Single.just(CONTINUE);
+                                case IN_PROGRESS:
+                                    return Single.error(new RuntimeException("Retry due to IN_PROGRESS"));
+                                default:
+                                    return Single.error(new RuntimeException("Retry due to unexpected value"));
+                            }
+                        }))
+                .retryWhen(errors ->
+                        errors.flatMap(error -> {
+                            if (error instanceof KeyNotFoundException) {
+                                return Flowable.error(new KeyNotFoundException());
+                            }
+                            return Flowable.timer(2, TimeUnit.SECONDS);
+                        }).take(2))
+                .onErrorReturn(err -> {
+                    if (err instanceof KeyNotFoundException) {
+                        return RETRY;
+                    }
+                    return FAIL;
+                });
+    }
+
+    /**
+     * Handles scenarios where the requested key is not found in Redis.
+     *
+     * This method determines the appropriate action to take when a Redis key lookup fails.
+     * It may involve logging the event, triggering an alternative data retrieval mechanism,
+     * or inserting a default value into Redis.
+     *
+     * @param context      The DnpContextRx instance providing logging and transport services.
+     * @param request      The request data containing workflow details for processing.
+     * @param redisClient  The Redis client used for interacting with the Redis database.
+     * @return             A Single emitting an appropriate response, such as an error message
+     *                     or a default value, when the key is not found.
+     */
+    private static Single<String> handleKeyNotFound(DnpContextRx context,
+                                                    WorkflowManagerRepopulateWorkflowRequestDataV1 request,
+                                                    RedisClient redisClient) {
+
+        return sendEventReloadWorkflow(context, redisClient, request)
+                .flatMap(reloadWorkflowResponse -> {
+                    List<BaseState> baseStates = (List<BaseState>) reloadWorkflowResponse.getData()
+                            .getAdditionalProperties().getOrDefault("baseStates", Collections.emptyList());
+
+                    var subWorkflow = reloadWorkflowResponse.getData().getAdditionalProperties()
+                            .get("subWorkflow");
+                    SubWorkflowInfo subWorkFlowInfo = Objects.isNull(subWorkflow)
+                            ? null
+                            : com.tracelink.dnp.utils.parser.Json.convertValue(subWorkflow,
+                            SubWorkflowInfo.class).get();
+
+                    var requestData = request.getData();
+                    var wfVersionId = requestData.getWorkflowVersionId();
+                    var subWFId = requestData.getSubWorkflowId();
+
+                    var workflowId = wfVersionId != null ? wfVersionId : subWFId;
+                    if (baseStates.isEmpty() && subWorkFlowInfo == null) {
+                        return redisClient.setKeyWithExpiry(
+                                REDIS_KEY_PRE_RELOAD + workflowId, EXPIRY_TIME, FAILURE, context.log())
+                                .flatMap(ignore -> Single.error(
+                                        new WorkflowProcessingException("Workflow Processing Suspended")));
+                    } else {
+                        return redisClient.setKeyWithExpiry(
+                                REDIS_KEY_PRE_RELOAD + workflowId, EXPIRY_TIME, DONE, context.log())
+                                .flatMap(ignore -> processRedisLookup(context, request, redisClient));
+                    }
+                })
+                .onErrorResumeNext(error -> {
+                    var requestData = request.getData();
+                    var wfVersionId = requestData.getWorkflowVersionId();
+                    var subWFId = requestData.getSubWorkflowId();
+                    var workflowId = wfVersionId != null ? wfVersionId : subWFId;
+                    return redisClient.setKeyWithExpiry(
+                            REDIS_KEY_PRE_RELOAD + workflowId, EXPIRY_TIME, FAILURE, context.log())
+                            .flatMap(resp -> {
+                                String errMsg = String.format("Error occurred during workflow processing: {}",
+                                        error.getMessage());
+                                context.log().error(errMsg, error);
+                                return Single.error(
+                                        new WorkflowProcessingException("Workflow Processing Suspended", error));
+                            });
+                });
+    }
+
+    /**
+     * Performs a retry operation to get the base and subWorkflow data
+     *
+     * @param context      The DnpContextRx instance providing logging and transport services.
+     * @param request      The request data containing necessary workflow details.
+     * @param redisClient  The Redis client used to interact with the Redis database.
+     * @return             A Single emitting the retrieved value from Redis,
+     *                     or an appropriate error if the lookup fails.
+     */
+    private static Single<String> processRedisLookup(DnpContextRx context,
+                                                     WorkflowManagerRepopulateWorkflowRequestDataV1 request,
+                                                     RedisClient redisClient) {
+
+        var requestData = request.getData();
+        var wfVersionId = requestData.getWorkflowVersionId();
+        var subWFId = requestData.getSubWorkflowId();
+        if (StringUtils.isNotEmpty(wfVersionId)) {
+            return redisClient.rxGetMultiHashFieldValue(REDIS_BASE_WORKFLOW_DATA_HASH,
+                            List.of(wfVersionId, REDIS_REBUILD_FLAG))
+                    .flatMap(workflowDirectoryRedisMap -> {
+                        context.log().debug("Checking rebuild flag for workflow version {} in redis table {}",
+                                wfVersionId, REDIS_BASE_WORKFLOW_DATA_HASH);
+                        return checkRebuildFlagForMap(context, workflowDirectoryRedisMap,
+                                WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2,
+                                wfVersionId);
+                    });
+        }
+        if (StringUtils.isNotEmpty(subWFId)) {
+            return redisClient.rxGetMultiHashFieldValue(REDIS_SUB_WORKFLOW_DATA_HASH,
+                            List.of(subWFId, REDIS_REBUILD_FLAG))
+                    .flatMap(subWorkflowDataMap -> {
+                        context.log().debug("Checking rebuild flag for subWorkflowId {} in redis table {}",
+                                subWFId, REDIS_SUB_WORKFLOW_DATA_HASH);
+                        return checkRebuildFlagForMap(context, subWorkflowDataMap,
+                                WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2, subWFId);
+                    });
+        }
+        return Single.error(new IllegalArgumentException("Either workflowVersionId or subWorkflowId must be present."));
+
+    }
+
+    /**
      * Gets the Workflow data from redis.
      *
      * @param context - dnp context
@@ -1653,22 +1838,59 @@ public class WorldviewWorkflowHelper {
     public static Single<String> getBaseWorkflowData(DnpContextRx context,
                                                       String workflowVersionId,
                                                       RedisClient redisClient) {
+        context.log().debug("Workflow version id : " + workflowVersionId);
+
         return redisClient.rxGetMultiHashFieldValue(REDIS_BASE_WORKFLOW_DATA_HASH,
                         List.of(workflowVersionId, REDIS_REBUILD_FLAG))
                 .flatMap(workflowDirectoryRedisMap -> {
                     context.log().debug("Checking rebuild flag for workflow version {} in redis table {}",
                             workflowVersionId, REDIS_BASE_WORKFLOW_DATA_HASH);
                     return checkRebuildFlagForMap(
-                            context, workflowDirectoryRedisMap, getWorkflowDataCacheRebuildMessageType(context),
+                            context, workflowDirectoryRedisMap, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2,
                             workflowVersionId);
                 })
                 .onErrorResumeNext(e -> {
                     if (e instanceof WorkflowProcessingException) {
                         return Single.error(e);
+                    } else if (e instanceof KeyNotFoundException) {
+                        WorkflowManagerRepopulateWorkflowRequestDataV1 request =
+                                new WorkflowManagerRepopulateWorkflowRequestDataV1().withData(
+                                        new com.tracelink.dnp.pojos.workflowmanager.repopulateworkflowrequestdatav1
+                                                .Data().withWorkflowVersionId(workflowVersionId));
+                        return processWorkflowWithCacheCheck(context, redisClient, request);
                     } else {
                         context.log().error("Error Accessing Base Workflow Data for workflow version: {}",
                                 workflowVersionId, e);
-                        return sendCacheRebuildMessage(context, getWorkflowDataCacheRebuildMessageType(context));
+                        return sendCacheRebuildMessage(context, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2);
+                    }
+                });
+    }
+
+    /**
+     * Processes the workflow request by first checking the cache.
+     * Based on the cache verification result, it either retries, proceeds with Redis lookup, or throws an exception.
+     *
+     * @param context The execution context used for logging and tracking.
+     * @param redisClient The Redis client used for cache operations.
+     * @param request The workflow repopulation request containing the workflow version ID or subworkflowId.
+     * @return A {@code Single<String>} representing the processing status.
+     *         - Returns the result of `handleKeyNotFound` if cache verification suggests a retry.
+     *         - Returns the result of `processRedisLookup` if cache verification allows continuation.
+     *         - Throws a {@code WorkflowProcessingException} if processing is suspended.
+     */
+    private static Single<String> processWorkflowWithCacheCheck(DnpContextRx context, RedisClient redisClient,
+                                                               WorkflowManagerRepopulateWorkflowRequestDataV1 request) {
+
+        return verifyEntryInCache(context, redisClient, request)
+                .flatMap(respStatus -> {
+                    context.log().debug("verifyEntryInCache return value : " + respStatus);
+                    if (respStatus.equals(RETRY)) {
+                        return handleKeyNotFound(context, request, redisClient);
+                    } else if (respStatus.equals(CONTINUE)) {
+                        return processRedisLookup(context, request, redisClient);
+                    } else {
+                        return Single.error(
+                                new WorkflowProcessingException("Workflow Processing Suspended"));
                     }
                 });
     }
@@ -1684,20 +1906,27 @@ public class WorldviewWorkflowHelper {
     private static Single<String> getSubWorkflowData(DnpContextRx context, String workflow,
                                                      RedisClient redisClient) {
         String subWorkflowId = workflow.contains(":") ? workflow.split(":")[1] : workflow;
+        context.log().debug("subworkflowId is : " + subWorkflowId);
         return redisClient.rxGetMultiHashFieldValue(REDIS_SUB_WORKFLOW_DATA_HASH,
                         List.of(subWorkflowId, REDIS_REBUILD_FLAG))
                 .flatMap(subWorkflowDataMap -> {
                     context.log().debug("Checking rebuild flag for sub-workflow id {} in redis table {}",
                             subWorkflowId, REDIS_SUB_WORKFLOW_DATA_HASH);
                     return checkRebuildFlagForMap(context, subWorkflowDataMap,
-                            getWorkflowDataCacheRebuildMessageType(context), subWorkflowId);
+                            WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2, subWorkflowId);
                 })
                 .onErrorResumeNext(e -> {
                     if (e instanceof WorkflowProcessingException) {
                         return Single.error(e);
+                    } else if (e instanceof KeyNotFoundException) {
+                        WorkflowManagerRepopulateWorkflowRequestDataV1 request =
+                                new WorkflowManagerRepopulateWorkflowRequestDataV1().withData(
+                                        new com.tracelink.dnp.pojos.workflowmanager.repopulateworkflowrequestdatav1
+                                                .Data().withSubWorkflowId(subWorkflowId));
+                        return processWorkflowWithCacheCheck(context, redisClient, request);
                     } else {
                         context.log().error("Error Accessing Sub Workflow Data for id: {}", subWorkflowId, e);
-                        return sendCacheRebuildMessage(context, getWorkflowDataCacheRebuildMessageType(context));
+                        return sendCacheRebuildMessage(context, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2);
                     }
                 });
     }

@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -42,6 +44,7 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
@@ -95,6 +98,7 @@ import software.amazon.awssdk.services.s3.model.S3Error;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.model.Tag;
 import software.amazon.awssdk.services.s3.model.UploadPartRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -145,6 +149,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private final DnpContextRx dnpContextRx;
     private final S3ClientRxCacheAdapter cacheAdapter;
     private static ServerSchemaManager serverSchemaManager;
+    private static ObjectMapper objectMapper = Json.IMPL.getMapper();
     private S3ClientOwner s3ClientOwner;
 
     /**
@@ -329,8 +334,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         WorldviewDocumentObjectProcessor worldviewDocumentObjectProcessor =
                 new WorldviewDocumentObjectProcessor(dnpContextRx);
+        String input = "\"12f592eb683e7aa9f9734ef5a58da435\"";
+        String actual = "";
+        try {
+            actual = objectMapper.readValue(input, String.class);
+        } catch (JsonProcessingException e) {
+            throw new RuntimeException(e);
+        }
         worldviewDocumentObjectProcessor.process(s3TypeEnum, "rpastagiya/test/s3FielRef1.pdf",
-                        keyRelative, "eTag")
+                        keyRelative, actual)
                 .doOnComplete(() -> contextLogger.info("Process executed successfully"))
                 .subscribe();
 
@@ -814,7 +826,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
                             WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
                             .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum, keyRelative,
-                                    jsonObject, false, null));
+                                    jsonObject, false, null, null));
                 })
                 .onErrorResumeNext(e -> {
                     contextLogger.error("Error in putModeledObject: {}", e.getMessage(), e);
@@ -880,7 +892,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream",
-                                    Utils.convertMetadataKeysToSnakeCase(metadata), false);
+                                    Utils.convertMetadataKeysToSnakeCase(metadata), false, null);
                         }));
 
         return wrapInMetricsSingle(action, S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES);
@@ -944,6 +956,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Single.error(emptyKeyRelativeException());
         }
 
+        String s3ETag = s3Options != null ? s3Options.getETag() : null;
+
         // check if object exists
         Single<PutObjectResponse> action =
                 authorizeByS3ClientOwner(keyRelative)
@@ -980,7 +994,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             Map<String, String> metadataToS3 = Utils.convertMetadataKeysToSnakeCase(metadata);
 
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                    "application/octet-stream", metadataToS3, true);
+                                    "application/octet-stream", metadataToS3, true, s3ETag);
                         }));
 
         return wrapInMetricsSingle(action, S3MetricsEnum.UPDATE_UNMODELED_OBJECT_AS_BYTES);
@@ -1181,6 +1195,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     private Single<PutObjectResponse> updateModeledObjectHelper(S3TypeEnum s3TypeEnum, String keyRelative,
                                                                 JsonObject jsonObject, S3Options s3Options) {
+        String s3ETag = s3Options != null ? s3Options.getETag() : null;
         return getObjectMetadata(s3TypeEnum, keyRelative)
                 .map(metadata -> {
                     boolean hasAccess = hasAccess(keyRelative, metadata, true);
@@ -1202,7 +1217,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
                         .flatMap(authorizedJsonObject ->
                                 putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
-                                true, objectFromStore)))
+                                true, objectFromStore, s3ETag)))
                 .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
                         () -> updateModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options),
                         () -> {
@@ -1847,7 +1862,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             String keyRelative,
             JsonObject originalJsonObject,
             boolean update,
-            JsonObject objectFromStore) {
+            JsonObject objectFromStore,
+            String s3ETag) {
         WorkflowS3Adapter workflowS3Adapter = createWorkflowWorldviewAdapter(s3TypeEnum);
         CommonConditionV1 condition = new CommonConditionV1();
         AtomicBoolean isWorkflowObject = new AtomicBoolean(false);
@@ -1907,7 +1923,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                 })
                 .flatMap(jsonObject -> putObjectIntoS3(s3TypeEnum, keyRelative, modifiedJsonObject, update,
-                            objectFromStore, jsonObject))
+                            objectFromStore, jsonObject, s3ETag))
                 .flatMap(result -> {
                     if (isWorkflowObject.get()) {
                         contextLogger.debug("S3 WORKFLOW: post-transition processing with: " + condition);
@@ -1930,7 +1946,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return Single.just(pair.getLeft());
                     } else {
                         return putObjectIntoS3(s3TypeEnum, keyRelative, modifiedJsonObject, update,
-                                objectFromStore, pair.getRight());
+                                objectFromStore, pair.getRight(), s3ETag);
                     }
                 });
 
@@ -1950,7 +1966,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     private Single<PutObjectResponse> putObjectIntoS3(
             S3TypeEnum s3TypeEnum, String keyRelative, JsonObject originalJsonObject, boolean update,
-            JsonObject objectFromStore, JsonObject jsonObject) throws BadRequestException {
+            JsonObject objectFromStore, JsonObject jsonObject, String s3ETag) throws BadRequestException {
         String fullKey = generateKey(s3TypeEnum, keyRelative);
         String schemaId = getSchemaIdFromJsonObject(jsonObject);
         String subType = getSubtypeFromJsonObject(jsonObject);
@@ -2131,7 +2147,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             bytes,
                                             "application/octet-stream",
                                             metadataToS3,
-                                            update, schemaId, subType, jsonObject).flatMap(response -> {
+                                            update, schemaId, subType, jsonObject, s3ETag).flatMap(response -> {
                                                 String versionId = response.versionId();
                                                 contextLogger.debug("Version: {}", versionId);
                                                 String prevObjUrl;
@@ -2189,7 +2205,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return putModeledObjectWithAttachments(dnpContextRx.worldview().s3(),
                                 s3TypeEnum, keyRelative, bytes,
                                 "application/octet-stream",
-                                metadataToS3, update, schemaId, subType, jsonObject)
+                                metadataToS3, update, schemaId, subType, jsonObject, s3ETag)
                                 .doOnSuccess(response ->
                                         contextLogger.debug("VersionId: {}", response.versionId()));
                     }
@@ -2318,7 +2334,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             Boolean update,
             String schemaId,
             String subType,
-            JsonObject jsonObject) throws Exception {
+            JsonObject jsonObject,
+            String s3ETag) throws Exception {
 
         return TLRedisClientRegistry.getProvider().getClient()
                 .flatMap(tlRedisClient -> {
@@ -2344,7 +2361,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     attachmentsFieldsList.get(), contextLogger)
                             .flatMap(taggingResult ->
                                     putObjectInternal(s3TypeEnum, keyRelative,
-                                            jsonObject.toBytes().get(), contentEncoding, metadata, update)
+                                            jsonObject.toBytes().get(), contentEncoding, metadata, update, s3ETag)
                                             .doOnError(err -> dnpContextRx.log().error("Something went "
                                                             + "wrong while persisting object to S3", err)))
                             .onErrorResumeNext(err -> {
@@ -2378,7 +2395,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             byte[] bytes,
             String contentEncoding,
             Map<String, String> metadata,
-            Boolean update) {
+            Boolean update,
+            String s3ETag) {
 
         // prepare the request
         String bucket = getBucketByType(s3TypeEnum);
@@ -2390,6 +2408,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .contentLength((long) bytes.length)
                 .contentEncoding(contentEncoding)
                 .metadata(metadata);
+
+        boolean s3ETagCheckToBePerformed = update && s3ETag != null && !s3ETag.isEmpty();
+        if (s3ETagCheckToBePerformed) {
+            contextLogger.info("putObjectInternal adding eTag check for update S3 request. keyRelative: {}, "
+                            + "s3ETag: {}", keyRelative, s3ETag);
+            builderRequest.overrideConfiguration(o -> o.putHeader("If-Match", s3ETag));
+        }
 
         // handle server side encryption
         String bucketType = StringUtils.substringAfterLast(bucket, "-");
@@ -2403,7 +2428,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         CompletableFuture<PutObjectResponse> response =
                 s3AsyncClient.putObject(request, AsyncRequestBody.fromBytes(bytes));
-        return ScheduledRxUtils.singleFromFuture(response);
+        return ScheduledRxUtils.singleFromFuture(response)
+                .onErrorResumeNext(throwable -> {
+                    if (s3ETagCheckToBePerformed
+                            && throwable.getCause() instanceof S3Exception) {
+                        S3Exception s3Ex = (S3Exception) throwable.getCause();
+                        if (s3Ex.statusCode() == 412) {
+                            String message = String.format("OptimisticLockingException: The provided "
+                                    + "eTag [%s] does not "
+                                    + "match the current version of the object. Please retry with the "
+                                    + "correct or updated eTag. [key: %s]", s3ETag, keyRelative);
+                            return Single.error(new OptimisticLockingException(message, s3Ex));
+                        }
+                    }
+                    return Single.error(throwable);
+                });
     }
 
 
@@ -2975,7 +3014,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
                                 WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
                                 .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum,
-                                        keyRelative, jsonObject, false, null));
+                                        keyRelative, jsonObject, false, null, null));
                     }
                     contextLogger.error("Error in upsertModeledObject: {}", ex.getMessage(), ex);
                     return Single.error(ex);

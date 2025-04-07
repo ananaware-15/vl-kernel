@@ -4,7 +4,9 @@ import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.sdk.context.worldview.tika.TikaProcessor;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
@@ -67,7 +69,7 @@ public class WorldviewDocumentObjectProcessor {
                             // If extracted terms file doesn't exist,
                             // 1. get the document file from S3
                             // 2. extract the search terms
-                            // 3. stored it into S3 with .terms extension
+                            // 3. stored it into S3 as .terms file
                             return getDocumentFromS3(s3TypeEnum, s3DocumentKeyRelative)
                                     .switchIfEmpty(Maybe.error(new KeyNotFoundException("S3 document not found in S3: "
                                             + s3DocumentKeyRelative)))
@@ -80,7 +82,7 @@ public class WorldviewDocumentObjectProcessor {
                 .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
                 .toSingle()
                 .flatMap(extractedTerms ->
-                        updateStatusInS3(s3TypeEnum, s3ObjectKeyRelative)
+                        updateStatusInS3(s3TypeEnum, s3ObjectKeyRelative, s3ObjectETag)
                                 .flatMap(businessJson -> updateStatusAndExtractedTermsInOS(businessJson,
                                         extractedTerms)))
                 .ignoreElement()
@@ -138,13 +140,16 @@ public class WorldviewDocumentObjectProcessor {
     }
 
     /**
-     * Updates the business object in S3 with status of document processing task.
+     * Updates the business object in S3 with the status of the document processing task
+     * only if the provided {@code s3ObjectETag} matches the one in S3.
      *
-     * @param s3TypeEnum          The S3 type.
-     * @param s3ObjectKeyRelative The object key.
-     * @return Single containing updated business object JSON.
+     * @param s3TypeEnum          the S3 type
+     * @param s3ObjectKeyRelative the relative key of the S3 object
+     * @param s3ObjectETag        the expected ETag to match for optimistic locking
+     * @return a Single containing the updated business object as a JsonObject
      */
-    private Single<JsonObject> updateStatusInS3(S3TypeEnum s3TypeEnum, String s3ObjectKeyRelative) {
+    private Single<JsonObject> updateStatusInS3(S3TypeEnum s3TypeEnum, String s3ObjectKeyRelative,
+                                                String s3ObjectETag) {
         return dnpContextRx.worldview().s3()
                 .getModeledObject(s3TypeEnum, s3ObjectKeyRelative)
                 .toSingle()
@@ -159,8 +164,12 @@ public class WorldviewDocumentObjectProcessor {
                     contextLogger.debug("WVDOPL: updateStatusInS3 jsonObject : {},  ",
                             jsonObject);
 
+                    S3Options s3Options = S3Options.builder()
+                            .withETag(s3ObjectETag)
+                            .build();
+
                     return dnpContextRx.worldview().s3()
-                            .updateModeledObject(s3TypeEnum, s3ObjectKeyRelative, jsonObject)
+                            .updateModeledObject(s3TypeEnum, s3ObjectKeyRelative, jsonObject, s3Options)
                             .doOnSuccess(putObjectResponse ->
                                     contextLogger.debug("WVDOPL: updateStatusInS3 successful"))
                             .ignoreElement()
@@ -212,6 +221,14 @@ public class WorldviewDocumentObjectProcessor {
         String errorMsg = "WVDOPL: handleFailure: Handling failure for: " + s3ObjectKeyRelative + " due to: "
                 + error.getMessage();
         contextLogger.warn(errorMsg, error);
+
+        if (error instanceof OptimisticLockingException) {
+            contextLogger.warn("WVDOPL: Skipping further processing of keyRelative {} due to "
+                    + "OptimisticLockingException. Another request with same id is already in progress "
+                    + "and the object has been updated, so this process "
+                    + "has been terminated.", s3ObjectKeyRelative);
+            return Completable.complete();
+        }
 
         return dnpContextRx.worldview().s3()
                 .getModeledObject(s3TypeEnum, s3ObjectKeyRelative)

@@ -3097,8 +3097,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 s3TypeEnum,
                 keyRelative,
                 cacheKeyForOptimisticLocking)
-                .andThen(upsertModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options,
-                        elasticsearchClientRx, esIndexTypeEnum))
+                .andThen(Single.defer(() -> upsertModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options,
+                        elasticsearchClientRx, esIndexTypeEnum)))
                 .delay(OPTIMISTIC_LOCK_INVALIDATION_DELAY_MS, TimeUnit.MILLISECONDS)
                 .doFinally(() -> {
                     if (s3Options != null
@@ -3360,7 +3360,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     private void sendRequestToDeciderHandler() throws InterruptedException {
         // Logic to send request to decider handler goes here
-        Thread.sleep(5000);
         executorService.submit(() -> contextLogger.info("Called sendRequestToDeciderHandler"));
     }
 

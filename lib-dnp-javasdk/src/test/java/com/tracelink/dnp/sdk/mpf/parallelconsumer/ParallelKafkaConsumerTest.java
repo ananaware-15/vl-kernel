@@ -41,6 +41,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -148,7 +149,7 @@ public class ParallelKafkaConsumerTest {
         mockStatic(MPFConfigRetriever.class);
         MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
         when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost:9092"));
-        when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
+        PowerMockito.when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
         partitionQueueManager = mock(PartitionQueueManager.class);
         config = getConfig();
         pipelineManager = mock(TLMessagePipelineManager.class);

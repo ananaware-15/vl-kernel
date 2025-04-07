@@ -123,11 +123,11 @@ public class OffsetManagerTest {
     public void beforeEach() throws Exception {
         PowerMockito.mockStatic(MPFRedisClient.class);
         mpfRedisClient = mock(MPFRedisClient.class);
-        when(mpfRedisClient.rxSetMultipleHashFields(anyString(), anyMap())).thenReturn(Completable.complete());
+        PowerMockito.when(mpfRedisClient.rxSetMultipleHashFields(anyString(), anyMap())).thenReturn(Completable.complete());
         PowerMockito.when(MPFRedisClient.getInstance()).thenReturn(mpfRedisClient);
 
         PowerMockito.mockStatic(FeatureToggleClient.class);
-        when(FeatureToggleClient.check(eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT), anyBoolean(), any(DnpContextRx.class)))
+        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(true);
 
         vertx = mock(Vertx.class);

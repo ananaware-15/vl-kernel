@@ -429,7 +429,7 @@ public class ElasticsearchIndexUtils {
                         .get("index.opendistro.index_state_management.policy_id") != null;
 
                 boolean isShardsMissingInServer = existingTemplateSettings.get("index.number_of_shards") == null;
-                Integer numberOfShardsInSDK = getNumberOfShardsInSDK(indexType);
+                Integer numberOfShardsInSDK = getNumberOfShardsInSDK(indexType).orElse(DEFAULT_NUMBER_OF_PRI_SHARDS);
                 boolean isShardsMismatch = !isShardsMissingInServer
                         && numberOfShardsInSDK
                         != existingTemplateSettings.getAsInt("index.number_of_shards", 5);
@@ -458,7 +458,7 @@ public class ElasticsearchIndexUtils {
                 shouldPushISMPolicyAndUltrawarmEnabled);
     }
 
-    private static Integer getNumberOfShardsInSDK(ESIndexTypeEnum indexTypeEnum) {
+    private static Optional<Integer> getNumberOfShardsInSDK(ESIndexTypeEnum indexTypeEnum) {
         return getElasticsearchFile(indexTypeEnum, "template")
                 .map(componentDefFromSDK -> {
                     JsonObject templateFromSDK = JsonObject.fromJson(componentDefFromSDK).get();
@@ -466,8 +466,8 @@ public class ElasticsearchIndexUtils {
                             && templateFromSDK.getJsonObject("settings")
                             .containsKey("number_of_shards")
                             ? templateFromSDK.getJsonObject("settings")
-                                    .getInteger("number_of_shards") : DEFAULT_NUMBER_OF_PRI_SHARDS;
-                }).orElse(DEFAULT_NUMBER_OF_PRI_SHARDS);
+                                    .getInteger("number_of_shards") : null;
+                });
     }
 
     protected static void createElasticsearchISMComponent(ESIndexTypeEnum indexType,

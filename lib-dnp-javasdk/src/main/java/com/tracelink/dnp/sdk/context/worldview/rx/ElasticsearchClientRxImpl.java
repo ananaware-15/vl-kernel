@@ -1261,7 +1261,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                        ESApiVersionEnum apiVersion,
                                        Boolean isTLS3Request) {
 
-        contextLogger.debug("received index request for {} with payload  {}", indexType, payload);
+        contextLogger.info("received index request for {} with payload  {}", indexType, payload);
 
         return Observable.fromIterable(payload)
                 .flatMapSingle(jsonObj -> {

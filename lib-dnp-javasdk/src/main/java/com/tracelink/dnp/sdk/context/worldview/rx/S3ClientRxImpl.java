@@ -572,7 +572,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     @Override
     public Maybe<byte[]> getUnmodeledObjectAsBytes(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
-        contextLogger.debug("Invoked getUnmodeledObjectAsBytes on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+        contextLogger.info("Invoked getUnmodeledObjectAsBytes on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
 
         // handle empty relativeKey
@@ -3259,6 +3259,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         jsonObject.put(schemaId.get(), jsonObject.getValue("data"));
                                         jsonObject.remove("data");
 
+                                        contextLogger.info("Calling getSearchTermsFromS3 for keyrelative: {}",
+                                                searchTermsKey);
+
                                         //Point 26 read s3 search terms file
                                         return getSearchTermsFromS3(s3TypeEnum, searchTermsKey)
                                                 .map(searchTerms -> {
@@ -3322,13 +3325,17 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return dnpContextRx.worldview().s3()
                 .getUnmodeledObjectAsBase64Encoded(s3TypeEnum, s3DocumentKeyRelative)
                 .subscribeOn(Schedulers.io())
-                .doOnSuccess(doc -> contextLogger.debug("Fetched document from S3: " + s3DocumentKeyRelative));
+                .doOnSuccess(doc -> contextLogger.debug("Fetched document from S3: " + s3DocumentKeyRelative))
+                .doOnError(err -> contextLogger.error("Unable to fetch document from S3 for search terms with key: {}",
+                        s3DocumentKeyRelative));
     }
 
     private Single<PutObjectResponse> indexIntoOpensearch(ElasticsearchClientRx elasticsearchClientRx,
                                                           ESIndexTypeEnum esIndexTypeEnum,
                                                           JsonObject jsonObject,
                                                           PutObjectResponse res) {
+
+        contextLogger.info("Inside indexIntoOpensearch");
 
         ElasticsearchClientRxImpl elasticsearchClientRxImpl =
                 getElasticsearchClientRxImplInstance(elasticsearchClientRx);

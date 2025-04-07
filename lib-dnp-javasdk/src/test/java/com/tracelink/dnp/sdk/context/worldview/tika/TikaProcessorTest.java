@@ -12,6 +12,10 @@ import java.nio.charset.StandardCharsets;
 
 import static org.junit.Assert.*;
 
+/**
+ * Unit tests for {@link TikaProcessor}, validating singleton behavior, content processing,
+ * and content cleaning functionality.
+ */
 @RunWith(MockitoJUnitRunner.class)
 public class TikaProcessorTest {
 
@@ -20,12 +24,18 @@ public class TikaProcessorTest {
 
     private final byte[] sampleFileBytes = "Test content".getBytes(StandardCharsets.UTF_8);
 
+    /**
+     * Initializes the TikaProcessor singleton instance before each test.
+     */
     @Before
     public void setUp() throws Exception {
         MockitoAnnotations.initMocks(this);
         tikaProcessor = TikaProcessor.getInstance();
     }
 
+    /**
+     * Tests that TikaProcessor follows the singleton pattern.
+     */
     @Test
     public void testSingletonInstance() {
         TikaProcessor instance1 = TikaProcessor.getInstance();
@@ -33,6 +43,9 @@ public class TikaProcessorTest {
         assertSame("TikaProcessor should be a singleton instance", instance1, instance2);
     }
 
+    /**
+     * Tests processing of a valid file and verifies the resulting content, metadata, and language.
+     */
     @Test
     public void testProcessFileRx_ValidFile() {
         // Act: Call processFileRx and subscribe to TestObserver
@@ -55,6 +68,9 @@ public class TikaProcessorTest {
         );
     }
 
+    /**
+     * Tests processing of a blacklisted file format and expects an exception.
+     */
     @Test
     public void testProcessFileRx_BlacklistedFile() {
         byte[] blacklistedFile = new byte[]{0x4D, 0x5A}; // "MZ" (EXE file magic bytes)
@@ -67,6 +83,9 @@ public class TikaProcessorTest {
         testObserver.assertNotComplete();
     }
 
+    /**
+     * Tests processing of an empty file and verifies the results are empty but successful.
+     */
     @Test
     public void testProcessFileRx_EmptyFile() {
         byte[] emptyFile = new byte[0];
@@ -91,6 +110,9 @@ public class TikaProcessorTest {
         );
     }
 
+    /**
+     * Tests the cleanContent method to ensure excess whitespace is removed and text is converted to lowercase.
+     */
     @Test
     public void testCleanContent() {
         String rawContent = "   This  is   a   test  ";

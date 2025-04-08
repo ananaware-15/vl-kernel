@@ -64,7 +64,7 @@ public class MPFRedisClientTest {
                 .test()
                 .assertFailureAndMessage(IllegalStateException.class, "MPFRedisClient instance has not been initialized");
 
-        MPFRedisClient.getInstance().init(vertx, logger).test().awaitCount(1).assertNoErrors();
+        MPFRedisClient.getInstance().init(vertx, logger);
     }
 
     @Test

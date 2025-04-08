@@ -566,7 +566,6 @@ public class MPFTestBaseHelper {
                 .thenReturn(Single.just(Json.encode(topicTypeDef)));
         MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
         MPFRedisClient mpfRedisClient = mock(MPFRedisClient.class);
-        when(mpfRedisClient.init(any(Vertx.class), any(ContextLogger.class))).thenReturn(Completable.complete());
         mockStatic(MPFRedisClient.class);
         when(MPFRedisClient.getInstance()).thenReturn(mpfRedisClient);
     }

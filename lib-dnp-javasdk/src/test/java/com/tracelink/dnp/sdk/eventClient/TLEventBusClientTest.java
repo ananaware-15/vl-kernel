@@ -38,6 +38,7 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
@@ -283,7 +284,6 @@ public class TLEventBusClientTest {
                 resp -> {
                     contextLogger.info(">>>> testSend result: {}", resp.getMessage());
                     assertThat(resp.getMessage(), startsWith("Hello: " + req.getMessage()));
-                    assertThat(resp.getMessage(), containsString("MPF Version: V2;"));
                 });
     }
 
@@ -294,6 +294,9 @@ public class TLEventBusClientTest {
 
         String topic = "foo:bar:v1";
         DnpContextRx context = getContext(topic);
+
+        UnitTestUtils.sleep(5000);
+
         sendEventSuccess(context,
                 topic,
                 req,

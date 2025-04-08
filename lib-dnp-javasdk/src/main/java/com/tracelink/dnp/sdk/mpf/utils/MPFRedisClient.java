@@ -17,6 +17,7 @@ import io.vertx.reactivex.core.Vertx;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
@@ -31,8 +32,7 @@ public class MPFRedisClient {
     private static final MPFRedisClient INSTANCE = new MPFRedisClient();
     private final AtomicBoolean initialized = new AtomicBoolean(false);
     private ContextLogger logger;
-
-    private MPFRedisClient() {}
+    private Vertx vertx;
 
     /**
      * Get the singleton instance.
@@ -48,13 +48,21 @@ public class MPFRedisClient {
      *
      * @param vertx     Vertx instance
      * @param logger    ContextLogger
+     */
+    public void init(Vertx vertx, ContextLogger logger) {
+        this.vertx = vertx;
+        this.logger = logger;
+    }
+
+    /**
+     * Get the redis client from the provider.
+     *
      * @return Completable
      */
-    public Completable init(Vertx vertx, ContextLogger logger) {
+    private Completable init() {
         return Single.fromCallable(() -> initialized.compareAndSet(false, true))
                 .flatMapCompletable(doInit -> {
                     if (doInit) {
-                        this.logger = logger;
                         String address = RedisEnvironment.getRedisAddr();
                         int port = RedisEnvironment.getRedisPort();
                         logger.info("Initializing MPFRedisClient with address: {}, and port: {}", address, port);
@@ -86,7 +94,7 @@ public class MPFRedisClient {
      * @return String value stored at the key else return 'nil'
      */
     public Single<String> rxGetKey(String key, ContextLogger logger) {
-        return executeIfInitialized(() -> redisClient.rxGetKey(key, logger));
+        return initAndExecute(() -> redisClient.rxGetKey(key, logger));
     }
 
     /**
@@ -97,7 +105,7 @@ public class MPFRedisClient {
      * @return OK for success
      */
     public Single<String> setKeyWithExpiry(String key, long secs, String value, ContextLogger logger) {
-        return executeIfInitialized(() -> redisClient.setKeyWithExpiry(key, secs, value, logger));
+        return initAndExecute(() -> redisClient.setKeyWithExpiry(key, secs, value, logger));
     }
 
     /**
@@ -108,7 +116,7 @@ public class MPFRedisClient {
      * @return the value associated with field
      */
     public Single<String> rxGetHashFieldValue(String hashKey, String field) {
-        return executeIfInitialized(() -> redisClient.rxGetHashFieldValue(hashKey, field, logger));
+        return initAndExecute(() -> redisClient.rxGetHashFieldValue(hashKey, field, logger));
     }
 
     /**
@@ -119,7 +127,7 @@ public class MPFRedisClient {
      * @return Completable
      */
     public Completable rxSetMultipleHashFields(String key, Map<String, String> map) {
-        return executeIfInitialized(() -> redisClient.rxSetMultipleHashFields(key, map, logger))
+        return initAndExecute(() -> redisClient.rxSetMultipleHashFields(key, map, logger))
                 .ignoreElement();
     }
 
@@ -131,7 +139,7 @@ public class MPFRedisClient {
      * @return Map of fields keys to values
      */
     public Single<Map<String, String>> rxGetMultiHashFieldValue(String hashKey, List<String> fields) {
-        return executeIfInitialized(() -> redisClient.rxGetMultiHashFieldValue(hashKey, fields, logger));
+        return initAndExecute(() -> redisClient.rxGetMultiHashFieldValue(hashKey, fields, logger));
     }
 
     /**
@@ -169,10 +177,13 @@ public class MPFRedisClient {
      * @param operation Operation to run
      * @return Single of the result
      */
-    private <T> Single<T> executeIfInitialized(Supplier<Single<T>> operation) {
+    private <T> Single<T> initAndExecute(Supplier<Single<T>> operation) {
+        if (Objects.isNull(vertx) || Objects.isNull(logger)) {
+            return Single.error(new IllegalStateException("MPFRedisClient instance has not been initialized"));
+        }
         return initialized.get()
                 ? operation.get()
-                : Single.error(new IllegalStateException("MPFRedisClient instance has not been initialized"));
+                : init().andThen(Single.defer(operation::get));
     }
 
     /**

@@ -885,7 +885,11 @@
                         <param>schemas/events/workflow-manager:get-transition-actions-response:v1</param>
                         <param>schemas/types/workflow-manager:transactionWorkflowWrapper:v1</param>
                         <param>schemas/types/workflow-manager:pausedMessageFlow:v2</param>
-
+                        <param>schemas/types/metadata-manager:mutateOperationResultTypeDef:v3</param>
+                        <param>schemas/types/file-import-export-manager:importFileOperationRequest:v1</param>
+                        <param>schemas/types/file-import-export-manager:exportOperationRequestMessage:v1</param>
+                        <param>schemas/types/metadata-manager:importTypeDef:v1</param>
+                        <param>schemas/types/metadata-manager:exportTypeDef:v1</param>
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-types-response:v3</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v1</param>
@@ -893,6 +897,8 @@
                         <param>schemas/events/application-manager:fetch-app-message-info-response:v6</param>
                         <param>schemas/events/file-import-export-manager:generate-presigned-url-action:v1</param>
                         <param>schemas/events/file-import-export-manager:generate-presigned-url-action-response:v1</param>
+                        <param>schemas/events/file-import-export-manager:save-fileTransferHistory:v1</param>
+                        <param>schemas/events/file-import-export-manager:save-fileTransferHistory-response:v1</param>
                         <param>schemas/types/workflow-manager:actionTransitionMessage:v1</param>
                         <param>schemas/events/workflow-manager:read-workflow-version:v1</param>
                         <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>

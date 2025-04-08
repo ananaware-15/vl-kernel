@@ -19,10 +19,11 @@ import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.time.Duration;
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -171,6 +172,16 @@ public class MPFKafkaClient {
     }
 
     /**
+     * Pause a given set of partitions
+     *
+     * @param topicPartitions Set of partitions to pause
+     * @return Completable
+     */
+    public Completable pausePartitions(Set<TopicPartition> topicPartitions) {
+        return kafkaConsumer.rxPause(topicPartitions);
+    }
+
+    /**
      * Close the kafka consumer
      *
      * @return Completable
@@ -197,7 +208,17 @@ public class MPFKafkaClient {
      */
     public Single<Boolean> seekOffsetsAndResume() {
         return getLatestOffsets()
-                .flatMap(this::seekOffsetsAndResume)
+                .flatMap(latestOffsets -> Observable.fromIterable(latestOffsets.entrySet())
+                        .flatMapCompletable(entry -> kafkaConsumer.rxSeek(entry.getKey(), entry.getValue())
+                                .onErrorComplete(err -> {
+                                    logger.error("Failed to set kafka offset "
+                                            + entry.getValue() + " for partition " + entry.getKey()
+                                            + " when resuming message consumption", err);
+                                    return true;
+                                }), true)
+                        .andThen(Single.defer(() -> kafkaConsumer.rxPaused()))
+                        .flatMapCompletable(kafkaConsumer::rxResume)
+                        .andThen(Maybe.just(true)))
                 .switchIfEmpty(Single.just(false))
                 .onErrorReturn(err -> {
                     logger.error("Error occurred while getting latest offsets and seeking to them", err);
@@ -209,42 +230,28 @@ public class MPFKafkaClient {
      * Get the latest offsets and seek to them to resume message consumption for specific partitions.
      *
      * @param partitions Set of partitions to get latest offsets for
-     * @return Single of Boolean. True if assignment was retrieved successfully, else false
+     * @return Single set of partitions that successfully resumed
      */
-    public Single<Boolean> seekOffsetsAndResume(Set<TopicPartition> partitions) {
-        // TODO only resume specific partitions as well
-        return getLatestOffsets()
-                .map(offsets -> {
-                    Map<TopicPartition, Long> offsetMap = new HashMap<>();
-                    partitions.stream().filter(offsets::containsKey)
-                            .forEach(partition -> offsetMap.put(partition, offsets.get(partition)));
-                    return offsetMap;
-                })
-                .flatMap(this::seekOffsetsAndResume)
-                .switchIfEmpty(Single.just(false))
+    public Single<List<TopicPartition>> seekOffsetsAndResume(Set<TopicPartition> partitions) {
+        return getLatestOffsets(partitions)
+                .flatMap(latestOffsets -> Observable.fromIterable(latestOffsets.entrySet())
+                        .flatMapSingle(entry -> kafkaConsumer.rxSeek(entry.getKey(), entry.getValue())
+                                .andThen(Single.defer(() -> Single.fromCallable(() -> Pair.of(entry.getKey(), false))))
+                                .onErrorReturn(err -> {
+                                    logger.error("Failed to set kafka offset "
+                                            + entry.getValue() + " for partition " + entry.getKey()
+                                            + " when resuming message consumption", err);
+                                    return Pair.of(entry.getKey(), true);
+                                }), true)
+                        .filter(Pair::getRight)
+                        .map(Pair::getLeft)
+                        .toList()
+                        .flatMap(seekedPartitions -> kafkaConsumer.rxResume(Set.copyOf(seekedPartitions))
+                                .toSingleDefault(seekedPartitions)))
                 .onErrorReturn(err -> {
                     logger.error("Error occurred while getting latest offsets and seeking to them", err);
-                    return false;
+                    return List.of();
                 });
-    }
-
-    /**
-     * Get the latest offsets and seek to them to resume message consumption.
-     *
-     * @return Single of Boolean. True if assignment was retrieved successfully, else false
-     */
-    public Maybe<Boolean> seekOffsetsAndResume(Map<TopicPartition, Long> latestOffsets) {
-        return Observable.fromIterable(latestOffsets.entrySet())
-                .flatMapCompletable(entry -> kafkaConsumer.rxSeek(entry.getKey(), entry.getValue())
-                        .onErrorComplete(err -> {
-                            logger.error("Failed to set kafka offset "
-                                    + entry.getValue() + " for partition " + entry.getKey()
-                                    + " when resuming message consumption", err);
-                            return true;
-                        }), true)
-                .andThen(Single.defer(() -> kafkaConsumer.rxPaused()))
-                .flatMapCompletable(kafkaConsumer::rxResume)
-                .andThen(Maybe.just(true));
     }
 
     /**
@@ -274,6 +281,22 @@ public class MPFKafkaClient {
                                     .andThen(Single.just(latestOffsets))).toMaybe();
                 });
     }
+
+    /**
+     * Get the latest offsets for the given partitions.
+     *
+     * @param partitions Partitions to get the latest offsets for
+     * @return Single of Map of TopicPartition to latest offset.
+     */
+    public Single<Map<TopicPartition, Long>> getLatestOffsets(Set<TopicPartition> partitions) {
+        Map<TopicPartition, Long> latestOffsets = new ConcurrentHashMap<>();
+        return latestOffsetsFunction.apply(partitions)
+                .flatMap(offsetTracker -> Observable.fromIterable(partitions)
+                        .flatMapCompletable(partition ->
+                                sortLatestOffsets(offsetTracker, partition, latestOffsets))
+                        .andThen(Single.just(latestOffsets)));
+    }
+
 
     /**
      * Retrieve the latest committed offset for the given partition and update the latest offsets if necessary.

@@ -264,10 +264,17 @@ public class MPFKafkaClient {
                         + partition + " is: " + beginningOffset))
                 .doOnError(err -> logger.error("Failed to find beginning offset for partition "
                         + partition, err));
-        return Single.zip(committedSingle, beginningOffsetSingle, (committedOffset, beginningOffset) -> {
-            sortLatestOffsets(offsetTracker, partition, committedOffset, beginningOffset, latestOffsets);
-            return latestOffsets;
-        })
+        Single<Long> endOffsetSingle = kafkaConsumer.rxEndOffsets(partition)
+                .doOnSuccess(endOffset -> logger.info(() -> "Ending offset in Kafka for partition "
+                        + partition + " is: " + endOffset))
+                .doOnError(err -> logger.error("failed to find ending offset for partition "
+                        + partition, err));
+        return Single.zip(committedSingle, beginningOffsetSingle, endOffsetSingle,
+                (committedOffset, beginningOffset, endingOffset) -> {
+                sortLatestOffsets(offsetTracker, partition, committedOffset, beginningOffset, endingOffset,
+                        latestOffsets);
+                return latestOffsets;
+            })
         .ignoreElement()
         .onErrorComplete();
     }
@@ -279,18 +286,26 @@ public class MPFKafkaClient {
      * @param partition         Partition to update the latest offset for
      * @param offsetAndMetadata Latest offsets from Kafka
      * @param beginningOffset   Beginning offset for the partition
+     * @param endingOffset      Ending offset for the partition
      * @param latestOffsets     Map holding final calculated latest offsets
      */
     private void sortLatestOffsets(Map<TopicPartition, Long> offsetTracker, TopicPartition partition,
-                                   OffsetAndMetadata offsetAndMetadata, Long beginningOffset,
+                                   OffsetAndMetadata offsetAndMetadata, Long beginningOffset, Long endingOffset,
                                    Map<TopicPartition, Long> latestOffsets) {
         long latestOffset;
-        if (Objects.nonNull(offsetAndMetadata) && offsetAndMetadata.getOffset()
-                > offsetTracker.computeIfAbsent(partition, tp -> 0L)) {
-            logger.info("Committed offset is higher than the highest committed "
-                            + "offset in memory. Resetting partition {} to offset {}",
-                    partition, offsetAndMetadata.getOffset());
-            latestOffset = offsetAndMetadata.getOffset();
+        if (Objects.nonNull(offsetAndMetadata)) {
+            if (offsetAndMetadata.getOffset() > offsetTracker.computeIfAbsent(partition, tp -> 0L)) {
+                logger.info("Committed offset is higher than the highest committed "
+                                + "offset in memory. Resetting partition {} to offset {}",
+                        partition, offsetAndMetadata.getOffset());
+                latestOffset = offsetAndMetadata.getOffset();
+            } else if (offsetTracker.get(partition) > endingOffset) {
+                logger.warn("Committed offset of {} is higher than the ending offset of {} for partition {}. Setting "
+                                + "offset to the ending offset", offsetTracker.get(partition), endingOffset, partition);
+                latestOffset = endingOffset;
+            } else {
+                latestOffset = offsetTracker.get(partition);
+            }
         } else {
             latestOffset = offsetTracker.get(partition);
         }

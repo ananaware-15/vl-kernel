@@ -18,7 +18,6 @@ import io.vertx.reactivex.core.Vertx;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Class for interacting with Redis for MPF.
@@ -31,7 +30,6 @@ public class MPFRedisClient {
     public static final String LOGGER_CANNOT_BE_NULL = "Logger cannot be null";
     private TLRedisClient redisClient;
     private static final MPFRedisClient INSTANCE = new MPFRedisClient();
-    private final AtomicBoolean initialized = new AtomicBoolean(false);
     private ContextLogger logger;
     private Vertx vertx;
 
@@ -69,7 +67,7 @@ public class MPFRedisClient {
         if (Objects.isNull(vertx) || Objects.isNull(logger)) {
             return Single.error(new IllegalStateException("MPFRedisClient instance has not been initialized"));
         }
-        return Single.fromCallable(() -> initialized.compareAndSet(false, true))
+        return Single.fromCallable(() -> Objects.isNull(redisClient))
                 .flatMap(doInit -> {
                     if (doInit) {
                         String address = RedisEnvironment.getRedisAddr();
@@ -87,7 +85,6 @@ public class MPFRedisClient {
                                 })
                                 .doOnError(err -> {
                                     logger.error("Error initializing MPFRedisClient", err);
-                                    initialized.set(false);
                                 });
                     }
                     return Single.just(redisClient);

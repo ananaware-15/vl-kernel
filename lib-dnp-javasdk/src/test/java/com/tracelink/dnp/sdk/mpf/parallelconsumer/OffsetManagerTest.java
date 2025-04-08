@@ -107,7 +107,6 @@ public class OffsetManagerTest {
     private static MPFRedisClient mpfRedisClient;
     private ArgumentCaptor<List<String>> fieldKeyCaptor;
     private ArgumentCaptor<Map<String, String>> fieldKeyValueCaptor;
-    private DnpContextRx contextRx;
     private FeatureFlagClient featureToggleClient;
 
 
@@ -143,7 +142,6 @@ public class OffsetManagerTest {
         metricRegistry = mock(DefaultMetricRegistry.class);
         when(mpfKafkaClient.commitOffsets(commitCaptor.capture())).thenReturn(Completable.complete());
         when(mpfKafkaClient.closeKafkaConsumer()).thenReturn(Completable.complete());
-        contextRx = mock(DnpContextRx.class);
         pipelineManager = mock(TLMessagePipelineManager.class);
         when(pipelineManager.getVertx()).thenReturn(vertx);
         when(pipelineManager.getContextLogger()).thenReturn(contextLogger);

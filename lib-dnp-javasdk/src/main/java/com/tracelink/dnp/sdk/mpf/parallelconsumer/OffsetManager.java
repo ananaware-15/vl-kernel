@@ -6,14 +6,10 @@
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
-import com.tracelink.dnp.api.context.DnpContext;
-import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
-import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import io.reactivex.Completable;
@@ -45,8 +41,6 @@ import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.getPa
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_REDIS_COMMIT_SIZE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_MPF_REDIS_OFFSET_MANAGEMENT;
 
 /*
  * Class responsible for managing offsets for the parallel consumer.
@@ -84,29 +78,27 @@ public class OffsetManager {
     public static final String RECREATE_CONSUMER_RUNNABLE_IS_NULL = "Recreate consumer runnable cannot be null";
     public static final String TL_CONTEXT_CANNOT_IS_NULL = "TLContext cannot be null";
     public static final String OFFSET_HASH_KEY_PREFIX = "MPF-OFFSETS:";
-    private TLContext tlContext;
+    private TLMessagePipeline messagePipeline;
 
     /**
      * Constructor.
      *
-     * @param vertx             Vertx instance
-     * @param consumerConfig    ParallelConsumer configuration
-     * @param mpfKafkaClient    MPF Kafka Client
-     * @param metricRegistry    Default Metric Registry
-     * @param consumerGroupName Consumer group name
-     * @param contextLogger     Context logger
+     * @param messagePipeline Message pipeline
+     * @param consumerConfig  ParallelConsumer configuration
+     * @param mpfKafkaClient  MPF Kafka Client
+     * @param metricRegistry  Default Metric Registry
      */
-    public OffsetManager(Vertx vertx, ParallelConsumer consumerConfig, MPFKafkaClient mpfKafkaClient,
-                         DefaultMetricRegistry metricRegistry, String consumerGroupName, ContextLogger contextLogger) {
-        this.vertx = vertx;
-        this.logger = contextLogger;
+    public OffsetManager(TLMessagePipeline messagePipeline, ParallelConsumer consumerConfig,
+                         MPFKafkaClient mpfKafkaClient, DefaultMetricRegistry metricRegistry) {
+        this.vertx = messagePipeline.getPipelineManager().getVertx();
+        this.logger = messagePipeline.getPipelineManager().getContextLogger().createChildLogger();
         this.kafkaCommitIntervalMs = consumerConfig.getKafkaCommitIntervalMs();
         this.kafkaCommitIntervalMessages = consumerConfig.getKafkaCommitIntervalMessages();
         this.redisCommitIntervalMs = consumerConfig.getRedisCommitIntervalMs();
         this.redisCommitIntervalMessages = consumerConfig.getRedisCommitIntervalMessages();
         this.mpfKafkaClient = mpfKafkaClient;
         this.metricRegistry = metricRegistry;
-        this.consumerGroupName = consumerGroupName;
+        this.consumerGroupName = messagePipeline.getName();
         this.offsetHashKey = OFFSET_HASH_KEY_PREFIX + consumerGroupName;
     }
 
@@ -114,17 +106,12 @@ public class OffsetManager {
      * Initialize the OffsetManager.
      *
      * @param recreateConsumerRunnable Runnable to signal the consumer to be recreated
-     * @param tlContext                Context used for feature flag evaluation.
      */
-    public synchronized void init(Runnable recreateConsumerRunnable, TLContext tlContext) {
+    public synchronized void init(Runnable recreateConsumerRunnable) {
         if (Objects.isNull(recreateConsumerRunnable)) {
             throw new IllegalArgumentException(RECREATE_CONSUMER_RUNNABLE_IS_NULL);
         }
-        if (Objects.isNull(tlContext)) {
-            throw new IllegalArgumentException(TL_CONTEXT_CANNOT_IS_NULL);
-        }
         this.recreateConsumerRunnable = recreateConsumerRunnable;
-        this.tlContext = tlContext;
         if (isStarted.compareAndSet(false, true)) {
             setKafkaCommitTimer();
             if (useRedisOffsetManagement()) {
@@ -167,7 +154,6 @@ public class OffsetManager {
      * @return Completable once lock is released
      */
     private Completable releasePartitionLock(TopicPartition partition) {
-        // TODO only do if feature flag is enabled.
         ExponentialRetryRx backoff = getPartitionLockRetryBackoff();
         return MPFRedisClient.getInstance().rxReleaseLock(getPartitionLockKey(partition, consumerGroupName),
                         PROCESSOR_PARTITION_LOCK_THREAD_ID)
@@ -601,18 +587,7 @@ public class OffsetManager {
      *
      * @return True if enabled, else false
      */
-    private boolean useRedisOffsetManagement() {
-        if (tlContext instanceof DnpContextRx) {
-            return FeatureToggleClient.check(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT, DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT,
-                    (DnpContextRx) tlContext);
-        } else if (tlContext instanceof DnpContextJs) {
-            return FeatureToggleClient.check(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT, DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT,
-                    ((DnpContextJs) tlContext).contextRx());
-        } else if (tlContext instanceof DnpContext) {
-            return FeatureToggleClient.check(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT, DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT,
-                    (DnpContext) tlContext);
-        }
-
-        return DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT;
+    public boolean useRedisOffsetManagement() {
+        return messagePipeline.useRedisOffsetManagement();
     }
 }

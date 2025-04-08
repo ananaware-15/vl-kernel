@@ -273,8 +273,7 @@ public class ProcessingManager {
      * @param revokedPartitions Set of revoked partitions
      */
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
-        // TODO use feature flag once it exists
-        if (TLMessagePipelineManager.isPodShuttingDown()) {
+        if (TLMessagePipelineManager.isPodShuttingDown() || !offsetManager.useRedisOffsetManagement()) {
             return;
         }
         Observable.fromIterable(revokedPartitions)
@@ -335,7 +334,8 @@ public class ProcessingManager {
     private void startTimerToRefreshPartitionLocks() {
         if (Objects.isNull(partitionLockRefreshDisposable) || partitionLockRefreshDisposable.isDisposed()) {
             partitionLockRefreshDisposable = Observable.interval(partitionLockTimeoutMs, TimeUnit.MILLISECONDS)
-                    .takeWhile(ign -> !isShuttingDown.get() && !revokedPartitionRefreshCountMap.isEmpty())
+                    .takeWhile(ign -> !isShuttingDown.get() && !revokedPartitionRefreshCountMap.isEmpty()
+                            && offsetManager.useRedisOffsetManagement())
                     .doOnEach(ign -> logger.debug(() -> "Refreshing locks for revoked partitions. Currently there are "
                             + revokedPartitionRefreshCountMap.size() + " revoked partitions still processing."))
                     .flatMapCompletable(ign -> Observable.fromIterable(revokedPartitionRefreshCountMap.keySet())

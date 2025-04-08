@@ -6,12 +6,13 @@
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
-import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -98,6 +99,8 @@ public class OffsetManagerTest {
     private final ArgumentCaptor<Map<TopicPartition, OffsetAndMetadata>> commitCaptor = ArgumentCaptor.forClass(Map.class);
     private final String consumerGroupName = "dummyConsumerGroup";
     private final String OFFSET_HASH_KEY = "MPF-OFFSETS:" + consumerGroupName;
+    private TLMessagePipeline messagePipeline;
+    private TLMessagePipelineManager pipelineManager;
     private static MPFRedisClient mpfRedisClient;
     private ArgumentCaptor<List<String>> fieldKeyCaptor;
     private ArgumentCaptor<Map<String, String>> fieldKeyValueCaptor;
@@ -137,12 +140,18 @@ public class OffsetManagerTest {
         when(mpfKafkaClient.commitOffsets(commitCaptor.capture())).thenReturn(Completable.complete());
         when(mpfKafkaClient.closeKafkaConsumer()).thenReturn(Completable.complete());
         contextRx = mock(DnpContextRx.class);
-        offsetManager = new OffsetManager(vertx, new ParallelConsumer()
+        pipelineManager = mock(TLMessagePipelineManager.class);
+        when(pipelineManager.getVertx()).thenReturn(vertx);
+        when(pipelineManager.getContextLogger()).thenReturn(contextLogger);
+        messagePipeline = mock(TLMessagePipeline.class);
+        when(messagePipeline.getName()).thenReturn(consumerGroupName);
+        when(messagePipeline.getPipelineManager()).thenReturn(pipelineManager);
+        offsetManager = new OffsetManager(messagePipeline, new ParallelConsumer()
                 .withRedisCommitIntervalMessages(5)
                 .withRedisCommitIntervalMs(500)
                 .withKafkaCommitIntervalMessages(50)
-                .withKafkaCommitIntervalMs(1000), mpfKafkaClient, metricRegistry, consumerGroupName, contextLogger);
-        offsetManager.init(() -> {}, contextRx);
+                .withKafkaCommitIntervalMs(1000), mpfKafkaClient, metricRegistry);
+        offsetManager.init(() -> {});
         verify(vertx).setTimer(eq(1000L), any());
         verify(vertx).setTimer(eq(500L), any());
 
@@ -247,13 +256,13 @@ public class OffsetManagerTest {
         List<Completable> completables = new ArrayList<>();
         OffsetManager spiedOffsetManager = spy(offsetManager);
         for (int i = 0; i < 5; i++) {
-            completables.add(Completable.fromAction(() -> spiedOffsetManager.init(() -> {}, contextRx)));
+            completables.add(Completable.fromAction(() -> spiedOffsetManager.init(() -> {})));
         }
 
         Completable.merge(completables)
                 .test().awaitCount(1).assertNoErrors();
 
-        verify(spiedOffsetManager, times(5)).init(any(Runnable.class), any(TLContext.class));
+        verify(spiedOffsetManager, times(5)).init(any(Runnable.class));
         verify(vertx).setTimer(eq(1000L), any());
     }
 
@@ -336,13 +345,13 @@ public class OffsetManagerTest {
     @Test
     public void testCommitFailureThreshold() {
         when(mpfKafkaClient.commitOffsets(anyMap())).thenReturn(Completable.error(new KafkaException()));
-        offsetManager = new OffsetManager(vertx, new ParallelConsumer()
+        offsetManager = new OffsetManager(messagePipeline, new ParallelConsumer()
                 .withRedisCommitIntervalMessages(5)
                 .withRedisCommitIntervalMs(2000)
                 .withKafkaCommitIntervalMessages(1)
-                .withKafkaCommitIntervalMs(10000), mpfKafkaClient, metricRegistry, consumerGroupName, contextLogger);
+                .withKafkaCommitIntervalMs(10000), mpfKafkaClient, metricRegistry);
         AtomicBoolean invoked = new AtomicBoolean(false);
-        offsetManager.init(() -> invoked.set(true), contextRx);
+        offsetManager.init(() -> invoked.set(true));
         Whitebox.setInternalState(offsetManager, "kafkaPollingTimerId", 1234L, OffsetManager.class);
         for (int i = 1; i <= 5; i++) {
             offsetManager.onCompletedProcessing(getConsumerRecord("topic", 0, i));
@@ -363,13 +372,13 @@ public class OffsetManagerTest {
     @Test
     public void testCommitFailureWakeupException() {
         when(mpfKafkaClient.commitOffsets(anyMap())).thenReturn(Completable.error(new WakeupException()));
-        offsetManager = new OffsetManager(vertx, new ParallelConsumer()
+        offsetManager = new OffsetManager(messagePipeline, new ParallelConsumer()
                 .withRedisCommitIntervalMs(2000)
                 .withRedisCommitIntervalMessages(5)
                 .withKafkaCommitIntervalMessages(1)
-                .withKafkaCommitIntervalMs(10000), mpfKafkaClient, metricRegistry, consumerGroupName, contextLogger);
+                .withKafkaCommitIntervalMs(10000), mpfKafkaClient, metricRegistry);
         offsetManager.onCompletedProcessing(getConsumerRecord("topic", 0, 1));
-        offsetManager.init(() -> {}, contextRx);
+        offsetManager.init(() -> {});
         Whitebox.setInternalState(offsetManager, "kafkaPollingTimerId", 1234L, OffsetManager.class);
 
         TestUtils.sleep(100);
@@ -444,12 +453,13 @@ public class OffsetManagerTest {
         when(mpfRedisClient.rxSetMultipleHashFields(anyString(), anyMap()))
                 .thenReturn(Completable.error(new ServiceUnavailableException()));
         ContextLogger spiedLogger = spy(contextLogger);
-        offsetManager = new OffsetManager(vertx, new ParallelConsumer()
+        when(pipelineManager.getContextLogger()).thenReturn(spiedLogger);
+        offsetManager = new OffsetManager(messagePipeline, new ParallelConsumer()
                 .withRedisCommitIntervalMs(2000)
                 .withRedisCommitIntervalMessages(1)
                 .withKafkaCommitIntervalMessages(10)
-                .withKafkaCommitIntervalMs(10000), mpfKafkaClient, metricRegistry, consumerGroupName, spiedLogger);
-        offsetManager.init(() -> {}, contextRx);
+                .withKafkaCommitIntervalMs(10000), mpfKafkaClient, metricRegistry);
+        offsetManager.init(() -> {});
         offsetManager.onCompletedProcessing(getConsumerRecord("topic", 0, 1));
         Whitebox.setInternalState(offsetManager, "redisPollingTimerId", 1234L, OffsetManager.class);
 
@@ -600,7 +610,7 @@ public class OffsetManagerTest {
     @Test
     public void testIncrementKafkaMessageBufferWhenBufferSizeReachesCommitInterval() {
         OffsetManager spyOffsetManager = spy(offsetManager);
-        spyOffsetManager.init(() -> {}, contextRx);
+        spyOffsetManager.init(() -> {});
         Whitebox.setInternalState(spyOffsetManager, "kafkaPollingTimerId", 123L);
         for (int i = 0; i < 50; i++) {
             spyOffsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, i));
@@ -613,7 +623,7 @@ public class OffsetManagerTest {
     @Test
     public void testIncrementRedisMessageBufferWhenBufferSizeReachesCommitInterval() {
         OffsetManager spyOffsetManager = spy(offsetManager);
-        spyOffsetManager.init(() -> {}, contextRx);
+        spyOffsetManager.init(() -> {});
         Whitebox.setInternalState(spyOffsetManager, "redisPollingTimerId", 123L);
         for (int i = 0; i < 20; i++) {
             spyOffsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, i));
@@ -830,20 +840,10 @@ public class OffsetManagerTest {
     @Test
     public void testInitConsumerRunnableNull() {
         try {
-            offsetManager.init(null, contextRx);
+            offsetManager.init(null);
             fail();
         } catch (IllegalArgumentException e) {
             assertEquals(OffsetManager.RECREATE_CONSUMER_RUNNABLE_IS_NULL, e.getMessage());
-        }
-    }
-
-    @Test
-    public void testInitTLContextNull() {
-        try {
-            offsetManager.init(() -> {}, null);
-            fail();
-        } catch (IllegalArgumentException e) {
-            assertEquals(OffsetManager.TL_CONTEXT_CANNOT_IS_NULL, e.getMessage());
         }
     }
 

@@ -156,7 +156,7 @@ public class MPFRedisClient {
                                                    long waitTimeInMs,
                                                    long expirationInMs,
                                                    long threadId) {
-        return executeIfInitialized(() ->
+        return initAndExecute(() ->
                 redisClient.rxAcquireLockWithExpiry(lockName, waitTimeInMs, expirationInMs, threadId));
     }
 
@@ -168,7 +168,7 @@ public class MPFRedisClient {
      * @return Completable
      */
     public Completable rxReleaseLock(String lockName, long threadId) {
-        return executeCompletableIfInitialized(() -> redisClient.rxReleaseLock(lockName, threadId));
+        return initAndExecuteCompletable(() -> redisClient.rxReleaseLock(lockName, threadId));
     }
 
     /**
@@ -190,11 +190,14 @@ public class MPFRedisClient {
      * Execute operation if MPFRedisClient instance is initialized, otherwise throw IllegalStateException.
      *
      * @param operation Operation to run
-     * @return Single of the result
+     * @return Completable of the result
      */
-    private Completable executeCompletableIfInitialized(Supplier<Completable> operation) {
+    private Completable initAndExecuteCompletable(Supplier<Completable> operation) {
+        if (Objects.isNull(vertx) || Objects.isNull(logger)) {
+            return Completable.error(new IllegalStateException("MPFRedisClient instance has not been initialized"));
+        }
         return initialized.get()
                 ? operation.get()
-                : Completable.error(new IllegalStateException("MPFRedisClient instance has not been initialized"));
+                : init().andThen(Completable.defer(operation::get));
     }
 }

@@ -519,13 +519,12 @@ public class OffsetManager {
                             if (redisOffset > latestInMemOffset) {
                                 logger.info("Updating in-memory offset for partition {} to {}", partition,
                                         redisOffset);
-                                offsetTracker.put(partition, redisOffset);
                                 latestOffsets.put(partition, redisOffset);
                             }
                         } catch (NumberFormatException nfe) {
                             logger.warn("Invalid offset returned from redis for message pipeline: " + offsetHashKey
                                     + " and partition: " + fieldKey + ", Value was: " + offsetString, nfe);
-                            latestOffsets.put(partition, offsetTracker.get(partition));
+                            latestOffsets.put(partition, offsetTracker.getOrDefault(partition, 0L));
                         }
                     });
                     return latestOffsets;

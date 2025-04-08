@@ -312,8 +312,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
         Single<StartupProbeSettings> startupProbeSettingsChain;
         if (deploymentConfig.getTldbConfig() != null) {
             // Ask Redis whether we should enable the startup probe
-            kernelLogger.info("Fetching startup probe settings from Redis for [{}]",
-                    deploymentConfig.getDeploymentTag());
             StartupProbeSettingsClient client = new StartupProbeSettingsClient();
             startupProbeSettingsChain = client.getSettings(kernelLogger, deploymentConfig.getDeploymentTag());
         } else {
@@ -325,7 +323,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         startupProbeSettingsChain
                 .observeOn(Schedulers.io())
                 .map(settings -> {
-                    kernelLogger.info("Startup probe settings for [{}]: {}",
+                    kernelLogger.debug("Probe settings from Redis for [{}]: {}",
                             deploymentConfig.getDeploymentTag(), settings);
                     // If enabled wait for startup to complete, otherwise simply return 200 OK
                     return settings.isEnable()
@@ -355,6 +353,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         startupProbeSettingsChain
                 .observeOn(Schedulers.io())
                 .map(settings -> {
+                    kernelLogger.debug("Probe settings from Redis for [{}]: {}",
+                            deploymentConfig.getDeploymentTag(), settings);
                     // If enabled wait for startup to complete, otherwise simply return 200 OK
                     return settings.isEnable()
                             ? isStarted.get() && ResourceCircuitBreakerMonitor.getInstance().isHealthy() ? 200 : 503

@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.oracle.truffle.tools.utils.json.JSONObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
@@ -114,6 +113,7 @@ import java.util.stream.Stream;
 import static com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils.performCommonCustomAttributeSubstitution;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_4717_OPENSEARCH_BATCH_PROCESSING;
 import static io.reactivex.Single.defer;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 /**
@@ -406,7 +406,30 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     @Override
     public Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject) {
-        return search(indexType, queryObject, 0L, 0L);
+        if (indexType == ESIndexTypeEnum.WRITE_ONCE) {
+            if (FeatureToggleClient.check(TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE, false, dnpContextRx)) {
+                return Single.error(new BadRequestException("Unbounded search queries "
+                        + "against WRITE_ONCE are now disabled, "
+                        + "please use the searchWithinDateRange API instead."));
+            } else {
+                // Set from and to dates as latest 1 week
+                Long defaultToDate = ZonedDateTime
+                        .now(TimeZone.getTimeZone("UTC").toZoneId())
+                        .toInstant()
+                        .toEpochMilli();
+                Long defaultFromDate = ZonedDateTime
+                        .now(TimeZone.getTimeZone("UTC").toZoneId())
+                        .minusDays(7)
+                        .toInstant()
+                        .toEpochMilli();
+                dnpContextRx.log().debug("Opensearch WRITE_ONCE: No date range was supplied, "
+                        + "executing search against default date range "
+                        + "with from {} and to {}", defaultFromDate, defaultToDate);
+                return search(indexType, queryObject, defaultFromDate, defaultToDate);
+            }
+        } else {
+            return search(indexType, queryObject, 0L, 0L);
+        }
     }
 
     /**
@@ -418,7 +441,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param toDate      The end date of the date range for the search.
      * @return A {@link Single} emitting the {@link SearchResponse} result of the search operation.
      */
-    private Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject,
+    protected Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject,
                                           long fromDate,
                                           long toDate) {
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.

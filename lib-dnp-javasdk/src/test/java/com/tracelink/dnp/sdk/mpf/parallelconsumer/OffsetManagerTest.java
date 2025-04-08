@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.featureflags.FeatureFlagClient;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -22,11 +23,13 @@ import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
+import io.vavr.control.Try;
 import io.vertx.core.Handler;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.errors.WakeupException;
 import org.junit.After;
@@ -105,6 +108,7 @@ public class OffsetManagerTest {
     private ArgumentCaptor<List<String>> fieldKeyCaptor;
     private ArgumentCaptor<Map<String, String>> fieldKeyValueCaptor;
     private DnpContextRx contextRx;
+    private FeatureFlagClient featureToggleClient;
 
 
     @BeforeClass
@@ -124,14 +128,14 @@ public class OffsetManagerTest {
 
     @Before
     public void beforeEach() throws Exception {
-        PowerMockito.mockStatic(MPFRedisClient.class);
         mpfRedisClient = mock(MPFRedisClient.class);
-        when(mpfRedisClient.rxSetMultipleHashFields(anyString(), anyMap())).thenReturn(Completable.complete());
-        PowerMockito.when(MPFRedisClient.getInstance()).thenReturn(mpfRedisClient);
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFRedisClient.class, "INSTANCE", mpfRedisClient, true));
+        PowerMockito.when(mpfRedisClient.rxSetMultipleHashFields(anyString(), anyMap())).thenReturn(Completable.complete());
 
-        PowerMockito.mockStatic(FeatureToggleClient.class);
-        when(FeatureToggleClient.check(eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT), anyBoolean(), any(DnpContextRx.class)))
+        featureToggleClient = mock(FeatureFlagClient.class);
+        PowerMockito.when(featureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(true);
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(FeatureToggleClient.class, "featureToggleClient", featureToggleClient, true));
 
         vertx = mock(Vertx.class);
         contextLogger = UnitTestUtils.createUnitTestLogger(OffsetManagerTest.class);
@@ -287,7 +291,7 @@ public class OffsetManagerTest {
 
     @Test
     public void testShutDownNoRedis() {
-        when(FeatureToggleClient.check(eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT), anyBoolean(), any(DnpContextRx.class)))
+        when(featureToggleClient.check(eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(false);
         KafkaConsumerRecord<String, String> record1 = getConsumerRecord("topic1", 0, 10);
 
@@ -697,7 +701,7 @@ public class OffsetManagerTest {
 
     @Test
     public void testPartitionRevokedNoRedis() {
-        when(FeatureToggleClient.check(eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT), anyBoolean(), any(DnpContextRx.class)))
+        when(featureToggleClient.check(eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(false);
         TopicPartition t1p0 = new TopicPartition("topic1", 0);
         TopicPartition t1p1 = new TopicPartition("topic1", 1);

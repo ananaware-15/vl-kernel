@@ -26,6 +26,10 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.List;
 import java.util.Map;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient.LOGGER_CANNOT_BE_NULL;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient.VERTX_CANNOT_BE_NULL;
+import static junit.framework.TestCase.assertEquals;
+import static junit.framework.TestCase.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -65,6 +69,26 @@ public class MPFRedisClientTest {
                 .assertFailureAndMessage(IllegalStateException.class, "MPFRedisClient instance has not been initialized");
 
         MPFRedisClient.getInstance().init(vertx, logger);
+    }
+
+    @Test
+    public void testInitVertxIsNull() {
+        try {
+            MPFRedisClient.getInstance().init(null, logger);
+            fail();
+        } catch (IllegalStateException ise) {
+            assertEquals(VERTX_CANNOT_BE_NULL, ise.getMessage());
+        }
+    }
+
+    @Test
+    public void testInitLoggerIsNull() {
+        try {
+            MPFRedisClient.getInstance().init(vertx, null);
+            fail();
+        } catch (IllegalStateException ise) {
+            assertEquals(LOGGER_CANNOT_BE_NULL, ise.getMessage());
+        }
     }
 
     @Test

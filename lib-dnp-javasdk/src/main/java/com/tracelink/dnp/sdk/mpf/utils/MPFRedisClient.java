@@ -19,7 +19,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Supplier;
 
 /**
  * Class for interacting with Redis for MPF.
@@ -28,6 +27,8 @@ import java.util.function.Supplier;
  */
 public class MPFRedisClient {
 
+    public static final String VERTX_CANNOT_BE_NULL = "Vertx cannot be null";
+    public static final String LOGGER_CANNOT_BE_NULL = "Logger cannot be null";
     private TLRedisClient redisClient;
     private static final MPFRedisClient INSTANCE = new MPFRedisClient();
     private final AtomicBoolean initialized = new AtomicBoolean(false);
@@ -50,6 +51,11 @@ public class MPFRedisClient {
      * @param logger    ContextLogger
      */
     public void init(Vertx vertx, ContextLogger logger) {
+        if (Objects.isNull(vertx)) {
+            throw new IllegalStateException(VERTX_CANNOT_BE_NULL);
+        } else if (Objects.isNull(logger)) {
+            throw new IllegalStateException(LOGGER_CANNOT_BE_NULL);
+        }
         this.vertx = vertx;
         this.logger = logger;
     }
@@ -59,9 +65,12 @@ public class MPFRedisClient {
      *
      * @return Completable
      */
-    private Completable init() {
+    private Single<TLRedisClient> getClient() {
+        if (Objects.isNull(vertx) || Objects.isNull(logger)) {
+            return Single.error(new IllegalStateException("MPFRedisClient instance has not been initialized"));
+        }
         return Single.fromCallable(() -> initialized.compareAndSet(false, true))
-                .flatMapCompletable(doInit -> {
+                .flatMap(doInit -> {
                     if (doInit) {
                         String address = RedisEnvironment.getRedisAddr();
                         int port = RedisEnvironment.getRedisPort();
@@ -79,10 +88,9 @@ public class MPFRedisClient {
                                 .doOnError(err -> {
                                     logger.error("Error initializing MPFRedisClient", err);
                                     initialized.set(false);
-                                })
-                                .ignoreElement();
+                                });
                     }
-                    return Completable.complete();
+                    return Single.just(redisClient);
                 });
     }
 
@@ -94,7 +102,7 @@ public class MPFRedisClient {
      * @return String value stored at the key else return 'nil'
      */
     public Single<String> rxGetKey(String key, ContextLogger logger) {
-        return initAndExecute(() -> redisClient.rxGetKey(key, logger));
+        return getClient().flatMap(client -> client.rxGetKey(key, logger));
     }
 
     /**
@@ -105,7 +113,7 @@ public class MPFRedisClient {
      * @return OK for success
      */
     public Single<String> setKeyWithExpiry(String key, long secs, String value, ContextLogger logger) {
-        return initAndExecute(() -> redisClient.setKeyWithExpiry(key, secs, value, logger));
+        return getClient().flatMap(client -> client.setKeyWithExpiry(key, secs, value, logger));
     }
 
     /**
@@ -116,7 +124,7 @@ public class MPFRedisClient {
      * @return the value associated with field
      */
     public Single<String> rxGetHashFieldValue(String hashKey, String field) {
-        return initAndExecute(() -> redisClient.rxGetHashFieldValue(hashKey, field, logger));
+        return getClient().flatMap(client -> client.rxGetHashFieldValue(hashKey, field, logger));
     }
 
     /**
@@ -127,7 +135,7 @@ public class MPFRedisClient {
      * @return Completable
      */
     public Completable rxSetMultipleHashFields(String key, Map<String, String> map) {
-        return initAndExecute(() -> redisClient.rxSetMultipleHashFields(key, map, logger))
+        return getClient().flatMap(client -> client.rxSetMultipleHashFields(key, map, logger))
                 .ignoreElement();
     }
 
@@ -139,7 +147,7 @@ public class MPFRedisClient {
      * @return Map of fields keys to values
      */
     public Single<Map<String, String>> rxGetMultiHashFieldValue(String hashKey, List<String> fields) {
-        return initAndExecute(() -> redisClient.rxGetMultiHashFieldValue(hashKey, fields, logger));
+        return getClient().flatMap(client -> client.rxGetMultiHashFieldValue(hashKey, fields, logger));
     }
 
     /**
@@ -156,8 +164,8 @@ public class MPFRedisClient {
                                                    long waitTimeInMs,
                                                    long expirationInMs,
                                                    long threadId) {
-        return initAndExecute(() ->
-                redisClient.rxAcquireLockWithExpiry(lockName, waitTimeInMs, expirationInMs, threadId));
+        return getClient().flatMap(client ->
+                client.rxAcquireLockWithExpiry(lockName, waitTimeInMs, expirationInMs, threadId));
     }
 
     /**
@@ -168,36 +176,6 @@ public class MPFRedisClient {
      * @return Completable
      */
     public Completable rxReleaseLock(String lockName, long threadId) {
-        return initAndExecuteCompletable(() -> redisClient.rxReleaseLock(lockName, threadId));
-    }
-
-    /**
-     * Execute operation if MPFRedisClient instance is initialized, otherwise throw IllegalStateException.
-     *
-     * @param operation Operation to run
-     * @return Single of the result
-     */
-    private <T> Single<T> initAndExecute(Supplier<Single<T>> operation) {
-        if (Objects.isNull(vertx) || Objects.isNull(logger)) {
-            return Single.error(new IllegalStateException("MPFRedisClient instance has not been initialized"));
-        }
-        return initialized.get()
-                ? operation.get()
-                : init().andThen(Single.defer(operation::get));
-    }
-
-    /**
-     * Execute operation if MPFRedisClient instance is initialized, otherwise throw IllegalStateException.
-     *
-     * @param operation Operation to run
-     * @return Completable of the result
-     */
-    private Completable initAndExecuteCompletable(Supplier<Completable> operation) {
-        if (Objects.isNull(vertx) || Objects.isNull(logger)) {
-            return Completable.error(new IllegalStateException("MPFRedisClient instance has not been initialized"));
-        }
-        return initialized.get()
-                ? operation.get()
-                : init().andThen(Completable.defer(operation::get));
+        return getClient().flatMapCompletable(client -> client.rxReleaseLock(lockName, threadId));
     }
 }

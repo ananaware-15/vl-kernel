@@ -341,20 +341,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        WorldviewDocumentObjectProcessor worldviewDocumentObjectProcessor =
-                new WorldviewDocumentObjectProcessor(dnpContextRx);
-        String input = "\"12f592eb683e7aa9f9734ef5a58da435\"";
-        String actual = "";
-        try {
-            actual = objectMapper.readValue(input, String.class);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException(e);
-        }
-        worldviewDocumentObjectProcessor.process(s3TypeEnum, "rpastagiya/test/s3FielRef1.pdf",
-                        keyRelative, actual)
-                .doOnComplete(() -> contextLogger.info("Process executed successfully"))
-                .subscribe();
-
         String versionId = getVersionId(s3TypeEnum, s3Options);
 
         Maybe<HeadObjectResponse> action = headObjectInternal(s3TypeEnum, keyRelative, versionId)
@@ -3290,7 +3276,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                 jsonObject, res)
                                                 //point 7 decider request
                                                 .flatMap(result -> {
-                                                    sendRequestToDeciderHandler();
+                                                    sendRequestToDeciderHandler(s3TypeEnum, s3ObjectReferenceInRequest,
+                                                            keyRelative, res.eTag());
                                                     return Single.just(result);
                                                 });
                                     }).doOnError(err -> contextLogger.error("Error while inserting data"
@@ -3405,9 +3392,27 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return elasticsearchClientRxImpl;
     }
 
-    private void sendRequestToDeciderHandler() throws InterruptedException {
+    private void sendRequestToDeciderHandler(S3TypeEnum s3TypeEnum, String s3DocKeyRelative,
+                                             String s3ObjectKeyRelative, String s3ETag) throws InterruptedException {
         // Logic to send request to decider handler goes here
-        executorService.submit(() -> contextLogger.info("Called sendRequestToDeciderHandler"));
+        executorService.submit(() -> {
+                    contextLogger.info("Called sendRequestToDeciderHandler s3TypeEnum:{},s3DocKeyRelative:{}, "
+                                    + "s3ObjectKeyRelative:{}, s3ETag:{}  ", s3TypeEnum, s3DocKeyRelative,
+                            s3ObjectKeyRelative, s3ETag);
+                    WorldviewDocumentObjectProcessor worldviewDocumentObjectProcessor =
+                            new WorldviewDocumentObjectProcessor(dnpContextRx);
+                    String s3ETagActual = "";
+                    try {
+                        s3ETagActual = objectMapper.readValue(s3ETag, String.class);
+                    } catch (JsonProcessingException e) {
+                        throw new RuntimeException(e);
+                    }
+                    worldviewDocumentObjectProcessor.process(s3TypeEnum, s3DocKeyRelative,
+                                    s3ObjectKeyRelative, s3ETagActual)
+                            .doOnComplete(() -> contextLogger.info("Decider Process executed successfully"))
+                            .subscribe();
+                }
+        );
     }
 
     /**

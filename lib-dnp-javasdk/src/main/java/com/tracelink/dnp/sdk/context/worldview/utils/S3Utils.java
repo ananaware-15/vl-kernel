@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -56,6 +57,8 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA
 import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.CURRENT_BASE_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.CURRENT_SUB_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.CURRENT_STATE;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.ID;
+import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 /**
  * Shared S3 Client logic
@@ -77,6 +80,20 @@ public class S3Utils {
         // construct and return the json object (with metadata and data)
         return constructJsonObjectInternal(contextLogger, convertMetadataKeysToCamelCase(metadata),
                 getObjectResponse.asUtf8String());
+    }
+
+    /**
+     * This function is used to set default identifier in JsonObject.
+     * @param jsonObject JsonObject
+     * @param s3TypeEnum s3TypeEnum
+     * @param keyRelative keyRelative
+     */
+    public static void generateDefaultIdIfIdNotPresent(JsonObject jsonObject,
+                                                       S3TypeEnum s3TypeEnum,
+                                                       String keyRelative) {
+        if (!jsonObject.containsKey(ID) || isEmpty(jsonObject.getString(ID))) {
+            jsonObject.put(ID, s3TypeEnum + "#" + keyRelative);
+        }
     }
 
     /**

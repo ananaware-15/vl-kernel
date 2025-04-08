@@ -187,7 +187,7 @@ public class OffsetManager {
         Map<TopicPartition, OffsetAndMetadata> offsetMap = latestOffsets.entrySet().stream()
                 .filter(entry -> !isPartitionRevoked(entry.getKey())
                         && kafkaCommittedOffsets.computeIfAbsent(entry.getKey(), tp -> 0L) < entry.getValue())
-                .peek(entry -> logger.info(() -> "Committing offset of " + entry.getValue() + " for topicPartition "
+                .peek(entry -> logger.debug(() -> "Committing offset of " + entry.getValue() + " for topicPartition "
                         + entry.getKey() + " to Kafka"))
                 .collect(Collectors.toMap(Map.Entry::getKey,
                         entry -> new OffsetAndMetadata().setOffset(entry.getValue())));
@@ -224,7 +224,7 @@ public class OffsetManager {
                         Pair.of(convertPartitionToFieldKey(entry.getKey()), entry.getValue()))
                 .filter(pair ->
                         redisCommittedOffsets.computeIfAbsent(pair.getLeft(), p -> 0L) < pair.getRight())
-                .peek(pair -> logger.info(() -> "Committing offset of " + pair.getValue() + " for topicPartition "
+                .peek(pair -> logger.debug(() -> "Committing offset of " + pair.getValue() + " for topicPartition "
                         + pair.getKey() + " to Redis"))
                 .collect(Collectors.toMap(Map.Entry::getKey, pair -> pair.getValue().toString()));
         if (!offsetMap.isEmpty()) {
@@ -543,13 +543,13 @@ public class OffsetManager {
      */
     private boolean useRedisOffsetManagement() {
         if (tlContext instanceof DnpContextRx) {
-            return FeatureToggleClient.check(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT, DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT,
+            return FeatureToggleClient.check(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT, true,
                     (DnpContextRx) tlContext);
         } else if (tlContext instanceof DnpContextJs) {
-            return FeatureToggleClient.check(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT, DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT,
+            return FeatureToggleClient.check(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT, true,
                     ((DnpContextJs) tlContext).contextRx());
         } else if (tlContext instanceof DnpContext) {
-            return FeatureToggleClient.check(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT, DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT,
+            return FeatureToggleClient.check(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT, true,
                     (DnpContext) tlContext);
         }
 

@@ -224,7 +224,7 @@ public class MPFKafkaClient {
 
         return kafkaConsumer.rxAssignment()
                 .doOnSuccess(partitions -> {
-                    logger.info(() -> "Kafka assignment reported the following partitions " + partitions);
+                    logger.debug(() -> "Kafka assignment reported the following partitions " + partitions);
                 })
                 .onErrorReturn(err -> {
                     logger.error("Failed to determine assignment for kafka consumer when resuming", err);
@@ -254,18 +254,18 @@ public class MPFKafkaClient {
                                           TopicPartition partition,
                                           Map<TopicPartition, Long> latestOffsets) {
         Single<OffsetAndMetadata> committedSingle = kafkaConsumer.rxCommitted(partition)
-                .doOnSuccess(committedOffset -> logger.info(() -> "Latest Kafka committed offset for partition "
+                .doOnSuccess(committedOffset -> logger.debug(() -> "Latest Kafka committed offset for partition "
                         + partition + " is: " + (Objects.nonNull(committedOffset)
                         ? committedOffset.getOffset() : null)))
                 .doOnError(err -> logger.error("Failed to find committed offset for partition "
                         + partition, err));
         Single<Long> beginningOffsetSingle = kafkaConsumer.rxBeginningOffsets(partition)
-                .doOnSuccess(beginningOffset -> logger.info(() -> "Beginning offset in Kafka for partition "
+                .doOnSuccess(beginningOffset -> logger.debug(() -> "Beginning offset in Kafka for partition "
                         + partition + " is: " + beginningOffset))
                 .doOnError(err -> logger.error("Failed to find beginning offset for partition "
                         + partition, err));
         Single<Long> endOffsetSingle = kafkaConsumer.rxEndOffsets(partition)
-                .doOnSuccess(endOffset -> logger.info(() -> "Ending offset in Kafka for partition "
+                .doOnSuccess(endOffset -> logger.debug(() -> "Ending offset in Kafka for partition "
                         + partition + " is: " + endOffset))
                 .doOnError(err -> logger.error("failed to find ending offset for partition "
                         + partition, err));

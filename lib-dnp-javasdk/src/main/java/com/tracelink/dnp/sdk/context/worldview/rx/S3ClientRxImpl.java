@@ -1284,13 +1284,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                              JsonObject objectFromStore,
                                                              Boolean isUpdate) {
         contextLogger.info("Inside putModeledObjectForTLS3 with paylaod: {}", jsonObject.toString());
+        String s3ETag = s3Options != null ? s3Options.getETag() : null;
         return Single.just(jsonObject)
                 .flatMap(obj -> authorizeByS3ClientOwner(jsonObject, obj,
                         WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
                         .flatMap(authorizedJsonObject -> {
                             //#5 save data into s3
                             return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
-                                    isUpdate, obj);
+                                    isUpdate, obj, s3ETag);
                         }));
     }
 

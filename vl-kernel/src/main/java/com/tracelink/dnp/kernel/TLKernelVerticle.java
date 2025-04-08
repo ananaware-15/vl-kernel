@@ -318,7 +318,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
             startupProbeSettingsChain = client.getSettings(kernelLogger, deploymentConfig.getDeploymentTag());
         } else {
             // Startup probe is enabled
-            startupProbeSettingsChain = Single.just(new StartupProbeSettings().withEnabled(true));
+            startupProbeSettingsChain = Single.just(new StartupProbeSettings().withEnable(true));
         }
 
         //noinspection ResultOfMethodCallIgnored
@@ -348,7 +348,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
             startupProbeSettingsChain = client.getSettings(kernelLogger, deploymentConfig.getDeploymentTag());
         } else {
             // Startup probe is enabled
-            startupProbeSettingsChain = Single.just(new StartupProbeSettings().withEnabled(true));
+            startupProbeSettingsChain = Single.just(new StartupProbeSettings().withEnable(true));
         }
 
         //noinspection ResultOfMethodCallIgnored

@@ -162,7 +162,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.137.0-integration-TL-60841-mpf-uses-redis-for-offset-SNAPSHOT</version>
+            <version>1.138.0-CB-PR-212-DRAFT-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

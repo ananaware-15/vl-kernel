@@ -334,8 +334,6 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
             return Completable.fromAction(lockedPartitionToAssignmentTimeMap::clear);
         }
         return Observable.fromIterable(lockedPartitionToAssignmentTimeMap.keySet())
-                // Only acquire lock and seek after partition is paused to avoid skipping any messages.
-                .filter(pausedPartitions::contains)
                 .flatMapSingle(partition -> acquirePartitionLock(partition)
                         .map(shouldSeek -> Pair.of(partition, shouldSeek)))
                 .filter(Pair::getRight)
@@ -419,6 +417,9 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                     if (shuttingDown) {
                         return Completable.complete();
                     }
+                    if (shouldDelayPoll()) {
+                        return Completable.fromAction(this::pollWithDelay);
+                    }
                     return mpfKafkaClient.poll(Duration.ofMillis(parallelConsumerConfig.getConsumerPollIntervalMs()))
                             .doOnSuccess(records -> {
                                 lastPollTimeEpochMs.set(MessageUtils.getTimeNow());
@@ -448,6 +449,22 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
     }
 
     /**
+     * Determine whether we should delay poll to allow partitions to be paused after assignment before acquiring lock
+     *
+     * @return True if there are partitions still trying to pause and polling should be delayed. False otherwise.
+     */
+    private boolean shouldDelayPoll() {
+        if (!messagePipeline.useRedisOffsetManagement()) {
+            return true;
+        }
+        long timeNow = MessageUtils.getTimeNow();
+        // todo reconsider where to use time check
+        return lockedPartitionToAssignmentTimeMap.entrySet().stream()
+                .anyMatch(partitionTimeEntry -> !pausedPartitions.contains(partitionTimeEntry.getKey())
+                        && timeNow - partitionTimeEntry.getValue() < maxMessageProcessingTimeInMs);
+    }
+
+    /**
      * Process a polled batch of records.
      *
      * @param records Records to process
@@ -456,19 +473,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
     private Completable processPolledRecords(KafkaConsumerRecords<String, String> records) {
         return Observable.range(0, records.size())
                 .map(records::recordAt)
-                .filter(record -> {
-                    if (Objects.isNull(record)) {
-                        return false;
-                    }
-                    TopicPartition partition = new TopicPartition(record.topic(), record.partition());
-                    if (!lockedPartitionToAssignmentTimeMap.containsKey(partition)) {
-                        logger.warn("Polled record at offset {} of partition {} which has not acquired a lock yet."
-                                + " Will wait until lock is acquired before re-polling record for processing.",
-                                record.offset(), partition);
-                        return false;
-                    }
-                    return true;
-                })
+                .filter(Objects::nonNull)
                 .map(partitionQueueManager::addRecord)
                 .concatMapCompletable(partitionOptional -> Completable.defer(() -> {
                     if (partitionOptional.isPresent()) {

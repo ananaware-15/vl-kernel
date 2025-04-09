@@ -20,7 +20,6 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.time.Duration;
 import java.util.Collections;
@@ -237,25 +236,23 @@ public class MPFKafkaClient {
         return getLatestOffsets(partitions)
                 .flatMap(latestOffsets -> Observable.fromIterable(latestOffsets.entrySet())
                         .flatMapSingle(entry -> kafkaConsumer.rxSeek(entry.getKey(), entry.getValue())
-                                .andThen(Single.defer(() -> Single.fromCallable(() -> Pair.of(entry.getKey(), true))))
+                                .toSingleDefault(entry.getKey())
                                 .onErrorReturn(err -> {
                                     logger.error("Failed to set kafka offset "
                                             + entry.getValue() + " for partition " + entry.getKey()
                                             + " when resuming message consumption", err);
-                                    return Pair.of(entry.getKey(), false);
+                                    return entry.getKey();
                                 }), true)
-                        .filter(Pair::getRight)
-                        .map(Pair::getLeft)
                         .toList()
-                        .flatMap(seekedPartitions -> {
-                            if (CollectionUtils.isNotEmpty(seekedPartitions)) {
-                                return kafkaConsumer.rxResume(Set.copyOf(seekedPartitions))
-                                        .toSingleDefault(seekedPartitions);
+                        .flatMap(partitionsToResume -> {
+                            if (CollectionUtils.isNotEmpty(partitionsToResume)) {
+                                return kafkaConsumer.rxResume(Set.copyOf(partitionsToResume))
+                                        .toSingleDefault(partitionsToResume);
                             }
-                            return Single.just(seekedPartitions);
+                            return Single.just(partitionsToResume);
                         }))
                 .onErrorReturn(err -> {
-                    logger.error("Error occurred while getting latest offsets and seeking to them", err);
+                    logger.error("Error occurred while seeking to latest offsets and resuming", err);
                     return List.of();
                 });
     }

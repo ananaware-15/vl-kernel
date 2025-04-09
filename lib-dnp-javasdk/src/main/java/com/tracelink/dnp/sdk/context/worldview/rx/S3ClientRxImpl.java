@@ -3225,18 +3225,19 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 .getJsonObject("data").getJsonObject("documentDetails")
                                 .getString("contentIndexStatus")) && Objects.nonNull(objectFromStore
                                 .getJsonObject("data").getJsonObject("documentDetails")
-                                .getString("s3ObjectReference"))) {
+                                        .getString("document"))) {
                             status = objectFromStore.getJsonObject("data").getJsonObject("documentDetails")
                                     .getString("contentIndexStatus");
-                            s3ObjectReferenceAlreadySaved = objectFromStore.getJsonObject("data")
+                            s3ObjectReferenceAlreadySaved = JsonObject.fromJson(objectFromStore.getJsonObject("data")
                                     .getJsonObject("documentDetails")
-                                    .getString("s3ObjectReference");
+                                    .getString("document")).get().getString("s3FileReference");
                         }
 
-                        String s3ObjectReferenceInRequest = jsonObject.getJsonObject("data")
+                        JsonObject jsonDocument = JsonObject.fromJson(jsonObject.getJsonObject("data")
                                 .getJsonObject("documentDetails")
-                                .getString("s3ObjectReference");
+                                .getString("document")).get();
 
+                        String s3ObjectReferenceInRequest = jsonDocument.getString("s3FileReference");
 
                         boolean isFailedStatus = "FAILED".equals(status);
                         boolean isCompletedStatus = "COMPLETED".equals(status);

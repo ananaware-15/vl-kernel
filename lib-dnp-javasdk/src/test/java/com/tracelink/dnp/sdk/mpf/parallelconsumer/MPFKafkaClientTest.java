@@ -111,6 +111,9 @@ public class MPFKafkaClientTest {
         when(kafkaConsumer.rxBeginningOffsets(eq(t1p0))).thenReturn(Single.just(100L));
         when(kafkaConsumer.rxBeginningOffsets(eq(t1p1))).thenReturn(Single.just(202L));
         when(kafkaConsumer.rxBeginningOffsets(eq(t2p0))).thenReturn(Single.just(250L));
+        when(kafkaConsumer.rxEndOffsets(eq(t1p0))).thenReturn(Single.just(400L));
+        when(kafkaConsumer.rxEndOffsets(eq(t1p1))).thenReturn(Single.just(600L));
+        when(kafkaConsumer.rxEndOffsets(eq(t2p0))).thenReturn(Single.just(500L));
         when(kafkaConsumer.rxPaused()).thenReturn(Single.just(Set.of(t1p0, t2p0, t1p1)));
         when(kafkaConsumer.rxResume(anySet())).thenReturn(Completable.complete());
         when(kafkaConsumer.rxSeek(any(TopicPartition.class), anyLong())).thenReturn(Completable.complete());
@@ -290,6 +293,34 @@ public class MPFKafkaClientTest {
         verify(kafkaConsumer).rxBeginningOffsets(eq(t1p1));
         verify(kafkaConsumer).rxBeginningOffsets(eq(t2p0));
         verify(kafkaConsumer).rxSeek(eq(t1p0), eq(102L));
+        verify(kafkaConsumer).rxSeek(eq(t1p1), eq(202L));
+        verify(kafkaConsumer).rxSeek(eq(t2p0), eq(301L));
+        verify(kafkaConsumer).rxPaused();
+        verify(kafkaConsumer).rxResume(eq(Set.of(t1p0, t2p0, t1p1)));
+    }
+
+    @Test
+    public void testGetLatestOffsetsInvalidOffsetsInRedis() {
+        Map<TopicPartition, Long> latestOffsets = new HashMap<>();
+        latestOffsets.putAll(Map.of(t1p0, 450L, t1p1, 201L, t2p0, 301L));
+        mpfKafkaClient.setLatestOffsetsFunction(partitions -> Single.just(latestOffsets));
+        initClient();
+        mpfKafkaClient.seekOffsetsAndResume()
+                .test()
+                .assertNoErrors()
+                .assertValue(true);
+
+        verify(kafkaConsumer).rxAssignment();
+        verify(kafkaConsumer).rxCommitted(eq(t1p0));
+        verify(kafkaConsumer).rxCommitted(eq(t1p1));
+        verify(kafkaConsumer).rxCommitted(eq(t2p0));
+        verify(kafkaConsumer).rxBeginningOffsets(eq(t1p0));
+        verify(kafkaConsumer).rxBeginningOffsets(eq(t1p1));
+        verify(kafkaConsumer).rxBeginningOffsets(eq(t2p0));
+        verify(kafkaConsumer).rxEndOffsets(eq(t1p0));
+        verify(kafkaConsumer).rxEndOffsets(eq(t1p1));
+        verify(kafkaConsumer).rxEndOffsets(eq(t2p0));
+        verify(kafkaConsumer).rxSeek(eq(t1p0), eq(400L));
         verify(kafkaConsumer).rxSeek(eq(t1p1), eq(202L));
         verify(kafkaConsumer).rxSeek(eq(t2p0), eq(301L));
         verify(kafkaConsumer).rxPaused();

@@ -68,7 +68,6 @@ public class OffsetManager {
     private final AtomicBoolean redisTimerIsSet = new AtomicBoolean(false);
     private final AtomicBoolean isConsumerRestarting = new AtomicBoolean(false);
     private final Set<TopicPartition> revokedPartitions = new ConcurrentHashSet<>();
-    private final Set<String> assignedPartitions = new ConcurrentHashSet<>();
     private static final int COMMIT_FAILURE_THRESHOLD = 5;
     private final AtomicInteger commitFailureCount = new AtomicInteger(0);
     private Runnable recreateConsumerRunnable;
@@ -204,7 +203,7 @@ public class OffsetManager {
         Map<TopicPartition, OffsetAndMetadata> offsetMap = latestOffsets.entrySet().stream()
                 .filter(entry -> !isPartitionRevoked(entry.getKey())
                         && kafkaCommittedOffsets.computeIfAbsent(entry.getKey(), tp -> 0L) < entry.getValue())
-                .peek(entry -> logger.info(() -> "Committing offset of " + entry.getValue() + " for topicPartition "
+                .peek(entry -> logger.debug(() -> "Committing offset of " + entry.getValue() + " for topicPartition "
                         + entry.getKey() + " to Kafka"))
                 .collect(Collectors.toMap(Map.Entry::getKey,
                         entry -> new OffsetAndMetadata().setOffset(entry.getValue())));
@@ -250,7 +249,7 @@ public class OffsetManager {
                         Pair.of(convertPartitionToFieldKey(entry.getKey()), entry.getValue()))
                 .filter(pair ->
                         redisCommittedOffsets.computeIfAbsent(pair.getLeft(), p -> 0L) < pair.getRight())
-                .peek(pair -> logger.info(() -> "Committing offset of " + pair.getValue() + " for topicPartition "
+                .peek(pair -> logger.debug(() -> "Committing offset of " + pair.getValue() + " for topicPartition "
                         + pair.getKey() + " to Redis"))
                 .collect(Collectors.toMap(Map.Entry::getKey, pair -> pair.getValue().toString()));
         if (!offsetMap.isEmpty()) {
@@ -282,10 +281,8 @@ public class OffsetManager {
     private Completable commitOffsetToRedis(TopicPartition partition, Long offset) {
         return MPFRedisClient.getInstance().rxSetMultipleHashFields(offsetHashKey,
                 Map.of(convertPartitionToFieldKey(partition), offset.toString()))
-                .doOnComplete(() -> logger.info("Committed offset of {} for topicPartition {} to Redis",
-                        offset, partition))
-                .doOnError(err -> logger.error("Error occurred during Redis commit of offset " + offset
-                        + " for partition " + partition, err));
+                .doOnComplete(() -> logger.debug(() -> "Committed offset of " + offset + " for topicPartition "
+                                + partition + " to Redis"));
     }
 
     /**
@@ -470,7 +467,6 @@ public class OffsetManager {
                     .onErrorComplete();
         }).doOnComplete(() -> {
             this.revokedPartitions.addAll(revokedPartitions);
-            revokedPartitions.forEach(partition -> assignedPartitions.remove(convertPartitionToFieldKey(partition)));
         }).subscribeOn(Schedulers.io()).subscribe();;
     }
 
@@ -482,8 +478,6 @@ public class OffsetManager {
     public void partitionsAssigned(Set<TopicPartition> assignedPartitions) {
         // removeAll not supported by ConcurrentHashSet
         assignedPartitions.forEach(revokedPartitions::remove);
-        assignedPartitions.forEach(partition ->
-                this.assignedPartitions.add(convertPartitionToFieldKey(partition)));
     }
 
     /**
@@ -566,13 +560,12 @@ public class OffsetManager {
                             if (redisOffset > latestInMemOffset) {
                                 logger.info("Updating in-memory offset for partition {} to {}", partition,
                                         redisOffset);
-                                offsetTracker.put(partition, redisOffset);
                                 latestOffsets.put(partition, redisOffset);
                             }
                         } catch (NumberFormatException nfe) {
                             logger.warn("Invalid offset returned from redis for message pipeline: " + offsetHashKey
                                     + " and partition: " + fieldKey + ", Value was: " + offsetString, nfe);
-                            latestOffsets.put(partition, offsetTracker.get(partition));
+                            latestOffsets.put(partition, offsetTracker.getOrDefault(partition, 0L));
                         }
                     });
                     return latestOffsets;

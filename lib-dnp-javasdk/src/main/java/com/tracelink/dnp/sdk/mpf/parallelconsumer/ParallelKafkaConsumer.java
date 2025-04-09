@@ -447,6 +447,12 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                 .subscribeOn(Schedulers.io()).subscribe();
     }
 
+    /**
+     * Process a polled batch of records.
+     *
+     * @param records Records to process
+     * @return  Completable
+     */
     private Completable processPolledRecords(KafkaConsumerRecords<String, String> records) {
         return Observable.range(0, records.size())
                 .map(records::recordAt)

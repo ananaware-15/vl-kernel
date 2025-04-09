@@ -2,6 +2,7 @@ package com.tracelink.dnp.kernel.configs;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.TldbConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.kernel.ApplicationConfig;
 import com.tracelink.dnp.pojos.kernel.AppsConfig;
 import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
@@ -54,7 +55,7 @@ public class DeployConfigUtil {
         String kernelYaml = config.getString("kernelYaml");
         KernelConfigurationSettingsTypeDefinition kernelConfig = Try.success(kernelYaml)
                 .filter(StringUtils::isNotEmpty)
-                .flatMap(yaml -> Yaml.IMPL.decodeValueRelaxed(kernelYaml,
+                .flatMap(yaml -> Yaml.IMPL.decodeValueRelaxed(yaml,
                         KernelConfigurationSettingsTypeDefinition.class))
                 .onFailure(ex -> {
                     if (!(ex instanceof NoSuchElementException)) {
@@ -63,6 +64,19 @@ public class DeployConfigUtil {
                 })
                 .getOrElseGet(ex -> new KernelConfigurationSettingsTypeDefinition());
         deploymentConfig.setKernelConfig(kernelConfig);
+
+        String tldbYaml = config.getString("tldbYaml");
+        TldbConfigurationSettingsTypeDefinition tldbConfig = Try.success(tldbYaml)
+                .filter(StringUtils::isNotEmpty)
+                .flatMap(yaml -> Yaml.IMPL.decodeValueRelaxed(yaml,
+                        TldbConfigurationSettingsTypeDefinition.class))
+                .onFailure(ex -> {
+                    if (!(ex instanceof NoSuchElementException)) {
+                        logger.error("Failed to decode tldbConfig", ex);
+                    }
+                })
+                .getOrElseGet(ex -> null);
+        deploymentConfig.setTldbConfig(tldbConfig);
 
         return deploymentConfig;
     }

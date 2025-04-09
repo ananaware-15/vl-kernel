@@ -3285,7 +3285,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                     + " into s3 for tls3upsert: {}",
                                             err));
                         } else if (isS3ObjectReferenceNotNull && isSameS3ObjectReference && isCompletedStatus) {
-                            String searchTermsKey = keyRelative + ".terms";
+                            String searchTermsKey = s3ObjectReferenceInRequest + ".terms";
 
                             //Point 25 save modeled object
                             return putModeledObjectForTLS3(s3TypeEnum, keyRelative, jsonObject, s3Options,

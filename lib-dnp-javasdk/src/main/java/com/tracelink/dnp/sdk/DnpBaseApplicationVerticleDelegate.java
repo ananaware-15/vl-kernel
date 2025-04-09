@@ -666,7 +666,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     @Override
     Completable startMessagePipelineManager(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
         // If no message handlers found by the scan, then no need to start message pipeline manager
-        return CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
+        return (CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
+                || moduleContext.getApplicationId().contains("32ebd32a-959e-496b-aaee-8cb1793fd5b6")
+                || moduleContext.getApplicationId().contains("s3qa-test"))
                 || PropertiesUtils.disableLocalMessageHandlers()
                 ? Completable.complete()
                 : messagePipelineManager.start(parent.createContextReqsCarrier(), moduleContext.getApplicationName())

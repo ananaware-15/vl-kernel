@@ -345,7 +345,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         OpensearchManagerDocumentObjectTypeDefinitionV1 opensearchManagerDocumentObjectTypeDefinitionV1 =
                 new OpensearchManagerDocumentObjectTypeDefinitionV1();
         opensearchManagerDocumentObjectTypeDefinitionV1.setId("DummyId");
-        com.tracelink.dnp.pojos.opensearchmanager.documentobjecttypedefinitionv1.Data data = new com.tracelink.dnp.pojos.opensearchmanager.documentobjecttypedefinitionv1.Data();
+        com.tracelink.dnp.pojos.opensearchmanager.documentobjecttypedefinitionv1.Data data =
+                new com.tracelink.dnp.pojos.opensearchmanager.documentobjecttypedefinitionv1.Data();
         data.setS3BucketType("setS3BucketType");
         data.setS3DocumentKeyRelative("setS3DocumentKeyRelative");
         data.setS3ModeledObjectETag("setS3ModeledObjectETag");

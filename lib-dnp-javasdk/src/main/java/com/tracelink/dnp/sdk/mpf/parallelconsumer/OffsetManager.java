@@ -69,7 +69,6 @@ public class OffsetManager {
     private final AtomicBoolean redisTimerIsSet = new AtomicBoolean(false);
     private final AtomicBoolean isConsumerRestarting = new AtomicBoolean(false);
     private final Set<TopicPartition> revokedPartitions = new ConcurrentHashSet<>();
-    private final Set<String> assignedPartitions = new ConcurrentHashSet<>();
     private static final int COMMIT_FAILURE_THRESHOLD = 5;
     private final AtomicInteger commitFailureCount = new AtomicInteger(0);
     private Runnable recreateConsumerRunnable;
@@ -255,8 +254,8 @@ public class OffsetManager {
     private Completable commitOffsetToRedis(TopicPartition partition, Long offset) {
         return MPFRedisClient.getInstance().rxSetMultipleHashFields(offsetHashKey,
                 Map.of(convertPartitionToFieldKey(partition), offset.toString()))
-                .doOnComplete(() -> logger.info("Committed offset of {} for topicPartition {} to Redis",
-                        offset, partition));
+                .doOnComplete(() -> logger.debug(() -> "Committed offset of " + offset + " for topicPartition "
+                                + partition + " to Redis"));
     }
 
     /**
@@ -423,8 +422,6 @@ public class OffsetManager {
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
         revokedPartitions.forEach(offsetTracker::remove);
         this.revokedPartitions.addAll(revokedPartitions);
-        revokedPartitions.forEach(partition ->
-                assignedPartitions.remove(convertPartitionToFieldKey(partition)));
     }
 
     /**
@@ -435,8 +432,6 @@ public class OffsetManager {
     public void partitionsAssigned(Set<TopicPartition> assignedPartitions) {
         // removeAll not supported by ConcurrentHashSet
         assignedPartitions.forEach(revokedPartitions::remove);
-        assignedPartitions.forEach(partition ->
-                this.assignedPartitions.add(convertPartitionToFieldKey(partition)));
     }
 
     /**

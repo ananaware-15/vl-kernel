@@ -248,7 +248,7 @@ public class MPFKafkaClient {
      * @param offsetTracker Latest offsets tracked by OffsetManager
      * @param partition     Partition to update the latest offset for
      * @param latestOffsets Map holding final calculated latest offsets
-     * @return Single of Map holding latest offsets
+     * @return Completable
      */
     private Completable sortLatestOffsets(Map<TopicPartition, Long> offsetTracker,
                                           TopicPartition partition,

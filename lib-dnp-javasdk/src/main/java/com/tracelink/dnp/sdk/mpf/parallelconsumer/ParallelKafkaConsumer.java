@@ -256,15 +256,20 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                             })
                             .flatMapCompletable(records -> {
                                 if (isInState(ConsumerState.NEEDS_SEEK)) {
-                                    logger.info("Kafka consumer is polling but a seek is required");
-                                    return seekAndResume()
-                                            .doOnSuccess(seekComplete -> {
-                                                if (seekComplete) {
-                                                    poll();
-                                                } else {
-                                                    pollWithDelay();
-                                                }
-                                            }).ignoreElement();
+                                    if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
+                                        logger.info("Kafka consumer is polling but a seek is required");
+                                        return seekAndResume()
+                                                .doOnSuccess(seekComplete -> {
+                                                    if (seekComplete) {
+                                                        poll();
+                                                    } else {
+                                                        pollWithDelay();
+                                                    }
+                                                }).ignoreElement();
+                                    } else {
+                                        clearState(ConsumerState.NEEDS_SEEK);
+                                        return processPolledRecords(records);
+                                    }
                                 }
                                 return processPolledRecords(records);
                             });

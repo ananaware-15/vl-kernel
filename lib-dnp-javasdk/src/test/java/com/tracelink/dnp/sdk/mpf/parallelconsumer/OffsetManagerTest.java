@@ -6,12 +6,10 @@
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
-import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.featureflags.FeatureFlagClient;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -60,13 +58,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_REDIS_COMMIT_SIZE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_MPF_REDIS_OFFSET_MANAGEMENT;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
 import static junit.framework.TestCase.fail;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -89,7 +85,7 @@ import static org.powermock.api.support.membermodification.MemberMatcher.method;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({OffsetManager.class, MPFRedisClient.class, FeatureToggleClient.class})
+@PrepareForTest({OffsetManager.class, MPFRedisClient.class, MPFConfigRetriever.class})
 public class OffsetManagerTest {
 
     private ContextLogger contextLogger;
@@ -105,7 +101,7 @@ public class OffsetManagerTest {
     private ArgumentCaptor<List<String>> fieldKeyCaptor;
     private ArgumentCaptor<Map<String, String>> fieldKeyValueCaptor;
     private DnpContextRx contextRx;
-    private FeatureFlagClient featureToggleClient;
+    private MPFConfigRetriever mpfConfigRetriever;
 
 
     @BeforeClass
@@ -129,10 +125,10 @@ public class OffsetManagerTest {
         Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFRedisClient.class, "INSTANCE", mpfRedisClient, true));
         PowerMockito.when(mpfRedisClient.rxSetMultipleHashFields(anyString(), anyMap())).thenReturn(Completable.complete());
 
-        featureToggleClient = mock(FeatureFlagClient.class);
-        PowerMockito.when(featureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
-                .thenReturn(true);
-        Try.run(() -> FieldUtils.writeDeclaredStaticField(FeatureToggleClient.class, "featureToggleClient", featureToggleClient, true));
+        mpfConfigRetriever = PowerMockito.mock(MPFConfigRetriever.class);
+        com.tracelink.dnp.utils.functional.Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFConfigRetriever.class, "INSTANCE", mpfConfigRetriever, true));
+        PowerMockito.when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(true);
+
 
         vertx = mock(Vertx.class);
         contextLogger = UnitTestUtils.createUnitTestLogger(OffsetManagerTest.class);
@@ -147,7 +143,7 @@ public class OffsetManagerTest {
                 .withRedisCommitIntervalMs(500)
                 .withKafkaCommitIntervalMessages(50)
                 .withKafkaCommitIntervalMs(1000), mpfKafkaClient, metricRegistry, consumerGroupName, contextLogger);
-        offsetManager.init(() -> {}, contextRx);
+        offsetManager.init(() -> {});
         verify(vertx).setTimer(eq(1000L), any());
         verify(vertx).setTimer(eq(500L), any());
 
@@ -252,13 +248,13 @@ public class OffsetManagerTest {
         List<Completable> completables = new ArrayList<>();
         OffsetManager spiedOffsetManager = spy(offsetManager);
         for (int i = 0; i < 5; i++) {
-            completables.add(Completable.fromAction(() -> spiedOffsetManager.init(() -> {}, contextRx)));
+            completables.add(Completable.fromAction(() -> spiedOffsetManager.init(() -> {})));
         }
 
         Completable.merge(completables)
                 .test().awaitCount(1).assertNoErrors();
 
-        verify(spiedOffsetManager, times(5)).init(any(Runnable.class), any(TLContext.class));
+        verify(spiedOffsetManager, times(5)).init(any(Runnable.class));
         verify(vertx).setTimer(eq(1000L), any());
     }
 
@@ -283,7 +279,7 @@ public class OffsetManagerTest {
 
     @Test
     public void testShutDownNoRedis() {
-        when(featureToggleClient.check(eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT), anyBoolean(), any(DnpContextRx.class)))
+        when(mpfConfigRetriever.useRedisOffsetManagement())
                 .thenReturn(false);
         KafkaConsumerRecord<String, String> record1 = getConsumerRecord("topic1", 0, 10);
 
@@ -347,7 +343,7 @@ public class OffsetManagerTest {
                 .withKafkaCommitIntervalMessages(1)
                 .withKafkaCommitIntervalMs(10000), mpfKafkaClient, metricRegistry, consumerGroupName, contextLogger);
         AtomicBoolean invoked = new AtomicBoolean(false);
-        offsetManager.init(() -> invoked.set(true), contextRx);
+        offsetManager.init(() -> invoked.set(true));
         Whitebox.setInternalState(offsetManager, "kafkaPollingTimerId", 1234L, OffsetManager.class);
         for (int i = 1; i <= 5; i++) {
             offsetManager.onCompletedProcessing(getConsumerRecord("topic", 0, i));
@@ -374,7 +370,7 @@ public class OffsetManagerTest {
                 .withKafkaCommitIntervalMessages(1)
                 .withKafkaCommitIntervalMs(10000), mpfKafkaClient, metricRegistry, consumerGroupName, contextLogger);
         offsetManager.onCompletedProcessing(getConsumerRecord("topic", 0, 1));
-        offsetManager.init(() -> {}, contextRx);
+        offsetManager.init(() -> {});
         Whitebox.setInternalState(offsetManager, "kafkaPollingTimerId", 1234L, OffsetManager.class);
 
         TestUtils.sleep(100);
@@ -454,7 +450,7 @@ public class OffsetManagerTest {
                 .withRedisCommitIntervalMessages(1)
                 .withKafkaCommitIntervalMessages(10)
                 .withKafkaCommitIntervalMs(10000), mpfKafkaClient, metricRegistry, consumerGroupName, spiedLogger);
-        offsetManager.init(() -> {}, contextRx);
+        offsetManager.init(() -> {});
         offsetManager.onCompletedProcessing(getConsumerRecord("topic", 0, 1));
         Whitebox.setInternalState(offsetManager, "redisPollingTimerId", 1234L, OffsetManager.class);
 
@@ -605,7 +601,7 @@ public class OffsetManagerTest {
     @Test
     public void testIncrementKafkaMessageBufferWhenBufferSizeReachesCommitInterval() {
         OffsetManager spyOffsetManager = spy(offsetManager);
-        spyOffsetManager.init(() -> {}, contextRx);
+        spyOffsetManager.init(() -> {});
         Whitebox.setInternalState(spyOffsetManager, "kafkaPollingTimerId", 123L);
         for (int i = 0; i < 50; i++) {
             spyOffsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, i));
@@ -618,7 +614,7 @@ public class OffsetManagerTest {
     @Test
     public void testIncrementRedisMessageBufferWhenBufferSizeReachesCommitInterval() {
         OffsetManager spyOffsetManager = spy(offsetManager);
-        spyOffsetManager.init(() -> {}, contextRx);
+        spyOffsetManager.init(() -> {});
         Whitebox.setInternalState(spyOffsetManager, "redisPollingTimerId", 123L);
         for (int i = 0; i < 20; i++) {
             spyOffsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, i));
@@ -692,7 +688,7 @@ public class OffsetManagerTest {
 
     @Test
     public void testPartitionRevokedNoRedis() {
-        when(featureToggleClient.check(eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT), anyBoolean(), any(DnpContextRx.class)))
+        when(mpfConfigRetriever.useRedisOffsetManagement())
                 .thenReturn(false);
         TopicPartition t1p0 = new TopicPartition("topic1", 0);
         TopicPartition t1p1 = new TopicPartition("topic1", 1);
@@ -835,20 +831,10 @@ public class OffsetManagerTest {
     @Test
     public void testInitConsumerRunnableNull() {
         try {
-            offsetManager.init(null, contextRx);
+            offsetManager.init(null);
             fail();
         } catch (IllegalArgumentException e) {
             assertEquals(OffsetManager.RECREATE_CONSUMER_RUNNABLE_IS_NULL, e.getMessage());
-        }
-    }
-
-    @Test
-    public void testInitTLContextNull() {
-        try {
-            offsetManager.init(() -> {}, null);
-            fail();
-        } catch (IllegalArgumentException e) {
-            assertEquals(OffsetManager.TL_CONTEXT_CANNOT_IS_NULL, e.getMessage());
         }
     }
 

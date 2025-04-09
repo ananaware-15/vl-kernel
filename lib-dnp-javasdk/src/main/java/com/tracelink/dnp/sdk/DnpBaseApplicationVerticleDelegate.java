@@ -432,7 +432,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     public static final String MPF_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_TYPE =
             "opensearch-manager:document-object-message-type:v1";
-    public static final String DEFAULT_WORLDVIEW_DOCUMENT_OBJECT_SERVICE = "*";
+    public static final String DEFAULT_WORLDVIEW_DOCUMENT_OBJECT_SERVICE =
+            "s3qa-test:s3qa-test-document-object-service";
 
     /**
      * Register the Transaction runtime main message handler, if a transaction workflow is configured.

@@ -7,7 +7,9 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
@@ -85,7 +87,7 @@ import static org.powermock.api.support.membermodification.MemberMatcher.method;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({OffsetManager.class, MPFRedisClient.class})
+@PrepareForTest({OffsetManager.class, MPFRedisClient.class, MPFConfigRetriever.class})
 public class OffsetManagerTest {
 
     private ContextLogger contextLogger;
@@ -102,6 +104,8 @@ public class OffsetManagerTest {
     private static MPFRedisClient mpfRedisClient;
     private ArgumentCaptor<List<String>> fieldKeyCaptor;
     private ArgumentCaptor<Map<String, String>> fieldKeyValueCaptor;
+    private DnpContextRx contextRx;
+    private MPFConfigRetriever mpfConfigRetriever;
 
 
     @BeforeClass
@@ -123,6 +127,12 @@ public class OffsetManagerTest {
     public void beforeEach() throws Exception {
         mpfRedisClient = mock(MPFRedisClient.class);
         Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFRedisClient.class, "INSTANCE", mpfRedisClient, true));
+        PowerMockito.when(mpfRedisClient.rxSetMultipleHashFields(anyString(), anyMap())).thenReturn(Completable.complete());
+
+        mpfConfigRetriever = PowerMockito.mock(MPFConfigRetriever.class);
+        com.tracelink.dnp.utils.functional.Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFConfigRetriever.class, "INSTANCE", mpfConfigRetriever, true));
+        PowerMockito.when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(true);
+
         when(mpfRedisClient.rxSetMultipleHashFields(anyString(), anyMap())).thenReturn(Completable.complete());
         when(mpfRedisClient.rxReleaseLock(anyString(), anyLong())).thenReturn(Completable.complete());
 
@@ -282,7 +292,8 @@ public class OffsetManagerTest {
 
     @Test
     public void testShutDownNoRedis() {
-        when(messagePipeline.useRedisOffsetManagement()).thenReturn(false);
+        when(mpfConfigRetriever.useRedisOffsetManagement())
+                .thenReturn(false);
         KafkaConsumerRecord<String, String> record1 = getConsumerRecord("topic1", 0, 10);
 
         offsetManager.onCompletedProcessing(record1);
@@ -450,7 +461,7 @@ public class OffsetManagerTest {
                 .withRedisCommitIntervalMs(2000)
                 .withRedisCommitIntervalMessages(1)
                 .withKafkaCommitIntervalMessages(10)
-                .withKafkaCommitIntervalMs(10000), mpfKafkaClient, metricRegistry);
+                .withKafkaCommitIntervalMs(10000), mpfKafkaClient, metricRegistry, consumerGroupName, spiedLogger);
         offsetManager.init(() -> {});
         offsetManager.onCompletedProcessing(getConsumerRecord("topic", 0, 1));
         Whitebox.setInternalState(offsetManager, "redisPollingTimerId", 1234L, OffsetManager.class);
@@ -699,7 +710,8 @@ public class OffsetManagerTest {
 
     @Test
     public void testPartitionRevokedNoRedis() {
-        when(messagePipeline.useRedisOffsetManagement()).thenReturn(false);
+        when(mpfConfigRetriever.useRedisOffsetManagement())
+                .thenReturn(false);
         TopicPartition t1p0 = new TopicPartition("topic1", 0);
         TopicPartition t1p1 = new TopicPartition("topic1", 1);
         TopicPartition t2p0 = new TopicPartition("topic2", 0);

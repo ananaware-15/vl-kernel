@@ -40,11 +40,13 @@ import io.vertx.reactivex.core.Vertx;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TOPICS_TABLE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_13854_NEW_MPF_S3_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_28356_REDIS_READ_WRITE_MESSAGE_STATE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_MPF_REDIS_OFFSET_MANAGEMENT;
 
 /**
  * Class to retrieve MPF metadata info from Redis
@@ -184,6 +186,26 @@ public class MPFConfigRetriever implements TLCache {
             throw new IllegalArgumentException("MPFConfigRetriever must have instantiated TLContext to run feature "
                     + "flag check");
         }
+    }
+
+    /**
+     * Indicate if redis offset management is enabled.
+     *
+     * @return True if enabled, else false
+     */
+    public boolean useRedisOffsetManagement() {
+        if (tlContext instanceof DnpContextRx) {
+            return FeatureToggleClient.check(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT, DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT,
+                    (DnpContextRx) tlContext);
+        } else if (tlContext instanceof DnpContextJs) {
+            return FeatureToggleClient.check(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT, DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT,
+                    ((DnpContextJs) tlContext).contextRx());
+        } else if (tlContext instanceof DnpContext) {
+            return FeatureToggleClient.check(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT, DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT,
+                    (DnpContext) tlContext);
+        }
+
+        return DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT;
     }
 
     /**

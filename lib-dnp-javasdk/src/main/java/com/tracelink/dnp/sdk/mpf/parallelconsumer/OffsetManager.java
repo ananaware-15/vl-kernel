@@ -6,8 +6,10 @@
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
@@ -113,7 +115,7 @@ public class OffsetManager {
         this.recreateConsumerRunnable = recreateConsumerRunnable;
         if (isStarted.compareAndSet(false, true)) {
             setKafkaCommitTimer();
-            if (useRedisOffsetManagement()) {
+            if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
                 setRedisCommitTimer();
             }
         }
@@ -130,7 +132,7 @@ public class OffsetManager {
         if (revokedPartitions.contains(topicPartition)) {
             logger.info("Commit of offset {} for partition {} to Kafka will be skipped because the partition has"
                     + " been revoked. Offset will be committed to Redis", offsetToCommit, topicPartition);
-            if (useRedisOffsetManagement()) {
+            if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
                 commitOffsetToRedis(topicPartition, offsetToCommit)
                         .onErrorComplete()
                         .andThen(Completable.defer(() -> releasePartitionLock(topicPartition)))
@@ -241,7 +243,7 @@ public class OffsetManager {
      * @return Completable
      */
     private Completable commitLatestOffsetsToRedis(Map<TopicPartition, Long> latestOffsets) {
-        if (!useRedisOffsetManagement()) {
+        if (!MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
             return Completable.complete();
         }
         Map<String, String> offsetMap = latestOffsets.entrySet().stream()
@@ -320,7 +322,7 @@ public class OffsetManager {
         if (Objects.nonNull(err)) {
             logger.error("Error occurred during Redis commit.", err);
         }
-        if (useRedisOffsetManagement()) {
+        if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
             setRedisCommitTimer();
         }
     }
@@ -394,7 +396,7 @@ public class OffsetManager {
      */
     private synchronized void incrementMessageBuffers() {
         List<Completable> completables = new ArrayList<>();
-        if (useRedisOffsetManagement()) {
+        if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
             incrementRedisMessageBuffer(completables);
         }
         incrementKafkaMessageBuffer(completables);
@@ -540,7 +542,7 @@ public class OffsetManager {
         Map<TopicPartition, Long> latestOffsets = partitions.stream()
                 .collect(Collectors.toMap(partition -> partition,
                         partition -> offsetTracker.getOrDefault(partition, 0L)));
-        if (!useRedisOffsetManagement()) {
+        if (!MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
             return Single.just(latestOffsets);
         }
         List<String> fieldKeys = partitions.stream().map(this::convertPartitionToFieldKey).collect(Collectors.toList());
@@ -575,14 +577,5 @@ public class OffsetManager {
                             + " memory will be used.", err);
                     return latestOffsets;
                 });
-    }
-
-    /**
-     * Indicate if redis offset management is enabled.
-     *
-     * @return True if enabled, else false
-     */
-    public boolean useRedisOffsetManagement() {
-        return messagePipeline.useRedisOffsetManagement();
     }
 }

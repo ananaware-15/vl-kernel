@@ -115,6 +115,7 @@ public class ParallelKafkaConsumerTest {
     private static final String TOPIC = "test-app.test-topic";
     private AtomicReference<Handler<Long>> healthCheckHandler;
     private static TestScheduler testScheduler;
+    private MPFConfigRetriever mpfConfigRetriever;
 
 
     @BeforeClass
@@ -148,9 +149,11 @@ public class ParallelKafkaConsumerTest {
         }).when(vertx).setPeriodic(anyLong(), any(Handler.class));
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(ParallelKafkaConsumerTest.class));
-        MPFConfigRetriever mpfConfigRetriever = PowerMockito.mock(MPFConfigRetriever.class);
+        mpfConfigRetriever = PowerMockito.mock(MPFConfigRetriever.class);
         Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFConfigRetriever.class, "INSTANCE", mpfConfigRetriever, true));
         PowerMockito.when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost:9092"));
+        PowerMockito.when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(true);
+
         partitionQueueManager = mock(PartitionQueueManager.class);
         config = getConfig();
         pipelineManager = mock(TLMessagePipelineManager.class);
@@ -225,6 +228,21 @@ public class ParallelKafkaConsumerTest {
     }
 
     @Test
+    public void testStartPollNoRedis() {
+        when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(false);
+        parallelKafkaConsumer.startPoll(true)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        UnitTestUtils.sleep(100);
+
+        verify(mpfKafkaClient, atLeastOnce()).poll(any(Duration.class));
+        verify(mpfKafkaClient, never()).seekOffsetsAndResume();
+        verify(contextLogger, atLeastOnce()).debug(eq("Polled 50 records from Kafka"));
+    }
+
+    @Test
     public void testStartPollNeedsSeek() {
         when(mpfKafkaClient.seekOffsetsAndResume()).thenReturn(Single.just(false));
         parallelKafkaConsumer.startPoll(true)
@@ -238,6 +256,21 @@ public class ParallelKafkaConsumerTest {
         verify(mpfKafkaClient).seekOffsetsAndResume();
         verify(partitionQueueManager, never()).addRecord(any(KafkaConsumerRecord.class));
         verify(vertx).setTimer(eq((long) CONSUMER_POLL_INTERVAL_MS), any(Handler.class));
+    }
+
+    @Test
+    public void testStartPollNeedsSeekNoRedis() {
+        when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(false);
+        parallelKafkaConsumer.startPoll(true)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        UnitTestUtils.sleep(200);
+
+        verify(mpfKafkaClient, atLeastOnce()).poll(any(Duration.class));
+        verify(mpfKafkaClient, never()).seekOffsetsAndResume();
+        verify(partitionQueueManager, atLeastOnce()).addRecord(any(KafkaConsumerRecord.class));
     }
 
     @Test

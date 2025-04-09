@@ -445,7 +445,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         defaultLogger.info("Registering Worldview DocumentObjectType MessageHandler");
         MessageHandler messageHandler = new MessageHandler();
         // Need to check
-        messageHandler.setHandlerType("document-object-type");
+        messageHandler.setHandlerType("decider");
         messageHandler.setMessageType(MPF_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_TYPE);
         messageHandler.setMessageService(DEFAULT_WORLDVIEW_DOCUMENT_OBJECT_SERVICE);
         messageHandler.setHandlerStyle(HandlerStyle.RX);

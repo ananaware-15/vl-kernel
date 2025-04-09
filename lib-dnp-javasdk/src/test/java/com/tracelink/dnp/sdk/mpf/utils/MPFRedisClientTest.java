@@ -12,6 +12,7 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.redisclient.utils.RedisEnvironment;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.BeforeClass;
@@ -171,5 +172,35 @@ public class MPFRedisClientTest {
                 .test().assertNoErrors();
 
         verify(redisClient).rxSetMultipleHashFields(eq(hashKey), eq(map), any(ContextLogger.class));
+    }
+
+    @Test
+    public void rxAcquireLockWithExpiryTest() {
+        String lockName = "lockName";
+        long waitTime = 0;
+        long expiration = 60000L;
+        long threadId = 1;
+        when(redisClient.rxAcquireLockWithExpiry(anyString(), anyLong(), anyLong(), anyLong()))
+                .thenReturn(Single.just(true));
+
+        MPFRedisClient.getInstance().rxAcquireLockWithExpiry(lockName, waitTime, expiration, threadId)
+                .test().assertNoErrors()
+                .assertValue(true);
+
+        verify(redisClient).rxAcquireLockWithExpiry(eq(lockName), eq(waitTime), eq(expiration), eq(threadId));
+    }
+
+    @Test
+    public void rxReleaseLockTest() {
+        String lockName = "lockName";
+        long threadId = 1;
+        when(redisClient.rxReleaseLock(anyString(), anyLong()))
+                .thenReturn(Completable.complete());
+
+        MPFRedisClient.getInstance().rxReleaseLock(lockName, threadId)
+                .test().assertNoErrors()
+                .assertComplete();
+
+        verify(redisClient).rxReleaseLock(eq(lockName), eq(threadId));
     }
 }

@@ -7,9 +7,6 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.featureflags.FeatureFlagClient;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
@@ -61,13 +58,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_REDIS_COMMIT_SIZE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_MPF_REDIS_OFFSET_MANAGEMENT;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
 import static junit.framework.TestCase.fail;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -90,7 +85,7 @@ import static org.powermock.api.support.membermodification.MemberMatcher.method;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({OffsetManager.class, MPFRedisClient.class, FeatureToggleClient.class})
+@PrepareForTest({OffsetManager.class, MPFRedisClient.class})
 public class OffsetManagerTest {
 
     private ContextLogger contextLogger;
@@ -107,7 +102,6 @@ public class OffsetManagerTest {
     private static MPFRedisClient mpfRedisClient;
     private ArgumentCaptor<List<String>> fieldKeyCaptor;
     private ArgumentCaptor<Map<String, String>> fieldKeyValueCaptor;
-    private FeatureFlagClient featureToggleClient;
 
 
     @BeforeClass
@@ -129,25 +123,24 @@ public class OffsetManagerTest {
     public void beforeEach() throws Exception {
         mpfRedisClient = mock(MPFRedisClient.class);
         Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFRedisClient.class, "INSTANCE", mpfRedisClient, true));
-        PowerMockito.when(mpfRedisClient.rxSetMultipleHashFields(anyString(), anyMap())).thenReturn(Completable.complete());
-
-        featureToggleClient = mock(FeatureFlagClient.class);
-        PowerMockito.when(featureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
-                .thenReturn(true);
-        Try.run(() -> FieldUtils.writeDeclaredStaticField(FeatureToggleClient.class, "featureToggleClient", featureToggleClient, true));
+        when(mpfRedisClient.rxSetMultipleHashFields(anyString(), anyMap())).thenReturn(Completable.complete());
+        when(mpfRedisClient.rxReleaseLock(anyString(), anyLong())).thenReturn(Completable.complete());
 
         vertx = mock(Vertx.class);
-        contextLogger = UnitTestUtils.createUnitTestLogger(OffsetManagerTest.class);
+        contextLogger = spy(UnitTestUtils.createUnitTestLogger(OffsetManagerTest.class));
         mpfKafkaClient = mock(MPFKafkaClient.class);
         metricRegistry = mock(DefaultMetricRegistry.class);
         when(mpfKafkaClient.commitOffsets(commitCaptor.capture())).thenReturn(Completable.complete());
         when(mpfKafkaClient.closeKafkaConsumer()).thenReturn(Completable.complete());
         pipelineManager = mock(TLMessagePipelineManager.class);
         when(pipelineManager.getVertx()).thenReturn(vertx);
-        when(pipelineManager.getContextLogger()).thenReturn(contextLogger);
+        ContextLogger parentLogger = mock(ContextLogger.class);
+        when(parentLogger.createChildLogger()).thenReturn(contextLogger);
+        when(pipelineManager.getContextLogger()).thenReturn(parentLogger);
         messagePipeline = mock(TLMessagePipeline.class);
         when(messagePipeline.getName()).thenReturn(consumerGroupName);
         when(messagePipeline.getPipelineManager()).thenReturn(pipelineManager);
+        when(messagePipeline.useRedisOffsetManagement()).thenReturn(true);
         offsetManager = new OffsetManager(messagePipeline, new ParallelConsumer()
                 .withRedisCommitIntervalMessages(5)
                 .withRedisCommitIntervalMs(500)
@@ -289,8 +282,7 @@ public class OffsetManagerTest {
 
     @Test
     public void testShutDownNoRedis() {
-        when(featureToggleClient.check(eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT), anyBoolean(), any(DnpContextRx.class)))
-                .thenReturn(false);
+        when(messagePipeline.useRedisOffsetManagement()).thenReturn(false);
         KafkaConsumerRecord<String, String> record1 = getConsumerRecord("topic1", 0, 10);
 
         offsetManager.onCompletedProcessing(record1);
@@ -454,8 +446,6 @@ public class OffsetManagerTest {
     public void testCommitToRedisException() {
         when(mpfRedisClient.rxSetMultipleHashFields(anyString(), anyMap()))
                 .thenReturn(Completable.error(new ServiceUnavailableException()));
-        ContextLogger spiedLogger = spy(contextLogger);
-        when(pipelineManager.getContextLogger()).thenReturn(spiedLogger);
         offsetManager = new OffsetManager(messagePipeline, new ParallelConsumer()
                 .withRedisCommitIntervalMs(2000)
                 .withRedisCommitIntervalMessages(1)
@@ -468,7 +458,7 @@ public class OffsetManagerTest {
         TestUtils.sleep(500);
         verify(mpfRedisClient).rxSetMultipleHashFields(anyString(), anyMap());
         verify(metricRegistry, never()).summary(any(Class.class), eq(PC_REDIS_COMMIT_SIZE), anyList());
-        verify(spiedLogger).error(eq("Error occurred during Redis commit."), any(Throwable.class));
+        verify(contextLogger).error(eq("Error occurred during Redis commit."), any(Throwable.class));
         verify(vertx, times(2)).setTimer(eq(2000L), any(Handler.class));
     }
 
@@ -678,6 +668,15 @@ public class OffsetManagerTest {
 
         offsetManager.partitionsRevoked(Set.of(new TopicPartition("topic1", 0),
                 new TopicPartition("topic2", 1)));
+        verify(mpfRedisClient, times(1)).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY), fieldKeyValueCaptor.capture());
+        Map<String, String> committedRedisOffsets = fieldKeyValueCaptor.getValue();
+        assertEquals(1, committedRedisOffsets.size());
+        assertEquals("101", committedRedisOffsets.get("topic1:0"));
+
+        verify(mpfKafkaClient).commitOffsets(commitCaptor.capture());
+        Map<TopicPartition, OffsetAndMetadata> capturedCommit = commitCaptor.getValue();
+        assertEquals(1, capturedCommit.size());
+        assertEquals(101, capturedCommit.get(t1p0).getOffset());
 
         offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, 101));
         offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 1, 201));
@@ -685,13 +684,14 @@ public class OffsetManagerTest {
         offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 1, 401));
 
         AtomicInteger redisMessageBufferSize = Whitebox.getInternalState(offsetManager, "redisMessageBufferSize", OffsetManager.class);
-        assertEquals(4, redisMessageBufferSize.get());
+        assertEquals(2, redisMessageBufferSize.get());
         Map<TopicPartition, Long> offsetTracker = Whitebox.getInternalState(offsetManager, "offsetTracker", OffsetManager.class);
         assertFalse(offsetTracker.containsKey(t1p0));
         assertEquals(202L, offsetTracker.get(t1p1).longValue());
         assertEquals(302L, offsetTracker.get(t2p0).longValue());
         assertFalse(offsetTracker.containsKey(t2p1));
-        verify(mpfRedisClient, times(2)).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY), fieldKeyValueCaptor.capture());
+        verify(mpfRedisClient, times(3)).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY), fieldKeyValueCaptor.capture());
+        verify(mpfKafkaClient).commitOffsets(anyMap());
         List<Map<String, String>> fieldKeyValues = fieldKeyValueCaptor.getAllValues();
         assertTrue(fieldKeyValues.stream().anyMatch(map -> "102".equals(map.get("topic1:0"))));
         assertTrue(fieldKeyValues.stream().anyMatch(map -> "402".equals(map.get("topic2:1"))));
@@ -699,8 +699,7 @@ public class OffsetManagerTest {
 
     @Test
     public void testPartitionRevokedNoRedis() {
-        when(featureToggleClient.check(eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT), anyBoolean(), any(DnpContextRx.class)))
-                .thenReturn(false);
+        when(messagePipeline.useRedisOffsetManagement()).thenReturn(false);
         TopicPartition t1p0 = new TopicPartition("topic1", 0);
         TopicPartition t1p1 = new TopicPartition("topic1", 1);
         TopicPartition t2p0 = new TopicPartition("topic2", 0);

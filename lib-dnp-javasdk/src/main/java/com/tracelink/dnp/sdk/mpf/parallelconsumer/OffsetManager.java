@@ -76,9 +76,8 @@ public class OffsetManager {
     private final String consumerGroupName;
     private final String offsetHashKey;
     public static final String RECREATE_CONSUMER_RUNNABLE_IS_NULL = "Recreate consumer runnable cannot be null";
-    public static final String TL_CONTEXT_CANNOT_IS_NULL = "TLContext cannot be null";
     public static final String OFFSET_HASH_KEY_PREFIX = "MPF-OFFSETS:";
-    private TLMessagePipeline messagePipeline;
+    private final TLMessagePipeline messagePipeline;
 
     /**
      * Constructor.
@@ -90,6 +89,7 @@ public class OffsetManager {
      */
     public OffsetManager(TLMessagePipeline messagePipeline, ParallelConsumer consumerConfig,
                          MPFKafkaClient mpfKafkaClient, DefaultMetricRegistry metricRegistry) {
+        this.messagePipeline = messagePipeline;
         this.vertx = messagePipeline.getPipelineManager().getVertx();
         this.logger = messagePipeline.getPipelineManager().getContextLogger().createChildLogger();
         this.kafkaCommitIntervalMs = consumerConfig.getKafkaCommitIntervalMs();
@@ -131,7 +131,6 @@ public class OffsetManager {
         if (revokedPartitions.contains(topicPartition)) {
             logger.info("Commit of offset {} for partition {} to Kafka will be skipped because the partition has"
                     + " been revoked. Offset will be committed to Redis", offsetToCommit, topicPartition);
-            // TODO TL-60842 release lock for partition
             if (useRedisOffsetManagement()) {
                 commitOffsetToRedis(topicPartition, offsetToCommit)
                         .onErrorComplete()
@@ -255,6 +254,7 @@ public class OffsetManager {
                         + pair.getKey() + " to Redis"))
                 .collect(Collectors.toMap(Map.Entry::getKey, pair -> pair.getValue().toString()));
         if (!offsetMap.isEmpty()) {
+            // todo what to do with buffer for partial commit?
             int commitSize = redisMessageBufferSize.getAndSet(0);
             logger.debug(() -> "Sending Redis commit");
             return MPFRedisClient.getInstance().rxSetMultipleHashFields(offsetHashKey, offsetMap)
@@ -450,7 +450,9 @@ public class OffsetManager {
      * @param revokedPartitions Set of revoked partitions
      */
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
-        // TODO consider blocking in order to better commit to kafka/make sure commit completes before resume.
+        if (!useRedisOffsetManagement()) {
+            return;
+        }
         Single.fromCallable(() -> {
             Map<TopicPartition, Long> revokedPartitionOffsets = new HashMap<>();
             revokedPartitions.forEach(partition -> {

@@ -24,6 +24,7 @@ import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
+import com.tracelink.dnp.pojos.opensearchmanager.documentobjecttypedefinitionv1.OpensearchManagerDocumentObjectTypeDefinitionV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
@@ -325,6 +326,30 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         if (isEmpty(keyRelative)) {
             return Maybe.error(emptyKeyRelativeException());
         }
+
+//        WorldviewDocumentObjectProcessor worldviewDocumentObjectProcessor =
+//                new WorldviewDocumentObjectProcessor(dnpContextRx);
+//        String input = "\"12f592eb683e7aa9f9734ef5a58da435\"";
+//        String actual = "";
+//        try {
+//            actual = objectMapper.readValue(input, String.class);
+//        } catch (JsonProcessingException e) {
+//            throw new RuntimeException(e);
+//        }
+//        worldviewDocumentObjectProcessor.process(s3TypeEnum, "rpastagiya/test/s3FielRef1.pdf",
+//                        keyRelative, actual)
+//                .doOnComplete(() -> contextLogger.info("Process executed successfully"))
+//                .subscribe();
+
+        // Service name should be fetched dynamically based on application
+        OpensearchManagerDocumentObjectTypeDefinitionV1 opensearchManagerDocumentObjectTypeDefinitionV1 =
+                new OpensearchManagerDocumentObjectTypeDefinitionV1();
+        opensearchManagerDocumentObjectTypeDefinitionV1.setId("DummyId");
+        dnpContextRx.transport().messages().sendRequest("opensearch-manager:document-object-message-type:v1",
+                "s3qa-test:s3qa-test-document-object-service", opensearchManagerDocumentObjectTypeDefinitionV1)
+                .doOnComplete(() -> contextLogger.info("Doc Successful"))
+                .doOnError(throwable -> contextLogger.error("Doc Error", throwable))
+                .blockingGet();
 
         String versionId = getVersionId(s3TypeEnum, s3Options);
 

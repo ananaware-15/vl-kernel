@@ -813,6 +813,9 @@ public class MPFController {
      */
     private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter) {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
+        pipelineManager.getContextLogger().info("getMessageHandlerFQNs messageClass:{}, messageType:{}, "
+                        + "messageService:{}", messageClass,
+                messageAdapter.getMessageType(), messageAdapter.getMessageService());
         Set<String> messageServices;
         if (isTransactionWorkflowClass(messageClass) && !messageAdapter.hasCompletedTransactionWorkflow()) {
             return includePrefixForFqnForTransactionWorkflow(messageAdapter)

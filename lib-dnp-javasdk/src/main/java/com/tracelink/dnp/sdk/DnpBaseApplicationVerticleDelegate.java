@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.handlers.events.proxy.ProxyEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorBuilderBase;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.v2.documenttype.WorldviewDocumentObjectTypeHandlerV1;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeMainHandlerV1;
 import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeTransitionHandlerV1;
@@ -285,7 +286,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnComplete(() -> defaultLogger.info("Total {} Message Handlers registered: {}",
                         getType(), messageProcessors.size()))
                 .ignoreElements()
-                .andThen(Completable.defer(() -> registerTransactionWorkflowHandlers(config)));
+                .andThen(Completable.defer(() -> registerTransactionWorkflowHandlers(config)))
+                .andThen(Completable.defer(() -> registerWorldviewMessageHandlers(config)));
     }
 
     /**
@@ -306,6 +308,27 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         return Completable.complete();
                     }
                 });
+    }
+
+    /**
+     * Registers message flow handlers if there are message flow services available.
+     *
+     * @param config - config JSON
+     * @return Completable
+     */
+    protected Completable registerWorldviewMessageHandlers(JsonObject config) {
+//        return doesApplicationHaveTransactionRuntimeService(
+//                RedisClientHolder.getInstance(getVertex()), parent.moduleContext.getApplicationName())
+//                .flatMapCompletable(doesAppHaveMessageService -> {
+//                    if (doesAppHaveMessageService) {
+//                        return registerTransactionMainRuntimeHandler(config)
+//                                .andThen(Completable.defer(() ->
+//                                        registerTransactionTransitionRuntimeHandler(config)));
+//                    } else {
+//                        return Completable.complete();
+//                    }
+//                });
+        return registerWorldviewDocumentObjectTypeMessageHandler(config);
     }
 
     /**
@@ -404,6 +427,46 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         .doOnComplete(() -> messageProcessors.add(proc)))
                 .doOnComplete(() -> defaultLogger
                         .info("Registered Transaction Runtime Main Handler"));
+    }
+
+
+    public static final String MPF_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_TYPE =
+            "opensearch-manager:document-object-message-type:v1";
+    public static final String DEFAULT_WORLDVIEW_DOCUMENT_OBJECT_SERVICE = "*";
+
+    /**
+     * Register the Transaction runtime main message handler, if a transaction workflow is configured.
+     *
+     * @param config Config JSON
+     * @return Completable when handler is registered
+     */
+    private Completable registerWorldviewDocumentObjectTypeMessageHandler(JsonObject config) {
+        defaultLogger.info("Registering Worldview DocumentObjectType MessageHandler");
+        MessageHandler messageHandler = new MessageHandler();
+        // Need to check
+        messageHandler.setHandlerType("document-object-type");
+        messageHandler.setMessageType(MPF_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_TYPE);
+        messageHandler.setMessageService(DEFAULT_WORLDVIEW_DOCUMENT_OBJECT_SERVICE);
+        messageHandler.setHandlerStyle(HandlerStyle.RX);
+        messageHandler.setHandlerVersion(2);
+        messageHandler.setDisableTranslation(false);
+        return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(
+                        new WorldviewDocumentObjectTypeHandlerV1())
+                .withVertx(getVertex())
+                .withModuleConfig(config)
+                .withModuleContext(parent.moduleContext)
+                .withLicensePlate(defaultLogger.getLicensePlate())
+                .withApplicationCoordinator(parent.getApplicationCoordinator())
+                .withScanRecord(new MessageScanRecord(messageHandler))
+                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .withPipelineManager(parent.getPipelineManagerRegistry()
+                        .getTlMessagePipelineManager(parent.moduleContext.getApplicationName()))
+                .buildRx()
+                .flatMapCompletable(proc -> proc.register(startupContext,
+                                parent.getMessageHandlerRegistry())
+                        .doOnComplete(() -> messageProcessors.add(proc)))
+                .doOnComplete(() -> defaultLogger
+                        .info("Registered Worldview DocumentObjectType MessageHandler"));
     }
 
     /**

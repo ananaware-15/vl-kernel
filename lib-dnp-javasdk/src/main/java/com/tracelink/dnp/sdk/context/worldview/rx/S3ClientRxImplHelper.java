@@ -1,0 +1,50 @@
+package com.tracelink.dnp.sdk.context.worldview.rx;
+
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
+import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
+import com.tracelink.wv.utils.pipeline.rule.validator.FileStatus;
+import io.reactivex.Maybe;
+import io.reactivex.Single;
+
+/**
+ * Helper class for {@link S3ClientRxImpl}
+ */
+public class S3ClientRxImplHelper {
+
+    /**
+     * Creates a JSON string for a file attachment after verifying the file exists in S3.
+     * Sets the file size using S3 metadata. If MIME type is not provided, the content type from S3 is used.
+     *
+     * @param fileName        Name of the file.
+     * @param fileExtension   File extension (e.g., "txt", "pdf").
+     * @param mimeType        Optional MIME type. Uses S3 content type if null or empty.
+     * @param s3FileReference Path to the file in S3.
+     * @param s3TypeEnum      Type of S3 bucket.
+     * @param s3ClientRx      Worldview S3 client used to fetch file metadata.
+     * @return Single emitting the JSON string of the file attachment.
+     */
+    public static Single<String> buildFileAttachmentJson(String fileName,
+                                                         String fileExtension,
+                                                         String mimeType,
+                                                         String s3FileReference,
+                                                         S3TypeEnum s3TypeEnum,
+                                                         S3ClientRxImpl s3ClientRx) {
+        return s3ClientRx.headObject(s3TypeEnum, s3FileReference)
+                .switchIfEmpty(Maybe.error(new BadRequestException("File Attachment does not found for: " + s3FileReference)))
+                .flatMapSingle(headObjectResponse -> {
+                    RftFileAttachment fileAttachment = new RftFileAttachment();
+                    fileAttachment.setFileName(fileName);
+                    fileAttachment.setFileExtension(fileExtension);
+                    fileAttachment.setS3FileReference(s3FileReference);
+                    fileAttachment.setFileStatus(FileStatus.UPLOADED);
+                    fileAttachment.setFileSize(Math.toIntExact(headObjectResponse.contentLength()));
+                    fileAttachment.setMimeType(
+                            (mimeType == null || mimeType.trim().isEmpty())
+                                    ? headObjectResponse.contentType()
+                                    : mimeType);
+                    return Single.just(S3Utils.getStringifiedJson(fileAttachment));
+                });
+    }
+}

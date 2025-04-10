@@ -3014,8 +3014,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     @Override
     public String createFileAttachmentJson(String fileName, String fileExtension, String mimeType,
                                            String s3FileReference) {
-        return new S3ClientRxImplHelper().buildFileAttachmentJson(fileName, fileExtension, mimeType,
-                        s3FileReference, S3TypeEnum.STATIC, this)
+        return new S3ClientRxImplHelper(this).buildFileAttachmentJson(fileName, fileExtension, mimeType,
+                        s3FileReference, S3TypeEnum.STATIC)
                 .blockingGet();
     }
 

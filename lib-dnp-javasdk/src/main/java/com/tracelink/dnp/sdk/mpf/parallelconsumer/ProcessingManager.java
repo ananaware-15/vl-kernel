@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
@@ -273,7 +274,8 @@ public class ProcessingManager {
      * @param revokedPartitions Set of revoked partitions
      */
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
-        if (TLMessagePipelineManager.isPodShuttingDown() || !offsetManager.useRedisOffsetManagement()) {
+        if (TLMessagePipelineManager.isPodShuttingDown()
+                || !MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
             return;
         }
         Observable.fromIterable(revokedPartitions)
@@ -335,7 +337,7 @@ public class ProcessingManager {
         if (Objects.isNull(partitionLockRefreshDisposable) || partitionLockRefreshDisposable.isDisposed()) {
             partitionLockRefreshDisposable = Observable.interval(partitionLockTimeoutMs, TimeUnit.MILLISECONDS)
                     .takeWhile(ign -> !isShuttingDown.get() && !revokedPartitionRefreshCountMap.isEmpty()
-                            && offsetManager.useRedisOffsetManagement())
+                            && MPFConfigRetriever.getInstance().useRedisOffsetManagement())
                     .doOnEach(ign -> logger.debug(() -> "Refreshing locks for revoked partitions. Currently there are "
                             + revokedPartitionRefreshCountMap.size() + " revoked partitions still processing."))
                     .flatMapCompletable(ign -> Observable.fromIterable(revokedPartitionRefreshCountMap.keySet())

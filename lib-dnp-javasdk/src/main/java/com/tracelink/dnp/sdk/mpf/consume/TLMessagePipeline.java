@@ -7,11 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.adminutils.mpf.SizeBasedProcessorClass;
-import com.tracelink.dnp.api.context.DnpContext;
-import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
@@ -21,7 +17,6 @@ import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonito
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
@@ -71,10 +66,8 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager.DEFAULT_MPF_SQS_CONFIGURATION;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.SEPARATE_CONSUMERS_PER_TOPIC;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.SEPARATE_CONSUMERS_PER_TOPIC_DEFAULT;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_MPF_REDIS_OFFSET_MANAGEMENT;
 
 /**
  * The class for message pipeline
@@ -279,7 +272,8 @@ public class TLMessagePipeline {
                 getLogger().createChildLogger());
         constructWorkQueueManager(parallelConsumerConfig, metricRegistry);
         MPFKafkaClient mpfKafkaClient = new MPFKafkaClient(getLogger().createChildLogger(), pipelineManager.getVertx());
-        offsetManager = new OffsetManager(this, parallelConsumerConfig, mpfKafkaClient, metricRegistry);
+        offsetManager = new OffsetManager(pipelineManager.getVertx(), parallelConsumerConfig, mpfKafkaClient,
+                metricRegistry, consumerConfig.getConsumerGroupName(), getLogger().createChildLogger());
         processingManager = new ProcessingManager(mpfController, workQueueManager, offsetManager,
                 parallelConsumerConfig, getLogger().createChildLogger(),
                 pipelineManager::handleSqsRateLimitError, metricRegistry, consumerConfig.getConsumerGroupName());
@@ -705,27 +699,6 @@ public class TLMessagePipeline {
     private boolean getBypassHealthCheckConfigValue() {
         return (boolean) getModuleContext().getConfigMap()
                 .getOrDefault(BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY, BYPASS_HEALTH_CHECK_PAUSE_DEFAULT);
-    }
-
-    /**
-     * Indicate if redis offset management is enabled.
-     *
-     * @return True if enabled, else false
-     */
-    public boolean useRedisOffsetManagement() {
-        TLContext tlContext = pipelineManager.getTLContext();
-        if (tlContext instanceof DnpContextRx) {
-            return FeatureToggleClient.check(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT, DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT,
-                    (DnpContextRx) tlContext);
-        } else if (tlContext instanceof DnpContextJs) {
-            return FeatureToggleClient.check(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT, DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT,
-                    ((DnpContextJs) tlContext).contextRx());
-        } else if (tlContext instanceof DnpContext) {
-            return FeatureToggleClient.check(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT, DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT,
-                    (DnpContext) tlContext);
-        }
-
-        return DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT;
     }
 
     public String getName() {

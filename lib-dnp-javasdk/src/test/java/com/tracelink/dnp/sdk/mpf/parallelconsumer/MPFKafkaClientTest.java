@@ -234,28 +234,6 @@ public class MPFKafkaClientTest {
     @Test
     public void testGetLatestOffsets() {
         initClient();
-        mpfKafkaClient.seekOffsetsAndResume()
-                .test()
-                .assertNoErrors()
-                .assertValue(true);
-
-        verify(kafkaConsumer).rxAssignment();
-        verify(kafkaConsumer).rxCommitted(eq(t1p0));
-        verify(kafkaConsumer).rxCommitted(eq(t1p1));
-        verify(kafkaConsumer).rxCommitted(eq(t2p0));
-        verify(kafkaConsumer).rxBeginningOffsets(eq(t1p0));
-        verify(kafkaConsumer).rxBeginningOffsets(eq(t1p1));
-        verify(kafkaConsumer).rxBeginningOffsets(eq(t2p0));
-        verify(kafkaConsumer).rxSeek(eq(t1p0), eq(101L));
-        verify(kafkaConsumer).rxSeek(eq(t1p1), eq(202L));
-        verify(kafkaConsumer).rxSeek(eq(t2p0), eq(301L));
-        verify(kafkaConsumer).rxPaused();
-        verify(kafkaConsumer).rxResume(eq(Set.of(t1p0, t2p0, t1p1)));
-    }
-
-    @Test
-    public void testGetLatestOffsetsOnAssignment() {
-        initClient();
         mpfKafkaClient.seekOffsetsAndResume(Set.of(t1p1))
                 .test()
                 .assertNoErrors()
@@ -276,31 +254,8 @@ public class MPFKafkaClientTest {
     }
 
     @Test
-    public void testGetLatestOffsetsDifferentOffsetsInRedis() {
-        Map<TopicPartition, Long> latestOffsets = new HashMap<>(Map.of(t1p0, 102L, t1p1, 199L, t2p0, 301L));
-        mpfKafkaClient.setLatestOffsetsFunction(partitions -> Single.just(latestOffsets));
-        initClient();
-        mpfKafkaClient.seekOffsetsAndResume()
-                .test()
-                .assertNoErrors()
-                .assertValue(true);
-
-        verify(kafkaConsumer).rxAssignment();
-        verify(kafkaConsumer).rxCommitted(eq(t1p0));
-        verify(kafkaConsumer).rxCommitted(eq(t1p1));
-        verify(kafkaConsumer).rxCommitted(eq(t2p0));
-        verify(kafkaConsumer).rxBeginningOffsets(eq(t1p0));
-        verify(kafkaConsumer).rxBeginningOffsets(eq(t1p1));
-        verify(kafkaConsumer).rxBeginningOffsets(eq(t2p0));
-        verify(kafkaConsumer).rxSeek(eq(t1p0), eq(102L));
-        verify(kafkaConsumer).rxSeek(eq(t1p1), eq(202L));
-        verify(kafkaConsumer).rxSeek(eq(t2p0), eq(301L));
-        verify(kafkaConsumer).rxPaused();
-        verify(kafkaConsumer).rxResume(eq(Set.of(t1p0, t2p0, t1p1)));
-    }
-
-    @Test
     public void testGetLatestOffsetsInvalidOffsetsInRedis() {
+        // todo update for other seek
         Map<TopicPartition, Long> latestOffsets = new HashMap<>();
         latestOffsets.putAll(Map.of(t1p0, 450L, t1p1, 201L, t2p0, 301L));
         mpfKafkaClient.setLatestOffsetsFunction(partitions -> Single.just(latestOffsets));
@@ -328,7 +283,7 @@ public class MPFKafkaClientTest {
     }
 
     @Test
-    public void testGetLatestOffsetsOnAssignmentDifferentOffsetsInRedis() {
+    public void testGetLatestOffsetsDifferentOffsetsInRedis() {
         Map<TopicPartition, Long> latestOffsets = new HashMap<>(Map.of(t1p0, 102L, t1p1, 199L, t2p0, 301L));
         mpfKafkaClient.setLatestOffsetsFunction(partitions -> Single.just(latestOffsets));
         initClient();
@@ -351,25 +306,9 @@ public class MPFKafkaClientTest {
         verify(kafkaConsumer).rxResume(eq(Set.of(t1p0, t2p0, t1p1)));
     }
 
+
     @Test
     public void testGetLatestOffsetsError() {
-        mpfKafkaClient.setLatestOffsetsFunction(partitions -> Single.error(new ServiceTemporaryUnavailableException("Error")));
-        initClient();
-        mpfKafkaClient.seekOffsetsAndResume()
-                .test()
-                .assertNoErrors()
-                .assertValue(false);
-
-        verify(kafkaConsumer).rxAssignment();
-        verify(kafkaConsumer, never()).rxCommitted(any(TopicPartition.class));
-        verify(kafkaConsumer, never()).rxBeginningOffsets(any(TopicPartition.class));
-        verify(kafkaConsumer, never()).rxSeek(any(TopicPartition.class), anyLong());
-        verify(kafkaConsumer, never()).rxPaused();
-        verify(kafkaConsumer, never()).rxResume(eq(Set.of(t1p0, t2p0, t1p1)));
-    }
-
-    @Test
-    public void testGetLatestOffsetsOnAssignmentError() {
         mpfKafkaClient.setLatestOffsetsFunction(partitions -> Single.error(new ServiceTemporaryUnavailableException("Error")));
         initClient();
         mpfKafkaClient.seekOffsetsAndResume(Set.of(t1p0))
@@ -386,40 +325,7 @@ public class MPFKafkaClientTest {
     }
 
     @Test
-    public void testGetLatestOffsetsAssignmentError() {
-        when(kafkaConsumer.rxAssignment()).thenReturn(Single.error(new RuntimeException("Error getting assignment")));
-        initClient();
-        mpfKafkaClient.seekOffsetsAndResume()
-                .test()
-                .assertNoErrors();
-
-        verify(kafkaConsumer).rxAssignment();
-        verify(kafkaConsumer, never()).rxCommitted(any(TopicPartition.class));
-        verify(kafkaConsumer, never()).rxBeginningOffsets(any(TopicPartition.class));
-        verify(kafkaConsumer, never()).rxSeek(any(TopicPartition.class), anyLong());
-        verify(kafkaConsumer, never()).rxPaused();
-        verify(kafkaConsumer, never()).rxResume(anySet());
-    }
-
-    @Test
     public void testGetLatestOffsetsCommittedError() {
-        when(kafkaConsumer.rxCommitted(any(TopicPartition.class)))
-                .thenReturn(Single.error(new RuntimeException("Error getting assignment")));
-        initClient();
-        mpfKafkaClient.seekOffsetsAndResume()
-                .test()
-                .assertNoErrors();
-
-        verify(kafkaConsumer).rxAssignment();
-        verify(kafkaConsumer, times(3)).rxCommitted(any(TopicPartition.class));
-        verify(kafkaConsumer, times(3)).rxBeginningOffsets(any(TopicPartition.class));
-        verify(kafkaConsumer, never()).rxSeek(any(TopicPartition.class), anyLong());
-        verify(kafkaConsumer).rxPaused();
-        verify(kafkaConsumer).rxResume(anySet());
-    }
-
-    @Test
-    public void testGetLatestOffsetsOnAssignmentCommittedError() {
         when(kafkaConsumer.rxCommitted(any(TopicPartition.class)))
                 .thenReturn(Single.error(new RuntimeException("Error getting assignment")));
         initClient();
@@ -438,25 +344,6 @@ public class MPFKafkaClientTest {
 
     @Test
     public void testGetLatestOffsetsBeginningOffsetError() {
-        when(kafkaConsumer.rxBeginningOffsets(eq(t1p0)))
-                .thenReturn(Single.error(new RuntimeException("Error getting beginning offset")));
-        initClient();
-        mpfKafkaClient.seekOffsetsAndResume()
-                .test()
-                .assertNoErrors();
-
-        verify(kafkaConsumer).rxAssignment();
-        verify(kafkaConsumer, times(3)).rxCommitted(any(TopicPartition.class));
-        verify(kafkaConsumer, times(3)).rxBeginningOffsets(any(TopicPartition.class));
-        verify(kafkaConsumer, never()).rxSeek(eq(t1p0), anyLong());
-        verify(kafkaConsumer).rxSeek(eq(t1p1), eq(202L));
-        verify(kafkaConsumer).rxSeek(eq(t2p0), eq(301L));
-        verify(kafkaConsumer).rxPaused();
-        verify(kafkaConsumer).rxResume(anySet());
-    }
-
-    @Test
-    public void testGetLatestOffsetsOnAssignmentBeginningOffsetError() {
         when(kafkaConsumer.rxBeginningOffsets(eq(t1p0)))
                 .thenReturn(Single.error(new RuntimeException("Error getting beginning offset")));
         initClient();
@@ -481,23 +368,6 @@ public class MPFKafkaClientTest {
         when(kafkaConsumer.rxSeek(any(TopicPartition.class), anyLong()))
                 .thenReturn(Completable.error(new RuntimeException("Error seeking to offset")));
         initClient();
-        mpfKafkaClient.seekOffsetsAndResume()
-                .test()
-                .assertNoErrors();
-
-        verify(kafkaConsumer).rxAssignment();
-        verify(kafkaConsumer, times(3)).rxCommitted(any(TopicPartition.class));
-        verify(kafkaConsumer, times(3)).rxBeginningOffsets(any(TopicPartition.class));
-        verify(kafkaConsumer, times(3)).rxSeek(any(TopicPartition.class), anyLong());
-        verify(kafkaConsumer).rxPaused();
-        verify(kafkaConsumer).rxResume(anySet());
-    }
-
-    @Test
-    public void testSeekAndResumeOnAssignmentSeekError() {
-        when(kafkaConsumer.rxSeek(any(TopicPartition.class), anyLong()))
-                .thenReturn(Completable.error(new RuntimeException("Error seeking to offset")));
-        initClient();
         mpfKafkaClient.seekOffsetsAndResume(Set.of(t1p0, t2p0))
                 .test()
                 .assertNoErrors()
@@ -512,7 +382,7 @@ public class MPFKafkaClientTest {
     }
 
     @Test
-    public void testSeekAndResumeOnAssignmentPartialSeekError() {
+    public void testSeekAndResumePartialSeekError() {
         when(kafkaConsumer.rxSeek(eq(t1p0), anyLong()))
                 .thenReturn(Completable.error(new RuntimeException("Error seeking to offset")));
         initClient();
@@ -530,7 +400,7 @@ public class MPFKafkaClientTest {
     }
 
     @Test
-    public void testSeekAndResumeOnAssignmentResumeError() {
+    public void testSeekAndResumeResumeError() {
         when(kafkaConsumer.rxResume(anySet()))
                 .thenReturn(Completable.error(new RuntimeException("Error resuming partitions")));
         initClient();

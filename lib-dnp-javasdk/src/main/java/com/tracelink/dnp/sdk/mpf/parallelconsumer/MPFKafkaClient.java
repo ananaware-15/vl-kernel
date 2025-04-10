@@ -178,6 +178,9 @@ public class MPFKafkaClient {
      * @return Completable
      */
     public Completable pausePartitions(Set<TopicPartition> topicPartitions) {
+        if (CollectionUtils.isEmpty(topicPartitions)) {
+            return Completable.complete();
+        }
         return kafkaConsumer.rxPause(topicPartitions);
     }
 
@@ -207,6 +210,7 @@ public class MPFKafkaClient {
      * @return Single of Boolean. True if assignment was retrieved successfully, else false
      */
     public Single<Boolean> seekOffsetsAndResume() {
+        // todo remove after updating rest of tests
         return getLatestOffsets()
                 .flatMap(latestOffsets -> Observable.fromIterable(latestOffsets.entrySet())
                         .flatMapCompletable(entry -> kafkaConsumer.rxSeek(entry.getKey(), entry.getValue())

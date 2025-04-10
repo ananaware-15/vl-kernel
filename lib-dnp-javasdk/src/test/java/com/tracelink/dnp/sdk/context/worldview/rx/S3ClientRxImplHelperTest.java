@@ -45,7 +45,7 @@ public class S3ClientRxImplHelperTest {
         when(mockS3ClientRx.headObject(s3TypeEnum, s3FileReference))
                 .thenReturn(Maybe.just(headResponse));
 
-        TestObserver<String> testObserver = S3ClientRxImplHelper.buildFileAttachmentJson(
+        TestObserver<String> testObserver = new S3ClientRxImplHelper().buildFileAttachmentJson(
                 fileName, fileExtension, mimeType, s3FileReference, s3TypeEnum, mockS3ClientRx
         ).test();
 
@@ -73,7 +73,7 @@ public class S3ClientRxImplHelperTest {
         when(mockS3ClientRx.headObject(s3TypeEnum, s3FileReference))
                 .thenReturn(Maybe.just(headResponse));
 
-        TestObserver<String> testObserver = S3ClientRxImplHelper.buildFileAttachmentJson(
+        TestObserver<String> testObserver = new S3ClientRxImplHelper().buildFileAttachmentJson(
                 fileName, fileExtension, null, s3FileReference, s3TypeEnum, mockS3ClientRx
         ).test();
 
@@ -90,7 +90,7 @@ public class S3ClientRxImplHelperTest {
         when(mockS3ClientRx.headObject(s3TypeEnum, s3FileReference))
                 .thenReturn(Maybe.empty());
 
-        TestObserver<String> testObserver = S3ClientRxImplHelper.buildFileAttachmentJson(
+        TestObserver<String> testObserver = new S3ClientRxImplHelper().buildFileAttachmentJson(
                 fileName, fileExtension, mimeType, s3FileReference, s3TypeEnum, mockS3ClientRx
         ).test();
 

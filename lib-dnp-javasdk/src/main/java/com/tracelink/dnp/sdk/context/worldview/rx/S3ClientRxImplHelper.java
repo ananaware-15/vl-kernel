@@ -25,7 +25,7 @@ public class S3ClientRxImplHelper {
      * @param s3ClientRx      Worldview S3 client used to fetch file metadata.
      * @return Single emitting the JSON string of the file attachment.
      */
-    public static Single<String> buildFileAttachmentJson(String fileName,
+    public Single<String> buildFileAttachmentJson(String fileName,
                                                          String fileExtension,
                                                          String mimeType,
                                                          String s3FileReference,
@@ -45,7 +45,7 @@ public class S3ClientRxImplHelper {
                             (mimeType == null || mimeType.trim().isEmpty())
                                     ? headObjectResponse.contentType()
                                     : mimeType);
-                    return Single.just(S3Utils.getStringifiedJson(fileAttachment));
+                    return Single.fromCallable(() -> S3Utils.getStringifiedJson(fileAttachment));
                 });
     }
 }

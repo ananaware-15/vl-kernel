@@ -32,7 +32,8 @@ public class S3ClientRxImplHelper {
                                                          S3TypeEnum s3TypeEnum,
                                                          S3ClientRxImpl s3ClientRx) {
         return s3ClientRx.headObject(s3TypeEnum, s3FileReference)
-                .switchIfEmpty(Maybe.error(new BadRequestException("File Attachment does not found for: " + s3FileReference)))
+                .switchIfEmpty(Maybe.error(new BadRequestException("File Attachment does not found for: "
+                        + s3FileReference)))
                 .flatMapSingle(headObjectResponse -> {
                     RftFileAttachment fileAttachment = new RftFileAttachment();
                     fileAttachment.setFileName(fileName);

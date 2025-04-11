@@ -813,6 +813,7 @@ public class MPFController {
      */
     private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter) {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
+        String messageType = messageAdapter.getMessageType();
         pipelineManager.getContextLogger().info("getMessageHandlerFQNs messageClass:{}, messageType:{}, "
                         + "messageService:{}", messageClass,
                 messageAdapter.getMessageType(), messageAdapter.getMessageService());
@@ -820,6 +821,15 @@ public class MPFController {
         if (isTransactionWorkflowClass(messageClass) && !messageAdapter.hasCompletedTransactionWorkflow()) {
             return includePrefixForFqnForTransactionWorkflow(messageAdapter)
                     .flatMap(pair -> {
+                        Map<String, String> map = Maps.newHashMap();
+                        map.put(pair.getLeft(), pair.getRight());
+                        return Single.just(map);
+                    });
+        } else if (Objects.equals(messageType, "opensearch-manager:document-object-message-type:v1")) {
+            return includePrefixForFqnForTransactionWorkflow(messageAdapter)
+                    .flatMap(pair -> {
+                        pipelineManager.getContextLogger().info("doc object routing: pair.left:{}, pair.right:{}",
+                                pair.getLeft(), pair.getRight());
                         Map<String, String> map = Maps.newHashMap();
                         map.put(pair.getLeft(), pair.getRight());
                         return Single.just(map);

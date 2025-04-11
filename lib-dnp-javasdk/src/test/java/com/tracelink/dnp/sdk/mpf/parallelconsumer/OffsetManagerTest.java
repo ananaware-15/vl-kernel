@@ -26,6 +26,7 @@ import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.reflect.FieldUtils;
+import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.errors.WakeupException;
 import org.junit.After;
@@ -522,7 +523,10 @@ public class OffsetManagerTest {
         Whitebox.setInternalState(offsetManager, "kafkaCommittedOffsets", committedOffsetsMock);
         Whitebox.setInternalState(offsetManager, "redisCommittedOffsets", new ConcurrentHashMap<>());
         int commitSize = 34;
-        Whitebox.setInternalState(offsetManager, "kafkaMessageBufferSize", new AtomicInteger(commitSize));
+        Map<TopicPartition, AtomicInteger> commitBufferMap = new ConcurrentHashMap<>();
+        commitBufferMap.put(tp1, new AtomicInteger(21));
+        commitBufferMap.put(tp2, new AtomicInteger(13));
+        Whitebox.setInternalState(offsetManager, "kafkaBufferSizePerPartition", commitBufferMap);
 
         // Call the methods under test
         Whitebox.invokeMethod(offsetManager, "commitToKafkaIfNeeded");
@@ -625,6 +629,10 @@ public class OffsetManagerTest {
 
     @Test
     public void testPartitionRevokedSkipBuffer() {
+        RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
+        when(mpfKafkaClient.commitOffsets(anyMap()))
+                .thenReturn(Completable.error(new CommitFailedException()))
+                .thenReturn(Completable.complete());
         TopicPartition t1p0 = new TopicPartition("topic1", 0);
         TopicPartition t1p1 = new TopicPartition("topic1", 1);
         TopicPartition t2p0 = new TopicPartition("topic2", 0);
@@ -644,7 +652,8 @@ public class OffsetManagerTest {
         offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 1, 401));
 
         AtomicInteger kafkaMessageBufferSize = Whitebox.getInternalState(offsetManager, "kafkaMessageBufferSize", OffsetManager.class);
-        assertEquals(6, kafkaMessageBufferSize.get());
+        // Messages in failed commit are not added back to the bufferSize.
+        assertEquals(4, kafkaMessageBufferSize.get());
         Map<TopicPartition, Long> offsetTracker = Whitebox.getInternalState(offsetManager, "offsetTracker", OffsetManager.class);
         assertFalse(offsetTracker.containsKey(t1p0));
         assertEquals(202L, offsetTracker.get(t1p1).longValue());
@@ -654,6 +663,7 @@ public class OffsetManagerTest {
 
     @Test
     public void testPartitionRevokedCommitToRedis() {
+        RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
         TopicPartition t1p0 = new TopicPartition("topic1", 0);
         TopicPartition t1p1 = new TopicPartition("topic1", 1);
         TopicPartition t2p0 = new TopicPartition("topic2", 0);
@@ -680,7 +690,7 @@ public class OffsetManagerTest {
         offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 1, 401));
 
         AtomicInteger redisMessageBufferSize = Whitebox.getInternalState(offsetManager, "redisMessageBufferSize", OffsetManager.class);
-        assertEquals(2, redisMessageBufferSize.get());
+        assertEquals(3, redisMessageBufferSize.get());
         Map<TopicPartition, Long> offsetTracker = Whitebox.getInternalState(offsetManager, "offsetTracker", OffsetManager.class);
         assertFalse(offsetTracker.containsKey(t1p0));
         assertEquals(202L, offsetTracker.get(t1p1).longValue());

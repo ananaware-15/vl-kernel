@@ -11,14 +11,19 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.reflect.FieldUtils;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -36,6 +41,8 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
@@ -44,12 +51,15 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({RedisEnvironment.class, MPFRedisClient.class, TLRedisClientRegistry.class})
+@PrepareForTest({RedisEnvironment.class, MPFRedisClient.class, TLRedisClientRegistry.class, MPFConfigRetriever.class})
 public class MPFRedisClientTest {
 
     private static TLRedisClient redisClient;
-    private static Vertx vertx;
-    private static ContextLogger logger;
+    private Vertx vertx;
+    private ContextLogger logger;
+    private MPFConfigRetriever mpfConfigRetriever;
+    private ArgumentCaptor<TLRedisClientConfig> configCaptor;
+    private TLRedisClientProvider provider;
 
     @BeforeClass
     public static void beforeClass() throws Exception {
@@ -57,17 +67,28 @@ public class MPFRedisClientTest {
         when(RedisEnvironment.getRedisAddr()).thenReturn("localhost");
         when(RedisEnvironment.getRedisPort()).thenReturn(42);
 
-        vertx = mock(Vertx.class);
-        logger = mock(ContextLogger.class);
-        redisClient = mock(TLRedisClient.class);
-        mockStatic(TLRedisClientRegistry.class);
-        TLRedisClientProvider provider = mock(TLRedisClientProvider.class);
-        when(provider.getClient(any(TLRedisClientConfig.class))).thenReturn(Single.just(redisClient));
-        when(TLRedisClientRegistry.getProvider()).thenReturn(provider);
-
         MPFRedisClient.getInstance().rxGetHashFieldValue("hashkey", "fieldKey")
                 .test()
                 .assertFailureAndMessage(IllegalStateException.class, "MPFRedisClient instance has not been initialized");
+    }
+
+    @Before
+    public void before() {
+        configCaptor = ArgumentCaptor.forClass(TLRedisClientConfig.class);
+
+        vertx = mock(Vertx.class);
+        logger = mock(ContextLogger.class);
+
+        redisClient = mock(TLRedisClient.class);
+        mockStatic(TLRedisClientRegistry.class);
+        provider = mock(TLRedisClientProvider.class);
+        when(TLRedisClientRegistry.getProvider()).thenReturn(provider);
+        when(provider.getClient(any(TLRedisClientConfig.class))).thenReturn(Single.just(redisClient));
+
+        mpfConfigRetriever = mock(MPFConfigRetriever.class);
+        when(mpfConfigRetriever.useMpfOwnedRedisClient()).thenReturn(true);
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFConfigRetriever.class, "INSTANCE", mpfConfigRetriever, true));
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFRedisClient.class, "redisClient", redisClient, true));
 
         MPFRedisClient.getInstance().init(vertx, logger);
     }
@@ -93,6 +114,20 @@ public class MPFRedisClientTest {
     }
 
     @Test
+    public void testSwitchFromDedicatedToNot() {
+        when(mpfConfigRetriever.useMpfOwnedRedisClient()).thenReturn(false);
+        when(redisClient.rxGetKey(anyString(), any(ContextLogger.class))).thenReturn(Single.just("value"));
+        MPFRedisClient.getInstance().rxGetKey("key", logger).test().awaitCount(1).assertNoErrors();
+        verify(provider).getClient(configCaptor.capture());
+        assertEquals("default", configCaptor.getValue().getOwner());
+
+        when(mpfConfigRetriever.useMpfOwnedRedisClient()).thenReturn(true);
+        MPFRedisClient.getInstance().rxGetKey("key", logger).test().awaitCount(1).assertNoErrors();
+        verify(provider, times(2)).getClient(configCaptor.capture());
+        assertEquals("mpf", configCaptor.getValue().getOwner());
+    }
+
+    @Test
     public void rxGetKeyTest() {
         String hashKey = "hashKey";
         String returnVal = "returnValue";
@@ -108,9 +143,11 @@ public class MPFRedisClientTest {
 
     @Test
     public void rxSetKeyWithExpiryTest() {
+        reset(provider);
         String hashKey = "hashKey";
         String val = "value1";
         String retVal = "OK";
+        when(provider.getClient(any(TLRedisClientConfig.class))).thenReturn(Single.just(redisClient));
         when(redisClient.setKeyWithExpiry(anyString(), anyLong(), anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.just(retVal));
 
@@ -126,7 +163,7 @@ public class MPFRedisClientTest {
         String hashKey = "hashKey";
         String fieldKey = "fieldKey";
         String returnVal = "returnValue";
-        when(redisClient.rxGetHashFieldValue(eq(hashKey), eq(fieldKey), any(ContextLogger.class)))
+        when(redisClient.rxGetHashFieldValue(anyString(), anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.just(returnVal));
 
         MPFRedisClient.getInstance().rxGetHashFieldValue(hashKey, fieldKey)

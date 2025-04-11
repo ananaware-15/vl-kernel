@@ -21,7 +21,7 @@ public class S3ClientRxImplHelperTest {
     @Mock
     private S3ClientRxImpl mockS3ClientRx;
 
-    private final String fileName = "example";
+    private String fileName;
     private final String fileExtension = "txt";
     private final String mimeType = "text/plain";
     private final String s3FileReference = "test/example.txt";
@@ -30,6 +30,7 @@ public class S3ClientRxImplHelperTest {
     @Before
     public void setUp() {
         MockitoAnnotations.initMocks(this);
+        fileName = "example";
     }
 
     /**
@@ -83,7 +84,54 @@ public class S3ClientRxImplHelperTest {
     }
 
     /**
-     * Tests error case when file is not found in S3 and prints the error message.
+     * Tests fallback to extract the file extension from file Name (everything after the last period in the FileName.)
+     * when file extension is null.
+     */
+    @Test
+    public void testBuildFileAttachmentJson_fileExtensionNull_positive() {
+        fileName = "example.txt";
+        HeadObjectResponse headResponse = HeadObjectResponse.builder()
+                .contentLength(2048L)
+                .contentType("application/pdf")
+                .build();
+
+        when(mockS3ClientRx.headObject(s3TypeEnum, s3FileReference))
+                .thenReturn(Maybe.just(headResponse));
+
+        TestObserver<String> testObserver = new S3ClientRxImplHelper(mockS3ClientRx).buildFileAttachmentJson(
+                fileName, null, null, s3FileReference, s3TypeEnum
+        ).test();
+
+        testObserver.assertComplete();
+        testObserver.assertNoErrors();
+        testObserver.assertValue(json -> json.contains("\"fileExtension\":\"txt\""));
+    }
+
+    /**
+     * Tests fallback to set file extension as empty string If there is no period in the FileName
+     * when file extension is null.
+     */
+    @Test
+    public void testBuildFileAttachmentJson_fileExtensionNull_negative() {
+        HeadObjectResponse headResponse = HeadObjectResponse.builder()
+                .contentLength(2048L)
+                .contentType("application/pdf")
+                .build();
+
+        when(mockS3ClientRx.headObject(s3TypeEnum, s3FileReference))
+                .thenReturn(Maybe.just(headResponse));
+
+        TestObserver<String> testObserver = new S3ClientRxImplHelper(mockS3ClientRx).buildFileAttachmentJson(
+                fileName, null, null, s3FileReference, s3TypeEnum
+        ).test();
+
+        testObserver.assertComplete();
+        testObserver.assertNoErrors();
+        testObserver.assertValue(json -> json.contains("\"fileExtension\":\"\""));
+    }
+
+    /**
+     * Tests error case when file is not found in S3.
      */
     @Test
     public void testBuildFileAttachmentJson_fileNotFound_emitsBadRequestException() {
@@ -95,7 +143,7 @@ public class S3ClientRxImplHelperTest {
         ).test();
 
         testObserver.assertError(throwable -> throwable instanceof BadRequestException &&
-                throwable.getMessage().contains("File Attachment does not found for:"));
+                throwable.getMessage().contains("File Attachment not found for:"));
 
         testObserver.assertNotComplete();
     }

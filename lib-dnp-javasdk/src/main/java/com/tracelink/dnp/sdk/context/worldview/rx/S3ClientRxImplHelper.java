@@ -40,19 +40,30 @@ public class S3ClientRxImplHelper {
                                                          String s3FileReference,
                                                          S3TypeEnum s3TypeEnum) {
         return s3ClientRx.headObject(s3TypeEnum, s3FileReference)
-                .switchIfEmpty(Maybe.error(new BadRequestException("File Attachment does not found for: "
+                .switchIfEmpty(Maybe.error(new BadRequestException("File Attachment not found for: "
                         + s3FileReference)))
                 .flatMapSingle(headObjectResponse -> {
                     RftFileAttachment fileAttachment = new RftFileAttachment();
                     fileAttachment.setFileName(fileName);
-                    fileAttachment.setFileExtension(fileExtension);
+
+                    String resolvedExtension = fileExtension;
+                    if (resolvedExtension == null) {
+                        int lastDotIndex = fileName.lastIndexOf('.');
+                        resolvedExtension = (lastDotIndex != -1 && lastDotIndex < fileName.length() - 1)
+                                ? fileName.substring(lastDotIndex + 1)
+                                : "";
+                    }
+                    fileAttachment.setFileExtension(resolvedExtension);
+
                     fileAttachment.setS3FileReference(s3FileReference);
                     fileAttachment.setFileStatus(FileStatus.UPLOADED);
                     fileAttachment.setFileSize(Math.toIntExact(headObjectResponse.contentLength()));
-                    fileAttachment.setMimeType(
-                            (mimeType == null || mimeType.trim().isEmpty())
-                                    ? headObjectResponse.contentType()
-                                    : mimeType);
+
+                    String resolvedMimeType = (mimeType == null || mimeType.trim().isEmpty())
+                            ? headObjectResponse.contentType()
+                            : mimeType;
+                    fileAttachment.setMimeType(resolvedMimeType);
+
                     return Single.fromCallable(() -> S3Utils.getStringifiedJson(fileAttachment));
                 });
     }

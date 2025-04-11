@@ -145,6 +145,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private final S3ClientRxCacheAdapter cacheAdapter;
     private static ServerSchemaManager serverSchemaManager;
     private S3ClientOwner s3ClientOwner;
+    private final S3ClientRxImplHelper s3ClientRxImplHelper;
 
     /**
      * Package-private Constructor. Use S3ClientRxBuilder with build() method
@@ -219,6 +220,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         this.eventClientRx = eventClientRx;
         this.cacheAdapter = cacheAdapter;
         this.dnpContextRx = dnpContextRx;
+        this.s3ClientRxImplHelper = new S3ClientRxImplHelper(this);
     }
 
     /**
@@ -3014,7 +3016,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     @Override
     public String createFileAttachmentJson(String fileName, String fileExtension, String mimeType,
                                            String s3FileReference) {
-        return new S3ClientRxImplHelper(this).buildFileAttachmentJson(fileName, fileExtension, mimeType,
+        return s3ClientRxImplHelper.buildFileAttachmentJson(fileName, fileExtension, mimeType,
                         s3FileReference, S3TypeEnum.STATIC)
                 .blockingGet();
     }

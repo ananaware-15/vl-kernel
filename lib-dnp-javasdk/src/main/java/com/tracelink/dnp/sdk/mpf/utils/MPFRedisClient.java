@@ -10,6 +10,7 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -18,6 +19,7 @@ import io.vertx.reactivex.core.Vertx;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Class for interacting with Redis for MPF.
@@ -28,10 +30,11 @@ public class MPFRedisClient {
 
     public static final String VERTX_CANNOT_BE_NULL = "Vertx cannot be null";
     public static final String LOGGER_CANNOT_BE_NULL = "Logger cannot be null";
-    private TLRedisClient redisClient;
+    private static TLRedisClient redisClient;
     private static final MPFRedisClient INSTANCE = new MPFRedisClient();
     private ContextLogger logger;
     private Vertx vertx;
+    private final AtomicBoolean usingDedicatedClient = new AtomicBoolean(false);
 
     /**
      * Get the singleton instance.
@@ -67,17 +70,27 @@ public class MPFRedisClient {
         if (Objects.isNull(vertx) || Objects.isNull(logger)) {
             return Single.error(new IllegalStateException("MPFRedisClient instance has not been initialized"));
         }
+        boolean useDedicatedClient = MPFConfigRetriever.getInstance().useMpfOwnedRedisClient();
+        if (useDedicatedClient && usingDedicatedClient.compareAndSet(false, true)) {
+            redisClient = null;
+        } else if (!useDedicatedClient && usingDedicatedClient.compareAndSet(true, false)) {
+            redisClient = null;
+        }
         return Single.fromCallable(() -> Objects.isNull(redisClient))
                 .flatMap(doInit -> {
                     if (doInit) {
                         String address = RedisEnvironment.getRedisAddr();
                         int port = RedisEnvironment.getRedisPort();
-                        logger.info("Initializing MPFRedisClient with address: {}, and port: {}", address, port);
+                        logger.info("Initializing MPFRedisClient with address: {}, and port: {}. This client "
+                                        + "WILL {}be a dedicated MPF redis client", address, port,
+                                useDedicatedClient ? "" : "NOT ");
                         TLRedisClientConfig config = new TLRedisClientConfig()
                                 .withVertx(vertx)
                                 .withHost(address)
-                                .withPort(port)
-                                .withOwner("mpf"); // This will distinguish from other clients in the registry
+                                .withPort(port);
+                        if (useDedicatedClient) {
+                            config.withOwner("mpf"); // This will distinguish from other clients in the registry
+                        }
                         return TLRedisClientRegistry.getProvider().getClient(config)
                                 .doOnSuccess(client -> {
                                     logger.info("Successfully initialized MPFRedisClient", address, port);
@@ -99,7 +112,8 @@ public class MPFRedisClient {
      * @return String value stored at the key else return 'nil'
      */
     public Single<String> rxGetKey(String key, ContextLogger logger) {
-        return getClient().flatMap(client -> client.rxGetKey(key, logger));
+        return getClient()
+                .flatMap(client -> client.rxGetKey(key, logger));
     }
 
     /**

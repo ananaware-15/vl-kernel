@@ -40,12 +40,12 @@ import io.vertx.reactivex.core.Vertx;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TOPICS_TABLE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_13854_NEW_MPF_S3_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_28356_REDIS_READ_WRITE_MESSAGE_STATE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_DEDICATED_MPF_REDIS_CLIENT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_MPF_REDIS_OFFSET_MANAGEMENT;
 
 /**
@@ -111,22 +111,7 @@ public class MPFConfigRetriever implements TLCache {
      * @return True if new format should be used, else false
      */
     public boolean useNewS3Prefix() {
-        validateContextForFlagCheck();
-        if (tlContext instanceof DnpContextRx) {
-            return useNewS3Prefix((DnpContextRx) tlContext);
-        } else if (tlContext instanceof DnpContextJs) {
-            return useNewS3Prefix(((DnpContextJs) tlContext).contextRx());
-        } else {
-            return useNewS3Prefix((DnpContext) tlContext);
-        }
-    }
-
-    private boolean useNewS3Prefix(DnpContextRx context) {
-        return FeatureToggleClient.check(TL_13854_NEW_MPF_S3_PREFIX, getUseNewPrefixValueFromSystem(), context);
-    }
-
-    private boolean useNewS3Prefix(DnpContext context) {
-        return FeatureToggleClient.check(TL_13854_NEW_MPF_S3_PREFIX, getUseNewPrefixValueFromSystem(), context);
+        return runFeatureFlagCheck(TL_13854_NEW_MPF_S3_PREFIX, getUseNewPrefixValueFromSystem());
     }
 
     private boolean getUseNewPrefixValueFromSystem() {
@@ -139,22 +124,7 @@ public class MPFConfigRetriever implements TLCache {
      * @return True if message state in REDIS should be used, false otherwise
      */
     public boolean useMessageStateInRedis() {
-        validateContextForFlagCheck();
-        if (tlContext instanceof DnpContextRx) {
-            return useMessageStateInRedis((DnpContextRx) tlContext);
-        } else if (tlContext instanceof DnpContextJs) {
-            return useMessageStateInRedis(((DnpContextJs) tlContext).contextRx());
-        } else {
-            return useMessageStateInRedis((DnpContext) tlContext);
-        }
-    }
-
-    private boolean useMessageStateInRedis(DnpContextRx context) {
-        return FeatureToggleClient.check(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE, false, context);
-    }
-
-    private boolean useMessageStateInRedis(DnpContext context) {
-        return FeatureToggleClient.check(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE, false, context);
+        return runFeatureFlagCheck(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE, false);
     }
 
     /**
@@ -163,22 +133,7 @@ public class MPFConfigRetriever implements TLCache {
      * @return True if service ID in timers should be used, false otherwise
      */
     public boolean useServiceIdInTimers() {
-        validateContextForFlagCheck();
-        if (tlContext instanceof DnpContextRx) {
-            return useServiceIdInTimers((DnpContextRx) tlContext);
-        } else if (tlContext instanceof DnpContextJs) {
-            return useServiceIdInTimers(((DnpContextJs) tlContext).contextRx());
-        } else {
-            return useServiceIdInTimers((DnpContext) tlContext);
-        }
-    }
-
-    private boolean useServiceIdInTimers(DnpContextRx context) {
-        return FeatureToggleClient.check(TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT, false, context);
-    }
-
-    private boolean useServiceIdInTimers(DnpContext context) {
-        return FeatureToggleClient.check(TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT, false, context);
+        return runFeatureFlagCheck(TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT, false);
     }
 
     private void validateContextForFlagCheck() {
@@ -194,18 +149,38 @@ public class MPFConfigRetriever implements TLCache {
      * @return True if enabled, else false
      */
     public boolean useRedisOffsetManagement() {
+        return runFeatureFlagCheck(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT,
+                Boolean.parseBoolean(System.getProperty(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT)));
+    }
+
+    /**
+     * Indicate if MPF should use a dedicated redis client
+     *
+     * @return True if dedicated client should be used, else false.
+     */
+    public boolean useMpfOwnedRedisClient() {
+        return runFeatureFlagCheck(TL_59440_DEDICATED_MPF_REDIS_CLIENT,
+                Boolean.parseBoolean(System.getProperty(TL_59440_DEDICATED_MPF_REDIS_CLIENT)));
+    }
+
+    /**
+     * Call FeatureToggleClient to check flag value.
+     *
+     * @param flagName      Name of FF
+     * @param defaultValue  Default Value
+     * @return value of flag or default value if FF server cannot be reached.
+     */
+    private boolean runFeatureFlagCheck(String flagName, boolean defaultValue) {
+        validateContextForFlagCheck();
         if (tlContext instanceof DnpContextRx) {
-            return FeatureToggleClient.check(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT, DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT,
-                    (DnpContextRx) tlContext);
+            return FeatureToggleClient.check(flagName, defaultValue, (DnpContextRx) tlContext);
         } else if (tlContext instanceof DnpContextJs) {
-            return FeatureToggleClient.check(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT, DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT,
-                    ((DnpContextJs) tlContext).contextRx());
+            return FeatureToggleClient.check(flagName, defaultValue, ((DnpContextJs) tlContext).contextRx());
         } else if (tlContext instanceof DnpContext) {
-            return FeatureToggleClient.check(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT, DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT,
-                    (DnpContext) tlContext);
+            return FeatureToggleClient.check(flagName, defaultValue, (DnpContext) tlContext);
         }
 
-        return DEFAULT_MPF_REDIS_OFFSET_MANAGEMENT;
+        return defaultValue;
     }
 
     /**

@@ -46,8 +46,10 @@ public class S3ClientRxImplHelper {
                     RftFileAttachment fileAttachment = new RftFileAttachment();
                     fileAttachment.setFileName(fileName);
 
-                    String resolvedExtension = fileExtension;
-                    if (resolvedExtension == null) {
+                    String resolvedExtension = "";
+                    if (fileExtension != null) {
+                        resolvedExtension = fileExtension;
+                    } else if (fileName != null) {
                         int lastDotIndex = fileName.lastIndexOf('.');
                         resolvedExtension = (lastDotIndex != -1 && lastDotIndex < fileName.length() - 1)
                                 ? fileName.substring(lastDotIndex + 1)

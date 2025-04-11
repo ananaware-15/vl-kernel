@@ -131,6 +131,29 @@ public class S3ClientRxImplHelperTest {
     }
 
     /**
+     * Tests fallback to set file extension as empty string If FileName is null
+     * when file extension is null.
+     */
+    @Test
+    public void testBuildFileAttachmentJson_fileExtensionNull_fileNameNull() {
+        HeadObjectResponse headResponse = HeadObjectResponse.builder()
+                .contentLength(2048L)
+                .contentType("application/pdf")
+                .build();
+
+        when(mockS3ClientRx.headObject(s3TypeEnum, s3FileReference))
+                .thenReturn(Maybe.just(headResponse));
+
+        TestObserver<String> testObserver = new S3ClientRxImplHelper(mockS3ClientRx).buildFileAttachmentJson(
+                null, null, null, s3FileReference, s3TypeEnum
+        ).test();
+
+        testObserver.assertComplete();
+        testObserver.assertNoErrors();
+        testObserver.assertValue(json -> json.contains("\"fileExtension\":\"\""));
+    }
+
+    /**
      * Tests error case when file is not found in S3.
      */
     @Test

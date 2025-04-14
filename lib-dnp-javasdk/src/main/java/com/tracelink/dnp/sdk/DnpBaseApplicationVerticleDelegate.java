@@ -287,7 +287,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         getType(), messageProcessors.size()))
                 .ignoreElements()
                 .andThen(Completable.defer(() -> registerTransactionWorkflowHandlers(config)))
-                .andThen(Completable.defer(() -> registerWorldviewMessageHandlers(config)));
+                .andThen(Completable.defer(() -> registerWorldviewMessageHandlers(config, scanRecords)));
     }
 
     /**
@@ -316,7 +316,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      * @param config - config JSON
      * @return Completable
      */
-    protected Completable registerWorldviewMessageHandlers(JsonObject config) {
+    protected Completable registerWorldviewMessageHandlers(JsonObject config, List<ScanRecord> scanRecords) {
 //        return doesApplicationHaveTransactionRuntimeService(
 //                RedisClientHolder.getInstance(getVertex()), parent.moduleContext.getApplicationName())
 //                .flatMapCompletable(doesAppHaveMessageService -> {
@@ -328,7 +328,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 //                        return Completable.complete();
 //                    }
 //                });
-        return registerWorldviewDocumentObjectTypeMessageHandler(config);
+        return registerWorldviewDocumentObjectTypeMessageHandler(config, scanRecords);
     }
 
     /**
@@ -441,7 +441,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      * @param config Config JSON
      * @return Completable when handler is registered
      */
-    private Completable registerWorldviewDocumentObjectTypeMessageHandler(JsonObject config) {
+    private Completable registerWorldviewDocumentObjectTypeMessageHandler(JsonObject config,
+                                                                          List<ScanRecord> scanRecords) {
         defaultLogger.info("Registering Worldview DocumentObjectType MessageHandler");
         MessageHandler messageHandler = new MessageHandler();
         // Need to check
@@ -451,6 +452,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         messageHandler.setHandlerStyle(HandlerStyle.RX);
         messageHandler.setHandlerVersion(2);
         messageHandler.setDisableTranslation(false);
+        MessageScanRecord messageScanRecord = new MessageScanRecord(messageHandler);
+//        scanRecords.add(messageScanRecord);
         return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(
                         new WorldviewDocumentObjectTypeHandlerV1())
                 .withVertx(getVertex())
@@ -458,7 +461,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withModuleContext(parent.moduleContext)
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .withApplicationCoordinator(parent.getApplicationCoordinator())
-                .withScanRecord(new MessageScanRecord(messageHandler))
+                .withScanRecord(messageScanRecord)
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                 .withPipelineManager(parent.getPipelineManagerRegistry()
                         .getTlMessagePipelineManager(parent.moduleContext.getApplicationName()))
@@ -666,8 +669,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     @Override
     Completable startMessagePipelineManager(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
         // If no message handlers found by the scan, then no need to start message pipeline manager
-        return (CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
-                && !moduleContext.getApplicationId().contains("32ebd32a-959e-496b-aaee-8cb1793fd5b6"))
+        defaultLogger.info("startMessagePipelineManager MessageHandlers Count:{} and MessageHandlers:{}",
+                scannerResults.getMessageHandlers().size(), scannerResults.getMessageHandlers());
+        return CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
                 || PropertiesUtils.disableLocalMessageHandlers()
                 ? Completable.complete()
                 : messagePipelineManager.start(parent.createContextReqsCarrier(), moduleContext.getApplicationName())

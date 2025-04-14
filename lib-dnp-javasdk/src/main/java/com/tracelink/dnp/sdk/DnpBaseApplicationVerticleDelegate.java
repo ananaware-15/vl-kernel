@@ -326,7 +326,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                                            List<ScanRecord> scanRecords) {
         return MPFConfigRetriever
                 .getInstance()
-                .getConfigForMessageService(appName + "-document-object-service")
+                .getConfigForMessageService(appName
+                        + ":" + appName
+                        + "-document-object-service")
                 .flatMapCompletable(messageServiceExists ->
                         registerWorldviewDocumentObjectTypeMessageHandler(config, scanRecords));
     }

@@ -146,7 +146,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(err -> logRegisterError("event handlers", err))
                 .andThen(Completable.defer(() -> registerProxyEventHandlers(config, scannerResults.getProxyHandlers())))
                 .doOnError(err -> logRegisterError("proxy event handlers", err))
-                .andThen(Completable.defer(() -> registerMessageHandlers(config, scannerResults.getMessageHandlers())))
+                .andThen(Completable.defer(() ->
+                        registerMessageHandlers(moduleContext.getApplicationName(),
+                        config, scannerResults.getMessageHandlers())))
                 .doOnError(err -> logRegisterError("message handlers", err))
                 .andThen(Completable.defer(() -> registerErrorMessageHandlers(config,
                         scannerResults.getErrorMessageHandlers())))
@@ -252,7 +254,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         });
     }
 
-    private Completable registerMessageHandlers(JsonObject config, List<ScanRecord> scanRecords) {
+    private Completable registerMessageHandlers(String appName,
+                                                JsonObject config,
+                                                List<ScanRecord> scanRecords) {
         TitleBanner.logSection(defaultLogger, "REGISTER MESSAGE HANDLERS");
         return Flowable.fromIterable(scanRecords)
                 .parallel(HANDLER_REGISTER_PARALLELISM)
@@ -287,7 +291,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         getType(), messageProcessors.size()))
                 .ignoreElements()
                 .andThen(Completable.defer(() -> registerTransactionWorkflowHandlers(config)))
-                .andThen(Completable.defer(() -> registerWorldviewMessageHandlers(config, scanRecords)));
+                .andThen(Completable.defer(() ->
+                        registerWorldviewMessageHandlers(appName, config, scanRecords)));
     }
 
     /**
@@ -312,23 +317,18 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     /**
      * Registers message flow handlers if there are message flow services available.
-     *
+     * @param appName - Application Name
      * @param config - config JSON
      * @return Completable
      */
-    protected Completable registerWorldviewMessageHandlers(JsonObject config, List<ScanRecord> scanRecords) {
-//        return doesApplicationHaveTransactionRuntimeService(
-//                RedisClientHolder.getInstance(getVertex()), parent.moduleContext.getApplicationName())
-//                .flatMapCompletable(doesAppHaveMessageService -> {
-//                    if (doesAppHaveMessageService) {
-//                        return registerTransactionMainRuntimeHandler(config)
-//                                .andThen(Completable.defer(() ->
-//                                        registerTransactionTransitionRuntimeHandler(config)));
-//                    } else {
-//                        return Completable.complete();
-//                    }
-//                });
-        return registerWorldviewDocumentObjectTypeMessageHandler(config, scanRecords);
+    protected Completable registerWorldviewMessageHandlers(String appName,
+                                                           JsonObject config,
+                                                           List<ScanRecord> scanRecords) {
+        return MPFConfigRetriever
+                .getInstance()
+                .getConfigForMessageService(appName + "-document-object-service")
+                .flatMapCompletable(messageServiceExists ->
+                        registerWorldviewDocumentObjectTypeMessageHandler(config, scanRecords));
     }
 
     /**

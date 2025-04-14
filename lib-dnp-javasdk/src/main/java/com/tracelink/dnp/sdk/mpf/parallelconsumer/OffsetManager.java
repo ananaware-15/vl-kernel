@@ -6,7 +6,6 @@
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
-import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -64,16 +63,12 @@ public class OffsetManager {
     private final AtomicBoolean redisTimerIsSet = new AtomicBoolean(false);
     private final AtomicBoolean isConsumerRestarting = new AtomicBoolean(false);
     private final Set<TopicPartition> revokedPartitions = new ConcurrentHashSet<>();
-    private static final int COMMIT_FAILURE_THRESHOLD = 5;
     private final AtomicInteger commitFailureCount = new AtomicInteger(0);
-    private Runnable recreateConsumerRunnable;
     private final DefaultMetricRegistry metricRegistry;
     private final String consumerGroupName;
     private final String offsetHashKey;
     public static final String RECREATE_CONSUMER_RUNNABLE_IS_NULL = "Recreate consumer runnable cannot be null";
-    public static final String TL_CONTEXT_CANNOT_IS_NULL = "TLContext cannot be null";
     public static final String OFFSET_HASH_KEY_PREFIX = "MPF-OFFSETS:";
-    private TLContext tlContext;
 
     /**
      * Constructor.
@@ -108,7 +103,6 @@ public class OffsetManager {
         if (Objects.isNull(recreateConsumerRunnable)) {
             throw new IllegalArgumentException(RECREATE_CONSUMER_RUNNABLE_IS_NULL);
         }
-        this.recreateConsumerRunnable = recreateConsumerRunnable;
         if (isStarted.compareAndSet(false, true)) {
             setKafkaCommitTimer();
             if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
@@ -261,12 +255,8 @@ public class OffsetManager {
                 logger.warn("Error occurred during kafka commit but will be ignored", err);
                 setKafkaCommitTimer();
             } else {
-                if (commitFailureCount.incrementAndGet() >= COMMIT_FAILURE_THRESHOLD) {
-                    markKafkaConsumerForRestart();
-                } else {
                     logger.error("Error occurred during Kafka commit.", err);
                     setKafkaCommitTimer();
-                }
             }
         } else {
             commitFailureCount.set(0);
@@ -286,17 +276,6 @@ public class OffsetManager {
         if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
             setRedisCommitTimer();
         }
-    }
-
-    /**
-     * Mark the Kafka consumer for restart. Set commit timer with delay to resume committing.
-     */
-    private void markKafkaConsumerForRestart() {
-        logger.warn("Commit failure threshold of {} met. Marking Kafka consumer for restart",
-                COMMIT_FAILURE_THRESHOLD);
-        recreateConsumerRunnable.run();
-        commitFailureCount.set(0);
-        setCommitTimerAfterRecreate();
     }
 
     /**

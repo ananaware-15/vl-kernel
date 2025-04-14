@@ -27,7 +27,6 @@ import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.reflect.FieldUtils;
-import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.errors.WakeupException;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -332,33 +331,6 @@ public class OffsetManagerTest {
         verify(vertx).cancelTimer(anyLong());
         verify(mpfKafkaClient).commitOffsets(anyMap());
         verify(mpfKafkaClient).closeKafkaConsumer();
-    }
-
-    @Test
-    public void testCommitFailureThreshold() {
-        when(mpfKafkaClient.commitOffsets(anyMap())).thenReturn(Completable.error(new KafkaException()));
-        offsetManager = new OffsetManager(vertx, new ParallelConsumer()
-                .withRedisCommitIntervalMessages(5)
-                .withRedisCommitIntervalMs(2000)
-                .withKafkaCommitIntervalMessages(1)
-                .withKafkaCommitIntervalMs(10000), mpfKafkaClient, metricRegistry, consumerGroupName, contextLogger);
-        AtomicBoolean invoked = new AtomicBoolean(false);
-        offsetManager.init(() -> invoked.set(true));
-        Whitebox.setInternalState(offsetManager, "kafkaPollingTimerId", 1234L, OffsetManager.class);
-        for (int i = 1; i <= 5; i++) {
-            offsetManager.onCompletedProcessing(getConsumerRecord("topic", 0, i));
-            TestUtils.sleep(100);
-            AtomicInteger failureCount = Whitebox.getInternalState(offsetManager, "commitFailureCount", OffsetManager.class);
-            if (i < 5) {
-                assertEquals(i, failureCount.get());
-            } else {
-                assertEquals(0, failureCount.get());
-            }
-        }
-        verify(mpfKafkaClient, times(5)).commitOffsets(anyMap());
-        verify(metricRegistry, never()).summary(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE), anyList());
-        assertTrue(invoked.get());
-        verify(vertx).setTimer(eq(30000L), any(Handler.class));
     }
 
     @Test

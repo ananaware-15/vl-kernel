@@ -96,13 +96,8 @@ public class OffsetManager {
 
     /**
      * Initialize the OffsetManager.
-     *
-     * @param recreateConsumerRunnable Runnable to signal the consumer to be recreated
      */
-    public synchronized void init(Runnable recreateConsumerRunnable) {
-        if (Objects.isNull(recreateConsumerRunnable)) {
-            throw new IllegalArgumentException(RECREATE_CONSUMER_RUNNABLE_IS_NULL);
-        }
+    public synchronized void init() {
         if (isStarted.compareAndSet(false, true)) {
             setKafkaCommitTimer();
             if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
@@ -290,14 +285,6 @@ public class OffsetManager {
             offsetTracker.remove(topicPartition);
         }
         return isRevoked;
-    }
-
-    /**
-     * Set commit timer at 3x the commit interval to allow the consumer to restart before attempting to commit again
-     */
-    private void setCommitTimerAfterRecreate() {
-        isConsumerRestarting.set(true);
-        setKafkaCommitTimer(kafkaCommitIntervalMs * 3);
     }
 
     private void setKafkaCommitTimer() {

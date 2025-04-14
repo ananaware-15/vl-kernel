@@ -164,6 +164,7 @@ public class OffsetManagerTest {
 
     @Test
     public void testOnCompletedProcessingSkipsRevokedPartition() throws Exception {
+        RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
         KafkaConsumerRecord<String, String> record = mock(KafkaConsumerRecord.class);
         TopicPartition topicPartition = new TopicPartition("test-topic", 0);
         when(record.topic()).thenReturn(topicPartition.getTopic());
@@ -181,6 +182,34 @@ public class OffsetManagerTest {
         verify(mpfKafkaClient, never()).commitOffsets(anyMap());
         verify(mpfRedisClient).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY),
                 eq(Map.of("test-topic:0", "11")));
+        verify(mpfRedisClient).rxReleaseLock(ProcessingManager.getPartitionLockKey(topicPartition, consumerGroupName),
+                ProcessingManager.PROCESSOR_PARTITION_LOCK_THREAD_ID);
+    }
+
+    @Test
+    public void testOnCompletedProcessingRevokedPartitionErrorReleasingLock() throws Exception {
+        RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
+        when(mpfRedisClient.rxReleaseLock(anyString(), anyLong()))
+                .thenReturn(Completable.error(new IllegalMonitorStateException("Lock not acquired by this thread")));
+        KafkaConsumerRecord<String, String> record = mock(KafkaConsumerRecord.class);
+        TopicPartition topicPartition = new TopicPartition("test-topic", 0);
+        when(record.topic()).thenReturn(topicPartition.getTopic());
+        when(record.partition()).thenReturn(topicPartition.getPartition());
+        when(record.offset()).thenReturn(10L);
+
+        offsetManager.partitionsRevoked(Collections.singleton(topicPartition));
+
+        offsetManager.onCompletedProcessing(record);
+
+        Field offsetTrackerField = OffsetManager.class.getDeclaredField("offsetTracker");
+        offsetTrackerField.setAccessible(true);
+        Map<TopicPartition, Long> offsetTracker = (Map<TopicPartition, Long>) offsetTrackerField.get(offsetManager);
+        assertFalse(offsetTracker.containsKey(topicPartition));
+        verify(mpfKafkaClient, never()).commitOffsets(anyMap());
+        verify(mpfRedisClient).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY),
+                eq(Map.of("test-topic:0", "11")));
+        verify(mpfRedisClient, times(4)).rxReleaseLock(ProcessingManager.getPartitionLockKey(topicPartition, consumerGroupName),
+                ProcessingManager.PROCESSOR_PARTITION_LOCK_THREAD_ID);
     }
 
     @Test
@@ -683,6 +712,7 @@ public class OffsetManagerTest {
         Map<TopicPartition, OffsetAndMetadata> capturedCommit = commitCaptor.getValue();
         assertEquals(1, capturedCommit.size());
         assertEquals(101, capturedCommit.get(t1p0).getOffset());
+        verify(mpfRedisClient, never()).rxReleaseLock(anyString(), anyLong());
 
         offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, 101));
         offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 1, 201));
@@ -701,10 +731,19 @@ public class OffsetManagerTest {
         List<Map<String, String>> fieldKeyValues = fieldKeyValueCaptor.getAllValues();
         assertTrue(fieldKeyValues.stream().anyMatch(map -> "102".equals(map.get("topic1:0"))));
         assertTrue(fieldKeyValues.stream().anyMatch(map -> "402".equals(map.get("topic2:1"))));
+
+        verify(mpfRedisClient).rxReleaseLock(ProcessingManager.getPartitionLockKey(t1p0, consumerGroupName),
+                ProcessingManager.PROCESSOR_PARTITION_LOCK_THREAD_ID);
+        verify(mpfRedisClient).rxReleaseLock(ProcessingManager.getPartitionLockKey(t2p1, consumerGroupName),
+                ProcessingManager.PROCESSOR_PARTITION_LOCK_THREAD_ID);
+        verify(metricRegistry, times(3)).summary(any(Class.class), eq(PC_REDIS_COMMIT_SIZE), anyList());
+        verify(metricRegistry).summary(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE), anyList());
+        verify(summary, times(4)).record(eq(1.0d));
     }
 
     @Test
     public void testPartitionRevokedNoRedis() {
+        RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
         when(mpfConfigRetriever.useRedisOffsetManagement())
                 .thenReturn(false);
         TopicPartition t1p0 = new TopicPartition("topic1", 0);
@@ -725,8 +764,18 @@ public class OffsetManagerTest {
 
         AtomicInteger redisMessageBufferSize = Whitebox.getInternalState(offsetManager, "redisMessageBufferSize", OffsetManager.class);
         assertEquals(0, redisMessageBufferSize.get());
+        AtomicInteger kafkaMessageBufferSize = Whitebox.getInternalState(offsetManager, "kafkaMessageBufferSize", OffsetManager.class);
+        assertEquals(3, kafkaMessageBufferSize.get());
+        verify(metricRegistry, never()).summary(any(Class.class), eq(PC_REDIS_COMMIT_SIZE), anyList());
+        verify(metricRegistry).summary(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE), anyList());
+        verify(summary).record(eq(1.0d));
 
         verify(mpfRedisClient, never()).rxSetMultipleHashFields(anyString(), anyMap());
+        verify(mpfRedisClient, never()).rxReleaseLock(anyString(), anyLong());
+        verify(mpfKafkaClient).commitOffsets(commitCaptor.capture());
+        Map<TopicPartition, OffsetAndMetadata> committedOffsets = commitCaptor.getValue();
+        assertEquals(1, committedOffsets.size());
+        assertEquals(101L, committedOffsets.get(t1p0).getOffset());
     }
 
     @Test

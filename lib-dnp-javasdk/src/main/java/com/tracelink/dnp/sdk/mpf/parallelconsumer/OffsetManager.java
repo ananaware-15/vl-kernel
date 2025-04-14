@@ -155,8 +155,9 @@ public class OffsetManager {
      */
     private Completable releasePartitionLock(TopicPartition partition) {
         ExponentialRetryRx backoff = getPartitionLockRetryBackoff();
-        return MPFRedisClient.getInstance().rxReleaseLock(getPartitionLockKey(partition, consumerGroupName),
-                        PROCESSOR_PARTITION_LOCK_THREAD_ID)
+        return Completable.defer(() ->
+                MPFRedisClient.getInstance().rxReleaseLock(getPartitionLockKey(partition, consumerGroupName),
+                        PROCESSOR_PARTITION_LOCK_THREAD_ID))
                 .retryWhen(backoff)
                 .doOnComplete(() -> logger.debug(() -> "Released lock for revoked partition " + partition))
                 .doOnError(err -> logger.error("Error releasing lock for revoked partition " + partition, err));
@@ -466,9 +467,6 @@ public class OffsetManager {
      * @param revokedPartitions Set of revoked partitions
      */
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
-        if (!MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
-            return;
-        }
         Single.fromCallable(() -> {
             Map<TopicPartition, Long> revokedPartitionOffsets = new HashMap<>();
             revokedPartitions.forEach(partition -> {
@@ -485,7 +483,7 @@ public class OffsetManager {
             return Completable.mergeDelayError(List.of(kafkaCommit, redisCommit))
                     .onErrorComplete();
         }).doOnComplete(() -> this.revokedPartitions.addAll(revokedPartitions))
-                .subscribeOn(Schedulers.io()).subscribe();;
+                .subscribeOn(Schedulers.io()).subscribe();
     }
 
     /**

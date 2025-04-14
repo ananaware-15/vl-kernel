@@ -79,7 +79,7 @@ public class ProcessingManager {
     public static final String PARTITION_LOCK_KEY_PREFIX = "MPF-PARTITION-LOCK:";
     static final long PROCESSOR_PARTITION_LOCK_THREAD_ID = 0L;
     // Allow buffer for 1+3 retries of acquiring the lock to timeout after 10 seconds, plus backoff between retries.
-    private static final long LOCK_EXPIRY_BUFFER_MS = 45000L;
+    static final long LOCK_EXPIRY_BUFFER_MS = 45000L;
 
     /**
      * Constructor.
@@ -233,6 +233,7 @@ public class ProcessingManager {
         offsetManager.onCompletedProcessing(record);
         workQueueManager.onCompletedProcessing(record);
         activePartitions.remove(topicPartition);
+        revokedPartitionRefreshCountMap.remove(topicPartition);
     }
 
     /**
@@ -280,7 +281,7 @@ public class ProcessingManager {
         }
         Observable.fromIterable(revokedPartitions)
                 .filter(activePartitions::contains)
-                .map(this::acquirePartitionLock)
+                .flatMapSingle(this::acquirePartitionLock)
                 .ignoreElements()
                 .doOnComplete(this::startTimerToRefreshPartitionLocks)
                 .subscribeOn(Schedulers.io())
@@ -295,8 +296,9 @@ public class ProcessingManager {
      */
     private Single<Boolean> acquirePartitionLock(TopicPartition partition) {
         ExponentialRetryRx backoff = getPartitionLockRetryBackoff();
-        return MPFRedisClient.getInstance().rxAcquireLockWithExpiry(getPartitionLockKey(partition, consumerGroupName),
-                        0L, partitionLockTimeoutMs + LOCK_EXPIRY_BUFFER_MS, PROCESSOR_PARTITION_LOCK_THREAD_ID)
+        return Single.defer(() -> MPFRedisClient.getInstance().rxAcquireLockWithExpiry(
+                getPartitionLockKey(partition, consumerGroupName), 0L,
+                        partitionLockTimeoutMs + LOCK_EXPIRY_BUFFER_MS, PROCESSOR_PARTITION_LOCK_THREAD_ID))
                 .retryWhen(backoff)
                 .onErrorReturn(err -> {
                     logger.error("Error acquiring lock for revoked partition " + partition, err);
@@ -305,15 +307,17 @@ public class ProcessingManager {
                 .doOnSuccess(lockAcquired -> {
                     if (lockAcquired) {
                         logger.debug(() -> "Acquired lock for revoked partition " + partition);
-                        int currentRefreshCount = revokedPartitionRefreshCountMap.getOrDefault(partition, -1);
-                        if (currentRefreshCount < partitionLockMaxRefreshCount) {
-                            revokedPartitionRefreshCountMap.put(partition, currentRefreshCount + 1);
+                        int updatedRefreshCount = revokedPartitionRefreshCountMap.getOrDefault(partition, -1) + 1;
+                        if (updatedRefreshCount < partitionLockMaxRefreshCount) {
+                            revokedPartitionRefreshCountMap.put(partition, updatedRefreshCount);
                         } else {
                             logger.debug(() -> "Lock for partition " + partition + " has already refreshed "
-                                    + currentRefreshCount + " times. Will not refresh lock for this partition again.");
+                                    + updatedRefreshCount + " times. Will not refresh lock for this partition again.");
+                            revokedPartitionRefreshCountMap.remove(partition);
                         }
                     } else {
                         logger.warn(() -> "Unable to acquire lock for revoked partition " + partition);
+                        revokedPartitionRefreshCountMap.remove(partition);
                     }
                 });
     }
@@ -335,7 +339,8 @@ public class ProcessingManager {
      */
     private void startTimerToRefreshPartitionLocks() {
         if (Objects.isNull(partitionLockRefreshDisposable) || partitionLockRefreshDisposable.isDisposed()) {
-            partitionLockRefreshDisposable = Observable.interval(partitionLockTimeoutMs, TimeUnit.MILLISECONDS)
+            partitionLockRefreshDisposable = Observable.interval(partitionLockTimeoutMs, TimeUnit.MILLISECONDS,
+                            Schedulers.io())
                     .takeWhile(ign -> !isShuttingDown.get() && !revokedPartitionRefreshCountMap.isEmpty()
                             && MPFConfigRetriever.getInstance().useRedisOffsetManagement())
                     .doOnEach(ign -> logger.debug(() -> "Refreshing locks for revoked partitions. Currently there are "
@@ -343,6 +348,7 @@ public class ProcessingManager {
                     .flatMapCompletable(ign -> Observable.fromIterable(revokedPartitionRefreshCountMap.keySet())
                             .flatMapCompletable(partition -> acquirePartitionLock(partition).ignoreElement()))
                     .subscribeOn(Schedulers.io())
+                    .doOnComplete(() -> logger.debug(() -> "Completed refreshing locks for revoked partitions."))
                     .doOnDispose(() -> logger.debug(() -> "Stopped refreshing locks for revoked partitions."))
                     .subscribe();
         }
@@ -355,7 +361,7 @@ public class ProcessingManager {
      * @return Lock key for the given partition
      */
     static String getPartitionLockKey(TopicPartition topicPartition, String consumerGroupName) {
-        return String.format("%s:%s:%s:%s", PARTITION_LOCK_KEY_PREFIX, consumerGroupName, topicPartition.getTopic(),
+        return String.format("%s%s:%s:%s", PARTITION_LOCK_KEY_PREFIX, consumerGroupName, topicPartition.getTopic(),
                 topicPartition.getPartition());
     }
 }

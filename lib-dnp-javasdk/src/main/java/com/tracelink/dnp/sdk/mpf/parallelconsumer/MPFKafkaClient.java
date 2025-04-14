@@ -10,7 +10,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.Handler;
@@ -22,7 +21,6 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import org.apache.commons.collections4.CollectionUtils;
 
 import java.time.Duration;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -205,32 +203,6 @@ public class MPFKafkaClient {
     }
 
     /**
-     * Get the latest offsets and seek to them to resume message consumption.
-     *
-     * @return Single of Boolean. True if assignment was retrieved successfully, else false
-     */
-    public Single<Boolean> seekOffsetsAndResume() {
-        // todo remove after updating rest of tests
-        return getLatestOffsets()
-                .flatMap(latestOffsets -> Observable.fromIterable(latestOffsets.entrySet())
-                        .flatMapCompletable(entry -> kafkaConsumer.rxSeek(entry.getKey(), entry.getValue())
-                                .onErrorComplete(err -> {
-                                    logger.error("Failed to set kafka offset "
-                                            + entry.getValue() + " for partition " + entry.getKey()
-                                            + " when resuming message consumption", err);
-                                    return true;
-                                }), true)
-                        .andThen(Single.defer(() -> kafkaConsumer.rxPaused()))
-                        .flatMapCompletable(kafkaConsumer::rxResume)
-                        .andThen(Maybe.just(true)))
-                .switchIfEmpty(Single.just(false))
-                .onErrorReturn(err -> {
-                    logger.error("Error occurred while getting latest offsets and seeking to them", err);
-                    return false;
-                });
-    }
-
-    /**
      * Get the latest offsets and seek to them to resume message consumption for specific partitions.
      *
      * @param partitions Set of partitions to get latest offsets for
@@ -258,34 +230,6 @@ public class MPFKafkaClient {
                 .onErrorReturn(err -> {
                     logger.error("Error occurred while seeking to latest offsets and resuming", err);
                     return List.of();
-                });
-    }
-
-    /**
-     * Get the latest offsets for the consumer.
-     *
-     * @return Maybe of Map of TopicPartition to latest offset. Will be empty if assignment cannot be determined
-     */
-    private Maybe<Map<TopicPartition, Long>> getLatestOffsets() {
-        Map<TopicPartition, Long> latestOffsets = new ConcurrentHashMap<>();
-
-        return kafkaConsumer.rxAssignment()
-                .doOnSuccess(partitions -> {
-                    logger.debug(() -> "Kafka assignment reported the following partitions " + partitions);
-                })
-                .onErrorReturn(err -> {
-                    logger.error("Failed to determine assignment for kafka consumer when resuming", err);
-                    return Collections.emptySet();
-                })
-                .flatMapMaybe(partitions -> {
-                    if (partitions.isEmpty()) {
-                        return Maybe.empty();
-                    }
-                    return latestOffsetsFunction.apply(partitions)
-                            .flatMap(offsetTracker -> Observable.fromIterable(partitions)
-                                    .flatMapCompletable(partition ->
-                                            sortLatestOffsets(offsetTracker, partition, latestOffsets))
-                                    .andThen(Single.just(latestOffsets))).toMaybe();
                 });
     }
 

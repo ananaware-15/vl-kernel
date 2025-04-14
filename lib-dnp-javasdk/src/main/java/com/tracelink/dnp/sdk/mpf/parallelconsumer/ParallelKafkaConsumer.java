@@ -84,7 +84,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
     private long healthCheckTimerId;
     private long pollTimerId;
     private final Map<TopicPartition, Integer> partitionFailureCount = new ConcurrentHashMap<>();
-    private static final long CONSUMER_PARTITION_LOCK_THREAD_ID = 1L;
+    static final long CONSUMER_PARTITION_LOCK_THREAD_ID = 1L;
 
     /**
      * Constructor to initialize the parallel consumer.
@@ -431,7 +431,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
      */
     private Completable pauseLockedPartitions(Set<TopicPartition> partitions) {
         long timeNow = MessageUtils.getTimeNow();
-         return Observable.fromIterable(partitions)
+        return Observable.fromIterable(partitions)
                 .filter(partition -> {
                     long timeSinceAssignment = timeNow - lockedPartitionToAssignmentTimeMap.getOrDefault(partition, 0L);
                     if (timeSinceAssignment > maxMessageProcessingTimeInMs) {

@@ -255,8 +255,8 @@ public class OffsetManager {
                 logger.warn("Error occurred during kafka commit but will be ignored", err);
                 setKafkaCommitTimer();
             } else {
-                    logger.error("Error occurred during Kafka commit.", err);
-                    setKafkaCommitTimer();
+                logger.error("Error occurred during Kafka commit.", err);
+                setKafkaCommitTimer();
             }
         } else {
             commitFailureCount.set(0);

@@ -45,8 +45,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MetricUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-import com.tracelink.dnp.sdk.redis.RedisClient;
-import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -109,7 +108,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private boolean skipMessage = false;
     private boolean inconclusiveTransactionConfiguration = false;
     private MPFMessageStateHolder messageStateToUpdate;
-    private RedisClient redisClient;
 
     /**
      * Constructor for V2 message adapter.
@@ -131,7 +129,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         this.incomingMessage = incomingMessage;
         this.moduleContext = moduleContext;
         this.contextReqs = contextReqs;
-        this.redisClient = RedisClientHolder.getInstance(vertx);
         this.messageStateToUpdate = new MPFMessageStateHolder();
     }
 
@@ -802,7 +799,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @return Single of optional string state if present
      */
     private Single<Optional<String>> getMessageStateFromRedis(String messageProcessingId) {
-        return redisClient.rxGetKey(MESSAGE_STATE_PREFIX + messageProcessingId, messageLogger)
+        return MPFRedisClient.getInstance().rxGetKey(MESSAGE_STATE_PREFIX + messageProcessingId, messageLogger)
                 .map(Optional::ofNullable)
                 .onErrorReturn(err -> Optional.empty());
     }
@@ -816,7 +813,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         }
         long messageStateExpiryInSec = EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L;
         messageStateToUpdate.setMessageProcessingIdKey(determineMessageProcessingIdToUpdate());
-        return redisClient.setKeyWithExpiry(messageStateToUpdate.getMessageStateKeyForRedis(), messageStateExpiryInSec,
+        return MPFRedisClient.getInstance()
+                .setKeyWithExpiry(messageStateToUpdate.getMessageStateKeyForRedis(), messageStateExpiryInSec,
                         messageStateToUpdate.getMessageStateValueForRedis(), messageLogger)
                 .doOnError(err -> messageLogger.error("Failed to update message state in Redis with key '"
                         + messageStateToUpdate.getMessageStateKeyForRedis() + "' and value '"

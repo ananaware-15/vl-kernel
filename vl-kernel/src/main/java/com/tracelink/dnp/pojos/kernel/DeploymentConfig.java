@@ -1,6 +1,7 @@
 package com.tracelink.dnp.pojos.kernel;
 
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.TldbConfigurationSettingsTypeDefinition;
 import io.vertx.core.json.Json;
 
 public class DeploymentConfig {
@@ -9,6 +10,7 @@ public class DeploymentConfig {
     private String deploymentTag;
     private AppsConfig appsConfig;
     private KernelConfigurationSettingsTypeDefinition kernelConfig;
+    private TldbConfigurationSettingsTypeDefinition tldbConfig;
 
     public String getDeploymentName() {
         return deploymentName;
@@ -50,6 +52,14 @@ public class DeploymentConfig {
 
     public void setKernelConfig(KernelConfigurationSettingsTypeDefinition kernelConfig) {
         this.kernelConfig = kernelConfig;
+    }
+
+    public TldbConfigurationSettingsTypeDefinition getTldbConfig() {
+        return tldbConfig;
+    }
+
+    public void setTldbConfig(TldbConfigurationSettingsTypeDefinition tldbConfig) {
+        this.tldbConfig = tldbConfig;
     }
 
     @Override

@@ -145,6 +145,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private final S3ClientRxCacheAdapter cacheAdapter;
     private static ServerSchemaManager serverSchemaManager;
     private S3ClientOwner s3ClientOwner;
+    private final S3ClientRxImplHelper s3ClientRxImplHelper;
 
     /**
      * Package-private Constructor. Use S3ClientRxBuilder with build() method
@@ -219,6 +220,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         this.eventClientRx = eventClientRx;
         this.cacheAdapter = cacheAdapter;
         this.dnpContextRx = dnpContextRx;
+        this.s3ClientRxImplHelper = new S3ClientRxImplHelper(this);
     }
 
     /**
@@ -3002,24 +3004,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     /**
-     * Creates a file attachment object and returns its JSON representation as a string.
+     * Creates a JSON string for a file attachment after verifying the file exists in S3.
+     * Sets the file size using S3 metadata. If MIME type is not provided, the content type from S3 is used.
      *
-     * @param fileName The name of the file to be attached.
-     * @param fileExtension The extension of the file (e.g., "txt", "pdf", "jpg").
-     * @param mimeType The MIME type of the file (e.g., "text/plain", "application/pdf", "image/jpeg").
-     * @param s3FileReference The reference to the file in S3 storage.
-     * @return A JSON string representation of the created RftFileAttachment object.
+     * @param fileName        Name of the file.
+     * @param fileExtension   File extension (e.g., "txt", "pdf").
+     * @param mimeType        Optional MIME type. Uses S3 content type if null or empty.
+     * @param s3FileReference Path to the file in S3.
+     * @return the JSON string of the file attachment.
      */
     @Override
     public String createFileAttachmentJson(String fileName, String fileExtension, String mimeType,
                                            String s3FileReference) {
-        RftFileAttachment fileAttachment = new RftFileAttachment();
-        fileAttachment.setFileExtension(fileExtension);
-        fileAttachment.setMimeType(mimeType);
-        fileAttachment.setFileName(fileName);
-        fileAttachment.setS3FileReference(s3FileReference);
-        fileAttachment.setFileStatus(FileStatus.UPLOADED);
-        return S3Utils.getStringifiedJson(fileAttachment);
+        return s3ClientRxImplHelper.buildFileAttachmentJson(fileName, fileExtension, mimeType,
+                        s3FileReference, S3TypeEnum.STATIC)
+                .blockingGet();
     }
 
 }

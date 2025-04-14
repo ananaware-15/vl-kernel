@@ -285,7 +285,7 @@ public class TLMessagePipeline {
         mpfKafkaConsumers.add(parallelKafkaConsumer);
         mpfKafkaClient.setPartitionsAssignedHandler(rebalanceNotifier::onPartitionsAssigned);
         mpfKafkaClient.setPartitionsRevokedHandler(rebalanceNotifier::onPartitionsRevoked);
-        mpfKafkaClient.setLatestOffsetsSupplier(offsetManager::getLatestOffsets);
+        mpfKafkaClient.setLatestOffsetsFunction(offsetManager::getLatestOffsets);
 
         return startHealthCheckTimer()
                 .andThen(Completable.defer(parallelKafkaConsumer::init))

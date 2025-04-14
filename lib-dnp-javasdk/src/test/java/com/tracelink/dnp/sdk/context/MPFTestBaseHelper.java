@@ -65,6 +65,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
@@ -140,7 +141,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, DefaultMetricRegistry.class,
         DnpContextBuilder.class, MPFKafkaProducer.class, FeatureToggleClient.class, DnpContextRx.class,
         TLRedisClientRegistry.class, RequestMessageUtils.class, AwsUtils.class, NotificationMessageUtils.class,
-        MultiRegionMessageUtils.class, MPFPayloadScanner.class
+        MultiRegionMessageUtils.class, MPFPayloadScanner.class, MPFRedisClient.class
 })
 public class MPFTestBaseHelper {
     protected static final Vertx VERTX = VertxHelper.init();
@@ -564,7 +565,9 @@ public class MPFTestBaseHelper {
         Mockito.when(redisClient.rxGetHashFieldValue(eq("MESSAGE_TOPICS_TABLE"), anyString()))
                 .thenReturn(Single.just(Json.encode(topicTypeDef)));
         MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
-
+        MPFRedisClient mpfRedisClient = mock(MPFRedisClient.class);
+        mockStatic(MPFRedisClient.class);
+        when(MPFRedisClient.getInstance()).thenReturn(mpfRedisClient);
     }
 
     /**

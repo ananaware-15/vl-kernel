@@ -358,6 +358,8 @@ public class OffsetManager {
                 kafkaTimerIsSet.set(false);
             }
             logger.debug(() -> "Kafka buffer has reached size of " + kafkaBufferSize + ". Committing offsets to Kafka");
+            completables.add(commitLatestOffsetsToKafka()
+                    .doOnEvent(this::handleCompletedKafkaCommit));
         }
     }
 

@@ -267,9 +267,17 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
             //todo check that this isn't too early to pause
             mpfKafkaClient.pausePartitions(assignedPartitions)
                     .doOnComplete(() -> pausedPartitions.addAll(assignedPartitions))
-                    .doOnError(err -> logger.error("Failed to pause locked partitions " + assignedPartitions, err))
+                    .onErrorComplete(err -> {
+                        logger.error("Failed to pause locked partitions " + assignedPartitions, err);
+                        return true;
+                    })
+                    .andThen(Completable.defer(this::acquirePartitionLocks))
+                    .onErrorComplete(err -> {
+                        logger.error("Failed to acquire partition locks and seek to latest committed offset.", err);
+                        return true;
+                    })
+                    .doOnComplete(this::startTimerToAcquirePartitionLocks)
                     .subscribeOn(Schedulers.io()).subscribe();
-            startTimerToAcquirePartitionLocks();
         }
     }
 
@@ -278,9 +286,9 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
      */
     private void startTimerToAcquirePartitionLocks() {
         if (Objects.isNull(partitionLockAcquireDisposable) || partitionLockAcquireDisposable.isDisposed()) {
-            partitionLockAcquireDisposable =
-                    Observable.interval(parallelConsumerConfig.getRedisPartitionLockPollingIntervalMs(),
-                                    TimeUnit.MILLISECONDS)
+            partitionLockAcquireDisposable = Observable.interval(
+                    parallelConsumerConfig.getRedisPartitionLockPollingIntervalMs(),
+                            TimeUnit.MILLISECONDS, Schedulers.io())
                     .takeWhile(ign -> !isInState(ConsumerState.SHUTTING_DOWN)
                             && !lockedPartitionToAssignmentTimeMap.isEmpty())
                     .doOnEach(ign -> logger.debug(() -> "Acquiring locks for assigned partitions. Currently there are "

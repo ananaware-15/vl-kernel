@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -26,6 +27,7 @@ import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.Schedulers;
 import io.reactivex.schedulers.TestScheduler;
 import io.vertx.core.Handler;
 import io.vertx.kafka.client.common.TopicPartition;
@@ -43,7 +45,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -64,19 +65,21 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ParallelKafkaConsumer.CONSUMER_PARTITION_LOCK_THREAD_ID;
+import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.getPartitionLockKey;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertNull;
 import static junit.framework.TestCase.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Matchers.any;
-import static org.mockito.Matchers.anyInt;
-import static org.mockito.Matchers.anyList;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
@@ -95,19 +98,18 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({ParallelKafkaConsumer.class, MPFConfigRetriever.class, PropertiesUtils.class,
+@PrepareForTest({ParallelKafkaConsumer.class, MPFConfigRetriever.class, PropertiesUtils.class, MPFRedisClient.class,
         TLLauncher.class, LivenessManager.class, MPFKafkaConsumer.class, Instant.class})
 public class ParallelKafkaConsumerTest {
-
 
     private static final int CONSUMER_POLL_INTERVAL_MS = 2000;
     private ContextLogger contextLogger;
     private ParallelKafkaConsumer parallelKafkaConsumer;
     private ParallelKafkaConsumer spiedParallelKafkaConsumer;
     private PartitionQueueManager partitionQueueManager;
-    private TLMessagePipeline messagePipeline;
     private TLMessagePipelineManager pipelineManager;
     private MPFKafkaClient mpfKafkaClient;
+    private MPFRedisClient mpfRedisClient;
     private Vertx vertx;
     private ActionFetchAppMessageInfoMessagePipelineTypeDef config;
     private ArgumentCaptor<TLKafkaConsumerConfig> configCaptor;
@@ -116,6 +118,9 @@ public class ParallelKafkaConsumerTest {
     private AtomicReference<Handler<Long>> healthCheckHandler;
     private static TestScheduler testScheduler;
     private MPFConfigRetriever mpfConfigRetriever;
+    private TopicPartition tp0;
+    private TopicPartition tp1;
+    private TopicPartition tp2;
 
 
     @BeforeClass
@@ -149,16 +154,24 @@ public class ParallelKafkaConsumerTest {
         }).when(vertx).setPeriodic(anyLong(), any(Handler.class));
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(ParallelKafkaConsumerTest.class));
-        mpfConfigRetriever = PowerMockito.mock(MPFConfigRetriever.class);
+        mpfConfigRetriever = mock(MPFConfigRetriever.class);
         Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFConfigRetriever.class, "INSTANCE", mpfConfigRetriever, true));
-        PowerMockito.when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost:9092"));
-        PowerMockito.when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(true);
+        when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost:9092"));
+        when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(true);
+
+        mpfRedisClient = mock(MPFRedisClient.class);
+        when(mpfRedisClient.rxAcquireLockWithExpiry(anyString(), anyLong(), anyLong(), anyLong()))
+                .thenReturn(Single.just(true));
+        when(mpfRedisClient.rxReleaseLock(anyString(), anyLong()))
+                .thenReturn(Completable.complete());
+        mockStatic(MPFRedisClient.class);
+        when(MPFRedisClient.getInstance()).thenReturn(mpfRedisClient);
 
         partitionQueueManager = mock(PartitionQueueManager.class);
         config = getConfig();
         pipelineManager = mock(TLMessagePipelineManager.class);
         when(pipelineManager.getVertx()).thenReturn(vertx);
-        messagePipeline = mock(TLMessagePipeline.class);
+        TLMessagePipeline messagePipeline = mock(TLMessagePipeline.class);
         when(messagePipeline.getPipelineManager()).thenReturn(pipelineManager);
         when(messagePipeline.getMpfKafkaConfig()).thenReturn(new MPFKafkaConfig());
         mpfKafkaClient = mock(MPFKafkaClient.class);
@@ -167,12 +180,17 @@ public class ParallelKafkaConsumerTest {
         when(mpfKafkaClient.poll(any(Duration.class))).thenReturn(Single.just(records));
         when(mpfKafkaClient.closeKafkaConsumer()).thenReturn(Completable.complete());
         when(mpfKafkaClient.pausePartition(any(TopicPartition.class))).thenReturn(Completable.complete());
+        when(mpfKafkaClient.pausePartitions(anySet())).thenReturn(Completable.complete());
         when(mpfKafkaClient.resumePartition(any(TopicPartition.class))).thenReturn(Completable.complete());
-        when(mpfKafkaClient.seekOffsetsAndResume()).thenReturn(Single.just(true));
+        when(mpfKafkaClient.seekOffsetsAndResume(anySet()))
+                .thenAnswer(inv -> Single.just(List.copyOf(inv.getArgument(0))));
         parallelKafkaConsumer = new ParallelKafkaConsumer(config, partitionQueueManager,
                 messagePipeline, mpfKafkaClient, contextLogger, vertx);
         initConsumer();
         spiedParallelKafkaConsumer = spy(parallelKafkaConsumer);
+        tp0 = new TopicPartition(TOPIC, 0);
+        tp1 = new TopicPartition(TOPIC, 1);
+        tp2 = new TopicPartition(TOPIC, 2);
     }
 
     @After
@@ -223,7 +241,6 @@ public class ParallelKafkaConsumerTest {
         UnitTestUtils.sleep(100);
 
         verify(mpfKafkaClient, atLeastOnce()).poll(any(Duration.class));
-        verify(mpfKafkaClient).seekOffsetsAndResume();
         verify(contextLogger, atLeastOnce()).debug(eq("Polled 50 records from Kafka"));
     }
 
@@ -238,39 +255,7 @@ public class ParallelKafkaConsumerTest {
         UnitTestUtils.sleep(100);
 
         verify(mpfKafkaClient, atLeastOnce()).poll(any(Duration.class));
-        verify(mpfKafkaClient, never()).seekOffsetsAndResume();
         verify(contextLogger, atLeastOnce()).debug(eq("Polled 50 records from Kafka"));
-    }
-
-    @Test
-    public void testStartPollNeedsSeek() {
-        when(mpfKafkaClient.seekOffsetsAndResume()).thenReturn(Single.just(false));
-        parallelKafkaConsumer.startPoll(true)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-
-        UnitTestUtils.sleep(100);
-
-        verify(mpfKafkaClient, atLeastOnce()).poll(any(Duration.class));
-        verify(mpfKafkaClient).seekOffsetsAndResume();
-        verify(partitionQueueManager, never()).addRecord(any(KafkaConsumerRecord.class));
-        verify(vertx).setTimer(eq((long) CONSUMER_POLL_INTERVAL_MS), any(Handler.class));
-    }
-
-    @Test
-    public void testStartPollNeedsSeekNoRedis() {
-        when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(false);
-        parallelKafkaConsumer.startPoll(true)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-
-        UnitTestUtils.sleep(200);
-
-        verify(mpfKafkaClient, atLeastOnce()).poll(any(Duration.class));
-        verify(mpfKafkaClient, never()).seekOffsetsAndResume();
-        verify(partitionQueueManager, atLeastOnce()).addRecord(any(KafkaConsumerRecord.class));
     }
 
     @Test
@@ -321,6 +306,127 @@ public class ParallelKafkaConsumerTest {
 
         assertEquals(0, ((AtomicLong) Whitebox.getInternalState(spiedParallelKafkaConsumer,
                 "numConsecutiveHealthCheckFailures", ParallelKafkaConsumer.class)).get());
+    }
+
+    @Test
+    public void testAssignPartitionsNoRedis() {
+        when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(false);
+        RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
+        spiedParallelKafkaConsumer.partitionsAssigned(Set.of(tp0, tp1));
+        verify(mpfKafkaClient, never()).pausePartitions(anySet());
+        verifyAcquireLock(tp0, 0);
+        verifyAcquireLock(tp1, 0);
+        verify(mpfKafkaClient, never()).seekOffsetsAndResume(eq(Set.of(tp0, tp1)));
+        verify(mpfRedisClient, never()).rxReleaseLock(anyString(), anyLong());
+    }
+
+    @Test
+    public void testAssignPartitions() {
+        RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
+
+        spiedParallelKafkaConsumer.partitionsAssigned(Set.of(tp0, tp1));
+        verify(mpfKafkaClient).pausePartitions(eq(Set.of(tp0, tp1)));
+        verifyAcquireLock(tp0, 1);
+        verifyAcquireLock(tp1, 1);
+        verify(mpfKafkaClient).seekOffsetsAndResume(eq(Set.of(tp0, tp1)));
+        verify(mpfRedisClient).rxReleaseLock(eq(getPartitionLockKey(tp0, config.getMessagePipelineName())),
+                eq(CONSUMER_PARTITION_LOCK_THREAD_ID));
+        verify(mpfRedisClient).rxReleaseLock(eq(getPartitionLockKey(tp1, config.getMessagePipelineName())),
+                eq(CONSUMER_PARTITION_LOCK_THREAD_ID));
+        // todo exceed retry acquiring lock
+        // todo poll some partitions while others locked.
+        // todo no redis in middle of acquiring lock
+        // todo check that seek tests are sufficient.
+    }
+
+    @Test
+    public void testAssignPartitionsFailToPauseOrAcquireLock() {
+        int redisPollIntervalMs = 20000;
+        config.getParallelConsumer().setRedisPartitionLockPollingIntervalMs(redisPollIntervalMs);
+        KafkaConsumerRecords<String, String> emptyRecords = getEmptyRecords();
+        ArgumentCaptor<Handler<Long>> pollTimerCaptor = ArgumentCaptor.forClass(Handler.class);
+
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+        when(mpfKafkaClient.pausePartitions(anySet()))
+                .thenReturn(Completable.error(new KafkaException("Failed to pause")));
+        when(mpfKafkaClient.poll(any(Duration.class))).thenReturn(Single.just(emptyRecords));
+        when(mpfRedisClient.rxAcquireLockWithExpiry(anyString(), anyLong(), anyLong(), anyLong()))
+                .thenReturn(Single.just(false));
+        spiedParallelKafkaConsumer.startPoll(true).test().awaitCount(1).assertComplete();
+        testScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
+        verify(mpfKafkaClient).poll(any(Duration.class));
+        verify(vertx).setTimer(eq(config.getParallelConsumer().getConsumerPollIntervalMs().longValue()),
+                pollTimerCaptor.capture());
+        Handler<Long> pollCallback = pollTimerCaptor.getValue();
+
+        spiedParallelKafkaConsumer.partitionsAssigned(Set.of(tp0, tp1));
+        testScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
+        verify(mpfKafkaClient).pausePartitions(eq(Set.of(tp0, tp1)));
+        verifyAcquireLock(tp0, 1);
+        verifyAcquireLock(tp1, 1);
+        verify(mpfKafkaClient, never()).seekOffsetsAndResume(eq(Set.of(tp0, tp1)));
+        verify(mpfRedisClient, never()).rxReleaseLock(anyString(), anyLong());
+
+        pollCallback.handle(1L);
+        testScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
+        // (2s) Kafka isn't polled while partitions aren't paused.
+        verify(mpfKafkaClient).poll(any(Duration.class));
+        verify(mpfKafkaClient, times(2)).pausePartitions(eq(Set.of(tp0, tp1)));
+        verifyAcquireLock(tp0, 1);
+        verifyAcquireLock(tp1, 1);
+        verify(mpfKafkaClient, never()).seekOffsetsAndResume(eq(Set.of(tp0, tp1)));
+        verify(mpfRedisClient, never()).rxReleaseLock(anyString(), anyLong());
+
+        when(mpfRedisClient.rxAcquireLockWithExpiry(eq(getPartitionLockKey(tp0, config.getMessagePipelineName())),
+                anyLong(), anyLong(), anyLong()))
+                .thenReturn(Single.just(true));
+        testScheduler.advanceTimeBy(redisPollIntervalMs, TimeUnit.MILLISECONDS);
+        // (22s) Even if partitions aren't paused will still try to acquire locks.
+        verifyAcquireLock(tp0, 2);
+        verifyAcquireLock(tp1, 2);
+        // If successful seek and resume that partition
+        verify(mpfKafkaClient).seekOffsetsAndResume(eq(Set.of(tp0)));
+        verify(mpfRedisClient).rxReleaseLock(eq(getPartitionLockKey(tp0, config.getMessagePipelineName())),
+                eq(CONSUMER_PARTITION_LOCK_THREAD_ID));
+        verify(mpfRedisClient, never()).rxReleaseLock(eq(getPartitionLockKey(tp1, config.getMessagePipelineName())),
+                eq(CONSUMER_PARTITION_LOCK_THREAD_ID));
+
+        pollCallback.handle(1L);
+        testScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
+        // (23s) Even though one partition is resumed, still don't poll since other isn't paused.
+        verify(mpfKafkaClient).poll(any(Duration.class));
+        // Only try to pause the one partition that didn't acquire lock.
+        verify(mpfKafkaClient, times(2)).pausePartitions(eq(Set.of(tp0, tp1)));
+        verify(mpfKafkaClient, times(1)).pausePartitions(eq(Set.of(tp1)));
+
+        // Assign another partition.
+        spiedParallelKafkaConsumer.partitionsAssigned(Set.of(tp2));
+        testScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
+        // (24s) Only try to acquire lock for partitions who haven't acquired locks yet
+        verify(mpfKafkaClient).pausePartitions(eq(Set.of(tp2)));
+        verifyAcquireLock(tp0, 2);
+        verifyAcquireLock(tp1, 3);
+        verifyAcquireLock(tp2, 1);
+
+        pollCallback.handle(1L);
+        testScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
+        // (25s) On next poll try to pause both unpaused partitions
+        verify(mpfKafkaClient).poll(any(Duration.class));
+        verify(mpfKafkaClient).pausePartitions(eq(Set.of(tp2, tp1)));
+    }
+
+    /**
+     * Verify number of times acquireLock has been called for partition.
+     *
+     * @param partition Partition for which lock has been acquired.
+     * @param times     Number of times to verify that lock has attempted to be acquired.
+     */
+    private void verifyAcquireLock(TopicPartition partition, int times) {
+        verify(mpfRedisClient, times(times))
+                .rxAcquireLockWithExpiry(eq(getPartitionLockKey(partition, config.getMessagePipelineName())),
+                        eq(0L),
+                        eq(config.getParallelConsumer().getRedisPartitionLockTimeoutMs().longValue()),
+                        eq(CONSUMER_PARTITION_LOCK_THREAD_ID));
     }
 
     @Test
@@ -420,7 +526,6 @@ public class ParallelKafkaConsumerTest {
 
         assertFalse(parallelKafkaConsumer.getConsumerStates().contains(ParallelKafkaConsumer.ConsumerState.PAUSED));
         verify(mpfKafkaClient).init(any(TLKafkaConsumerConfig.class), anySet()); // Should not have been called again
-        verify(mpfKafkaClient).seekOffsetsAndResume();
 
         UnitTestUtils.sleep(100);
 
@@ -438,7 +543,6 @@ public class ParallelKafkaConsumerTest {
         UnitTestUtils.sleep(100);
 
         verify(mpfKafkaClient).init(any(TLKafkaConsumerConfig.class), anySet()); // Should only be once from initialization
-        verify(mpfKafkaClient).seekOffsetsAndResume();
         verify(contextLogger).debug(eq("The consumer has already resumed"));
     }
 
@@ -477,7 +581,6 @@ public class ParallelKafkaConsumerTest {
         KafkaConsumerRecords<String, String> emptyRecords = getEmptyRecords();
         when(mpfKafkaClient.poll(any(Duration.class)))
                 .thenReturn(Single.just(records))
-                .thenReturn(Single.just(records))
                 .thenReturn(Single.just(emptyRecords));
         when(partitionQueueManager.addRecord(any())).thenReturn(Optional.empty());
 
@@ -485,11 +588,11 @@ public class ParallelKafkaConsumerTest {
 
         TestUtils.sleep(500);
 
-        verify(mpfKafkaClient, times(3)).poll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
+        verify(mpfKafkaClient, times(2)).poll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
         verify(partitionQueueManager, times(5)).addRecord(any());
         verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("pausePartition", any());
         verifyPrivate(spiedParallelKafkaConsumer, times(2)).invoke("resumePartitionsIfNeeded");
-        verifyPrivate(spiedParallelKafkaConsumer, times(3)).invoke("poll");
+        verifyPrivate(spiedParallelKafkaConsumer, times(2)).invoke("poll");
         verifyPrivate(spiedParallelKafkaConsumer, times(1)).invoke("pollWithDelay");
     }
 
@@ -500,7 +603,6 @@ public class ParallelKafkaConsumerTest {
         when(mpfKafkaClient.poll(any(Duration.class)))
                 .thenReturn(Single.just(records))
                 .thenReturn(Single.just(records))
-                .thenReturn(Single.just(records))
                 .thenReturn(Single.just(emptyRecords));
         when(partitionQueueManager.addRecord(any())).thenReturn(Optional.empty());
 
@@ -508,11 +610,11 @@ public class ParallelKafkaConsumerTest {
 
         TestUtils.sleep(500);
 
-        verify(mpfKafkaClient, times(4)).poll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
+        verify(mpfKafkaClient, times(3)).poll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
         verify(partitionQueueManager, times(10)).addRecord(any());
         verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("pausePartition", any());
         verifyPrivate(spiedParallelKafkaConsumer, times(3)).invoke("resumePartitionsIfNeeded");
-        verifyPrivate(spiedParallelKafkaConsumer, times(4)).invoke("poll");
+        verifyPrivate(spiedParallelKafkaConsumer, times(3)).invoke("poll");
         verifyPrivate(spiedParallelKafkaConsumer, times(1)).invoke("pollWithDelay");
     }
 
@@ -521,7 +623,6 @@ public class ParallelKafkaConsumerTest {
         KafkaConsumerRecords<String, String> records = getConsumerRecords(5, 1);
         KafkaConsumerRecords<String, String> emptyRecords = getEmptyRecords();
         when(mpfKafkaClient.poll(any(Duration.class)))
-                .thenReturn(Single.just(records))
                 .thenReturn(Single.just(records))
                 .thenReturn(Single.just(emptyRecords));
         TopicPartition pausedPartition = new TopicPartition(TOPIC, 0);
@@ -537,12 +638,12 @@ public class ParallelKafkaConsumerTest {
 
         TestUtils.sleep(1000);
 
-        verify(mpfKafkaClient, times(3)).poll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
+        verify(mpfKafkaClient, times(2)).poll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
         verify(mpfKafkaClient).resumePartition(eq(pausedPartition));
         verify(partitionQueueManager, times(5)).addRecord(any());
         verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("pausePartition", any());
         verifyPrivate(spiedParallelKafkaConsumer, times(2)).invoke("resumePartitionsIfNeeded");
-        verifyPrivate(spiedParallelKafkaConsumer, times(3)).invoke("poll");
+        verifyPrivate(spiedParallelKafkaConsumer, times(2)).invoke("poll");
         verifyPrivate(spiedParallelKafkaConsumer, times(1)).invoke("pollWithDelay");
     }
 
@@ -578,7 +679,6 @@ public class ParallelKafkaConsumerTest {
         KafkaConsumerRecords<String, String> emptyRecords = getEmptyRecords();
         when(mpfKafkaClient.poll(any(Duration.class)))
                 .thenReturn(Single.just(records))
-                .thenReturn(Single.just(records))
                 .thenReturn(Single.just(emptyRecords));
         TopicPartition pausedPartition = new TopicPartition(TOPIC, 0);
         when(mpfKafkaClient.resumePartition(eq(pausedPartition)))
@@ -594,7 +694,7 @@ public class ParallelKafkaConsumerTest {
 
         TestUtils.sleep(1000);
 
-        verify(mpfKafkaClient, times(3)).poll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
+        verify(mpfKafkaClient, times(2)).poll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
         verify(mpfKafkaClient, times(2)).resumePartition(eq(pausedPartition));
         Map<TopicPartition, Integer> failedPartitions = Whitebox.getInternalState(spiedParallelKafkaConsumer, "partitionFailureCount", ParallelKafkaConsumer.class);
         assertEquals(Integer.valueOf(2), failedPartitions.get(pausedPartition));
@@ -642,7 +742,6 @@ public class ParallelKafkaConsumerTest {
         KafkaConsumerRecords<String, String> emptyRecords = getEmptyRecords();
         when(mpfKafkaClient.poll(any(Duration.class)))
                 .thenReturn(Single.just(records))
-                .thenReturn(Single.just(records))
                 .thenReturn(Single.just(emptyRecords));
         TopicPartition pausedPartition = new TopicPartition(TOPIC, 0);
         when(mpfKafkaClient.pausePartition(eq(pausedPartition)))
@@ -667,7 +766,6 @@ public class ParallelKafkaConsumerTest {
         KafkaConsumerRecords<String, String> records = getConsumerRecords(5, 1);
         KafkaConsumerRecords<String, String> emptyRecords = getEmptyRecords();
         when(mpfKafkaClient.poll(any(Duration.class)))
-                .thenReturn(Single.just(records))
                 .thenReturn(Single.just(records))
                 .thenReturn(Single.just(emptyRecords));
         TopicPartition pausedPartition = new TopicPartition(TOPIC, 0);
@@ -700,7 +798,6 @@ public class ParallelKafkaConsumerTest {
         KafkaConsumerRecords<String, String> emptyRecords = getEmptyRecords();
         when(mpfKafkaClient.poll(any(Duration.class)))
                 .thenReturn(Single.just(records))
-                .thenReturn(Single.just(records))
                 .thenReturn(Single.just(emptyRecords));
 
         TopicPartition fullPartition = new TopicPartition(TOPIC, 0);
@@ -711,12 +808,12 @@ public class ParallelKafkaConsumerTest {
 
         TestUtils.sleep(1000);
 
-        verify(mpfKafkaClient, times(3)).poll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
+        verify(mpfKafkaClient, times(2)).poll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
         verify(partitionQueueManager, times(5)).addRecord(any());
         verify(mpfKafkaClient).pausePartition(eq(fullPartition));
         verifyPrivate(spiedParallelKafkaConsumer, times(5)).invoke("pausePartition", eq(fullPartition));
         verifyPrivate(spiedParallelKafkaConsumer, times(2)).invoke("resumePartitionsIfNeeded");
-        verifyPrivate(spiedParallelKafkaConsumer, times(3)).invoke("poll");
+        verifyPrivate(spiedParallelKafkaConsumer, times(2)).invoke("poll");
         verifyPrivate(spiedParallelKafkaConsumer).invoke("pollWithDelay");
     }
 
@@ -729,11 +826,11 @@ public class ParallelKafkaConsumerTest {
 
         TestUtils.sleep(500);
 
-        verify(mpfKafkaClient, times(2)).poll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
+        verify(mpfKafkaClient, times(1)).poll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
         verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("pausePartition", any());
         verifyPrivate(spiedParallelKafkaConsumer).invoke("resumePartitionsIfNeeded");
         verifyPrivate(spiedParallelKafkaConsumer).invoke("pollWithDelay");
-        verifyPrivate(spiedParallelKafkaConsumer, times(2)).invoke("poll");
+        verifyPrivate(spiedParallelKafkaConsumer, times(1)).invoke("poll");
     }
 
     @Test
@@ -919,6 +1016,8 @@ public class ParallelKafkaConsumerTest {
                          .withConsumerMaxPollRecords(50)
                          .withConsumerPollIntervalMs(CONSUMER_POLL_INTERVAL_MS)
                          .withMaxMessageProcessingTimeInMins(10)
+                         .withRedisPartitionLockTimeoutMs(30000)
+                         .withRedisPartitionLockPollingIntervalMs(5000)
                          .withConsumerMaxPollIntervalMs(3000000))
                  .withMessagePipelineName("TestPipeline")
                  .withTopicsToPoll(List.of("topic1", "topic2"));

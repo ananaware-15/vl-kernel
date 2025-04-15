@@ -7,8 +7,19 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.pojos.opensearchmanager.documentobjecttypedefinitionv1.OpensearchManagerDocumentObjectTypeDefinitionV1;
 import io.reactivex.Single;
 
+/**
+ * Handles messages for Worldview document object type definition
+ */
 public class WorldviewDocumentObjectTypeHandlerV1 implements
         TLDeciderMessageHandlerRxV2<SingleMessage<OpensearchManagerDocumentObjectTypeDefinitionV1>> {
+
+    /**
+     * To trigger the document object type flow
+     *
+     * @param dnpContextRx              dnpContextRx
+     * @param tlJsonObjectSingleMessage the incoming message
+     * @return a Single of TLDeciderReturnV2
+     */
     @Override
     public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx,
                                                     SingleMessage<OpensearchManagerDocumentObjectTypeDefinitionV1>

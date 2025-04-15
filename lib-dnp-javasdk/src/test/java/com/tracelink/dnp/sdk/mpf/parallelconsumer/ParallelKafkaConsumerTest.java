@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -51,8 +52,10 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -86,12 +89,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.doAnswer;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.spy;
 import static org.powermock.api.mockito.PowerMockito.verifyPrivate;
-import static org.powermock.api.mockito.PowerMockito.when;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @RunWith(PowerMockRunner.class)
@@ -99,7 +102,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({ParallelKafkaConsumer.class, MPFConfigRetriever.class, PropertiesUtils.class, MPFRedisClient.class,
-        TLLauncher.class, LivenessManager.class, MPFKafkaConsumer.class, Instant.class})
+        TLLauncher.class, LivenessManager.class, MPFKafkaConsumer.class, Instant.class, MessageUtils.class})
 public class ParallelKafkaConsumerTest {
 
     private static final int CONSUMER_POLL_INTERVAL_MS = 2000;
@@ -111,6 +114,7 @@ public class ParallelKafkaConsumerTest {
     private MPFKafkaClient mpfKafkaClient;
     private MPFRedisClient mpfRedisClient;
     private Vertx vertx;
+    private Clock clock;
     private ActionFetchAppMessageInfoMessagePipelineTypeDef config;
     private ArgumentCaptor<TLKafkaConsumerConfig> configCaptor;
     private ArgumentCaptor<Set<String>> topicsCaptor;
@@ -143,8 +147,11 @@ public class ParallelKafkaConsumerTest {
 
     @Before
     public void beforeEach() {
+        RxJavaPlugins.reset();
         configCaptor = ArgumentCaptor.forClass(TLKafkaConsumerConfig.class);
         topicsCaptor = ArgumentCaptor.forClass(Set.class);
+
+        clock = Clock.fixed(Instant.ofEpochMilli(0), ZoneId.systemDefault());
 
         healthCheckHandler = new AtomicReference<>();
         vertx = mock(Vertx.class);
@@ -188,6 +195,7 @@ public class ParallelKafkaConsumerTest {
                 messagePipeline, mpfKafkaClient, contextLogger, vertx);
         initConsumer();
         spiedParallelKafkaConsumer = spy(parallelKafkaConsumer);
+
         tp0 = new TopicPartition(TOPIC, 0);
         tp1 = new TopicPartition(TOPIC, 1);
         tp2 = new TopicPartition(TOPIC, 2);
@@ -309,18 +317,6 @@ public class ParallelKafkaConsumerTest {
     }
 
     @Test
-    public void testAssignPartitionsNoRedis() {
-        when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(false);
-        RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
-        spiedParallelKafkaConsumer.partitionsAssigned(Set.of(tp0, tp1));
-        verify(mpfKafkaClient, never()).pausePartitions(anySet());
-        verifyAcquireLock(tp0, 0);
-        verifyAcquireLock(tp1, 0);
-        verify(mpfKafkaClient, never()).seekOffsetsAndResume(eq(Set.of(tp0, tp1)));
-        verify(mpfRedisClient, never()).rxReleaseLock(anyString(), anyLong());
-    }
-
-    @Test
     public void testAssignPartitions() {
         RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
 
@@ -333,10 +329,21 @@ public class ParallelKafkaConsumerTest {
                 eq(CONSUMER_PARTITION_LOCK_THREAD_ID));
         verify(mpfRedisClient).rxReleaseLock(eq(getPartitionLockKey(tp1, config.getMessagePipelineName())),
                 eq(CONSUMER_PARTITION_LOCK_THREAD_ID));
-        // todo exceed retry acquiring lock
         // todo poll some partitions while others locked.
         // todo no redis in middle of acquiring lock
         // todo check that seek tests are sufficient.
+    }
+
+    @Test
+    public void testAssignPartitionsNoRedis() {
+        when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(false);
+        RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
+        spiedParallelKafkaConsumer.partitionsAssigned(Set.of(tp0, tp1));
+        verify(mpfKafkaClient, never()).pausePartitions(anySet());
+        verifyAcquireLock(tp0, 0);
+        verifyAcquireLock(tp1, 0);
+        verify(mpfKafkaClient, never()).seekOffsetsAndResume(eq(Set.of(tp0, tp1)));
+        verify(mpfRedisClient, never()).rxReleaseLock(anyString(), anyLong());
     }
 
     @Test
@@ -413,6 +420,60 @@ public class ParallelKafkaConsumerTest {
         // (25s) On next poll try to pause both unpaused partitions
         verify(mpfKafkaClient).poll(any(Duration.class));
         verify(mpfKafkaClient).pausePartitions(eq(Set.of(tp2, tp1)));
+    }
+
+    @Test
+    public void testAcquireAssignLockExceedProcessingTimeout() {
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+        mockStatic(Instant.class);
+        when(Instant.now()).thenAnswer(inv -> clock.instant());
+        KafkaConsumerRecords<String, String> emptyRecords = getEmptyRecords();
+        ArgumentCaptor<Handler<Long>> pollTimerCaptor = ArgumentCaptor.forClass(Handler.class);
+
+        when(mpfKafkaClient.pausePartitions(anySet()))
+                .thenReturn(Completable.error(new KafkaException("Failed to pause")));
+        when(mpfKafkaClient.pausePartitions(eq(Set.of())))
+                .thenReturn(Completable.complete());
+        when(mpfKafkaClient.poll(any(Duration.class))).thenReturn(Single.just(emptyRecords));
+        when(mpfRedisClient.rxAcquireLockWithExpiry(anyString(), anyLong(), anyLong(), anyLong()))
+                .thenReturn(Single.just(false));
+
+        spiedParallelKafkaConsumer.startPoll(true).test().awaitCount(1).assertComplete();
+        testScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
+        verify(mpfKafkaClient).poll(any(Duration.class));
+        verify(vertx).setTimer(eq(config.getParallelConsumer().getConsumerPollIntervalMs().longValue()),
+                pollTimerCaptor.capture());
+        Handler<Long> pollCallback = pollTimerCaptor.getValue();
+
+        spiedParallelKafkaConsumer.partitionsAssigned(Set.of(tp0, tp1));
+        testScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
+        verify(mpfKafkaClient).pausePartitions(eq(Set.of(tp0, tp1)));
+        verifyAcquireLock(tp0, 1);
+        verifyAcquireLock(tp1, 1);
+        verify(mpfKafkaClient, never()).seekOffsetsAndResume(eq(Set.of(tp0, tp1)));
+        verify(mpfRedisClient, never()).rxReleaseLock(anyString(), anyLong());
+
+        pollCallback.handle(1L);
+        testScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
+        // (2s) Kafka isn't polled while partitions aren't paused.
+        verify(mpfKafkaClient).poll(any(Duration.class));
+        verify(mpfKafkaClient, times(2)).pausePartitions(eq(Set.of(tp0, tp1)));
+        verifyAcquireLock(tp0, 1);
+        verifyAcquireLock(tp1, 1);
+        verify(mpfKafkaClient, never()).seekOffsetsAndResume(eq(Set.of(tp0, tp1)));
+        verify(mpfRedisClient, never()).rxReleaseLock(anyString(), anyLong());
+
+        // after exceeding processing timeout, kafka is polled even though didn't pause or acquire lock.
+        clock = Clock.offset(clock, Duration.ofMinutes(config.getParallelConsumer().getMaxMessageProcessingTimeInMins()));
+        clock = Clock.offset(clock, Duration.ofSeconds(1));
+        pollCallback.handle(1L);
+        testScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
+        verify(mpfKafkaClient, times(2)).poll(any(Duration.class));
+        verify(mpfKafkaClient, times(2)).pausePartitions(eq(Set.of(tp0, tp1)));
+        verifyAcquireLock(tp0, 1);
+        verifyAcquireLock(tp1, 1);
+        verify(mpfKafkaClient, never()).seekOffsetsAndResume(eq(Set.of(tp0, tp1)));
+        verify(mpfRedisClient, never()).rxReleaseLock(anyString(), anyLong());
     }
 
     /**

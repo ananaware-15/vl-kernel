@@ -26,6 +26,7 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
+        <lib.dnp.polyglot.version>1.14.0</lib.dnp.polyglot.version>
     </properties>
 
     <reporting>
@@ -161,7 +162,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.136.0</version>
+            <version>1.138.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -193,7 +194,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-dnp-polyglot</artifactId>
-            <version>1.13.0</version>
+            <version>${lib.dnp.polyglot.version}</version>
         </dependency>
 
         <dependency>
@@ -239,7 +240,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.41.0</version>
+            <version>1.42.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -400,7 +401,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.76.0</version>
+            <version>5.77.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -767,6 +768,33 @@
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>2.10</version>
+                <executions>
+                    <execution>
+                        <id>resource-dependencies</id>
+                        <phase>test-compile</phase>
+                        <goals>
+                            <goal>unpack</goal>
+                        </goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>com.tracelink</groupId>
+                                    <artifactId>lib-dnp-polyglot</artifactId>
+                                    <version>${lib.dnp.polyglot.version}</version>
+                                    <type>jar</type>
+                                    <overWrite>true</overWrite>
+                                    <includes>node_modules/**</includes>
+                                    <outputDirectory>${project.build.outputDirectory}/../test-classes</outputDirectory>
+                                </artifactItem>
+                            </artifactItems>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
                 <version>3.0.2</version>
                 <configuration>
@@ -856,7 +884,11 @@
                         <param>schemas/events/workflow-manager:get-transition-actions-response:v1</param>
                         <param>schemas/types/workflow-manager:transactionWorkflowWrapper:v1</param>
                         <param>schemas/types/workflow-manager:pausedMessageFlow:v2</param>
-
+                        <param>schemas/types/metadata-manager:mutateOperationResultTypeDef:v3</param>
+                        <param>schemas/types/file-import-export-manager:importFileOperationRequest:v1</param>
+                        <param>schemas/types/file-import-export-manager:exportOperationRequestMessage:v1</param>
+                        <param>schemas/types/metadata-manager:importTypeDef:v1</param>
+                        <param>schemas/types/metadata-manager:exportTypeDef:v1</param>
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-types-response:v3</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v1</param>
@@ -864,6 +896,8 @@
                         <param>schemas/events/application-manager:fetch-app-message-info-response:v6</param>
                         <param>schemas/events/file-import-export-manager:generate-presigned-url-action:v1</param>
                         <param>schemas/events/file-import-export-manager:generate-presigned-url-action-response:v1</param>
+                        <param>schemas/events/file-import-export-manager:save-fileTransferHistory:v1</param>
+                        <param>schemas/events/file-import-export-manager:save-fileTransferHistory-response:v1</param>
                         <param>schemas/types/workflow-manager:actionTransitionMessage:v1</param>
                         <param>schemas/events/workflow-manager:read-workflow-version:v1</param>
                         <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>
@@ -889,6 +923,8 @@
                         <param>schemas/types/environment-manager:mpfErrorPayload:v2</param>
                         <param>schemas/types/forwarding:outboundMpfMessage:v1</param>
                         <param>schemas/types/workflow-manager:rebuildCacheMessage:v1</param>
+                        <param>schemas/types/workflow-manager:actionRetrieveWorkflowResponse:v5</param>
+                        <param>schemas/types/workflow-manager:repopulateWorkflowRequestData:v1</param>
                         <param>schemas/types/health-monitor:moduleHealthData:v1</param>
                         <param>schemas/types/mpf-dlq-manager:indexDlqMessageTypeDef:v1</param>
                     </schemas>

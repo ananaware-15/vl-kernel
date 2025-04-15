@@ -19,8 +19,6 @@ import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.ContainerMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.redis.RedisClient;
-import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.parser.Json;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
@@ -73,7 +71,6 @@ public class MPFPayloadScanner implements TLCache {
     private static final String LOCK_PREFIX = "mpf-url-cache-";
     public static final String SMDM_REDIS_HASH_NAME = "SMDM_GET_MODEL_OBJECT_TREE";
     private static final long LOCK_TIMEOUT_MS = 10000;
-    private final RedisClient redisClient;
 
     /**
      * Get mpf paylaod scanner instance.
@@ -120,7 +117,6 @@ public class MPFPayloadScanner implements TLCache {
                 }));
         Vertx vertx = VertxUtils.getInstance().getVertx().orElseThrow();
         this.sharedData = vertx.sharedData();
-        this.redisClient = RedisClientHolder.getInstance(vertx);
         MetricRegistry metricRegistry = ContainerMetricRegistry.getInstance();
         cacheRemovalSizeCounter = metricRegistry.counter("presignedurl.cache.removals",
                 Pair.of("removal.cause", RemovalCause.SIZE.name()));
@@ -256,7 +252,8 @@ public class MPFPayloadScanner implements TLCache {
             int end = payloadSchemaName.lastIndexOf(COLON_DELIMITER);
             return payloadSchemaName.substring(0, end);
         })
-        .flatMap(formattedSchemaName -> redisClient.rxGetHashFieldValue(SMDM_REDIS_HASH_NAME, formattedSchemaName))
+        .flatMap(formattedSchemaName ->
+                MPFRedisClient.getInstance().rxGetHashFieldValue(SMDM_REDIS_HASH_NAME, formattedSchemaName))
         .flatMap(entry -> Json.decodeValue(entry, MetadataManagerGetModelObjectTreeResponseV3.class).toSingle())
         .map(response -> populateCache(payloadSchemaName, response.getAttributes()))
         .toMaybe()

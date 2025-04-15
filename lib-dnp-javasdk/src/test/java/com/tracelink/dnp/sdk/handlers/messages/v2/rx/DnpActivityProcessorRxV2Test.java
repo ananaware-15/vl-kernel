@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -33,6 +33,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLActivityReturnV2;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ApplicationManagerFetchAppMessageInfoResponseV6;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -156,6 +157,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     private Message multiRegionMessage;
     private MPFIntermediateMessageV2 multiRegionMpfIntermediateMessage;
     private EventHeaders eventHeaders;
+    private TLMessagePipeline pipeline;
     private static ModuleContext moduleContext;
     private static ContextLogger logger;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
@@ -264,7 +266,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 any(ContextLogger.class))).thenReturn(Single.just(multiRegionMessage));
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
-        TLMessagePipeline pipeline = mock(TLMessagePipeline.class);
+        pipeline = mock(TLMessagePipeline.class);
         Mockito.when(pipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
                 .withMaxMessageProcessingTimeInMins(1));
         TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
@@ -391,6 +393,38 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
                         .thenAnswer(inv -> Completable.fromAction(() -> testScheduler.advanceTimeBy(2, TimeUnit.MINUTES))
                                 .andThen(Single.fromCallable(() -> returnSuccess)));
+
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .assertError(TimeoutException.class)
+                .assertErrorMessage(String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
+                        activityMessageHandlerRx.getClass().getSimpleName()));
+        verify(activityMessageHandlerRx, times(1)).processMessage(any(), any());
+        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), KB_TO_MB_SIZE_BUCKET, true);
+        RxJavaPlugins.setIoSchedulerHandler(null);
+    }
+
+    @Test
+    public void activityParallelConsumerTimeoutTest() {
+        when(pipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                .withMaxMessageProcessingTimeInMins(5)
+                .withIsParallelConsumerEnabled(true)
+                .withParallelConsumer(new ParallelConsumer()
+                        .withMaxMessageProcessingTimeInMins(1)));
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+        moduleContext.getConfigMap().put(IS_RETRYABLE_BY_DEFAULT, true);
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId("1231231");
+        messagePayload.setName("LIBSDK");
+        message.setTotalMessageSize(mockTotalMessageSizeForTimer);
+        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2()
+                .withMessageType(ACTIVITY_RESPONSE_MESSAGE_TYPE)
+                .withResponsePayload(messagePayload);
+
+        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenAnswer(inv -> Completable.fromAction(() -> testScheduler.advanceTimeBy(2, TimeUnit.MINUTES))
+                        .andThen(Single.fromCallable(() -> returnSuccess)));
 
         dnpActivityProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)

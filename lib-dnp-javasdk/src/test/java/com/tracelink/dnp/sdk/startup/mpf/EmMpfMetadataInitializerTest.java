@@ -5,15 +5,18 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.kafka.client.admin.TLKafkaClient;
 import com.tracelink.kafka.client.admin.TLNewTopic;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -43,6 +46,7 @@ import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.STARTUP
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
 import static org.junit.Assert.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -64,7 +68,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({RedisClientHolder.class, EmMpfMetadataInitializer.class, DefaultMetricRegistry.class})
+@PrepareForTest({RedisClientHolder.class, EmMpfMetadataInitializer.class, DefaultMetricRegistry.class, MPFRedisClient.class})
 public class EmMpfMetadataInitializerTest {
     private static final ContextLogger LOGGER = UnitTestUtils.createUnitTestLogger(EmMpfMetadataInitializerTest.class);
     private static final String KAFKA_ERROR_THROWN = "Kafka error thrown";
@@ -79,7 +83,7 @@ public class EmMpfMetadataInitializerTest {
     @Mock
     private RedisClient redisClient;
 
-
+    private static MPFRedisClient mpfRedisClient;
     private static TLKafkaClient kafkaClient;
     private EmMpfMetadataInitializer emMpfMetadataInitializer;
 
@@ -94,6 +98,10 @@ public class EmMpfMetadataInitializerTest {
         kafkaClient = mock(TLKafkaClient.class);
         PowerMockito.whenNew(TLKafkaClient.class).withAnyArguments().thenReturn(kafkaClient);
         MPFTestBaseHelper.initMetricsMocks();
+
+        mpfRedisClient = mock(MPFRedisClient.class);
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFRedisClient.class, "INSTANCE", mpfRedisClient, true));
+        //PowerMockito.whenNew(MPFRedisClient.class).withNoArguments().thenReturn(mpfRedisClient);
     }
 
     @Before
@@ -138,6 +146,7 @@ public class EmMpfMetadataInitializerTest {
         verify(kafkaClient, times(2)).listAllTopicNames();
         verify(kafkaClient, times(1)).createTopics(createTopicsCaptor.capture());
         testCreateTopicParameter(createTopicsCaptor.getValue());
+        verify(mpfRedisClient).init(any(Vertx.class), any(ContextLogger.class));
     }
 
     @Test

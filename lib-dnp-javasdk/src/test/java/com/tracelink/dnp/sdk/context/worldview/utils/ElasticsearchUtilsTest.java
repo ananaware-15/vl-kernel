@@ -35,6 +35,7 @@ import org.elasticsearch.action.admin.indices.settings.get.GetSettingsRequest;
 import org.elasticsearch.action.admin.indices.settings.get.GetSettingsResponse;
 import org.elasticsearch.action.admin.indices.settings.put.UpdateSettingsRequest;
 import org.elasticsearch.action.support.master.AcknowledgedResponse;
+import org.elasticsearch.client.IndicesClient;
 import org.elasticsearch.client.Request;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.Response;
@@ -42,20 +43,20 @@ import org.elasticsearch.client.RestClient;
 import org.elasticsearch.client.RestHighLevelClient;
 import org.elasticsearch.client.indices.GetIndexTemplatesRequest;
 import org.elasticsearch.client.indices.GetIndexTemplatesResponse;
+import org.elasticsearch.client.indices.IndexTemplateMetadata;
 import org.elasticsearch.client.indices.IndexTemplatesExistRequest;
 import org.elasticsearch.client.indices.PutIndexTemplateRequest;
 import org.elasticsearch.client.indices.PutMappingRequest;
+import org.elasticsearch.cluster.metadata.AliasMetadata;
+import org.elasticsearch.common.collect.ImmutableOpenMap;
 import org.elasticsearch.common.settings.Settings;
 import org.elasticsearch.common.xcontent.XContentType;
 import org.elasticsearch.rest.RestStatus;
-import org.hamcrest.core.IsInstanceOf;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
-import org.junit.Rule;
 import org.junit.Test;
-import org.junit.rules.ExpectedException;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.mockito.BDDMockito;
 import org.mockito.Mockito;
 import org.mockito.Spy;
@@ -69,6 +70,7 @@ import org.testcontainers.elasticsearch.ElasticsearchContainer;
 import java.io.IOException;
 import java.util.List;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -84,6 +86,8 @@ import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.verify;
+import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
 
@@ -91,7 +95,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
-        ElasticsearchUtils.class, RestHighLevelClient.class, SubTypeUtils.class})
+        ElasticsearchUtils.class, RestHighLevelClient.class, SubTypeUtils.class, IndicesClient.class})
 public class ElasticsearchUtilsTest {
 
     @Spy
@@ -230,6 +234,52 @@ public class ElasticsearchUtilsTest {
             assert(exception.getMessage().contains("Cannot initialize Elasticsearch mappings"));
             throw exception;
         }
+    }
+
+    /***
+     * This unit test ensures that any settings passed to updateTemplate method will be merged with the existing template settings
+     * and then persisted to opensearch via putTemplate.
+     * @throws IOException
+     */
+    @Test
+    public void test_updateTemplate_ensureThatSettingsPassedToMethodAreMergedWithExistingSettings() throws IOException {
+        IndexTemplateMetadata writeOnceMockTemplate = mock(IndexTemplateMetadata.class);
+        when(writeOnceMockTemplate.name())
+                .thenReturn("write_once_template");
+        when(writeOnceMockTemplate.settings())
+                .thenReturn(Settings.builder().put("replica", 1).build());
+
+        ImmutableOpenMap.Builder<String, AliasMetadata> aliasMetadataBuilder = ImmutableOpenMap.builder();
+        aliasMetadataBuilder.put("write_once_read", AliasMetadata.builder("{}").build());
+        when(writeOnceMockTemplate.aliases())
+                .thenReturn(aliasMetadataBuilder.build());
+
+        GetIndexTemplatesResponse mockResponse = mock(GetIndexTemplatesResponse.class);
+        when(mockResponse.getIndexTemplates()).thenReturn(List.of(writeOnceMockTemplate));
+
+
+        RestHighLevelClient mockedRestHighLevelClient = PowerMockito.mock(RestHighLevelClient.class);
+        IndicesClient mockedIndicesClient = PowerMockito.mock(IndicesClient.class);
+        when(mockedRestHighLevelClient.indices()).thenReturn(mockedIndicesClient);
+        when(mockedRestHighLevelClient.indices()
+                .getIndexTemplate(any(GetIndexTemplatesRequest.class), any(RequestOptions.class)))
+                .thenReturn(mockResponse);
+        when(mockedRestHighLevelClient.indices()
+                .existsTemplate(any(IndexTemplatesExistRequest.class), any(RequestOptions.class)))
+                .thenReturn(true);
+
+        Settings additionalSettings = Settings.builder().put("new-setting", 2).build();
+
+        ElasticsearchUtils.updateTemplate(ESIndexTypeEnum.WRITE_ONCE, mockedRestHighLevelClient,
+                Map.of("field", "{index: true}"), additionalSettings, null);
+
+        ArgumentCaptor<PutIndexTemplateRequest> capturePutIndexRequest
+                = ArgumentCaptor.forClass(PutIndexTemplateRequest.class);
+        verify(mockedRestHighLevelClient.indices()).putTemplate(capturePutIndexRequest.capture(),
+                any(RequestOptions.class));
+        PutIndexTemplateRequest request = capturePutIndexRequest.getValue();
+        assertEquals("2", request.settings().get("new-setting"));
+        assertEquals("1", request.settings().get("replica"));
     }
 
     /**

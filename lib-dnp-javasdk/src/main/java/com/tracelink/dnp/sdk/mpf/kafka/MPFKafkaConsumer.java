@@ -606,7 +606,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
-                    if (th instanceof MPFReBalancingInProgressException || th instanceof CommitFailedException) {
+                    // Don't re-poll on commit failure because may not have processed all messages in current poll.
+                    if (th instanceof MPFReBalancingInProgressException) {
                         poll().subscribeOn(Schedulers.io()).subscribe();
                         return Completable.complete();
                     }

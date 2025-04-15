@@ -3,6 +3,8 @@ package com.tracelink.dnp.kernel;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
+import com.tracelink.dnp.adminutils.k8probe.startup.StartupProbeSettings;
+import com.tracelink.dnp.adminutils.k8probe.startup.StartupProbeSettingsClient;
 import com.tracelink.dnp.adminutils.mpf.MessageClientRegistry;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.adminutils.sdk.PropertiesUtils;
@@ -62,6 +64,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
 import io.vertx.reactivex.ext.healthchecks.HealthChecks;
+import io.vertx.reactivex.ext.web.RequestBody;
 import io.vertx.reactivex.ext.web.Route;
 import io.vertx.reactivex.ext.web.Router;
 import io.vertx.reactivex.ext.web.RoutingContext;
@@ -306,13 +309,63 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private void getStart(RoutingContext routingContext) {
-        int code = isStarted.get() ? 200 : 503;
-        routingContext.response().setStatusCode(code).end("");
+        Single<StartupProbeSettings> startupProbeSettingsChain;
+        if (deploymentConfig.getTldbConfig() != null) {
+            // Ask Redis whether we should enable the startup probe
+            StartupProbeSettingsClient client = new StartupProbeSettingsClient();
+            startupProbeSettingsChain = client.getSettings(kernelLogger, deploymentConfig.getDeploymentTag());
+        } else {
+            // Startup probe is enabled
+            startupProbeSettingsChain = Single.just(new StartupProbeSettings().withEnable(true));
+        }
+
+        //noinspection ResultOfMethodCallIgnored
+        startupProbeSettingsChain
+                .observeOn(Schedulers.io())
+                .map(settings -> {
+                    kernelLogger.debug("Probe settings from Redis for [{}]: {}",
+                            deploymentConfig.getDeploymentTag(), settings);
+                    // If enabled wait for startup to complete, otherwise simply return 200 OK
+                    return settings.isEnable()
+                            ? isStarted.get() ? 200 : 503
+                            : 200;
+                })
+                .onErrorResumeNext(ex -> {
+                    kernelLogger.error("Failed to get startup probe settings for "
+                            + deploymentConfig.getDeploymentTag(), ex);
+                    return Single.just(500);
+                })
+                .subscribe(code -> routingContext.response().setStatusCode(code).end(StringUtils.EMPTY));
     }
 
     private void getReady(RoutingContext routingContext) {
-        int code = isStarted.get() && ResourceCircuitBreakerMonitor.getInstance().isHealthy() ? 200 : 503;
-        routingContext.response().setStatusCode(code).end("");
+        Single<StartupProbeSettings> startupProbeSettingsChain;
+        if (deploymentConfig.getTldbConfig() != null) {
+            // Ask Redis whether we should enable the startup probe
+            StartupProbeSettingsClient client = new StartupProbeSettingsClient();
+            startupProbeSettingsChain = client.getSettings(kernelLogger, deploymentConfig.getDeploymentTag());
+        } else {
+            // Startup probe is enabled
+            startupProbeSettingsChain = Single.just(new StartupProbeSettings().withEnable(true));
+        }
+
+        //noinspection ResultOfMethodCallIgnored
+        startupProbeSettingsChain
+                .observeOn(Schedulers.io())
+                .map(settings -> {
+                    kernelLogger.debug("Probe settings from Redis for [{}]: {}",
+                            deploymentConfig.getDeploymentTag(), settings);
+                    // If enabled wait for startup to complete, otherwise simply return 200 OK
+                    return settings.isEnable()
+                            ? isStarted.get() && ResourceCircuitBreakerMonitor.getInstance().isHealthy() ? 200 : 503
+                            : 200;
+                })
+                .onErrorResumeNext(ex -> {
+                    kernelLogger.error("Failed to get startup probe settings for "
+                            + deploymentConfig.getDeploymentTag(), ex);
+                    return Single.just(500);
+                })
+                .subscribe(code -> routingContext.response().setStatusCode(code).end(StringUtils.EMPTY));
     }
 
     private void getAlive(RoutingContext routingContext) {
@@ -320,7 +373,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
         int livenessStatusCode = livenessStatus.getIsAlive() ? 200 : 503;
 
         JsonObject livenessStatusJson = new JsonObject();
-
         if (!livenessStatus.getIsAlive()) {
             livenessStatusJson.put("reasonCode", livenessStatus.getReasonCode());
         }
@@ -334,8 +386,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
     private void performShutdown(RoutingContext routingContext) {
-        TitleBanner.logAlert(kernelLogger, "Received shutdown request, stopping all modules.  Request: "
-                + routingContext.getBodyAsJson());
+        StringBuilder alert = new StringBuilder("Received shutdown request, stopping all modules.");
+        Optional.ofNullable(routingContext.body())
+                .map(RequestBody::asJsonObject)
+                .map(JsonObject::toString)
+                .ifPresent(body -> alert.append("  Request: ").append(body));
+
+        TitleBanner.logAlert(kernelLogger, alert.toString());
         isShutdown.set(true);
         TLLauncher.setShutdownInProgress();
         createUndeployWork(mapModuleToDeployIdAndIsoGroup.keySet())
@@ -433,7 +490,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
         }
     }
 
-    @SuppressWarnings("ResultOfMethodCallIgnored")
     private void reloadWVcache(RoutingContext routingContext) {
         // /reload-cache?appname=?&envname=?&dataspace=?
         final String appName = routingContext.request().getParam("appname");

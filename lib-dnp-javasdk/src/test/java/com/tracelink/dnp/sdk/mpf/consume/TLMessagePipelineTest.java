@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
@@ -333,6 +334,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         pipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry));
         pipelineManager.setContextReqs(contextReqs);
+        pipelineManager.setTLContext(mock(TLContext.class));
 
         ReceiveMessageResponse response = getMockEmptyReceiveMessageResponse();
         mpfSqsClient = mock(MPFSqsClient.class);
@@ -467,7 +469,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 .withDefaultNumberOfProcessors(25)
                 .withWorkQueuePollingDelayMs(500)
                 .withProcessorPollingDelayMs(500)
-                .withWaitCycleInterval(5000);
+                .withWaitCycleInterval(5000)
+                .withClassificationType("SIMPLE");
         messagePipelineConfig.setParallelConsumer(parallelConsumerConfig);
 
         PartitionQueueManager partitionQueueManager = mock(PartitionQueueManager.class);
@@ -502,7 +505,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
          pipeline.start().test().awaitCount(1).assertNoErrors();
 
         verify(parallelKafkaConsumer).init();
-        verify(offsetManager).init(any(Runnable.class));
+        verify(offsetManager).init();
         verify(processingManager, never()).shutdown();
         verify(workQueueManager, never()).clearQueues();
         verify(partitionQueueManager, never()).clearQueues();

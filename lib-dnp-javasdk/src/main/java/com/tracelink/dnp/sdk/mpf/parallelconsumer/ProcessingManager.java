@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
@@ -298,7 +299,16 @@ public class ProcessingManager {
         ExponentialRetryRx backoff = getPartitionLockRetryBackoff();
         return Single.defer(() -> MPFRedisClient.getInstance().rxAcquireLockWithExpiry(
                 getPartitionLockKey(partition, consumerGroupName), 0L,
-                        partitionLockTimeoutMs + LOCK_EXPIRY_BUFFER_MS, PROCESSOR_PARTITION_LOCK_THREAD_ID))
+                        partitionLockTimeoutMs + LOCK_EXPIRY_BUFFER_MS, PROCESSOR_PARTITION_LOCK_THREAD_ID)
+                        .flatMap(lockAcquired -> {
+                            if (lockAcquired) {
+                                return Single.just(true);
+                            } else {
+                                // Use same exponential backoff to retry acquiring lock.
+                                return Single.error(new RetryableException("Failed to acquire lock for partition "
+                                        + partition + ". Retrying..."));
+                            }
+                        }))
                 .retryWhen(backoff)
                 .onErrorReturn(err -> {
                     logger.error("Error acquiring lock for revoked partition " + partition, err);

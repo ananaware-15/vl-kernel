@@ -341,6 +341,10 @@ public class ProcessingManagerTest {
                 anyLong(), anyLong(), anyLong()))
                 .thenReturn(Single.error(new RedisTimeoutException("Error connecting to Redis")));
 
+        when(mpfRedisClient.rxAcquireLockWithExpiry(eq(getPartitionLockKey(tp1, consumerGroupName)),
+                anyLong(), anyLong(), anyLong()))
+                .thenReturn(Single.just(false));
+
         // Invoke processRecord method
         Completable result = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord);
         Completable result2 = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord2);
@@ -348,16 +352,13 @@ public class ProcessingManagerTest {
         processingManager.partitionsRevoked(Set.of(tp0, tp1));
         testScheduler.advanceTimeBy(5, TimeUnit.SECONDS);
         verifyAcquireLock(tp0, 4);
-        verifyAcquireLock(tp1, 1);
+        verifyAcquireLock(tp1, 4);
         // Verify that the TopicPartition was added to locked partition map
         Map<TopicPartition, Integer> partitionRefreshMap =
                 Whitebox.getInternalState(processingManager, "revokedPartitionRefreshCountMap");
-        assertEquals(1, partitionRefreshMap.size());
-        assertNull(partitionRefreshMap.get(tp0));
-        assertEquals(0, partitionRefreshMap.get(tp1).longValue());
+        assertTrue(partitionRefreshMap.isEmpty());
 
         result.doOnComplete(() -> {
-            assertTrue(partitionRefreshMap.containsKey(tp1));
             verify(offsetManager).onCompletedProcessing(mockRecord);
             verify(workQueueManager).onCompletedProcessing(mockRecord);
         }).test().awaitCount(1).assertNoErrors();

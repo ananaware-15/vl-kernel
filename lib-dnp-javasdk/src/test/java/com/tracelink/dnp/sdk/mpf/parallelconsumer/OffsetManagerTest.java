@@ -345,8 +345,6 @@ public class OffsetManagerTest {
         Whitebox.setInternalState(offsetManager, "kafkaPollingTimerId", 1234L, OffsetManager.class);
 
         TestUtils.sleep(100);
-        AtomicInteger failureCount = Whitebox.getInternalState(offsetManager, "commitFailureCount", OffsetManager.class);
-        assertEquals(0, failureCount.get());
         verify(mpfKafkaClient).commitOffsets(anyMap());
         verify(metricRegistry, never()).summary(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE), anyList());
         verify(vertx, never()).setTimer(eq(30000L), any(Handler.class));

@@ -289,7 +289,7 @@ public class TLMessagePipeline {
         return startHealthCheckTimer()
                 .andThen(Completable.defer(parallelKafkaConsumer::init))
                 .doOnComplete(() -> {
-                    offsetManager.init(parallelKafkaConsumer::markConsumerForRestart);
+                    offsetManager.init();
                     getLogger().info("Successfully started message pipeline with parallel consumer");
                 });
     }

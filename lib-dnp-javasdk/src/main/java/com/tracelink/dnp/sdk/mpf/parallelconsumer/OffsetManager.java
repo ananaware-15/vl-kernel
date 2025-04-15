@@ -68,15 +68,10 @@ public class OffsetManager {
     private final AtomicBoolean isStarted = new AtomicBoolean(false);
     private final AtomicBoolean kafkaTimerIsSet = new AtomicBoolean(false);
     private final AtomicBoolean redisTimerIsSet = new AtomicBoolean(false);
-    private final AtomicBoolean isConsumerRestarting = new AtomicBoolean(false);
     private final Set<TopicPartition> revokedPartitions = new ConcurrentHashSet<>();
-    private static final int COMMIT_FAILURE_THRESHOLD = 5;
-    private final AtomicInteger commitFailureCount = new AtomicInteger(0);
-    private Runnable recreateConsumerRunnable;
     private final DefaultMetricRegistry metricRegistry;
     private final String consumerGroupName;
     private final String offsetHashKey;
-    public static final String RECREATE_CONSUMER_RUNNABLE_IS_NULL = "Recreate consumer runnable cannot be null";
     public static final String OFFSET_HASH_KEY_PREFIX = "MPF-OFFSETS:";
 
     /**
@@ -105,14 +100,8 @@ public class OffsetManager {
 
     /**
      * Initialize the OffsetManager.
-     *
-     * @param recreateConsumerRunnable Runnable to signal the consumer to be recreated
      */
-    public synchronized void init(Runnable recreateConsumerRunnable) {
-        if (Objects.isNull(recreateConsumerRunnable)) {
-            throw new IllegalArgumentException(RECREATE_CONSUMER_RUNNABLE_IS_NULL);
-        }
-        this.recreateConsumerRunnable = recreateConsumerRunnable;
+    public synchronized void init() {
         if (isStarted.compareAndSet(false, true)) {
             setKafkaCommitTimer();
             if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
@@ -315,15 +304,10 @@ public class OffsetManager {
                 logger.warn("Error occurred during kafka commit but will be ignored", err);
                 setKafkaCommitTimer();
             } else {
-                if (commitFailureCount.incrementAndGet() >= COMMIT_FAILURE_THRESHOLD) {
-                    markKafkaConsumerForRestart();
-                } else {
-                    logger.error("Error occurred during Kafka commit.", err);
-                    setKafkaCommitTimer();
-                }
+                logger.error("Error occurred during Kafka commit.", err);
+                setKafkaCommitTimer();
             }
         } else {
-            commitFailureCount.set(0);
             setKafkaCommitTimer();
         }
     }
@@ -343,17 +327,6 @@ public class OffsetManager {
     }
 
     /**
-     * Mark the Kafka consumer for restart. Set commit timer with delay to resume committing.
-     */
-    private void markKafkaConsumerForRestart() {
-        logger.warn("Commit failure threshold of {} met. Marking Kafka consumer for restart",
-                COMMIT_FAILURE_THRESHOLD);
-        recreateConsumerRunnable.run();
-        commitFailureCount.set(0);
-        setCommitTimerAfterRecreate();
-    }
-
-    /**
      * Check if partition is revoked and remove from offsetTracker if it is revoked.
      *
      * @param topicPartition TopicPartition to check
@@ -365,14 +338,6 @@ public class OffsetManager {
             offsetTracker.remove(topicPartition);
         }
         return isRevoked;
-    }
-
-    /**
-     * Set commit timer at 3x the commit interval to allow the consumer to restart before attempting to commit again
-     */
-    private void setCommitTimerAfterRecreate() {
-        isConsumerRestarting.set(true);
-        setKafkaCommitTimer(kafkaCommitIntervalMs * 3);
     }
 
     private void setKafkaCommitTimer() {
@@ -387,7 +352,6 @@ public class OffsetManager {
             logger.debug(() -> "Setting Kafka commit timer for " + intervalMs + " ms");
             kafkaPollingTimerId = vertx.setTimer(intervalMs, id -> {
                 kafkaTimerIsSet.set(false);
-                isConsumerRestarting.set(false);
                 commitToKafkaIfNeeded();
             });
         }
@@ -454,10 +418,8 @@ public class OffsetManager {
                 kafkaTimerIsSet.set(false);
             }
             logger.debug(() -> "Kafka buffer has reached size of " + kafkaBufferSize + ". Committing offsets to Kafka");
-            if (!isConsumerRestarting.get()) {
-                completables.add(commitLatestOffsetsToKafka()
-                        .doOnEvent(this::handleCompletedKafkaCommit));
-            }
+            completables.add(commitLatestOffsetsToKafka()
+                    .doOnEvent(this::handleCompletedKafkaCommit));
         }
     }
 

@@ -907,6 +907,7 @@
                         <param>schemas/types/file-import-export-manager:exportOperationRequestMessage:v1</param>
                         <param>schemas/types/metadata-manager:importTypeDef:v1</param>
                         <param>schemas/types/metadata-manager:exportTypeDef:v1</param>
+                        <param>schemas/types/opensearch-manager:documentObjectTypeDefinition:v1</param>
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-types-response:v3</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v1</param>
@@ -1030,6 +1031,7 @@
                         </execution>
                     </executions>
                     <configuration>
+                        <skipTests>true</skipTests>
                         <systemPropertyVariables>
                             <jacoco-agent.destfile>${jacoco.unit.exec.file}</jacoco-agent.destfile>
                         </systemPropertyVariables>

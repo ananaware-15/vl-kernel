@@ -39,6 +39,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLTransactionWorkflowHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.micrometer.core.instrument.Counter;
@@ -813,10 +814,24 @@ public class MPFController {
      */
     private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter) {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
+        String messageType = messageAdapter.getMessageType();
+        pipelineManager.getContextLogger().info("getMessageHandlerFQNs messageClass:{}, messageType:{}, "
+                        + "messageService:{}", messageClass,
+                messageAdapter.getMessageType(), messageAdapter.getMessageService());
         Set<String> messageServices;
         if (isTransactionWorkflowClass(messageClass) && !messageAdapter.hasCompletedTransactionWorkflow()) {
             return includePrefixForFqnForTransactionWorkflow(messageAdapter)
                     .flatMap(pair -> {
+                        Map<String, String> map = Maps.newHashMap();
+                        map.put(pair.getLeft(), pair.getRight());
+                        return Single.just(map);
+                    });
+        } else if (StringUtils.equals(messageType, GlobalConstants.MPF_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_TYPE)) {
+            pipelineManager.getContextLogger().info("MessageHandlerFQN for document object type");
+            return includePrefixForFqnForDocumentObjectType(messageAdapter)
+                    .flatMap(pair -> {
+                        pipelineManager.getContextLogger().info("document object routing: pair.left:{}, "
+                                        + "pair.right:{}", pair.getLeft(), pair.getRight());
                         Map<String, String> map = Maps.newHashMap();
                         map.put(pair.getLeft(), pair.getRight());
                         return Single.just(map);
@@ -994,6 +1009,22 @@ public class MPFController {
      * @return pair of message handler FQN (with the prefix) and owner id
      */
     protected Single<Pair<String, String>> includePrefixForFqnForTransactionWorkflow(MessageAdapter messageAdapter) {
+        String owner = messageAdapter.getContextualOwner();
+        String messageType = messageAdapter.getMessageType();
+        String messageService = messageAdapter.getMessageService();
+        return PropertiesUtils.disableRouting()
+                ? Single.just(Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageService, messageType), owner))
+                : Single.just(Pair.of(pipelineManager.getModuleContext().getMessageHandlerPrefix()
+                + StringUtils.joinWith(COLON_DELIMITER, messageService, messageType), owner));
+    }
+
+    /**
+     * Gets the prefix for a document object type message
+     *
+     * @param messageAdapter message adapter
+     * @return pair of message handler FQN (with the prefix) and owner id
+     */
+    protected Single<Pair<String, String>> includePrefixForFqnForDocumentObjectType(MessageAdapter messageAdapter) {
         String owner = messageAdapter.getContextualOwner();
         String messageType = messageAdapter.getMessageType();
         String messageService = messageAdapter.getMessageService();

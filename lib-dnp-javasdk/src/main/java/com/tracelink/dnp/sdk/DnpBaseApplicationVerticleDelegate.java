@@ -5,6 +5,7 @@ import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
@@ -337,18 +338,18 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 )
                 .onErrorResumeNext(err -> {
                     if (err instanceof MPFBadRequestException
-                            && (err.getCause() != null && err.getCause() instanceof KeyNotFoundException)) {
-                        defaultLogger.info("document object service is not found in redis. "
-                                + "service name " + serviceName
-                                + ", skipping document object handler registration for application: "
-                                + appName);
-                    } else {
-                        defaultLogger.error("Error encountered retrieving document object service from redis, "
-                                + "service name " + serviceName
-                                + ", skipping document object handler registration for application: "
-                                + appName, err);
+                            && err.getCause() instanceof KeyNotFoundException) {
+                        defaultLogger.info("Document object service not found in Redis. "
+                                        + "Service name: {}, skipping handler registration for application: {}",
+                                serviceName, appName);
+                        return Completable.complete();
                     }
-                    return Completable.complete();
+
+                    String errorMsg = String.format("Error retrieving document object service from Redis. "
+                            + "Service name: %s, application: %s", serviceName, appName);
+
+                    defaultLogger.error(errorMsg, err);
+                    return Completable.error(new InternalServerErrorException(errorMsg, err));
                 });
     }
 

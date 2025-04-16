@@ -332,9 +332,22 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         return MPFConfigRetriever.getInstance()
                 .getConfigForMessageService(serviceName)
                 .flatMapCompletable(serviceExists ->
-                        registerWorldviewDocumentObjectTypeMessageHandler(config, scanRecords, serviceName))
-                .doOnError(throwable ->
-                        defaultLogger.error("Error in registerWorldviewMessageHandlers", throwable));
+                        registerWorldviewDocumentObjectTypeMessageHandler(config, scanRecords, serviceName)
+                )
+                .onErrorResumeNext(err -> {
+                    if (!(err instanceof KeyNotFoundException)) {
+                        defaultLogger.error("Error encountered retrieving document object service from redis, "
+                                + "service name " + serviceName
+                                + ", skipping document object handler registration for application: "
+                                + appName, err);
+                    } else {
+                        defaultLogger.debug("document object service is not found in redis. "
+                                + "service name " + serviceName
+                                + ", skipping document object handler registration for application: "
+                                + appName);
+                    }
+                    return Completable.complete();
+                });
     }
 
     /**

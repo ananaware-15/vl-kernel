@@ -5,6 +5,7 @@ import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -335,16 +336,17 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         registerWorldviewDocumentObjectTypeMessageHandler(config, scanRecords, serviceName)
                 )
                 .onErrorResumeNext(err -> {
-                    if (!(err instanceof KeyNotFoundException)) {
+                    if (err instanceof MPFBadRequestException
+                            && (err.getCause() != null && err.getCause() instanceof KeyNotFoundException)) {
+                        defaultLogger.info("document object service is not found in redis. "
+                                + "service name " + serviceName
+                                + ", skipping document object handler registration for application: "
+                                + appName);
+                    } else {
                         defaultLogger.error("Error encountered retrieving document object service from redis, "
                                 + "service name " + serviceName
                                 + ", skipping document object handler registration for application: "
                                 + appName, err);
-                    } else {
-                        defaultLogger.debug("document object service is not found in redis. "
-                                + "service name " + serviceName
-                                + ", skipping document object handler registration for application: "
-                                + appName);
                     }
                     return Completable.complete();
                 });

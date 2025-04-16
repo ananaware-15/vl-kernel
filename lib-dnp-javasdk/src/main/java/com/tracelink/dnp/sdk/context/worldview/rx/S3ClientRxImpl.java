@@ -352,8 +352,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         data.setS3ModeledObjectETag("setS3ModeledObjectETag");
         data.setS3ModeledObjectKeyRelative("setS3ModeledObjectKeyRelative");
         opensearchManagerDocumentObjectTypeDefinitionV1.setData(data);
+        String appName = moduleContext.getApplicationName();
+        String serviceName = appName + ":" + appName + "-document-object-service";
         dnpContextRx.transport().messages().sendRequest("opensearch-manager:document-object-message-type:v1",
-                "s3qa-test:s3qa-test-document-object-service", opensearchManagerDocumentObjectTypeDefinitionV1)
+                        serviceName, opensearchManagerDocumentObjectTypeDefinitionV1)
                 .doOnComplete(() -> contextLogger.info("Doc Successful"))
                 .doOnError(throwable -> contextLogger.error("Doc Error", throwable))
                 .blockingGet();

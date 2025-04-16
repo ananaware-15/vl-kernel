@@ -1413,8 +1413,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         } else {
                             var creationTime = isTLS3Request
                                     ? payloadJson.getValue(CREATION_DATE_TIME) : String.valueOf(DnpUtils.utcNow());
+                            var updatedDateTime = isTLS3Request
+                                    ? payloadJson.getValue(LAST_UPDATED_DATE_TIME) : String.valueOf(DnpUtils.utcNow());
                             docMap.put(CREATION_DATE_TIME, creationTime);
                             docMap.put(CREATED_BY_USER_ID, getUserId());
+                            docMap.put(LAST_UPDATED_DATE_TIME, updatedDateTime);
                         }
                         var docId = new StringBuilder();
                         DocWriteRequest<?> req = (opType == DocWriteRequest.OpType.UPDATE)

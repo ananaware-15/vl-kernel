@@ -144,6 +144,7 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     public synchronized Completable start(MPFContextReqsCarrier contextReqs, String appName) {
+        contextLogger.info(() -> "Pipeline Manager start gets called for " + appName);
         return Single.fromCallable(() -> started.compareAndSet(false, true))
                 .flatMapCompletable(pipelineNotStarted -> {
                     if (pipelineNotStarted) {

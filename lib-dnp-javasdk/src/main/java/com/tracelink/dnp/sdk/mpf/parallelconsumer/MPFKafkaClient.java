@@ -209,6 +209,9 @@ public class MPFKafkaClient {
      * @return Single set of partitions that successfully resumed
      */
     public Single<List<TopicPartition>> seekOffsetsAndResume(Set<TopicPartition> partitions) {
+        if (CollectionUtils.isEmpty(partitions)) {
+            return Single.just(List.of());
+        }
         return getLatestOffsets(partitions)
                 .flatMap(latestOffsets -> Observable.fromIterable(latestOffsets.entrySet())
                         .flatMapSingle(entry -> kafkaConsumer.rxSeek(entry.getKey(), entry.getValue())

@@ -363,6 +363,26 @@ public class MPFKafkaClientTest {
     }
 
     @Test
+    public void testSeekAndResumeSeekEmptyPartitions() {
+        initClient();
+        mpfKafkaClient.seekOffsetsAndResume(Set.of())
+                .test()
+                .assertNoErrors()
+                .assertValue(List.of());
+        mpfKafkaClient.seekOffsetsAndResume(null)
+                .test()
+                .assertNoErrors()
+                .assertValue(List.of());
+
+        verify(kafkaConsumer, never()).rxAssignment();
+        verify(kafkaConsumer, never()).rxCommitted(any(TopicPartition.class));
+        verify(kafkaConsumer, never()).rxBeginningOffsets(any(TopicPartition.class));
+        verify(kafkaConsumer, never()).rxSeek(any(TopicPartition.class), anyLong());
+        verify(kafkaConsumer, never()).rxPaused();
+        verify(kafkaConsumer, never()).rxResume(Set.of(t1p0, t1p1, t2p0));
+    }
+
+    @Test
     public void testSeekAndResumeSeekError() {
         when(kafkaConsumer.rxSeek(any(TopicPartition.class), anyLong()))
                 .thenReturn(Completable.error(new RuntimeException("Error seeking to offset")));

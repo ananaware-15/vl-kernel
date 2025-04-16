@@ -33,6 +33,7 @@ import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.CooperativeStickyAssignor;
 
@@ -260,25 +261,30 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
      * @param assignedPartitions Assigned partitions
      */
     public void partitionsAssigned(Set<TopicPartition> assignedPartitions) {
-        if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
-            long timeNow = MessageUtils.getTimeNow();
-            assignedPartitions.forEach(partition -> lockedPartitionToAssignmentTimeMap.put(partition, timeNow));
-
-            //todo check that this isn't too early to pause
-            mpfKafkaClient.pausePartitions(assignedPartitions)
-                    .doOnComplete(() -> pausedPartitions.addAll(assignedPartitions))
-                    .onErrorComplete(err -> {
-                        logger.error("Failed to pause locked partitions " + assignedPartitions, err);
-                        return true;
-                    })
-                    .andThen(Completable.defer(this::acquirePartitionLocks))
-                    .onErrorComplete(err -> {
-                        logger.error("Failed to acquire partition locks and seek to latest committed offset.", err);
-                        return true;
-                    })
-                    .doOnComplete(this::startTimerToAcquirePartitionLocks)
-                    .subscribeOn(Schedulers.io()).subscribe();
+        if (CollectionUtils.isEmpty(assignedPartitions)
+                || !MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
+            return;
         }
+        long timeNow = MessageUtils.getTimeNow();
+        assignedPartitions.forEach(partition -> lockedPartitionToAssignmentTimeMap.put(partition, timeNow));
+
+        //todo check that this isn't too early to pause
+        mpfKafkaClient.pausePartitions(assignedPartitions)
+                .doOnComplete(() -> {
+                    logger.debug(() -> "Successfully paused locked partitions " + assignedPartitions);
+                    pausedPartitions.addAll(assignedPartitions);
+                })
+                .onErrorComplete(err -> {
+                    logger.error("Failed to pause locked partitions " + assignedPartitions, err);
+                    return true;
+                })
+                .andThen(Completable.defer(this::acquirePartitionLocks))
+                .onErrorComplete(err -> {
+                    logger.error("Failed to acquire partition locks and seek to latest committed offset.", err);
+                    return true;
+                })
+                .doOnComplete(this::startTimerToAcquirePartitionLocks)
+                .subscribeOn(Schedulers.io()).subscribe();
     }
 
     /**
@@ -318,20 +324,12 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                 .filter(Pair::getRight)
                 .map(Pair::getLeft)
                 .toList()
-                .flatMapCompletable(partitionsToResume -> {
-                    Map<TopicPartition, Long> removedPartitionAssignmentEntries = new ConcurrentHashMap<>();
-                    partitionsToResume.forEach(partition -> removedPartitionAssignmentEntries.put(partition,
-                            lockedPartitionToAssignmentTimeMap.remove(partition)));
-                    return mpfKafkaClient.seekOffsetsAndResume(Set.copyOf(partitionsToResume))
-                            .doOnSuccess(successfulPartitions -> {
-                                successfulPartitions.forEach(pausedPartitions::remove);
-                                partitionsToResume.stream()
-                                        .filter(partition -> !successfulPartitions.contains(partition))
-                                        .forEach(partition -> lockedPartitionToAssignmentTimeMap.put(partition,
-                                                removedPartitionAssignmentEntries.get(partition)));
-                                removedPartitionAssignmentEntries.clear();
-                            }).flatMapCompletable(ign -> releasePartitionLocks(partitionsToResume));
-                });
+                .flatMapCompletable(partitionsToResume ->
+                        mpfKafkaClient.seekOffsetsAndResume(Set.copyOf(partitionsToResume))
+                                .doOnSuccess(successfulPartitions -> successfulPartitions.forEach(partition -> {
+                                    pausedPartitions.remove(partition);
+                                    lockedPartitionToAssignmentTimeMap.remove(partition);
+                                })).flatMapCompletable(ign -> releasePartitionLocks(partitionsToResume)));
     }
 
     /**

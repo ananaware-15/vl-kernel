@@ -1388,6 +1388,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             if (isTLS3Request) {
                                 docMap.put(LAST_UPDATED_DATE_TIME, payloadJson
                                         .getValue(LAST_UPDATED_DATE_TIME));
+                                if (payloadJson.containsKey(CREATION_DATE_TIME)) {
+                                    docMap.put(CREATION_DATE_TIME, payloadJson.getValue(CREATION_DATE_TIME));
+                                } else if (oldDoc.containsKey(CREATION_DATE_TIME)) {
+                                    docMap.put(CREATION_DATE_TIME, oldDoc.get(CREATION_DATE_TIME));
+                                }
                                 docMap.put(CREATION_DATE_TIME, payloadJson
                                         .getValue(CREATION_DATE_TIME));
                             } else {

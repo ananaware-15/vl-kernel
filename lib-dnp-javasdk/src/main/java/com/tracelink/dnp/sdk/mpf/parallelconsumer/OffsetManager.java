@@ -531,9 +531,11 @@ public class OffsetManager {
                                 logger.info("Updating in-memory offset for partition {} to {}", partition,
                                         redisOffset);
                                 latestOffsets.put(partition, redisOffset);
+                                int offsetDifference = (int) (redisOffset - latestInMemOffset);
                                 offsetTracker.put(partition, redisOffset);
                                 kafkaBufferSizePerPartition.computeIfAbsent(partition, ign -> new AtomicInteger(0))
-                                        .incrementAndGet();
+                                        .addAndGet(offsetDifference);
+                                kafkaMessageBufferSize.addAndGet(offsetDifference);
                             }
                         } catch (NumberFormatException nfe) {
                             logger.warn("Invalid offset returned from redis for message pipeline: " + offsetHashKey

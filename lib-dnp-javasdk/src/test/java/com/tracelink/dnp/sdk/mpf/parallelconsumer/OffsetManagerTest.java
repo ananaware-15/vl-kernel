@@ -753,18 +753,30 @@ public class OffsetManagerTest {
         for (int i = 1; i <= 10; i++) {
             offsetManager.onCompletedProcessing(getConsumerRecord(topicName, i % 2, i));
         }
+        TopicPartition tp0 = new TopicPartition(topicName, 0);
+        TopicPartition tp1 = new TopicPartition(topicName, 1);
+        AtomicInteger kafkaMessageBufferSize = Whitebox.getInternalState(offsetManager, "kafkaMessageBufferSize", OffsetManager.class);
+        Map<TopicPartition, AtomicInteger> kafkaBufferSizePerPartition = Whitebox.getInternalState(offsetManager, "kafkaBufferSizePerPartition", OffsetManager.class);
+        assertEquals(10, kafkaMessageBufferSize.get());
+        assertEquals(5, kafkaBufferSizePerPartition.get(tp0).get());
+        assertEquals(5, kafkaBufferSizePerPartition.get(tp1).get());
 
         offsetManager.getLatestOffsets(assignedPartitions)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
-                .assertValue(val -> 11L == val.get(new TopicPartition(topicName, 0)))
-                .assertValue(val -> 20L == val.get(new TopicPartition(topicName, 1)));
+                .assertValue(val -> 11L == val.get(tp0))
+                .assertValue(val -> 20L == val.get(tp1));
 
         verify(mpfRedisClient).rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), fieldKeyCaptor.capture());
         List<String> fieldKeys = fieldKeyCaptor.getValue();
         assertTrue(fieldKeys.contains(topicName + ":0"));
         assertTrue(fieldKeys.contains(topicName + ":1"));
+        assertEquals(20, kafkaMessageBufferSize.get());
+        // 11 - 11 = 0
+        assertEquals(5, kafkaBufferSizePerPartition.get(tp0).get());
+        // 20 - 10 = 10
+        assertEquals(15, kafkaBufferSizePerPartition.get(tp1).get());
     }
 
     @Test

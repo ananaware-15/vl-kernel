@@ -27,6 +27,8 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
@@ -65,6 +67,7 @@ import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.rule.validator.FileStatus;
+import com.tracelink.wv.utils.util.Guid;
 import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import com.tracelink.wvcache.rx.impl.MemCacheKey;
@@ -341,39 +344,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         if (isEmpty(keyRelative)) {
             return Maybe.error(emptyKeyRelativeException());
         }
-
-//        WorldviewDocumentObjectProcessor worldviewDocumentObjectProcessor =
-//                new WorldviewDocumentObjectProcessor(dnpContextRx);
-//        String input = "\"12f592eb683e7aa9f9734ef5a58da435\"";
-//        String actual = "";
-//        try {
-//            actual = objectMapper.readValue(input, String.class);
-//        } catch (JsonProcessingException e) {
-//            throw new RuntimeException(e);
-//        }
-//        worldviewDocumentObjectProcessor.process(s3TypeEnum, "rpastagiya/test/s3FielRef1.pdf",
-//                        keyRelative, actual)
-//                .doOnComplete(() -> contextLogger.info("Process executed successfully"))
-//                .subscribe();
-
-        // Service name should be fetched dynamically based on application
-        OpensearchManagerDocumentObjectTypeDefinitionV1 opensearchManagerDocumentObjectTypeDefinitionV1 =
-                new OpensearchManagerDocumentObjectTypeDefinitionV1();
-        opensearchManagerDocumentObjectTypeDefinitionV1.setId("DummyId");
-        com.tracelink.dnp.pojos.opensearchmanager.documentobjecttypedefinitionv1.Data data =
-                new com.tracelink.dnp.pojos.opensearchmanager.documentobjecttypedefinitionv1.Data();
-        data.setS3BucketType("setS3BucketType");
-        data.setS3DocumentKeyRelative("setS3DocumentKeyRelative");
-        data.setS3ModeledObjectETag("setS3ModeledObjectETag");
-        data.setS3ModeledObjectKeyRelative("setS3ModeledObjectKeyRelative");
-        opensearchManagerDocumentObjectTypeDefinitionV1.setData(data);
-        String appName = moduleContext.getApplicationName();
-        String serviceName = appName + ":" + appName + "-document-object-service";
-        dnpContextRx.transport().messages().sendRequest("opensearch-manager:document-object-message-type:v1",
-                        serviceName, opensearchManagerDocumentObjectTypeDefinitionV1)
-                .doOnComplete(() -> contextLogger.info("Doc Successful"))
-                .doOnError(throwable -> contextLogger.error("Doc Error", throwable))
-                .blockingGet();
 
         String versionId = getVersionId(s3TypeEnum, s3Options);
 
@@ -3427,27 +3397,38 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return elasticsearchClientRxImpl;
     }
 
-    private void sendRequestToDeciderHandler(S3TypeEnum s3TypeEnum, String s3DocKeyRelative,
-                                             String s3ObjectKeyRelative, String s3ETag) throws InterruptedException {
-        // Logic to send request to decider handler goes here
-        executorService.submit(() -> {
-                    contextLogger.info("Called sendRequestToDeciderHandler s3TypeEnum:{},s3DocKeyRelative:{}, "
-                                    + "s3ObjectKeyRelative:{}, s3ETag:{}  ", s3TypeEnum, s3DocKeyRelative,
-                            s3ObjectKeyRelative, s3ETag);
-                    WorldviewDocumentObjectProcessor worldviewDocumentObjectProcessor =
-                            new WorldviewDocumentObjectProcessor(dnpContextRx);
-                    String s3ETagActual = "";
-                    try {
-                        s3ETagActual = objectMapper.readValue(s3ETag, String.class);
-                    } catch (JsonProcessingException e) {
-                        throw new RuntimeException(e);
-                    }
-                    worldviewDocumentObjectProcessor.process(s3TypeEnum, s3DocKeyRelative,
-                                    s3ObjectKeyRelative, s3ETagActual)
-                            .doOnComplete(() -> contextLogger.info("Decider Process executed successfully"))
-                            .subscribe();
-                }
-        );
+    private Completable sendRequestToDeciderHandler(S3TypeEnum s3TypeEnum, String s3DocKeyRelative,
+                                                    String s3ObjectKeyRelative, String s3ETag) {
+
+        return Single.fromCallable(() -> objectMapper.readValue(s3ETag, String.class))
+                .map(s3ETagActual -> {
+                    // Build Data
+                    com.tracelink.dnp.pojos.opensearchmanager.documentobjecttypedefinitionv1.Data data =
+                            new com.tracelink.dnp.pojos.opensearchmanager.documentobjecttypedefinitionv1.Data();
+                    data.setS3BucketType(s3TypeEnum.toString());
+                    data.setS3DocumentKeyRelative(s3DocKeyRelative);
+                    data.setS3ModeledObjectETag(s3ETag);
+                    data.setS3ModeledObjectKeyRelative(s3ObjectKeyRelative);
+
+                    // Build Top-level Object
+                    OpensearchManagerDocumentObjectTypeDefinitionV1 message =
+                            new OpensearchManagerDocumentObjectTypeDefinitionV1();
+                    message.setId(Guid.type1());
+                    message.setData(data);
+                    return message;
+                })
+                .flatMapCompletable(message -> {
+                    String appName = moduleContext.getApplicationName();
+                    String serviceName = appName + ":" + appName + "-document-object-service";
+
+                    return dnpContextRx.transport().messages()
+                            .sendRequest("opensearch-manager:document-object-message-type:v1",
+                                    serviceName, message, new MessageOptions().withPartitionGroupConfiguration(
+                                            new PartitionGroupConfiguration().withPartitionKey(s3ObjectKeyRelative)));
+                })
+                .doOnComplete(() -> contextLogger.info("document object message successfully published."))
+                .doOnError(throwable ->
+                        contextLogger.error("Error while publishing the document object message.", throwable));
     }
 
     /**

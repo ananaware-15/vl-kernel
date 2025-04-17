@@ -3281,8 +3281,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                 jsonObject, res)
                                                 //point 7 decider request
                                                 .flatMap(result -> {
+                                                    contextLogger.info("Calling decider message for doc message");
                                                     sendRequestToDeciderHandler(s3TypeEnum, s3ObjectReferenceInRequest,
-                                                            keyRelative, res.eTag());
+                                                            keyRelative, res.eTag()).blockingGet();
                                                     return Single.just(result);
                                                 });
                                     }).doOnError(err -> contextLogger.error("Error while inserting data"
@@ -3420,7 +3421,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .flatMapCompletable(message -> {
                     String appName = moduleContext.getApplicationName();
                     String serviceName = appName + ":" + appName + "-document-object-service";
-
+                    contextLogger.info("sendRequestToDeciderHandler log 1");
                     return dnpContextRx.transport().messages()
                             .sendRequest("opensearch-manager:document-object-message-type:v1",
                                     serviceName, message, new MessageOptions().withPartitionGroupConfiguration(

@@ -348,9 +348,9 @@ public class ProcessingManagerTest {
 
         processingManager.partitionsRevoked(Set.of(tp0, tp1));
         testScheduler.advanceTimeBy(5, TimeUnit.SECONDS);
-        verifyAcquireLock(tp0, 4);
-        verifyAcquireLock(tp1, 4);
-        // Verify that the TopicPartition was added to locked partition map
+        verifyAcquireLock(tp0, 1);
+        verifyAcquireLock(tp1, 1);
+        // Verify that the TopicPartitions were not added to locked partition map
         Map<TopicPartition, Integer> partitionRefreshMap =
                 Whitebox.getInternalState(processingManager, "revokedPartitionRefreshCountMap");
         assertTrue(partitionRefreshMap.isEmpty());
@@ -417,7 +417,7 @@ public class ProcessingManagerTest {
         // Add more buffer to allow retries to complete
         testScheduler.advanceTimeBy(parallelConsumerConfig.getRedisPartitionLockTimeoutMs() + 5000, TimeUnit.MILLISECONDS);
         verifyAcquireLock(tp0, 2);
-        verifyAcquireLock(tp1, 6);
+        verifyAcquireLock(tp1, 3);
         verifyAcquireLock(tp2, 2);
         assertFalse(partitionRefreshMap.containsKey(tp0));
         assertFalse(partitionRefreshMap.containsKey(tp1));
@@ -427,7 +427,7 @@ public class ProcessingManagerTest {
 
         testScheduler.advanceTimeBy(parallelConsumerConfig.getRedisPartitionLockTimeoutMs() + 1000, TimeUnit.MILLISECONDS);
         verifyAcquireLock(tp0, 2);
-        verifyAcquireLock(tp1, 6);
+        verifyAcquireLock(tp1, 3);
         verifyAcquireLock(tp2, 3);
         assertEquals(2, partitionRefreshMap.get(tp2).longValue());
 
@@ -441,14 +441,14 @@ public class ProcessingManagerTest {
         // tp2 has reached maxRefreshCount of 3 (120/30 - 1), so is removed from refresh map
         testScheduler.advanceTimeBy(parallelConsumerConfig.getRedisPartitionLockTimeoutMs(), TimeUnit.MILLISECONDS);
         verifyAcquireLock(tp0, 2);
-        verifyAcquireLock(tp1, 6);
+        verifyAcquireLock(tp1, 3);
         verifyAcquireLock(tp2, 4);
         assertTrue(partitionRefreshMap.isEmpty());
 
         // Max refresh count was exceeded, so lock is not acquired again for tp2
         testScheduler.advanceTimeBy(parallelConsumerConfig.getRedisPartitionLockTimeoutMs(), TimeUnit.MILLISECONDS);
         verifyAcquireLock(tp0, 2);
-        verifyAcquireLock(tp1, 6);
+        verifyAcquireLock(tp1, 3);
         verifyAcquireLock(tp2, 4);
         assertTrue(partitionRefreshMap.isEmpty());
 

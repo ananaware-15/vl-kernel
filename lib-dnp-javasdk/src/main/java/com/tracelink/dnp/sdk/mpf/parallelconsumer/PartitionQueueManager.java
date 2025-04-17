@@ -47,6 +47,7 @@ public class PartitionQueueManager {
             new ConcurrentHashMap<>();
     // Map of kafka topics to map of start indexes to partition group name
     private final Map<String, TreeMap<Integer, String>> topicPartitionGroupNameMap = new HashMap<>();
+    private final Map<TopicPartition, Long> partitionToLatestOffset = new ConcurrentHashMap<>();
     private final int maxSize;
     private final int queueResumeThreshold;
     private final String consumerGroupName;
@@ -169,6 +170,7 @@ public class PartitionQueueManager {
      * @param offset    Offset to seek to
      */
     private void seekToLatestOffset(TopicPartition partition, Long offset) {
+        partitionToLatestOffset.put(partition, offset);
         ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>> queue = partitionToQueue.get(partition);
         if (Objects.isNull(queue)) {
             logger.warn("Attempted to seek for unassigned partition queue: {}", partition);
@@ -194,7 +196,10 @@ public class PartitionQueueManager {
      * @param revokedPartitions Partitions to remove queues for
      */
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
-        revokedPartitions.forEach(partitionToQueue::remove);
+        revokedPartitions.forEach(partition -> {
+            partitionToQueue.remove(partition);
+            partitionToLatestOffset.remove(partition);
+        });
     }
 
     /**
@@ -209,6 +214,13 @@ public class PartitionQueueManager {
         ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>> queue = partitionToQueue.get(topicPartition);
         if (Objects.isNull(queue)) {
             logger.warn("Attempted to add record to unassigned partition queue: {}", topicPartition);
+            return Optional.empty();
+        }
+        long latestCommittedOffset = partitionToLatestOffset.getOrDefault(topicPartition, 0L);
+        if (record.offset() < latestCommittedOffset) {
+            logger.warn("Attempted to add record to partition queue {} for offset {}, but the latest "
+                    + "committed offset is {}, skipping this record",
+                    topicPartition, record.offset(), latestCommittedOffset);
             return Optional.empty();
         }
         queue.add(record);

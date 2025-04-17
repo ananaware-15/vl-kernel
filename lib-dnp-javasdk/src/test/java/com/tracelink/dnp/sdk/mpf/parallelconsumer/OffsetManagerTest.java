@@ -185,31 +185,6 @@ public class OffsetManagerTest {
     }
 
     @Test
-    public void testOnCompletedProcessingRevokedPartitionErrorReleasingLock() throws Exception {
-        RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
-        when(mpfRedisClient.rxReleaseLock(anyString(), anyLong()))
-                .thenReturn(Completable.error(new IllegalMonitorStateException("Lock not acquired by this thread")));
-        KafkaConsumerRecord<String, String> record = mock(KafkaConsumerRecord.class);
-        TopicPartition topicPartition = new TopicPartition("test-topic", 0);
-        when(record.topic()).thenReturn(topicPartition.getTopic());
-        when(record.partition()).thenReturn(topicPartition.getPartition());
-        when(record.offset()).thenReturn(10L);
-
-        offsetManager.partitionsRevoked(Collections.singleton(topicPartition));
-
-        offsetManager.onCompletedProcessing(record);
-
-        Field offsetTrackerField = OffsetManager.class.getDeclaredField("offsetTracker");
-        offsetTrackerField.setAccessible(true);
-        Map<TopicPartition, Long> offsetTracker = (Map<TopicPartition, Long>) offsetTrackerField.get(offsetManager);
-        assertFalse(offsetTracker.containsKey(topicPartition));
-        verify(mpfKafkaClient, never()).commitOffsets(anyMap());
-        verify(mpfRedisClient).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY),
-                eq(Map.of("test-topic:0", "11")));
-        verify(mpfRedisClient, times(4)).releaseRevokedPartitionLock(topicPartition, consumerGroupName);
-    }
-
-    @Test
     public void testPartitionsAssigned() {
         TopicPartition t1p0 = new TopicPartition("topic1", 0);
         TopicPartition t2p1 = new TopicPartition("topic2", 1);

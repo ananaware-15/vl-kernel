@@ -255,6 +255,9 @@ public abstract class BaseWorkQueueManager {
             return Completable.fromAction(() -> {
                 partitionsNotProcessing.addAll(lockedPartitionToAssignmentTimeMap.keySet());
                 lockedPartitionToAssignmentTimeMap.clear();
+                if (isPartitionPollingPaused()) {
+                    pollPartitionsNotProcessing();
+                }
             });
         }
         return Observable.fromIterable(lockedPartitionToAssignmentTimeMap.keySet())

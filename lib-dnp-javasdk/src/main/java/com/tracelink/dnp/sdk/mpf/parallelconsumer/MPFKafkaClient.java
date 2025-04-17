@@ -203,40 +203,6 @@ public class MPFKafkaClient {
     }
 
     /**
-     * Get the latest offsets and seek to them to resume message consumption for specific partitions.
-     *
-     * @param partitions Set of partitions to get latest offsets for
-     * @return Single set of partitions that successfully resumed
-     */
-    public Single<List<TopicPartition>> seekOffsetsAndResume(Set<TopicPartition> partitions) {
-        if (CollectionUtils.isEmpty(partitions)) {
-            return Single.just(List.of());
-        }
-        return getLatestOffsets(partitions)
-                .flatMap(latestOffsets -> Observable.fromIterable(latestOffsets.entrySet())
-                        .flatMapSingle(entry -> kafkaConsumer.rxSeek(entry.getKey(), entry.getValue())
-                                .toSingleDefault(entry.getKey())
-                                .onErrorReturn(err -> {
-                                    logger.error("Failed to set kafka offset "
-                                            + entry.getValue() + " for partition " + entry.getKey()
-                                            + " when resuming message consumption", err);
-                                    return entry.getKey();
-                                }), true)
-                        .toList()
-                        .flatMap(partitionsToResume -> {
-                            if (CollectionUtils.isNotEmpty(partitionsToResume)) {
-                                return kafkaConsumer.rxResume(Set.copyOf(partitionsToResume))
-                                        .toSingleDefault(partitionsToResume);
-                            }
-                            return Single.just(partitionsToResume);
-                        }))
-                .onErrorReturn(err -> {
-                    logger.error("Error occurred while seeking to latest offsets and resuming", err);
-                    return List.of();
-                });
-    }
-
-    /**
      * Get the latest offsets for the given partitions.
      *
      * @param partitions Partitions to get the latest offsets for

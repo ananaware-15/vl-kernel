@@ -268,10 +268,15 @@ public abstract class BaseWorkQueueManager {
                 .toList()
                 .flatMapCompletable(acquiredPartitions ->
                         partitionQueueManager.seekToLatestOffsets(Set.copyOf(acquiredPartitions))
-                                .doOnComplete(() -> acquiredPartitions.forEach(partition -> {
-                                    lockedPartitionToAssignmentTimeMap.remove(partition);
-                                    partitionsNotProcessing.add(partition);
-                                })).andThen(Completable.defer(() -> releasePartitionLocks(acquiredPartitions))));
+                                .doOnComplete(() -> {
+                                    acquiredPartitions.forEach(partition -> {
+                                        lockedPartitionToAssignmentTimeMap.remove(partition);
+                                        partitionsNotProcessing.add(partition);
+                                    });
+                                    if (!acquiredPartitions.isEmpty() && isPartitionPollingPaused()) {
+                                        pollPartitionsNotProcessing();
+                                    }
+                                }).andThen(Completable.defer(() -> releasePartitionLocks(acquiredPartitions))));
     }
 
     /**

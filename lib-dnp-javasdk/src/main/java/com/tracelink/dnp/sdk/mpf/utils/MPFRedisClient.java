@@ -210,13 +210,15 @@ public class MPFRedisClient {
      * @param consumerGroupName Consumer group trying to acquire lock
      * @param expirationInMs    The lock's expiration time in milliseconds. After this duration,
      *                          the lock will be automatically released if not manually released.
+     * @param logger            Context logger
      * @return Boolean value. If the value is true then locking is successful
      */
     public Single<Boolean> acquireRevokedPartitionLock(TopicPartition topicPartition, String consumerGroupName,
-                                                       long expirationInMs) {
+                                                       long expirationInMs, ContextLogger logger) {
         ExponentialRetryRx backoff = getPartitionLockRetryBackoff();
         return Single.defer(() -> acquirePartitionLock(topicPartition, consumerGroupName, expirationInMs,
                 REVOKED_PARTITION_LOCK_THREAD_ID)
+                .doOnError(err -> logger.error("Error acquiring lock for revoked partition " + topicPartition, err))
                 .flatMap(lockAcquired -> {
                     if (lockAcquired) {
                         return Single.just(true);
@@ -225,7 +227,8 @@ public class MPFRedisClient {
                         return Single.error(new RetryableException("Failed to acquire lock for partition "
                                 + topicPartition + ". Retrying..."));
                     }
-                })).retryWhen(backoff);
+                })).retryWhen(backoff)
+                .onErrorReturn(err -> false);
     }
 
     /**
@@ -271,7 +274,7 @@ public class MPFRedisClient {
     }
 
     /**
-     * Release lock acquired using {@link #acquireRevokedPartitionLock(TopicPartition, String, long)}
+     * Release lock acquired using {@link #acquireRevokedPartitionLock(TopicPartition, String, long, ContextLogger)}
      *
      * @param topicPartition    Topic partition to release lock for
      * @param consumerGroupName Consumer group trying to release lock

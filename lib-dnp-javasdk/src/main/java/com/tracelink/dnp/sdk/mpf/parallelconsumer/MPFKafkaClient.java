@@ -170,19 +170,6 @@ public class MPFKafkaClient {
     }
 
     /**
-     * Pause a given set of partitions
-     *
-     * @param topicPartitions Set of partitions to pause
-     * @return Completable
-     */
-    public Completable pausePartitions(Set<TopicPartition> topicPartitions) {
-        if (CollectionUtils.isEmpty(topicPartitions)) {
-            return Completable.complete();
-        }
-        return kafkaConsumer.rxPause(topicPartitions);
-    }
-
-    /**
      * Close the kafka consumer
      *
      * @return Completable

@@ -294,11 +294,7 @@ public class ProcessingManager {
      */
     private Single<Boolean> acquirePartitionLock(TopicPartition partition) {
         return MPFRedisClient.getInstance().acquireRevokedPartitionLock(partition,
-                        consumerGroupName, partitionLockTimeoutMs + LOCK_EXPIRY_BUFFER_MS)
-                .onErrorReturn(err -> {
-                    logger.error("Error acquiring lock for revoked partition " + partition, err);
-                    return false;
-                })
+                        consumerGroupName, partitionLockTimeoutMs + LOCK_EXPIRY_BUFFER_MS, logger)
                 .doOnSuccess(lockAcquired -> {
                     if (lockAcquired) {
                         logger.debug(() -> "Acquired lock for revoked partition " + partition);

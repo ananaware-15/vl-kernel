@@ -16,25 +16,20 @@ import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
-import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
-import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.CooperativeStickyAssignor;
 
 import java.time.Duration;
@@ -46,14 +41,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager.isPodShuttingDown;
-import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.getPartitionLockKey;
-import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.getPartitionLockRetryBackoff;
 
 /**
  * Responsible for Kafka Consumer creation and polling Kafka for messages.
@@ -63,8 +55,6 @@ import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.getPa
 public class ParallelKafkaConsumer implements TLKafkaConsumer {
 
     private final Set<TopicPartition> pausedPartitions = new ConcurrentHashSet<>();
-    // Map from locked partition to when that partition was assigned to this consumer.
-    private final Map<TopicPartition, Long> lockedPartitionToAssignmentTimeMap = new ConcurrentHashMap<>();
     private final ContextLogger logger;
     private final PartitionQueueManager partitionQueueManager;
     private final ActionFetchAppMessageInfoMessagePipelineTypeDef config;
@@ -78,14 +68,11 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
     private final AtomicLong lastPollTimeEpochMs = new AtomicLong(0);
     private final long healthCheckPollIntervalMs;
     private final long healthCheckFailureThresholdMs;
-    private final long maxMessageProcessingTimeInMs;
     private static final int HEALTH_CHECK_FAILURE_COUNT_LIVENESS_THRESHOLD = 5;
     private static final int PAUSE_RESUME_FAILURE_THRESHOLD = 3;
-    private Disposable partitionLockAcquireDisposable;
     private long healthCheckTimerId;
     private long pollTimerId;
     private final Map<TopicPartition, Integer> partitionFailureCount = new ConcurrentHashMap<>();
-    static final long CONSUMER_PARTITION_LOCK_THREAD_ID = 1L;
 
     /**
      * Constructor to initialize the parallel consumer.
@@ -109,8 +96,6 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
         this.mpfKafkaClient = mpfKafkaClient;
         this.healthCheckPollIntervalMs = (long) config.getParallelConsumer().getConsumerMaxPollIntervalMs() * 2;
         this.healthCheckFailureThresholdMs = healthCheckPollIntervalMs * 3;
-        this.maxMessageProcessingTimeInMs =
-                TimeUnit.MINUTES.toMillis(config.getParallelConsumer().getMaxMessageProcessingTimeInMins());
     }
 
     /**
@@ -252,136 +237,6 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
      */
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
         revokedPartitions.forEach(pausedPartitions::remove);
-        revokedPartitions.forEach(lockedPartitionToAssignmentTimeMap::remove);
-    }
-
-    /**
-     * Add assigned partition to newlyAssignedPartition set.
-     *
-     * @param assignedPartitions Assigned partitions
-     */
-    public void partitionsAssigned(Set<TopicPartition> assignedPartitions) {
-        if (CollectionUtils.isEmpty(assignedPartitions)
-                || !MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
-            return;
-        }
-        long timeNow = MessageUtils.getTimeNow();
-        assignedPartitions.forEach(partition -> lockedPartitionToAssignmentTimeMap.put(partition, timeNow));
-
-        //todo check that this isn't too early to pause
-        mpfKafkaClient.pausePartitions(assignedPartitions)
-                .doOnComplete(() -> {
-                    logger.debug(() -> "Successfully paused locked partitions " + assignedPartitions);
-                    pausedPartitions.addAll(assignedPartitions);
-                })
-                .onErrorComplete(err -> {
-                    logger.error("Failed to pause locked partitions " + assignedPartitions, err);
-                    return true;
-                })
-                .andThen(Completable.defer(this::acquirePartitionLocks))
-                .onErrorComplete(err -> {
-                    logger.error("Failed to acquire partition locks and seek to latest committed offset.", err);
-                    return true;
-                })
-                .doOnComplete(this::startTimerToAcquirePartitionLocks)
-                .subscribeOn(Schedulers.io()).subscribe();
-    }
-
-    /**
-     * Start observable timer to acquire locks for newly assigned partitions.
-     */
-    private void startTimerToAcquirePartitionLocks() {
-        if (Objects.isNull(partitionLockAcquireDisposable) || partitionLockAcquireDisposable.isDisposed()) {
-            partitionLockAcquireDisposable = Observable.interval(
-                    parallelConsumerConfig.getRedisPartitionLockPollingIntervalMs(),
-                            TimeUnit.MILLISECONDS, Schedulers.io())
-                    .takeWhile(ign -> !isInState(ConsumerState.SHUTTING_DOWN)
-                            && !lockedPartitionToAssignmentTimeMap.isEmpty())
-                    .doOnEach(ign -> logger.debug(() -> "Acquiring locks for assigned partitions. Currently there are "
-                            + lockedPartitionToAssignmentTimeMap.size()
-                            + " assigned partitions still trying to acquire locks."))
-                    .flatMapCompletable(ign -> acquirePartitionLocks())
-                    .subscribeOn(Schedulers.io())
-                    .doOnDispose(() -> logger.debug(() -> "Stopped timer for acquiring locks for assigned partitions."))
-                    .subscribe();
-        }
-    }
-
-    /**
-     * Acquire locks for newly assigned partitions. Once acquired, seeks to latest offset and resumes.
-     * Partition must have been paused after it was assigned before we can seek and resume.
-     * Any partitions that fail to acquire their lock or seek, will be added back to the lockedPartition map to retry.
-     *
-     * @return Completable after trying to acquire lock, seek, resume, and release lock for locked and paused partitions
-     */
-    private Completable acquirePartitionLocks() {
-        if (!MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
-            return Completable.fromAction(lockedPartitionToAssignmentTimeMap::clear);
-        }
-        return Observable.fromIterable(lockedPartitionToAssignmentTimeMap.keySet())
-                .flatMapSingle(partition -> acquirePartitionLock(partition)
-                        .map(shouldSeek -> Pair.of(partition, shouldSeek)))
-                .filter(Pair::getRight)
-                .map(Pair::getLeft)
-                .toList()
-                .flatMapCompletable(partitionsToResume ->
-                        mpfKafkaClient.seekOffsetsAndResume(Set.copyOf(partitionsToResume))
-                                .doOnSuccess(successfulPartitions -> successfulPartitions.forEach(partition -> {
-                                    pausedPartitions.remove(partition);
-                                    lockedPartitionToAssignmentTimeMap.remove(partition);
-                                })).flatMapCompletable(ign -> releasePartitionLocks(partitionsToResume)));
-    }
-
-    /**
-     * Acquire lock for the given partition.
-     *
-     * @param partition Partition to acquire lock for
-     * @return True if able to acquire lock, false if unable after exhausting retries.
-     */
-    private Single<Boolean> acquirePartitionLock(TopicPartition partition) {
-        return MPFRedisClient.getInstance().rxAcquireLockWithExpiry(
-                getPartitionLockKey(partition, config.getMessagePipelineName()), 0L,
-                        parallelConsumerConfig.getRedisPartitionLockTimeoutMs(), CONSUMER_PARTITION_LOCK_THREAD_ID)
-                .onErrorReturn(err -> {
-                    logger.error("Error acquiring lock for assigned partition " + partition, err);
-                    return false;
-                }).map(lockAcquired -> {
-                    boolean shouldSeekAndResume = lockAcquired;
-                    long timeNow = MessageUtils.getTimeNow();
-                    long timeToAcquireLockMs =
-                            timeNow - lockedPartitionToAssignmentTimeMap.getOrDefault(partition, timeNow);
-                    if (lockAcquired) {
-                        logger.debug(() -> "Acquired lock for assigned partition " + partition + " after "
-                                + timeToAcquireLockMs + " ms");
-                    } else if (timeToAcquireLockMs > maxMessageProcessingTimeInMs) {
-                        logger.warn(() -> "Unable to acquire lock for assigned partition " + partition + " within "
-                                + maxMessageProcessingTimeInMs + " ms, will allow processing to start for partition.");
-                        shouldSeekAndResume = true;
-                    } else {
-                        logger.debug(() -> "Unable to acquire lock for assigned partition " + partition + " after "
-                                + timeToAcquireLockMs + " ms");
-                    }
-                    return shouldSeekAndResume;
-                });
-    }
-
-    /**
-     * Release lock for the given partitions.
-     *
-     * @param partitions Partitions to release lock for
-     * @return Completable once locks are released
-     */
-    private Completable releasePartitionLocks(List<TopicPartition> partitions) {
-        ExponentialRetryRx backoff = getPartitionLockRetryBackoff();
-        return Observable.fromIterable(partitions)
-                .flatMapCompletable(partition -> MPFRedisClient.getInstance()
-                        .rxReleaseLock(getPartitionLockKey(partition, config.getMessagePipelineName()),
-                                CONSUMER_PARTITION_LOCK_THREAD_ID)
-                        .retryWhen(backoff)
-                        .doOnComplete(() -> logger.debug(() -> "Released lock for assigned partition " + partition))
-                        .doOnError(err -> logger.warn("Error releasing lock for assigned partition " + partition, err)),
-                        true)
-                .onErrorComplete();
     }
 
     /**
@@ -393,11 +248,6 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                 .flatMapCompletable(shuttingDown -> {
                     if (shuttingDown) {
                         return Completable.complete();
-                    }
-                    Set<TopicPartition> partitionsToPause = getLockedPartitionsToPause();
-                    // Wait to poll until all locked partitions are paused to avoid skipping messages.
-                    if (!partitionsToPause.isEmpty()) {
-                        return pauseLockedPartitions(partitionsToPause);
                     }
                     return mpfKafkaClient.poll(Duration.ofMillis(parallelConsumerConfig.getConsumerPollIntervalMs()))
                             .doOnSuccess(records -> {
@@ -412,53 +262,6 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                     return true;
                 })
                 .subscribeOn(Schedulers.io()).subscribe();
-    }
-
-    /**
-     * Determine whether we should delay poll to allow locked partitions to be paused
-     *
-     * @return True if there are locked partitions still trying to pause and polling should be delayed. False otherwise.
-     */
-    private Set<TopicPartition> getLockedPartitionsToPause() {
-        if (!MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
-            return Set.of();
-        }
-        return lockedPartitionToAssignmentTimeMap.keySet().stream()
-                .filter(partition -> !pausedPartitions.contains(partition))
-                .collect(Collectors.toSet());
-    }
-
-    /**
-     * Pause any locked partitions that are not paused which have not exceeded processing timeout.
-     * Once any locked partitions are paused, poll immediately. If any errors, poll after delay.
-     *
-     * @param partitions Partitions that are locked, but not paused.
-     * @return Completable after pausing any locked partitions that are not currently paused.
-     */
-    private Completable pauseLockedPartitions(Set<TopicPartition> partitions) {
-        long timeNow = MessageUtils.getTimeNow();
-        return Observable.fromIterable(partitions)
-                .filter(partition -> {
-                    long timeSinceAssignment = timeNow - lockedPartitionToAssignmentTimeMap.getOrDefault(partition, 0L);
-                    if (timeSinceAssignment > maxMessageProcessingTimeInMs) {
-                        logger.warn("Partition {} was unable to acquire its lock or pause for {} ms. WIll allow "
-                                        + "the partition to resume consuming messages from its current offset.",
-                                partition, timeSinceAssignment);
-                        lockedPartitionToAssignmentTimeMap.remove(partition);
-                        return false;
-                    }
-                    return true;
-                }).toList()
-                 .flatMapCompletable(partitionsToPause -> mpfKafkaClient.pausePartitions(Set.copyOf(partitionsToPause))
-                         .doOnComplete(() -> {
-                             pausedPartitions.addAll(partitionsToPause);
-                             poll();
-                         })
-                         .onErrorComplete(err -> {
-                             logger.error("Failed to pause locked partitions " + partitionsToPause, err);
-                             pollWithDelay();
-                             return true;
-                         }));
     }
 
     /**
@@ -504,8 +307,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                         return Completable.complete();
                     }
                     return Observable.fromIterable(pausedPartitions)
-                            .filter(partition -> !lockedPartitionToAssignmentTimeMap.containsKey(partition)
-                                    && partitionQueueManager.canContinueQueue(partition))
+                            .filter(partitionQueueManager::canContinueQueue)
                             .flatMapCompletable(partition -> {
                                 logger.debug(() -> "Resuming partition " + partition);
                                 pausedPartitions.remove(partition);

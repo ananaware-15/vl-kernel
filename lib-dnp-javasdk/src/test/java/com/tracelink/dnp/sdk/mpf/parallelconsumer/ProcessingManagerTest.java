@@ -55,7 +55,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.LOCK_EXPIRY_BUFFER_MS;
-import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.getPartitionLockKey;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_PROCESSOR_IDLE_TIMER;
@@ -155,7 +154,7 @@ public class ProcessingManagerTest {
         mpfRedisClient = mock(MPFRedisClient.class);
         mockStatic(MPFRedisClient.class);
         when(MPFRedisClient.getInstance()).thenReturn(mpfRedisClient);
-        when(mpfRedisClient.rxAcquireLockWithExpiry(anyString(), anyLong(), anyLong(), anyLong()))
+        when(mpfRedisClient.acquireRevokedPartitionLock(any(TopicPartition.class), anyString(), anyLong()))
                 .thenReturn(Single.just(true));
 
         mpfConfigRetriever = mock(MPFConfigRetriever.class);
@@ -337,12 +336,10 @@ public class ProcessingManagerTest {
     public void testRevokePartitionsInitialErrorAcquiringLock() throws Exception {
         RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
 
-        when(mpfRedisClient.rxAcquireLockWithExpiry(eq(getPartitionLockKey(tp0, consumerGroupName)),
-                anyLong(), anyLong(), anyLong()))
+        when(mpfRedisClient.acquireRevokedPartitionLock(eq(tp0), eq(consumerGroupName), anyLong()))
                 .thenReturn(Single.error(new RedisTimeoutException("Error connecting to Redis")));
 
-        when(mpfRedisClient.rxAcquireLockWithExpiry(eq(getPartitionLockKey(tp1, consumerGroupName)),
-                anyLong(), anyLong(), anyLong()))
+        when(mpfRedisClient.acquireRevokedPartitionLock(eq(tp1), eq(consumerGroupName), anyLong()))
                 .thenReturn(Single.just(false));
 
         // Invoke processRecord method
@@ -414,7 +411,7 @@ public class ProcessingManagerTest {
             verify(workQueueManager).onCompletedProcessing(mockRecord);
         }).test().awaitCount(1).assertNoErrors();
 
-        when(mpfRedisClient.rxAcquireLockWithExpiry(eq(getPartitionLockKey(tp1, consumerGroupName)), anyLong(), anyLong(), anyLong()))
+        when(mpfRedisClient.acquireRevokedPartitionLock(eq(tp1), eq(consumerGroupName), anyLong()))
                 .thenReturn(Single.error(new RedisTimeoutException("Error connecting to Redis")));
         // Lock doesn't need to be reacquired for tp0 since processing completed. Lock would be released by offset manager
         // Add more buffer to allow retries to complete
@@ -511,10 +508,8 @@ public class ProcessingManagerTest {
      * @param times     Number of times to verify that lock has attempted to be acquired.
      */
     private void verifyAcquireLock(TopicPartition partition, int times) {
-        verify(mpfRedisClient, times(times)).rxAcquireLockWithExpiry(eq(getPartitionLockKey(partition, consumerGroupName)),
-                eq(0L),
-                eq(parallelConsumerConfig.getRedisPartitionLockTimeoutMs() + LOCK_EXPIRY_BUFFER_MS),
-                eq(ProcessingManager.PROCESSOR_PARTITION_LOCK_THREAD_ID));
+        verify(mpfRedisClient, times(times)).acquireRevokedPartitionLock(eq(partition), eq(consumerGroupName),
+                eq(parallelConsumerConfig.getRedisPartitionLockTimeoutMs() + LOCK_EXPIRY_BUFFER_MS));
     }
 
     @Test
@@ -605,13 +600,5 @@ public class ProcessingManagerTest {
         verify(workQueueManager).onThrottledProcessing(eq(record));
         verify(workQueueManager, never()).onCompletedProcessing(eq(record));
         verify(offsetManager, never()).onCompletedProcessing(eq(record));
-    }
-
-    @Test
-    public void testGetPartitionLockKey() {
-        assertEquals("MPF-PARTITION-LOCK:dummyConsumerGroup:topic.name:3",
-                getPartitionLockKey(new TopicPartition("topic.name", 3), consumerGroupName));
-        assertEquals("MPF-PARTITION-LOCK:group:other-topic.name:2",
-                getPartitionLockKey(new TopicPartition("other-topic.name", 2), "group"));
     }
 }

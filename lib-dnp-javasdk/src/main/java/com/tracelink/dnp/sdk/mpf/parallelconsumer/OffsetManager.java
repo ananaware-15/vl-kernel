@@ -11,7 +11,6 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
-import com.tracelink.dnp.utils.ExponentialRetryRx;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -35,9 +34,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.PROCESSOR_PARTITION_LOCK_THREAD_ID;
-import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.getPartitionLockKey;
-import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.getPartitionLockRetryBackoff;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_REDIS_COMMIT_SIZE;
@@ -143,11 +139,7 @@ public class OffsetManager {
      * @return Completable once lock is released
      */
     private Completable releasePartitionLock(TopicPartition partition) {
-        ExponentialRetryRx backoff = getPartitionLockRetryBackoff();
-        return Completable.defer(() ->
-                MPFRedisClient.getInstance().rxReleaseLock(getPartitionLockKey(partition, consumerGroupName),
-                        PROCESSOR_PARTITION_LOCK_THREAD_ID))
-                .retryWhen(backoff)
+        return MPFRedisClient.getInstance().releaseRevokedPartitionLock(partition, consumerGroupName)
                 .doOnComplete(() -> logger.debug(() -> "Released lock for revoked partition " + partition))
                 .doOnError(err -> logger.error("Error releasing lock for revoked partition " + partition, err));
     }

@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.SizeBasedWorkClassification;
@@ -65,6 +66,7 @@ public class SizeBasedWorkQueueManagerTest {
     private SizeBasedWorkQueueManager workQueueManager;
     private DefaultMetricRegistry metricRegistry;
     private DistributionSummary summary;
+    private ParallelConsumer parallelConsumerConfig;
 
     private static final String TOPIC_NAME = "work-queue.topic";
     private static final String SMALL_WORK_CLASS = "SMALL";
@@ -98,11 +100,15 @@ public class SizeBasedWorkQueueManagerTest {
         metricRegistry = mock(DefaultMetricRegistry.class);
         partitionQueueManager = mock(PartitionQueueManager.class);
         summary = mock(DistributionSummary.class);
+        parallelConsumerConfig = new ParallelConsumer()
+                .withWorkQueuePollingDelayMs(500)
+                .withWaitCycleInterval(500);
+
         when(metricRegistry.summary(eq(SizeBasedWorkQueueManager.class), eq(PC_WORKER_QUEUE_SIZE), anyList()))
                 .thenReturn(summary);
         workQueueManager = spy(new SizeBasedWorkQueueManager(partitionQueueManager,
                 Map.of(SMALL_WORK_CLASS, small, MEDIUM_WORK_CLASS, medium, LARGE_WORK_CLASS, large),
-                500, metricRegistry, 500, vertx,
+                parallelConsumerConfig, metricRegistry, vertx,
                 UnitTestUtils.createUnitTestLogger(SizeBasedWorkQueueManager.class)));
     }
 

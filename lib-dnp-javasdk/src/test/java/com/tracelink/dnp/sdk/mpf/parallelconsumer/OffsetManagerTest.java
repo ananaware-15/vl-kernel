@@ -27,7 +27,6 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.kafka.clients.consumer.CommitFailedException;
-import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.errors.WakeupException;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -128,7 +127,8 @@ public class OffsetManagerTest {
         PowerMockito.when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(true);
 
         when(mpfRedisClient.rxSetMultipleHashFields(anyString(), anyMap())).thenReturn(Completable.complete());
-        when(mpfRedisClient.rxReleaseLock(anyString(), anyLong())).thenReturn(Completable.complete());
+        when(mpfRedisClient.releaseRevokedPartitionLock(any(TopicPartition.class), anyString()))
+                .thenReturn(Completable.complete());
 
         vertx = mock(Vertx.class);
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(OffsetManagerTest.class));
@@ -181,8 +181,7 @@ public class OffsetManagerTest {
         verify(mpfKafkaClient, never()).commitOffsets(anyMap());
         verify(mpfRedisClient).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY),
                 eq(Map.of("test-topic:0", "11")));
-        verify(mpfRedisClient).rxReleaseLock(ProcessingManager.getPartitionLockKey(topicPartition, consumerGroupName),
-                ProcessingManager.PROCESSOR_PARTITION_LOCK_THREAD_ID);
+        verify(mpfRedisClient).releaseRevokedPartitionLock(topicPartition, consumerGroupName);
     }
 
     @Test
@@ -207,8 +206,7 @@ public class OffsetManagerTest {
         verify(mpfKafkaClient, never()).commitOffsets(anyMap());
         verify(mpfRedisClient).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY),
                 eq(Map.of("test-topic:0", "11")));
-        verify(mpfRedisClient, times(4)).rxReleaseLock(ProcessingManager.getPartitionLockKey(topicPartition, consumerGroupName),
-                ProcessingManager.PROCESSOR_PARTITION_LOCK_THREAD_ID);
+        verify(mpfRedisClient, times(4)).releaseRevokedPartitionLock(topicPartition, consumerGroupName);
     }
 
     @Test
@@ -702,10 +700,8 @@ public class OffsetManagerTest {
         assertTrue(fieldKeyValues.stream().anyMatch(map -> "102".equals(map.get("topic1:0"))));
         assertTrue(fieldKeyValues.stream().anyMatch(map -> "402".equals(map.get("topic2:1"))));
 
-        verify(mpfRedisClient).rxReleaseLock(ProcessingManager.getPartitionLockKey(t1p0, consumerGroupName),
-                ProcessingManager.PROCESSOR_PARTITION_LOCK_THREAD_ID);
-        verify(mpfRedisClient).rxReleaseLock(ProcessingManager.getPartitionLockKey(t2p1, consumerGroupName),
-                ProcessingManager.PROCESSOR_PARTITION_LOCK_THREAD_ID);
+        verify(mpfRedisClient).releaseRevokedPartitionLock(t1p0, consumerGroupName);
+        verify(mpfRedisClient).releaseRevokedPartitionLock(t2p1, consumerGroupName);
         verify(metricRegistry, times(3)).summary(any(Class.class), eq(PC_REDIS_COMMIT_SIZE), anyList());
         verify(metricRegistry).summary(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE), anyList());
         verify(summary, times(4)).record(eq(1.0d));

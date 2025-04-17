@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -49,6 +50,7 @@ public class SimpleWorkQueueManagerTest {
     private Vertx vertx;
     private DefaultMetricRegistry metricRegistry;
     private DistributionSummary summary;
+    private ParallelConsumer parallelConsumerConfig;
 
     @BeforeClass
     public static void before() {
@@ -71,10 +73,13 @@ public class SimpleWorkQueueManagerTest {
         metricRegistry = mock(DefaultMetricRegistry.class);
         partitionQueueManager = mock(PartitionQueueManager.class);
         summary = mock(DistributionSummary.class);
+        parallelConsumerConfig = new ParallelConsumer()
+                .withWaitCycleInterval(5000)
+                .withWorkQueuePollingDelayMs(500);
         when(metricRegistry.summary(eq(SimpleWorkQueueManager.class), eq(PC_WORKER_QUEUE_SIZE), anyList()))
                 .thenReturn(summary);
-        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, 500,
-                metricRegistry, 5000, vertx, UnitTestUtils.createUnitTestLogger(SimpleWorkQueueManagerTest.class));
+        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, parallelConsumerConfig,
+                metricRegistry, vertx, UnitTestUtils.createUnitTestLogger(SimpleWorkQueueManagerTest.class));
     }
 
     @Test

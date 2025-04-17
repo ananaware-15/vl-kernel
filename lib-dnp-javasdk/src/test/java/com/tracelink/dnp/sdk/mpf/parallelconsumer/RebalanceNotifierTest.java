@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -18,7 +18,7 @@ import org.junit.Test;
 import java.util.HashSet;
 import java.util.Set;
 
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Matchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
@@ -68,7 +68,6 @@ public class RebalanceNotifierTest {
         rebalanceNotifier.onPartitionsAssigned(partitions);
 
         verify(offsetManager).partitionsAssigned(eq(partitions));
-        verify(parallelKafkaConsumer).partitionsAssigned(eq(partitions));
         verify(partitionQueueManager).partitionsAssigned(eq(partitions));
         verify(workQueueManager).assignPartitions(eq(partitions));
         verify(processingManager).startProcessing(eq(processorClasses));

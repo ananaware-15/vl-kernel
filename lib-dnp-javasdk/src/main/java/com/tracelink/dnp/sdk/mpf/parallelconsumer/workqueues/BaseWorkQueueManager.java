@@ -7,17 +7,25 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import io.reactivex.Completable;
 import io.reactivex.Observable;
+import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -34,27 +42,39 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public abstract class BaseWorkQueueManager {
 
     protected final PartitionQueueManager partitionQueueManager;
+    protected final Map<TopicPartition, Long> lockedPartitionToAssignmentTimeMap = new ConcurrentHashMap<>();
     protected final Set<TopicPartition> partitionsNotProcessing = new ConcurrentHashSet<>();
     protected final Map<TopicPartition, Long> partitionToWaitCycleTimerId = new ConcurrentHashMap<>();
     protected final ContextLogger logger;
     protected final Set<WorkClassification> workClassifications;
     private final long workQueuePollingDelayMs;
     private final long waitCycleIntervalMs;
+    private final long redisLockPollingIntervalMs;
+    private final long redisLockTimeoutMs;
+    private final long maxMessageProcessingTimeInMs;
+    private final String consumerGroupName;
+    private Disposable lockedPartitionsDisposable;
     private Disposable partitionsNotProcessingDisposable;
     protected final AtomicBoolean isPaused = new AtomicBoolean(false);
     protected final Vertx vertx;
+    public static final int DEFAULT_WAIT_CYCLE_INTERVAL_MS = 2000;
 
     protected BaseWorkQueueManager(PartitionQueueManager partitionQueueManager,
                                    Set<WorkClassification> workClassifications,
-                                   long workQueuePollingDelayMs,
-                                   long waitCycleIntervalMs,
+                                   ParallelConsumer parallelConsumerConfig,
                                    Vertx vertx,
                                    DefaultMetricRegistry metricRegistry,
                                    ContextLogger logger) {
         this.partitionQueueManager = partitionQueueManager;
         this.workClassifications = workClassifications;
-        this.workQueuePollingDelayMs = workQueuePollingDelayMs;
-        this.waitCycleIntervalMs = waitCycleIntervalMs;
+        this.workQueuePollingDelayMs = parallelConsumerConfig.getWorkQueuePollingDelayMs();
+        this.waitCycleIntervalMs = Optional.ofNullable(parallelConsumerConfig.getWaitCycleInterval())
+                .orElse(DEFAULT_WAIT_CYCLE_INTERVAL_MS);
+        this.redisLockPollingIntervalMs = parallelConsumerConfig.getRedisPartitionLockPollingIntervalMs();
+        this.redisLockTimeoutMs = parallelConsumerConfig.getRedisPartitionLockTimeoutMs();
+        this.maxMessageProcessingTimeInMs =
+                TimeUnit.MINUTES.toMillis(parallelConsumerConfig.getMaxMessageProcessingTimeInMins());
+        this.consumerGroupName = partitionQueueManager.getConsumerGroupName();
         this.vertx = vertx;
         this.logger = logger;
         initWorkerQueueSizeMetric(metricRegistry, workClassifications);
@@ -133,9 +153,17 @@ public abstract class BaseWorkQueueManager {
      * @param topicPartitions Set of TopicPartitions to poll
      */
     public void assignPartitions(Set<TopicPartition> topicPartitions) {
-        partitionsNotProcessing.addAll(topicPartitions);
-        if (isPartitionPollingPaused()) {
-            pollPartitionsNotProcessing();
+        if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
+            long timeNow = MessageUtils.getTimeNow();
+            topicPartitions.forEach(partition -> lockedPartitionToAssignmentTimeMap.put(partition, timeNow));
+            if (isLockedPartitionPollingPaused()) {
+                pollLockedPartitions();
+            }
+        } else {
+            partitionsNotProcessing.addAll(topicPartitions);
+            if (isPartitionPollingPaused()) {
+                pollPartitionsNotProcessing();
+            }
         }
     }
 
@@ -195,6 +223,111 @@ public abstract class BaseWorkQueueManager {
      */
     public Set<WorkClassification> getProcessorClassifications() {
         return workClassifications;
+    }
+
+    /**
+     * Poll partitions that need to acquire the partition lock.
+     */
+    private void pollLockedPartitions() {
+        lockedPartitionsDisposable = Observable.interval(redisLockPollingIntervalMs, TimeUnit.MILLISECONDS)
+                .takeWhile(interval -> !lockedPartitionToAssignmentTimeMap.isEmpty())
+                .doOnEach(interval -> logger.debug(() -> "Polling to acquire locks for partitions. Currently there are "
+                        + lockedPartitionToAssignmentTimeMap.size() + " partitions still locked "))
+                .flatMapCompletable(tick -> acquirePartitionLocksAndSeek())
+                .subscribeOn(Schedulers.io())
+                .doOnComplete(() -> logger.debug(() -> "Polling of locked partitions completed"))
+                .doOnError(error -> {
+                    long delayMs = redisLockPollingIntervalMs * 5;
+                    logger.error("Error polling locked partitions. "
+                            + "Polling will be attempted after a delay of " + delayMs + " ms", error);
+                    vertx.setTimer(delayMs, timerId -> pollLockedPartitions());
+                })
+                .subscribe();
+    }
+
+    /**
+     * Acquire partition locks and seek to the latest committed offset for partitions whose locks are acquired.
+     *
+     * @return Completable after seeking for any partitions that were able to acquire locks for.
+     */
+    private Completable acquirePartitionLocksAndSeek() {
+        if (!MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
+            return Completable.fromAction(() -> {
+                partitionsNotProcessing.addAll(lockedPartitionToAssignmentTimeMap.keySet());
+                lockedPartitionToAssignmentTimeMap.clear();
+            });
+        }
+        return Observable.fromIterable(lockedPartitionToAssignmentTimeMap.keySet())
+                .flatMapSingle(partition -> acquirePartitionLock(partition)
+                        .map(lockAcquired -> Pair.of(partition, lockAcquired)))
+                .filter(Pair::getRight)
+                .map(Pair::getLeft)
+                .toList()
+                .flatMapCompletable(acquiredPartitions ->
+                        partitionQueueManager.seekToLatestOffsets(Set.copyOf(acquiredPartitions))
+                                .doOnComplete(() -> acquiredPartitions.forEach(partition -> {
+                                    lockedPartitionToAssignmentTimeMap.remove(partition);
+                                    partitionsNotProcessing.add(partition);
+                                })).andThen(Completable.defer(() -> releasePartitionLocks(acquiredPartitions))));
+    }
+
+    /**
+     * Acquire lock for the given partition.
+     *
+     * @param partition Partition to acquire lock for
+     * @return True if able to acquire lock or exceeded processing timeout, false if unable after exhausting retries.
+     */
+    private Single<Boolean> acquirePartitionLock(TopicPartition partition) {
+        return MPFRedisClient.getInstance()
+                .acquireAssignedPartitionLock(partition, consumerGroupName, redisLockTimeoutMs)
+                .onErrorReturn(err -> {
+                    logger.error("Error acquiring lock for assigned partition " + partition, err);
+                    return false;
+                }).map(lockAcquired -> {
+                    boolean shouldSeek = lockAcquired;
+                    long timeNow = MessageUtils.getTimeNow();
+                    long timeToAcquireLockMs =
+                            timeNow - lockedPartitionToAssignmentTimeMap.getOrDefault(partition, timeNow);
+                    if (lockAcquired) {
+                        logger.debug(() -> "Acquired lock for assigned partition " + partition + " after "
+                                + timeToAcquireLockMs + " ms");
+                    } else if (timeToAcquireLockMs > maxMessageProcessingTimeInMs) {
+                        logger.warn(() -> "Unable to acquire lock for assigned partition " + partition + " within "
+                                + maxMessageProcessingTimeInMs + " ms, will allow processing to start for partition.");
+                        shouldSeek = true;
+                    } else {
+                        logger.debug(() -> "Unable to acquire lock for assigned partition " + partition + " after "
+                                + timeToAcquireLockMs + " ms");
+                    }
+                    return shouldSeek;
+                });
+    }
+
+    /**
+     * Release lock for the given partitions.
+     *
+     * @param partitions Partitions to release lock for
+     * @return Completable once locks are released
+     */
+    private Completable releasePartitionLocks(List<TopicPartition> partitions) {
+        return Observable.fromIterable(partitions)
+                .flatMapCompletable(partition ->
+                        MPFRedisClient.getInstance().releaseAssignedPartitionLock(partition, consumerGroupName)
+                                .doOnComplete(() ->
+                                        logger.debug(() -> "Released lock for assigned partition " + partition))
+                                .doOnError(err -> logger.warn("Error releasing lock for assigned partition "
+                                        + partition, err)),
+                        true)
+                .onErrorComplete();
+    }
+
+    /**
+     * Check if the lockedPartitions Disposable is active.
+     *
+     * @return True if locked partition polling is paused, else false
+     */
+    private boolean isLockedPartitionPollingPaused() {
+        return Objects.isNull(lockedPartitionsDisposable) || lockedPartitionsDisposable.isDisposed();
     }
 
     /**

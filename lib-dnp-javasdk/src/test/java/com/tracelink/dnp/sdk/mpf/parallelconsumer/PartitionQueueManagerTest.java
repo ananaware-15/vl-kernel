@@ -37,6 +37,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -54,6 +55,7 @@ import static junit.framework.TestCase.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
@@ -77,6 +79,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
     private final int queueResumePercent = 50;
     private ContextLogger contextLogger;
     private DefaultMetricRegistry metricRegistry;
+    private MPFKafkaClient mpfKafkaClient;
     private DistributionSummary summary;
     private static final String TOPIC_ONE = "test-app.test-topic-one";
     private static final String TOPIC_TWO = "test-app.test-topic-two";
@@ -107,11 +110,13 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         vertx = PowerMockito.mock(Vertx.class);
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(PartitionQueueManagerTest.class));
         summary = mock(DistributionSummary.class);
+        mpfKafkaClient = mock(MPFKafkaClient.class);
+        when(mpfKafkaClient.getLatestOffsets(anySet())).thenReturn(Single.just(Map.of()));
         doNothing().when(summary).record(anyDouble());
         metricRegistry = mock(DefaultMetricRegistry.class);
         when(metricRegistry.summary(any(Class.class), eq(PC_PARTITION_QUEUE_SIZE), anyList()))
                 .thenReturn(summary);
-        partitionQueueManager = new PartitionQueueManager(maxSize, queueResumePercent, consumerGroupName, metricRegistry, topicToPoll, vertx, contextLogger);
+        partitionQueueManager = new PartitionQueueManager(maxSize, queueResumePercent, consumerGroupName, mpfKafkaClient, metricRegistry, topicToPoll, vertx, contextLogger);
         verify(contextLogger).debug(eq("PartitionQueueManager constructed with maxSize of {} and partitionQueueResumePercentage"
                 + " of {}. Calculated queueResumeThreshold is {} records"), eq(maxSize), eq(queueResumePercent), eq(2));
     }
@@ -162,7 +167,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
     @Test
     public void testAddRecordToQueueAboveMaxSize() {
         PartitionQueueManager partitionQueueManager = new PartitionQueueManager(2, queueResumePercent,
-                consumerGroupName, metricRegistry, topicToPoll, vertx, contextLogger);
+                consumerGroupName, mpfKafkaClient, metricRegistry, topicToPoll, vertx, contextLogger);
 
         KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecords(contextLogger).get(0);
         int partition = record.getDelegate().partition();
@@ -183,7 +188,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
     @Test
     public void testAddRecordToQueueDoesNotExist() {
         PartitionQueueManager partitionQueueManager = new PartitionQueueManager(2, queueResumePercent,
-                consumerGroupName, metricRegistry, topicToPoll, vertx, contextLogger);
+                consumerGroupName, mpfKafkaClient, metricRegistry, topicToPoll, vertx, contextLogger);
 
         KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecords(contextLogger).get(0);
         int partition = record.getDelegate().partition();
@@ -219,7 +224,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
     @Test
     public void testAddRecordToPreviouslyFullQueue() {
         PartitionQueueManager partitionQueueManager = new PartitionQueueManager(2, queueResumePercent,
-                consumerGroupName, metricRegistry, topicToPoll, vertx, contextLogger);
+                consumerGroupName, mpfKafkaClient, metricRegistry, topicToPoll, vertx, contextLogger);
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
@@ -393,7 +398,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
     public void testCanContinueQueueWhenSizeIsBelowThreshold() {
         int maxSize = 10;
         PartitionQueueManager partitionQueueManager = new PartitionQueueManager(maxSize, queueResumePercent,
-                consumerGroupName, metricRegistry, topicToPoll, vertx, contextLogger);
+                consumerGroupName, mpfKafkaClient, metricRegistry, topicToPoll, vertx, contextLogger);
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
@@ -413,7 +418,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
     public void testCanContinueQueueThresholdIsZero() {
         int maxSize = 5;
         PartitionQueueManager partitionQueueManager = new PartitionQueueManager(maxSize, 0,
-                consumerGroupName, metricRegistry, topicToPoll, vertx, contextLogger);
+                consumerGroupName, mpfKafkaClient, metricRegistry, topicToPoll, vertx, contextLogger);
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
@@ -429,7 +434,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
     public void testCanContinueQueueWhenSizeIsSlightlyAboveThreshold() {
         int maxSize = 10;
         PartitionQueueManager partitionQueueManager = new PartitionQueueManager(maxSize, queueResumePercent,
-                consumerGroupName, metricRegistry, topicToPoll, vertx, contextLogger);
+                consumerGroupName, mpfKafkaClient, metricRegistry, topicToPoll, vertx, contextLogger);
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
@@ -448,7 +453,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
     public void testCanContinueQueueWhenQueueIsNull() {
         int maxSize = 10;
         PartitionQueueManager partitionQueueManager = new PartitionQueueManager(maxSize, queueResumePercent,
-                consumerGroupName, metricRegistry,  topicToPoll, vertx, contextLogger);
+                consumerGroupName, mpfKafkaClient, metricRegistry,  topicToPoll, vertx, contextLogger);
         partitionQueueManager.partitionsAssigned(Set.of(new TopicPartition(TOPIC_ONE, 0)));
 
         TopicPartition unassignedPartition = new TopicPartition(TOPIC_TWO, 0);
@@ -479,7 +484,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
     @Test
     public void testResumePartitionTimerMetric() {
         PartitionQueueManager partitionQueueManager = new PartitionQueueManager(maxSize, 90,
-                consumerGroupName, metricRegistry, topicToPoll, vertx, contextLogger);
+                consumerGroupName, mpfKafkaClient, metricRegistry, topicToPoll, vertx, contextLogger);
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
@@ -528,7 +533,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
                                                         .withEndIndex(9)))
                                 ))));
 
-        PartitionQueueManager pgMan = new PartitionQueueManager(maxSize, queueResumePercent, consumerGroupName, metricRegistry, topicToPoll, vertx, contextLogger);
+        PartitionQueueManager pgMan = new PartitionQueueManager(maxSize, queueResumePercent, consumerGroupName, mpfKafkaClient, metricRegistry, topicToPoll, vertx, contextLogger);
         TopicPartition tp0 = new TopicPartition();
         tp0.setPartition(0);
         tp0.setTopic(convertMPFTopicFQNToKafkaTopic(MPF_TEST_TOPIC));

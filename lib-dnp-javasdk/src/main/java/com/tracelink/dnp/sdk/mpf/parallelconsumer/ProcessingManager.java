@@ -7,7 +7,6 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
@@ -18,7 +17,6 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassi
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
-import com.tracelink.dnp.utils.ExponentialRetryRx;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -77,7 +75,6 @@ public class ProcessingManager {
     private final AtomicReference<Timer.Sample> processorIdleRef = new AtomicReference<>();
     private final String consumerGroupName;
     private final DefaultMetricRegistry metricRegistry;
-    public static final String PARTITION_LOCK_KEY_PREFIX = "MPF-PARTITION-LOCK:";
     static final long PROCESSOR_PARTITION_LOCK_THREAD_ID = 0L;
     // Allow buffer for 1+3 retries of acquiring the lock to timeout after 10 seconds, plus backoff between retries.
     static final long LOCK_EXPIRY_BUFFER_MS = 45000L;
@@ -296,20 +293,8 @@ public class ProcessingManager {
      * @return True if able to acquire lock, false if unable after exhausting retries.
      */
     private Single<Boolean> acquirePartitionLock(TopicPartition partition) {
-        ExponentialRetryRx backoff = getPartitionLockRetryBackoff();
-        return Single.defer(() -> MPFRedisClient.getInstance().rxAcquireLockWithExpiry(
-                getPartitionLockKey(partition, consumerGroupName), 0L,
-                        partitionLockTimeoutMs + LOCK_EXPIRY_BUFFER_MS, PROCESSOR_PARTITION_LOCK_THREAD_ID)
-                        .flatMap(lockAcquired -> {
-                            if (lockAcquired) {
-                                return Single.just(true);
-                            } else {
-                                // Use same exponential backoff to retry acquiring lock.
-                                return Single.error(new RetryableException("Failed to acquire lock for partition "
-                                        + partition + ". Retrying..."));
-                            }
-                        }))
-                .retryWhen(backoff)
+        return MPFRedisClient.getInstance().acquireRevokedPartitionLock(partition,
+                        consumerGroupName, partitionLockTimeoutMs + LOCK_EXPIRY_BUFFER_MS)
                 .onErrorReturn(err -> {
                     logger.error("Error acquiring lock for revoked partition " + partition, err);
                     return false;
@@ -333,18 +318,6 @@ public class ProcessingManager {
     }
 
     /**
-     * Get exponential retry backoff config for acquiring/releasing partition lock.
-     *
-     * @return Exponential retry backoff config for acquiring/releasing partition lock
-     */
-    static ExponentialRetryRx getPartitionLockRetryBackoff() {
-        return ExponentialRetryRx.builder()
-                .withMaximumRetryCount(3)
-                .withExponentialDelay(500, 2)
-                .build();
-    }
-
-    /**
      * Start observable timer to refresh partition locks for in-progress messages if one is not already running.
      */
     private void startTimerToRefreshPartitionLocks() {
@@ -362,16 +335,5 @@ public class ProcessingManager {
                     .doOnDispose(() -> logger.debug(() -> "Stopped refreshing locks for revoked partitions."))
                     .subscribe();
         }
-    }
-
-    /**
-     * Get the key for the redis lock for a given partition.
-     *
-     * @param topicPartition Partition to get lock key for
-     * @return Lock key for the given partition
-     */
-    static String getPartitionLockKey(TopicPartition topicPartition, String consumerGroupName) {
-        return String.format("%s%s:%s:%s", PARTITION_LOCK_KEY_PREFIX, consumerGroupName, topicPartition.getTopic(),
-                topicPartition.getPartition());
     }
 }

@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.micrometer.core.instrument.Timer;
+import io.reactivex.Completable;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
@@ -49,6 +50,7 @@ public class PartitionQueueManager {
     private final int maxSize;
     private final int queueResumeThreshold;
     private final String consumerGroupName;
+    private final MPFKafkaClient mpfKafkaClient;
     private final DefaultMetricRegistry metricRegistry;
     private final ContextLogger logger;
     private final Map<TopicPartition, AtomicReference<Timer.Sample>> partitionIdleRefMap = new ConcurrentHashMap<>();
@@ -56,21 +58,23 @@ public class PartitionQueueManager {
     /**
      * Construct a new PartitionQueueManager with the given maximum queue size and resume percentage.
      *
-     * @param maxSize                           Maximum size of each queue
-     * @param partitionQueueResumePercentage    Percentage of queue size at which to resume processing
-     * @param consumerGroupName                 Consumer group name
-     * @param metricRegistry                    Default metric registry
-     * @param topicsToPoll                      Topics that consumer group is polling
-     * @param vertx                             Vertx
-     * @param contextLogger                     Context Logger
+     * @param maxSize                        Maximum size of each queue
+     * @param partitionQueueResumePercentage Percentage of queue size at which to resume processing
+     * @param consumerGroupName              Consumer group name
+     * @param mpfKafkaClient                 MPF Kafka client
+     * @param metricRegistry                 Default metric registry
+     * @param topicsToPoll                   Topics that consumer group is polling
+     * @param vertx                          Vertx
+     * @param contextLogger                  Context Logger
      */
     public PartitionQueueManager(int maxSize, int partitionQueueResumePercentage, String consumerGroupName,
-                                 DefaultMetricRegistry metricRegistry, Set<String> topicsToPoll, Vertx vertx,
-                                 ContextLogger contextLogger) {
+                                 MPFKafkaClient mpfKafkaClient, DefaultMetricRegistry metricRegistry,
+                                 Set<String> topicsToPoll, Vertx vertx, ContextLogger contextLogger) {
         this.maxSize = maxSize;
         this.queueResumeThreshold = (int) Math.floor(maxSize * partitionQueueResumePercentage / 100.00);
         this.metricRegistry = metricRegistry;
         this.consumerGroupName = consumerGroupName;
+        this.mpfKafkaClient = mpfKafkaClient;
         this.logger = contextLogger;
         this.logger.debug("PartitionQueueManager constructed with maxSize of {} and partitionQueueResumePercentage"
                 + " of {}. Calculated queueResumeThreshold is {} records", maxSize, partitionQueueResumePercentage,
@@ -140,6 +144,48 @@ public class PartitionQueueManager {
         for (TopicPartition topicPartition: topicPartitions) {
             partitionToQueue.computeIfAbsent(topicPartition, tp -> new ConcurrentLinkedDeque<>());
         }
+    }
+
+    /**
+     * Seek to the latest committed offsets for the given partitions.
+     *
+     * @param partitions Partitions to seek for
+     * @return Completable after attempting to seek to latest committed offset for given partitions.
+     */
+    public Completable seekToLatestOffsets(Set<TopicPartition> partitions) {
+        return mpfKafkaClient.getLatestOffsets(partitions)
+                .doOnSuccess(offsetMap -> offsetMap.forEach(this::seekToLatestOffset))
+                .ignoreElement()
+                .onErrorComplete(err -> {
+                    logger.warn("Failed to get latest offsets and seek for partitions {}", partitions);
+                    return true;
+                });
+    }
+
+    /**
+     * Seek to the given offset for the partition by removing records with lower offsets from the queue.
+     *
+     * @param partition Partition queue to trim until reaching the given offset
+     * @param offset    Offset to seek to
+     */
+    private void seekToLatestOffset(TopicPartition partition, Long offset) {
+        ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>> queue = partitionToQueue.get(partition);
+        if (Objects.isNull(queue)) {
+            logger.warn("Attempted to seek for unassigned partition queue: {}", partition);
+            return;
+        }
+        int removedRecords = 0;
+        while (!queue.isEmpty()) {
+            KafkaConsumerRecord<String, String> record = queue.peek();
+            if (record.offset() >= offset) {
+                break;
+            }
+            queue.poll();
+            removedRecords++;
+        }
+
+        logger.info("Seeked to latest committed offset {} for partition {}. Removed {} records from queue.",
+                offset, partition, removedRecords);
     }
 
     /**

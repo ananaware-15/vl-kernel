@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
@@ -56,7 +57,8 @@ import static org.powermock.api.mockito.PowerMockito.when;
 public class BaseWorkQueueManagerTest {
 
     public static final String TOPIC_NAME = "work-queue.topic";
-    private long waitCycleInterval;
+    private int waitCycleInterval;
+    private ParallelConsumer parallelConsumerConfig;
     private SimpleWorkQueueManager workQueueManager;
     private PartitionQueueManager partitionQueueManager;
     private BaseWorkQueueManager spiedWorkQueueManager;
@@ -85,7 +87,12 @@ public class BaseWorkQueueManagerTest {
         metricRegistry = Mockito.mock(DefaultMetricRegistry.class);
         waitCycleInterval = 5000;
         partitionQueueManager = mock(PartitionQueueManager.class);
-        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, 500, metricRegistry, waitCycleInterval, vertx, logger);
+        parallelConsumerConfig = new ParallelConsumer()
+                .withWorkQueuePollingDelayMs(500)
+                .withRedisPartitionLockPollingIntervalMs(5000)
+                .withRedisPartitionLockTimeoutMs(30000)
+                .withWaitCycleInterval(waitCycleInterval);
+        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, parallelConsumerConfig, metricRegistry, vertx, logger);
         spiedWorkQueueManager = spy(workQueueManager);
     }
 
@@ -113,8 +120,10 @@ public class BaseWorkQueueManagerTest {
                 new TopicPartition("topic1", 0),
                 new TopicPartition("topic2", 1)
         );
+        parallelConsumerConfig.withWorkQueuePollingDelayMs(10)
+                .withWaitCycleInterval(1000);
         spiedWorkQueueManager = spy(new PollingPartitionsNotProcessingError(partitionQueueManager,
-                Set.of(new WorkClassification("testWorkClass", 2)), 10, 1000, vertx, metricRegistry, logger));
+                Set.of(new WorkClassification("testWorkClass", 2)), parallelConsumerConfig, vertx, metricRegistry, logger));
         spiedWorkQueueManager.assignPartitions(topicPartitions);
 
         UnitTestUtils.sleep(1000);
@@ -346,7 +355,7 @@ public class BaseWorkQueueManagerTest {
 
     @Test
     public void testGetProcessorClassificationsWithSingleClassification() {
-        SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 1, 500, metricRegistry, 5000, vertx, logger);
+        SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 1, parallelConsumerConfig, metricRegistry, vertx, logger);
 
         Set<? extends WorkClassification> result = workQueueManager.getProcessorClassifications();
 
@@ -362,12 +371,11 @@ public class BaseWorkQueueManagerTest {
 
         protected PollingPartitionsNotProcessingError(PartitionQueueManager partitionQueueManager,
                                                       Set<WorkClassification> workClassifications,
-                                                      long workQueuePollingDelayMs,
-                                                      long waitCycleIntervalMs,
+                                                      ParallelConsumer parallelConsumerConfig,
                                                       Vertx vertx,
                                                       DefaultMetricRegistry metricRegistry,
                                                       ContextLogger logger) {
-            super(partitionQueueManager, workClassifications, workQueuePollingDelayMs, waitCycleIntervalMs, vertx, metricRegistry, logger);
+            super(partitionQueueManager, workClassifications, parallelConsumerConfig, vertx, metricRegistry, logger);
         }
 
         @Override

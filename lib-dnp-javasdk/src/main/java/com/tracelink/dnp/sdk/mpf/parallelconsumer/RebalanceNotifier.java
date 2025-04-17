@@ -50,7 +50,6 @@ public class RebalanceNotifier {
      */
     public void onPartitionsAssigned(Set<TopicPartition> assignedPartitions) {
         offsetManager.partitionsAssigned(assignedPartitions);
-        parallelKafkaConsumer.partitionsAssigned(assignedPartitions);
         partitionQueueManager.partitionsAssigned(assignedPartitions);
         workQueueManager.assignPartitions(assignedPartitions);
         processingManager.startProcessing(workQueueManager.getProcessorClassifications());

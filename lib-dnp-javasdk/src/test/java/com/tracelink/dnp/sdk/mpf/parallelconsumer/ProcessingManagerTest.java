@@ -6,7 +6,6 @@
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
-import com.tracelink.dnp.adminutils.redis.exception.RedisTimeoutException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -154,7 +153,7 @@ public class ProcessingManagerTest {
         mpfRedisClient = mock(MPFRedisClient.class);
         mockStatic(MPFRedisClient.class);
         when(MPFRedisClient.getInstance()).thenReturn(mpfRedisClient);
-        when(mpfRedisClient.acquireRevokedPartitionLock(any(TopicPartition.class), anyString(), anyLong(), contextLogger))
+        when(mpfRedisClient.acquireRevokedPartitionLock(any(TopicPartition.class), anyString(), anyLong(), eq(contextLogger)))
                 .thenReturn(Single.just(true));
 
         mpfConfigRetriever = mock(MPFConfigRetriever.class);
@@ -337,7 +336,7 @@ public class ProcessingManagerTest {
         RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
 
         when(mpfRedisClient.acquireRevokedPartitionLock(eq(tp0), eq(consumerGroupName), anyLong(), any(ContextLogger.class)))
-                .thenReturn(Single.error(new RedisTimeoutException("Error connecting to Redis")));
+                .thenReturn(Single.just(false));
 
         when(mpfRedisClient.acquireRevokedPartitionLock(eq(tp1), eq(consumerGroupName), anyLong(), any(ContextLogger.class)))
                 .thenReturn(Single.just(false));
@@ -412,7 +411,7 @@ public class ProcessingManagerTest {
         }).test().awaitCount(1).assertNoErrors();
 
         when(mpfRedisClient.acquireRevokedPartitionLock(eq(tp1), eq(consumerGroupName), anyLong(), any(ContextLogger.class)))
-                .thenReturn(Single.error(new RedisTimeoutException("Error connecting to Redis")));
+                .thenReturn(Single.just(false));
         // Lock doesn't need to be reacquired for tp0 since processing completed. Lock would be released by offset manager
         // Add more buffer to allow retries to complete
         testScheduler.advanceTimeBy(parallelConsumerConfig.getRedisPartitionLockTimeoutMs() + 5000, TimeUnit.MILLISECONDS);

@@ -28,6 +28,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -426,17 +427,17 @@ public class OffsetManager {
             revokedPartitions.forEach(partition -> {
                 if (offsetTracker.containsKey(partition)) {
                     revokedPartitionOffsets.put(partition, offsetTracker.remove(partition));
+                    int uncommittedKafkaOffsets = Optional.ofNullable(kafkaBufferSizePerPartition.remove(partition))
+                            .map(AtomicInteger::get).orElse(0);
+                    kafkaMessageBufferSize.addAndGet(-1 * uncommittedKafkaOffsets);
                 }
             });
             return revokedPartitionOffsets;
-        }).flatMapCompletable(latestRevokedOffsets -> {
-            Completable kafkaCommit = commitLatestOffsetsToKafka(latestRevokedOffsets)
-                    .doOnError(err -> logger.error("Error occurred during Kafka commit for revoked partitions.", err));
-            Completable redisCommit = commitLatestOffsetsToRedis(latestRevokedOffsets)
-                    .doOnError(err -> logger.error("Error occurred during Redis commit for revoked partitions.", err));
-            return Completable.mergeDelayError(List.of(kafkaCommit, redisCommit))
-                    .onErrorComplete();
-        }).doOnComplete(() -> this.revokedPartitions.addAll(revokedPartitions))
+        }).flatMapCompletable(latestRevokedOffsets -> commitLatestOffsetsToRedis(latestRevokedOffsets)
+                .onErrorComplete(err -> {
+                    logger.error("Error occurred during Redis commit for revoked partitions.", err);
+                    return true;
+                })).doOnComplete(() -> this.revokedPartitions.addAll(revokedPartitions))
                 .subscribeOn(Schedulers.io()).subscribe();
     }
 

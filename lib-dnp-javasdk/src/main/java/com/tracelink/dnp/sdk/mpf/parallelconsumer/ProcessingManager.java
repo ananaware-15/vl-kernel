@@ -198,7 +198,7 @@ public class ProcessingManager {
     private Completable processRecord(KafkaConsumerRecord<String, String> record) {
         TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
         activePartitions.add(topicPartition);
-        logger.debug(() -> "Processing record from topicPartition " + topicPartition + "Currently there are "
+        logger.debug(() -> "Processing record from topicPartition " + topicPartition + ". Currently there are "
                         + activePartitions.size() + " active partitions");
         return controller.processConsumerRecord(record)
                 .onErrorResumeNext(err -> handleProcessingError(err, record, topicPartition))

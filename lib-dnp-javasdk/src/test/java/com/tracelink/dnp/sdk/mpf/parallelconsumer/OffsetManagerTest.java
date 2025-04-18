@@ -26,7 +26,6 @@ import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.reflect.FieldUtils;
-import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.common.errors.WakeupException;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -602,9 +601,6 @@ public class OffsetManagerTest {
     @Test
     public void testPartitionRevokedSkipBuffer() {
         RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
-        when(mpfKafkaClient.commitOffsets(anyMap()))
-                .thenReturn(Completable.error(new CommitFailedException()))
-                .thenReturn(Completable.complete());
         TopicPartition t1p0 = new TopicPartition("topic1", 0);
         TopicPartition t1p1 = new TopicPartition("topic1", 1);
         TopicPartition t2p0 = new TopicPartition("topic2", 0);
@@ -624,7 +620,6 @@ public class OffsetManagerTest {
         offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 1, 401));
 
         AtomicInteger kafkaMessageBufferSize = Whitebox.getInternalState(offsetManager, "kafkaMessageBufferSize", OffsetManager.class);
-        // Messages in failed commit are not added back to the bufferSize.
         assertEquals(4, kafkaMessageBufferSize.get());
         Map<TopicPartition, Long> offsetTracker = Whitebox.getInternalState(offsetManager, "offsetTracker", OffsetManager.class);
         assertFalse(offsetTracker.containsKey(t1p0));
@@ -651,10 +646,7 @@ public class OffsetManagerTest {
         assertEquals(1, committedRedisOffsets.size());
         assertEquals("101", committedRedisOffsets.get("topic1:0"));
 
-        verify(mpfKafkaClient).commitOffsets(commitCaptor.capture());
-        Map<TopicPartition, OffsetAndMetadata> capturedCommit = commitCaptor.getValue();
-        assertEquals(1, capturedCommit.size());
-        assertEquals(101, capturedCommit.get(t1p0).getOffset());
+        verify(mpfKafkaClient, never()).commitOffsets(anyMap());
         verify(mpfRedisClient, never()).rxReleaseLock(anyString(), anyLong());
 
         offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, 101));
@@ -664,13 +656,15 @@ public class OffsetManagerTest {
 
         AtomicInteger redisMessageBufferSize = Whitebox.getInternalState(offsetManager, "redisMessageBufferSize", OffsetManager.class);
         assertEquals(3, redisMessageBufferSize.get());
+        AtomicInteger kafkaMessageBufferSize = Whitebox.getInternalState(offsetManager, "kafkaMessageBufferSize", OffsetManager.class);
+        assertEquals(3, kafkaMessageBufferSize.get());
         Map<TopicPartition, Long> offsetTracker = Whitebox.getInternalState(offsetManager, "offsetTracker", OffsetManager.class);
         assertFalse(offsetTracker.containsKey(t1p0));
         assertEquals(202L, offsetTracker.get(t1p1).longValue());
         assertEquals(302L, offsetTracker.get(t2p0).longValue());
         assertFalse(offsetTracker.containsKey(t2p1));
         verify(mpfRedisClient, times(3)).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY), fieldKeyValueCaptor.capture());
-        verify(mpfKafkaClient).commitOffsets(anyMap());
+        verify(mpfKafkaClient, never()).commitOffsets(anyMap());
         List<Map<String, String>> fieldKeyValues = fieldKeyValueCaptor.getAllValues();
         assertTrue(fieldKeyValues.stream().anyMatch(map -> "102".equals(map.get("topic1:0"))));
         assertTrue(fieldKeyValues.stream().anyMatch(map -> "402".equals(map.get("topic2:1"))));
@@ -678,8 +672,8 @@ public class OffsetManagerTest {
         verify(mpfRedisClient).releaseRevokedPartitionLock(t1p0, consumerGroupName);
         verify(mpfRedisClient).releaseRevokedPartitionLock(t2p1, consumerGroupName);
         verify(metricRegistry, times(3)).summary(any(Class.class), eq(PC_REDIS_COMMIT_SIZE), anyList());
-        verify(metricRegistry).summary(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE), anyList());
-        verify(summary, times(4)).record(eq(1.0d));
+        verify(metricRegistry, never()).summary(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE), anyList());
+        verify(summary, times(3)).record(eq(1.0d));
     }
 
     @Test
@@ -708,15 +702,12 @@ public class OffsetManagerTest {
         AtomicInteger kafkaMessageBufferSize = Whitebox.getInternalState(offsetManager, "kafkaMessageBufferSize", OffsetManager.class);
         assertEquals(3, kafkaMessageBufferSize.get());
         verify(metricRegistry, never()).summary(any(Class.class), eq(PC_REDIS_COMMIT_SIZE), anyList());
-        verify(metricRegistry).summary(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE), anyList());
-        verify(summary).record(eq(1.0d));
+        verify(metricRegistry, never()).summary(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE), anyList());
+        verify(summary, never()).record(anyDouble());
 
         verify(mpfRedisClient, never()).rxSetMultipleHashFields(anyString(), anyMap());
         verify(mpfRedisClient, never()).rxReleaseLock(anyString(), anyLong());
-        verify(mpfKafkaClient).commitOffsets(commitCaptor.capture());
-        Map<TopicPartition, OffsetAndMetadata> committedOffsets = commitCaptor.getValue();
-        assertEquals(1, committedOffsets.size());
-        assertEquals(101L, committedOffsets.get(t1p0).getOffset());
+        verify(mpfKafkaClient, never()).commitOffsets(anyMap());
     }
 
     @Test

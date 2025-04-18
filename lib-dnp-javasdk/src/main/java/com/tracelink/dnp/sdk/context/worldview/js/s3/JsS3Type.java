@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.polyglot.docs.annotations.JsEnum;
 import com.tracelink.dnp.polyglot.docs.annotations.JsEnumValue;

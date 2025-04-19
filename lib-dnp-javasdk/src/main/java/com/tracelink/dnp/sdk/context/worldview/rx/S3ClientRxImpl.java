@@ -3282,9 +3282,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                 //point 7 decider request
                                                 .flatMap(result -> {
                                                     contextLogger.info("Calling decider message for doc message");
-                                                    sendRequestToDeciderHandler(s3TypeEnum, s3ObjectReferenceInRequest,
-                                                            keyRelative, res.eTag()).blockingGet();
-                                                    return Single.just(result);
+                                                    return sendRequestToDeciderHandler(s3TypeEnum,
+                                                            s3ObjectReferenceInRequest, keyRelative, res.eTag())
+                                                            .andThen(Single.just(result));
                                                 });
                                     }).doOnError(err -> contextLogger.error("Error while inserting data"
                                                     + " into s3 for tls3upsert: {}",

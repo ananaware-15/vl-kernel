@@ -5,6 +5,7 @@ import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.tika.Tika;
+import org.apache.tika.exception.WriteLimitReachedException;
 import org.apache.tika.language.detect.LanguageResult;
 import org.apache.tika.language.detect.LanguageDetector;
 import org.apache.tika.metadata.Metadata;
@@ -17,6 +18,9 @@ import java.io.InputStream;
 import java.util.Set;
 
 public class TikaProcessor {
+
+    private static final int MAX_OUTPUT_MB = 10;
+    private static final int MAX_CHARS = MAX_OUTPUT_MB * 1024 * 1024; // Roughly 10MB worth of characters
 
     private static final TikaProcessor INSTANCE;
 
@@ -99,20 +103,26 @@ public class TikaProcessor {
                 return TikaProcessingResult.empty();
             }
 
+            Metadata metadata = new Metadata();
+            BodyContentHandler handler = new BodyContentHandler(MAX_CHARS);
+
             try (InputStream inputStream = new ByteArrayInputStream(bytes)) {
-                Metadata metadata = new Metadata();
-                BodyContentHandler handler = new BodyContentHandler();
                 parser.parse(inputStream, handler, metadata);
-
-                String content = ContentCleaner.cleanContent(handler.toString());
-                String language = detectLanguage(content);
-
-                logger.info("Extracted Content: {}", content);
-                logger.info("Extracted Metadata: {}", metadata);
-                logger.info("Detected Language: {}", language);
-
-                return new TikaProcessingResult(content, metadata, language);
+            } catch (WriteLimitReachedException e) {
+                logger.warn("Tika write limit reached. Content truncated to 10 MB.");
+                // No need to rethrow, we still use the truncated content
+            } catch (Exception e) {
+                throw new TikaProcessingException("Failed to parse content", e);
             }
+
+            String content = ContentCleaner.cleanContent(handler.toString());
+            String language = detectLanguage(content);
+
+            logger.info("Extracted Content: {}", content);
+            logger.info("Extracted Metadata: {}", metadata);
+            logger.info("Detected Language: {}", language);
+
+            return new TikaProcessingResult(content, metadata, language);
         }).subscribeOn(Schedulers.io());
     }
 

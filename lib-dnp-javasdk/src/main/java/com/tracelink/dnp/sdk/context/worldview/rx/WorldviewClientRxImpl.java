@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.worldview.rx.RedshiftClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 
 import java.util.Optional;
@@ -27,6 +28,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
     private final RedshiftClientRx redshiftClient;
     private final S3ClientRx s3Client;
     private final TLDBClientRx tldbClient;
+    private final TLS3ClientRx tls3Client;
     private final Consumer<String> changeOwnerId;
     private final Consumer<String> changeContextualOwnerId;
     private final Supplier<S3ClientRxImpl> rawS3Client;
@@ -40,6 +42,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         this.redisClient = getProxy(builder.redisClient, RedisClientRx.class);
         this.redshiftClient = getProxy(builder.redshiftClient, RedshiftClientRx.class);
         this.s3Client = getProxy(builder.s3Client, S3ClientRx.class);
+        this.tls3Client = getProxy(builder.tls3Client, TLS3ClientRx.class);
         this.tldbClient = getProxy(builder.tldbClient, TLDBClientRx.class);
 
         changeOwnerId = (ownerToBe) -> {
@@ -96,6 +99,11 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
     }
 
     @Override
+    public TLS3ClientRx tls3() {
+        return tls3Client;
+    }
+
+    @Override
     public TLDBClientRx tldb() {
         return tldbClient;
     }
@@ -134,6 +142,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         private RedshiftClientRx redshiftClient;
         private S3ClientRx s3Client;
         private TLDBClientRx tldbClient;
+        private TLS3ClientRx tls3Client;
 
         private WALRxClientBuilder() {
         }
@@ -170,6 +179,11 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
 
         public WALRxClientBuilder withS3(S3ClientRx s3) {
             this.s3Client = s3;
+            return this;
+        }
+
+        public WALRxClientBuilder withTLS3Client(TLS3ClientRx tls3Client) {
+            this.tls3Client = tls3Client;
             return this;
         }
 

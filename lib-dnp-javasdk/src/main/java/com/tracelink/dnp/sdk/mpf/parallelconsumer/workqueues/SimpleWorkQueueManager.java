@@ -75,14 +75,8 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
 
     @Override
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
+        super.partitionsRevoked(revokedPartitions);
         workQueue.removeIf(revokedPartitions::contains);
-        revokedPartitions.forEach((topicPartition) -> {
-            if (partitionToWaitCycleTimerId.containsKey(topicPartition)) {
-                long timerId = partitionToWaitCycleTimerId.remove(topicPartition);
-                vertx.cancelTimer(timerId);
-            }
-            partitionsNotProcessing.remove(topicPartition);
-        });
     }
 
     @Override
@@ -94,9 +88,8 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
 
     @Override
     public void clearQueues() {
+        super.clearQueues();
         workQueue.clear();
-        partitionToWaitCycleTimerId.forEach((topicPartition, timerId) -> vertx.cancelTimer(timerId));
-        partitionToWaitCycleTimerId.clear();
     }
 
     /**

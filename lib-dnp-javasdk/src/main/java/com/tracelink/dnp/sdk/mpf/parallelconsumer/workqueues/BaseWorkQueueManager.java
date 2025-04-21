@@ -103,7 +103,16 @@ public abstract class BaseWorkQueueManager {
      *
      * @param revokedPartitions Set of revoked partitions
      */
-    public abstract void partitionsRevoked(Set<TopicPartition> revokedPartitions);
+    public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
+        revokedPartitions.forEach((topicPartition) -> {
+            if (partitionToWaitCycleTimerId.containsKey(topicPartition)) {
+                long timerId = partitionToWaitCycleTimerId.remove(topicPartition);
+                vertx.cancelTimer(timerId);
+            }
+            lockedPartitionToAssignmentTimeMap.remove(topicPartition);
+            partitionsNotProcessing.remove(topicPartition);
+        });
+    }
 
     /**
      * Queue the next record from a partition for processing.
@@ -144,7 +153,12 @@ public abstract class BaseWorkQueueManager {
     /**
      * Clear work queues.
      */
-    public abstract void clearQueues();
+    public void clearQueues() {
+        partitionToWaitCycleTimerId.forEach(((topicPartition, timerId) -> vertx.cancelTimer(timerId)));
+        partitionToWaitCycleTimerId.clear();
+        lockedPartitionToAssignmentTimeMap.clear();
+        partitionsNotProcessing.clear();
+    }
 
     /**
      * Assign partitions for the WorkQueueManager to poll. Each partition must first be checked for a lock before
@@ -229,20 +243,21 @@ public abstract class BaseWorkQueueManager {
      * Poll partitions that need to acquire the partition lock.
      */
     private void pollLockedPartitions() {
-        lockedPartitionsDisposable = Observable.interval(redisLockPollingIntervalMs, TimeUnit.MILLISECONDS)
-                .takeWhile(interval -> !lockedPartitionToAssignmentTimeMap.isEmpty())
-                .doOnEach(interval -> logger.debug(() -> "Polling to acquire locks for partitions. Currently there are "
-                        + lockedPartitionToAssignmentTimeMap.size() + " partitions still locked "))
-                .flatMapCompletable(tick -> acquirePartitionLocksAndSeek())
-                .subscribeOn(Schedulers.io())
-                .doOnComplete(() -> logger.debug(() -> "Polling of locked partitions completed"))
-                .doOnError(error -> {
-                    long delayMs = redisLockPollingIntervalMs * 5;
-                    logger.error("Error polling locked partitions. "
-                            + "Polling will be attempted after a delay of " + delayMs + " ms", error);
-                    vertx.setTimer(delayMs, timerId -> pollLockedPartitions());
-                })
-                .subscribe();
+        lockedPartitionsDisposable =
+                Observable.interval(redisLockPollingIntervalMs, TimeUnit.MILLISECONDS, Schedulers.io())
+                        .takeWhile(interval -> !lockedPartitionToAssignmentTimeMap.isEmpty())
+                        .doOnEach(interval ->
+                                logger.debug(() -> "Polling to acquire locks for partitions. Currently there are "
+                                        + lockedPartitionToAssignmentTimeMap.size() + " partitions still locked "))
+                        .flatMapCompletable(tick -> acquirePartitionLocksAndSeek())
+                        .subscribeOn(Schedulers.io())
+                        .doOnComplete(() -> logger.debug(() -> "Polling of locked partitions completed"))
+                        .doOnError(error -> {
+                            long delayMs = redisLockPollingIntervalMs * 5;
+                            logger.error("Error polling locked partitions. "
+                                    + "Polling will be attempted after a delay of " + delayMs + " ms", error);
+                            vertx.setTimer(delayMs, timerId -> pollLockedPartitions());
+                        }).subscribe();
     }
 
     /**

@@ -157,20 +157,13 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
 
     @Override
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
+        super.partitionsRevoked(revokedPartitions);
         workQueueMap.values().forEach(queue -> queue.removeIf(revokedPartitions::contains));
-        revokedPartitions.forEach((topicPartition) -> {
-            if (partitionToWaitCycleTimerId.containsKey(topicPartition)) {
-                long timerId = partitionToWaitCycleTimerId.remove(topicPartition);
-                vertx.cancelTimer(timerId);
-            }
-            partitionsNotProcessing.remove(topicPartition);
-        });
     }
 
     @Override
     public void clearQueues() {
+        super.clearQueues();
         workQueueMap.values().forEach(ConcurrentLinkedQueue::clear);
-        partitionToWaitCycleTimerId.forEach(((topicPartition, timerId) -> vertx.cancelTimer(timerId)));
-        partitionToWaitCycleTimerId.clear();
     }
 }

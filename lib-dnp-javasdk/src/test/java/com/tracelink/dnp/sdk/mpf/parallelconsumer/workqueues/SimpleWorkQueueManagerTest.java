@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -20,7 +21,13 @@ import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.List;
@@ -41,7 +48,13 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
+        "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
+@PrepareForTest({MPFConfigRetriever.class})
 public class SimpleWorkQueueManagerTest {
 
     public static final String TOPIC_NAME = "work-queue.topic";
@@ -50,7 +63,6 @@ public class SimpleWorkQueueManagerTest {
     private Vertx vertx;
     private DefaultMetricRegistry metricRegistry;
     private DistributionSummary summary;
-    private ParallelConsumer parallelConsumerConfig;
 
     @BeforeClass
     public static void before() {
@@ -73,11 +85,20 @@ public class SimpleWorkQueueManagerTest {
         metricRegistry = mock(DefaultMetricRegistry.class);
         partitionQueueManager = mock(PartitionQueueManager.class);
         summary = mock(DistributionSummary.class);
-        parallelConsumerConfig = new ParallelConsumer()
+        ParallelConsumer parallelConsumerConfig = new ParallelConsumer()
                 .withWaitCycleInterval(5000)
-                .withWorkQueuePollingDelayMs(500);
+                .withWorkQueuePollingDelayMs(500)
+                .withRedisPartitionLockPollingIntervalMs(5000)
+                .withRedisPartitionLockTimeoutMs(30000)
+                .withMaxMessageProcessingTimeInMins(2);
         when(metricRegistry.summary(eq(SimpleWorkQueueManager.class), eq(PC_WORKER_QUEUE_SIZE), anyList()))
                 .thenReturn(summary);
+
+        MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
+        when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(false);
+        mockStatic(MPFConfigRetriever.class);
+        when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
+
         workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, parallelConsumerConfig,
                 metricRegistry, vertx, UnitTestUtils.createUnitTestLogger(SimpleWorkQueueManagerTest.class));
     }
@@ -165,6 +186,11 @@ public class SimpleWorkQueueManagerTest {
         assertTrue(workQueue.isEmpty());
         verify(vertx).cancelTimer(eq(2L));
         assertTrue(workQueueManager.partitionToWaitCycleTimerId.isEmpty());
+    }
+
+    @Test
+    public void testPartitionsRevokedRemovesWorkQueueState() {
+        BaseWorkQueueManagerTest.testPartitionsRevokedRemovesWorkQueueState(workQueueManager, vertx);
     }
 
     @Test

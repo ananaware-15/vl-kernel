@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
+import com.tracelink.dnp.adminutils.redis.exception.RedisTimeoutException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
@@ -18,6 +19,7 @@ import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vavr.collection.Stream;
 import io.vertx.core.Handler;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
@@ -40,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_TEST_TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_TEST_TOPIC2;
@@ -145,6 +148,95 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
 
         partitionQueueManager.clearQueues();
         assertTrue(partitionQueueManager.getAssignedPartitions().isEmpty());
+    }
+
+    @Test
+    public void testSeekToLatestOffsets() {
+        TopicPartition t1p0 = new TopicPartition(TOPIC_ONE, 0);
+        TopicPartition t1p1 = new TopicPartition(TOPIC_ONE, 1);
+        TopicPartition t2p0 = new TopicPartition(TOPIC_TWO, 0);
+        TopicPartition t3p0 = new TopicPartition(TOPIC_THREE, 0);
+
+        partitionQueueManager.partitionsAssigned(Set.of(t1p0, t1p1, t2p0, t3p0));
+        getConsumerRecords(t1p0, 0, 10).forEach(partitionQueueManager::addRecord);
+        getConsumerRecords(t1p1, 7, 5).forEach(partitionQueueManager::addRecord);
+        getConsumerRecords(t2p0, 3, 20).forEach(partitionQueueManager::addRecord);
+        getConsumerRecords(t3p0, 15, 5).forEach(partitionQueueManager::addRecord);
+
+        assertEquals(Optional.of(0L), partitionQueueManager.peekRecord(t1p0).map(KafkaConsumerRecord::offset));
+        assertEquals(Optional.of(7L), partitionQueueManager.peekRecord(t1p1).map(KafkaConsumerRecord::offset));
+        assertEquals(Optional.of(3L), partitionQueueManager.peekRecord(t2p0).map(KafkaConsumerRecord::offset));
+        assertEquals(Optional.of(15L), partitionQueueManager.peekRecord(t3p0).map(KafkaConsumerRecord::offset));
+
+        // Seek to later or current offset in the queue
+        when(mpfKafkaClient.getLatestOffsets(Set.of(t1p0, t1p1)))
+                .thenReturn(Single.just(Map.of(t1p0, 6L, t1p1, 7L)));
+        partitionQueueManager.seekToLatestOffsets(Set.of(t1p0, t1p1))
+                .test()
+                .assertComplete();
+        assertEquals(Optional.of(6L), partitionQueueManager.peekRecord(t1p0).map(KafkaConsumerRecord::offset));
+        assertEquals(Optional.of(7L), partitionQueueManager.peekRecord(t1p1).map(KafkaConsumerRecord::offset));
+
+        // Seek to offset earlier than the queue doesn't do anything (shouldn't be able to happen)
+        // Seek to offset later than any offset in the queue is respected until offset is seen.
+        when(mpfKafkaClient.getLatestOffsets(Set.of(t2p0, t3p0)))
+                .thenReturn(Single.just(Map.of(t2p0, 2L, t3p0, 25L)));
+        partitionQueueManager.seekToLatestOffsets(Set.of(t2p0, t3p0))
+                .test()
+                .assertComplete();
+        assertEquals(Optional.of(3L), partitionQueueManager.peekRecord(t2p0).map(KafkaConsumerRecord::offset));
+        assertEquals(Optional.empty(), partitionQueueManager.peekRecord(t3p0).map(KafkaConsumerRecord::offset));
+        getConsumerRecords(t3p0, 20, 5).forEach(partitionQueueManager::addRecord);
+        assertEquals(Optional.empty(), partitionQueueManager.peekRecord(t3p0).map(KafkaConsumerRecord::offset));
+        getConsumerRecords(t3p0, 25, 5).forEach(partitionQueueManager::addRecord);
+        assertEquals(Optional.of(25L), partitionQueueManager.peekRecord(t3p0).map(KafkaConsumerRecord::offset));
+
+        when(mpfKafkaClient.getLatestOffsets(Set.of(t2p0, t3p0)))
+                .thenReturn(Single.just(Map.of(t3p0, 40L)));
+        partitionQueueManager.seekToLatestOffsets(Set.of(t2p0, t3p0))
+                .test()
+                .assertComplete();
+        assertEquals(Optional.of(3L), partitionQueueManager.peekRecord(t2p0).map(KafkaConsumerRecord::offset));
+        assertEquals(Optional.empty(), partitionQueueManager.peekRecord(t3p0).map(KafkaConsumerRecord::offset));
+
+        when(mpfKafkaClient.getLatestOffsets(Set.of(t2p0, t3p0)))
+                .thenReturn(Single.just(Map.of(t3p0, 42L)));
+        partitionQueueManager.seekToLatestOffsets(Set.of(t2p0, t3p0))
+                .test()
+                .assertComplete();
+        getConsumerRecords(t3p0, 30, 15).forEach(partitionQueueManager::addRecord);
+        assertEquals(Optional.of(42L), partitionQueueManager.peekRecord(t3p0).map(KafkaConsumerRecord::offset));
+    }
+
+    @Test
+    public void testSeekToLatestOffsetsError() {
+        TopicPartition t1p0 = new TopicPartition(TOPIC_ONE, 0);
+        TopicPartition t1p1 = new TopicPartition(TOPIC_ONE, 1);
+        TopicPartition t2p0 = new TopicPartition(TOPIC_TWO, 0);
+        TopicPartition t3p0 = new TopicPartition(TOPIC_THREE, 0);
+
+        partitionQueueManager.partitionsAssigned(Set.of(t1p0, t1p1, t2p0, t3p0));
+        getConsumerRecords(t1p0, 0, 10).forEach(partitionQueueManager::addRecord);
+        getConsumerRecords(t1p1, 7, 5).forEach(partitionQueueManager::addRecord);
+
+        assertEquals(Optional.of(0L), partitionQueueManager.peekRecord(t1p0).map(KafkaConsumerRecord::offset));
+        assertEquals(Optional.of(7L), partitionQueueManager.peekRecord(t1p1).map(KafkaConsumerRecord::offset));
+
+        when(mpfKafkaClient.getLatestOffsets(Set.of(t1p0, t1p1)))
+                .thenReturn(Single.error(new RedisTimeoutException("Failed to get redis offsets")));
+        partitionQueueManager.seekToLatestOffsets(Set.of(t1p0, t1p1))
+                .test()
+                .assertComplete();
+        assertEquals(Optional.of(0L), partitionQueueManager.peekRecord(t1p0).map(KafkaConsumerRecord::offset));
+        assertEquals(Optional.of(7L), partitionQueueManager.peekRecord(t1p1).map(KafkaConsumerRecord::offset));
+    }
+
+    private List<KafkaConsumerRecord<String, String>> getConsumerRecords(TopicPartition partition,
+                                                                         long startOffset,
+                                                                         int numRecords) {
+        return Stream.range(startOffset, startOffset + numRecords)
+                .map(offset -> getConsumerRecord(partition.getTopic(), partition.getPartition(), offset))
+                .collect(Collectors.toList());
     }
 
     @Test

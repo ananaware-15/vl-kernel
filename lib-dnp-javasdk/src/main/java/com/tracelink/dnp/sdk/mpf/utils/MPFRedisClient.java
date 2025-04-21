@@ -242,7 +242,7 @@ public class MPFRedisClient {
      * @return Boolean value. If the value is true then locking is successful
      */
     public Single<Boolean> acquireAssignedPartitionLock(TopicPartition topicPartition, String consumerGroupName,
-                                                       long expirationInMs) {
+                                                        long expirationInMs) {
         return acquirePartitionLock(topicPartition, consumerGroupName, expirationInMs,
                 ASSIGNED_PARTITION_LOCK_THREAD_ID);
     }

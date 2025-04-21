@@ -8,16 +8,23 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
-import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import io.reactivex.Completable;
+import io.reactivex.Single;
+import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.TestScheduler;
 import io.vertx.core.Handler;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.junit.AfterClass;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -31,8 +38,11 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SimpleWorkQueueManager.SIMPLE_CLASS_NAME;
 import static junit.framework.TestCase.assertEquals;
@@ -40,31 +50,37 @@ import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.spy;
 import static org.powermock.api.mockito.PowerMockito.verifyPrivate;
-import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({BaseWorkQueueManager.class})
+@PrepareForTest({BaseWorkQueueManager.class, MPFConfigRetriever.class, MPFRedisClient.class, MessageUtils.class})
 public class BaseWorkQueueManagerTest {
 
     public static final String TOPIC_NAME = "work-queue.topic";
     private int waitCycleInterval;
     private ParallelConsumer parallelConsumerConfig;
+    private String consumerGroupName;
     private SimpleWorkQueueManager workQueueManager;
     private PartitionQueueManager partitionQueueManager;
     private BaseWorkQueueManager spiedWorkQueueManager;
     private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(BaseWorkQueueManagerTest.class);
     private Vertx vertx;
     private DefaultMetricRegistry metricRegistry;
+    private MPFRedisClient mpfRedisClient;
+    private MPFConfigRetriever mpfConfigRetriever;
 
     @BeforeClass
     public static void before() {
@@ -83,21 +99,41 @@ public class BaseWorkQueueManagerTest {
 
     @Before
     public void beforeEach() {
+        RxJavaPlugins.reset();
         vertx = mock(Vertx.class);
         metricRegistry = Mockito.mock(DefaultMetricRegistry.class);
         waitCycleInterval = 5000;
+        consumerGroupName = "workQueue:pipeline";
         partitionQueueManager = mock(PartitionQueueManager.class);
+        when(partitionQueueManager.getConsumerGroupName()).thenReturn("app:pipeline");
+        when(partitionQueueManager.seekToLatestOffsets(anySet())).thenReturn(Completable.complete());
+        when(partitionQueueManager.getConsumerGroupName()).thenReturn(consumerGroupName);
+
+        mpfConfigRetriever = mock(MPFConfigRetriever.class);
+        when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(true);
+        mockStatic(MPFConfigRetriever.class);
+        when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
+
+        mpfRedisClient = mock(MPFRedisClient.class);
+        when(mpfRedisClient.acquireAssignedPartitionLock(any(TopicPartition.class), anyString(), anyLong()))
+                .thenReturn(Single.just(true));
+        when(mpfRedisClient.releaseAssignedPartitionLock(any(TopicPartition.class), anyString()))
+                .thenReturn(Completable.complete());
+        mockStatic(MPFRedisClient.class);
+        when(MPFRedisClient.getInstance()).thenReturn(mpfRedisClient);
+
         parallelConsumerConfig = new ParallelConsumer()
                 .withWorkQueuePollingDelayMs(500)
                 .withRedisPartitionLockPollingIntervalMs(5000)
                 .withRedisPartitionLockTimeoutMs(30000)
-                .withWaitCycleInterval(waitCycleInterval);
+                .withWaitCycleInterval(waitCycleInterval)
+                .withMaxMessageProcessingTimeInMins(2);
         workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, parallelConsumerConfig, metricRegistry, vertx, logger);
         spiedWorkQueueManager = spy(workQueueManager);
     }
 
     @Test
-    public void testAssignPartitionsUpdatesPartitionsNotProcessing() throws Exception {
+    public void testAssignPartitionsUpdatesLockedPartitions() throws Exception {
         Set<TopicPartition> topicPartitions = Set.of(
                 new TopicPartition("topic1", 0),
                 new TopicPartition("topic2", 1)
@@ -105,17 +141,200 @@ public class BaseWorkQueueManagerTest {
 
         spiedWorkQueueManager.assignPartitions(topicPartitions);
 
+        Map<TopicPartition, Long> lockedPartitions = Whitebox.getInternalState(workQueueManager, "lockedPartitionToAssignmentTimeMap");
+        assertEquals(topicPartitions.size(), lockedPartitions.size());
+        assertTrue(topicPartitions.stream().allMatch(lockedPartitions::containsKey));
+
+        Set<TopicPartition> partitionsNotProcessing = Whitebox.getInternalState(workQueueManager, "partitionsNotProcessing");
+        assertTrue(partitionsNotProcessing.isEmpty());
+
+        verifyPrivate(spiedWorkQueueManager).invoke("pollLockedPartitions");
+        verifyPrivate(spiedWorkQueueManager, never()).invoke("pollPartitionsNotProcessing");
+    }
+
+    @Test
+    public void testAssignPartitionsNoRedisUpdatesPartitionsNotProcessing() throws Exception {
+        when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(false);
+        Set<TopicPartition> topicPartitions = Set.of(
+                new TopicPartition("topic1", 0),
+                new TopicPartition("topic2", 1)
+        );
+
+        spiedWorkQueueManager.assignPartitions(topicPartitions);
+
+        Map<TopicPartition, Long> lockedPartitions = Whitebox.getInternalState(workQueueManager, "lockedPartitionToAssignmentTimeMap");
+        assertTrue(lockedPartitions.isEmpty());
+
         Set<TopicPartition> partitionsNotProcessing = Whitebox.getInternalState(workQueueManager, "partitionsNotProcessing");
         assertEquals(topicPartitions.size(), partitionsNotProcessing.size());
         assertTrue(partitionsNotProcessing.containsAll(topicPartitions));
 
+        verifyPrivate(spiedWorkQueueManager, never()).invoke("pollLockedPartitions");
         verifyPrivate(spiedWorkQueueManager).invoke("pollPartitionsNotProcessing");
+    }
+
+    @Test
+    public void testPollLockedPartitionsUnableToAcquireLock() throws Exception {
+        TestScheduler testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+        when(mpfRedisClient.acquireAssignedPartitionLock(any(TopicPartition.class), anyString(), anyLong()))
+                .thenReturn(Single.just(false));
+        TopicPartition t1p0 = new TopicPartition("topic1", 0);
+        TopicPartition t2p1 = new TopicPartition("topic2", 1);
+        Set<TopicPartition> topicPartitions = Set.of(t1p0, t2p1);
+        spiedWorkQueueManager.assignPartitions(topicPartitions);
+
+        Map<TopicPartition, Long> lockedPartitions = Whitebox.getInternalState(spiedWorkQueueManager, "lockedPartitionToAssignmentTimeMap");
+        Set<TopicPartition> partitionsNotProcessing = Whitebox.getInternalState(spiedWorkQueueManager, "partitionsNotProcessing");
+
+        testScheduler.advanceTimeBy(6, TimeUnit.SECONDS);
+        assertEquals(2, lockedPartitions.size());
+        spiedWorkQueueManager.partitionsRevoked(Set.of(t1p0));
+        assertEquals(1, lockedPartitions.size());
+
+        testScheduler.advanceTimeBy(10, TimeUnit.SECONDS);
+        assertEquals(1, lockedPartitions.size());
+        assertTrue(lockedPartitions.containsKey(t2p1));
+        assertTrue(partitionsNotProcessing.isEmpty());
+
+        verify(mpfRedisClient, times(1)).acquireAssignedPartitionLock(eq(t1p0), eq(consumerGroupName),
+                eq(parallelConsumerConfig.getRedisPartitionLockTimeoutMs().longValue()));
+        verify(mpfRedisClient, times(3)).acquireAssignedPartitionLock(eq(t2p1), eq(consumerGroupName),
+                eq(parallelConsumerConfig.getRedisPartitionLockTimeoutMs().longValue()));
+        verify(mpfRedisClient, never()).releaseAssignedPartitionLock(any(TopicPartition.class), anyString());
+        verify(mpfRedisClient, never()).releaseRevokedPartitionLock(any(TopicPartition.class), anyString());
+        verifyPrivate(spiedWorkQueueManager, never()).invoke("pollPartitionsNotProcessing");
+        verifyPrivate(spiedWorkQueueManager).invoke("pollLockedPartitions");
+        verify(vertx, never()).setTimer(anyLong(), any(Handler.class));
+    }
+
+    @Test
+    public void testPollLockedPartitionsUntilProcessingTimeout() throws Exception {
+        TestScheduler testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+        mockStatic(MessageUtils.class);
+        when(MessageUtils.getTimeNow()).thenAnswer(inv -> testScheduler.now(TimeUnit.MILLISECONDS));
+        when(mpfRedisClient.acquireAssignedPartitionLock(any(TopicPartition.class), anyString(), anyLong()))
+                .thenReturn(Single.just(false));
+
+        TopicPartition t1p0 = new TopicPartition("topic1", 0);
+        TopicPartition t2p1 = new TopicPartition("topic2", 1);
+        when(mpfRedisClient.acquireAssignedPartitionLock(eq(t1p0), anyString(), anyLong()))
+                .thenReturn(Single.just(false))
+                .thenReturn(Single.just(false))
+                .thenReturn(Single.just(true));
+        Set<TopicPartition> topicPartitions = Set.of(t1p0, t2p1);
+        parallelConsumerConfig.withWorkQueuePollingDelayMs(10)
+                .withWaitCycleInterval(1000)
+                .withRedisPartitionLockPollingIntervalMs(11000)
+                .withMaxMessageProcessingTimeInMins(1);
+        spiedWorkQueueManager = spy(new SimpleWorkQueueManager(partitionQueueManager, 2,
+                parallelConsumerConfig, metricRegistry, vertx, logger));
+        spiedWorkQueueManager.assignPartitions(topicPartitions);
+
+        Map<TopicPartition, Long> lockedPartitions = Whitebox.getInternalState(spiedWorkQueueManager, "lockedPartitionToAssignmentTimeMap");
+        Set<TopicPartition> partitionsNotProcessing = Whitebox.getInternalState(spiedWorkQueueManager, "partitionsNotProcessing");
+
+        testScheduler.advanceTimeBy(40, TimeUnit.SECONDS);
+        assertEquals(1 , lockedPartitions.size());
+        assertTrue(lockedPartitions.containsKey(t2p1));
+        assertEquals(1, partitionsNotProcessing.size());
+        assertTrue(partitionsNotProcessing.contains(t1p0));
+
+        testScheduler.advanceTimeBy(40, TimeUnit.SECONDS);
+        assertTrue(lockedPartitions.isEmpty());
+        assertTrue(partitionsNotProcessing.containsAll(topicPartitions));
+        assertEquals(topicPartitions.size(), partitionsNotProcessing.size());
+
+        verify(mpfRedisClient, times(3)).acquireAssignedPartitionLock(eq(t1p0), eq(consumerGroupName),
+                eq(parallelConsumerConfig.getRedisPartitionLockTimeoutMs().longValue()));
+        verify(mpfRedisClient, times(6)).acquireAssignedPartitionLock(eq(t2p1), eq(consumerGroupName),
+                eq(parallelConsumerConfig.getRedisPartitionLockTimeoutMs().longValue()));
+        verify(mpfRedisClient).releaseAssignedPartitionLock(eq(t1p0), anyString());
+        verify(mpfRedisClient).releaseAssignedPartitionLock(eq(t2p1), anyString());
+        verify(mpfRedisClient, never()).releaseRevokedPartitionLock(any(TopicPartition.class), anyString());
+        verifyPrivate(spiedWorkQueueManager).invoke("pollPartitionsNotProcessing");
+        verifyPrivate(spiedWorkQueueManager, times(2)).invoke("isPartitionPollingPaused");
+        verifyPrivate(spiedWorkQueueManager).invoke("pollLockedPartitions");
+        verify(vertx, never()).setTimer(anyLong(), any(Handler.class));
+    }
+
+    @Test
+    public void testPollLockedPartitionsUntilRedisDisabled() throws Exception {
+        TestScheduler testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+        when(mpfConfigRetriever.useRedisOffsetManagement())
+                .thenReturn(true)
+                .thenReturn(true)
+                .thenReturn(true)
+                .thenReturn(false);
+
+        when(mpfRedisClient.acquireAssignedPartitionLock(any(TopicPartition.class), anyString(), anyLong()))
+                .thenReturn(Single.just(false));
+        TopicPartition t1p0 = new TopicPartition("topic1", 0);
+        TopicPartition t2p1 = new TopicPartition("topic2", 1);
+        Set<TopicPartition> topicPartitions = Set.of(t1p0, t2p1);
+        spiedWorkQueueManager.assignPartitions(topicPartitions);
+
+        testScheduler.advanceTimeBy(16, TimeUnit.SECONDS);
+
+        Map<TopicPartition, Long> lockedPartitions = Whitebox.getInternalState(spiedWorkQueueManager, "lockedPartitionToAssignmentTimeMap");
+        assertTrue(lockedPartitions.isEmpty());
+
+        Set<TopicPartition> partitionsNotProcessing = Whitebox.getInternalState(spiedWorkQueueManager, "partitionsNotProcessing");
+        assertEquals(topicPartitions.size(), partitionsNotProcessing.size());
+        assertTrue(partitionsNotProcessing.containsAll(topicPartitions));
+
+        verify(mpfRedisClient, times(2)).acquireAssignedPartitionLock(eq(t1p0), eq(consumerGroupName),
+                eq(parallelConsumerConfig.getRedisPartitionLockTimeoutMs().longValue()));
+        verify(mpfRedisClient, times(2)).acquireAssignedPartitionLock(eq(t2p1), eq(consumerGroupName),
+                eq(parallelConsumerConfig.getRedisPartitionLockTimeoutMs().longValue()));
+        verify(mpfRedisClient, never()).releaseAssignedPartitionLock(any(TopicPartition.class), anyString());
+        verify(mpfRedisClient, never()).releaseRevokedPartitionLock(any(TopicPartition.class), anyString());
+        verifyPrivate(spiedWorkQueueManager).invoke("pollPartitionsNotProcessing");
+        verifyPrivate(spiedWorkQueueManager).invoke("pollLockedPartitions");
+        verify(vertx, never()).setTimer(eq(100L), any(Handler.class));
+    }
+
+    @Test
+    public void testPollLockedPartitionsError() throws Exception {
+        TestScheduler testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+
+        when(partitionQueueManager.seekToLatestOffsets(anySet()))
+                .thenReturn(Completable.error(new RuntimeException("Error while polling locked partitions")));
+        when(mpfRedisClient.acquireAssignedPartitionLock(any(TopicPartition.class), anyString(), anyLong()))
+                .thenReturn(Single.just(true));
+        Set<TopicPartition> topicPartitions = Set.of(
+                new TopicPartition("topic1", 0),
+                new TopicPartition("topic2", 1)
+        );
+        parallelConsumerConfig.withWorkQueuePollingDelayMs(10)
+                .withWaitCycleInterval(1000)
+                .withRedisPartitionLockPollingIntervalMs(20);
+        spiedWorkQueueManager = spy(new SimpleWorkQueueManager(partitionQueueManager, 2,
+                parallelConsumerConfig, metricRegistry, vertx, logger));
+        spiedWorkQueueManager.assignPartitions(topicPartitions);
+
+        testScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
+
+        Map<TopicPartition, Long> lockedPartitions = Whitebox.getInternalState(spiedWorkQueueManager, "lockedPartitionToAssignmentTimeMap");
+        assertEquals(topicPartitions.size(), lockedPartitions.size());
+        assertTrue(topicPartitions.stream().allMatch(lockedPartitions::containsKey));
+
+        Set<TopicPartition> partitionsNotProcessing = Whitebox.getInternalState(spiedWorkQueueManager, "partitionsNotProcessing");
+        assertTrue(partitionsNotProcessing.isEmpty());
+
+        verifyPrivate(spiedWorkQueueManager, never()).invoke("pollPartitionsNotProcessing");
+        verifyPrivate(spiedWorkQueueManager).invoke("pollLockedPartitions");
+        verify(vertx).setTimer(eq(100L), any(Handler.class));
     }
 
     @Test
     public void testPollPartitionsNotProcessingError() throws Exception {
         when(partitionQueueManager.peekRecord(any(TopicPartition.class)))
                 .thenReturn(Optional.of(mock(KafkaConsumerRecord.class)));
+        when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(false);
         Set<TopicPartition> topicPartitions = Set.of(
                 new TopicPartition("topic1", 0),
                 new TopicPartition("topic2", 1)
@@ -134,6 +353,48 @@ public class BaseWorkQueueManagerTest {
 
         verifyPrivate(spiedWorkQueueManager).invoke("pollPartitionsNotProcessing");
         verify(vertx).setTimer(eq(50L), any(Handler.class));
+    }
+
+    @Test
+    public void testPartitionsRevokedRemovesBaseWorkQueueState() {
+        testPartitionsRevokedRemovesWorkQueueState(workQueueManager, vertx);
+    }
+
+    public static void testPartitionsRevokedRemovesWorkQueueState(BaseWorkQueueManager workQueueManager, Vertx vertx) {
+        TopicPartition partition1 = new TopicPartition(TOPIC_NAME, 0);
+        TopicPartition partition2 = new TopicPartition(TOPIC_NAME, 1);
+        TopicPartition partition3 = new TopicPartition(TOPIC_NAME, 2);
+        workQueueManager.partitionToWaitCycleTimerId.put(partition1, 1L);
+        workQueueManager.partitionToWaitCycleTimerId.put(partition2, 2L);
+        workQueueManager.partitionToWaitCycleTimerId.put(partition3, 3L);
+        workQueueManager.partitionsNotProcessing.add(partition1);
+        workQueueManager.partitionsNotProcessing.add(partition2);
+        workQueueManager.partitionsNotProcessing.add(partition3);
+        workQueueManager.lockedPartitionToAssignmentTimeMap.put(partition1, 1L);
+        workQueueManager.lockedPartitionToAssignmentTimeMap.put(partition2, 2L);
+        workQueueManager.lockedPartitionToAssignmentTimeMap.put(partition3, 3L);
+
+        Set<TopicPartition> revokedPartitions = Set.of(partition1, partition3);
+        workQueueManager.partitionsRevoked(revokedPartitions);
+
+        assertEquals(1, workQueueManager.partitionToWaitCycleTimerId.size());
+        Assert.assertTrue(workQueueManager.partitionToWaitCycleTimerId.containsKey(partition2));
+        assertEquals(1, workQueueManager.partitionsNotProcessing.size());
+        Assert.assertTrue(workQueueManager.partitionsNotProcessing.contains(partition2));
+        assertEquals(1, workQueueManager.lockedPartitionToAssignmentTimeMap.size());
+        Assert.assertTrue(workQueueManager.lockedPartitionToAssignmentTimeMap.containsKey(partition2));
+
+        ArgumentCaptor<Long> timerIdCaptor = ArgumentCaptor.forClass(Long.class);
+        verify(vertx, times(2)).cancelTimer(timerIdCaptor.capture());
+        List<Long> canceledTimerIds = timerIdCaptor.getAllValues();
+        assertEquals(2, canceledTimerIds.size());
+        Assert.assertTrue(canceledTimerIds.containsAll(List.of(1L, 3L)));
+
+        workQueueManager.clearQueues();
+        verify(vertx).cancelTimer(eq(2L));
+        Assert.assertTrue(workQueueManager.partitionToWaitCycleTimerId.isEmpty());
+        Assert.assertTrue(workQueueManager.partitionsNotProcessing.isEmpty());
+        Assert.assertTrue(workQueueManager.lockedPartitionToAssignmentTimeMap.isEmpty());
     }
 
     @Test
@@ -171,6 +432,9 @@ public class BaseWorkQueueManagerTest {
 
     @Test
     public void testOnCompletedProcessingDoesNotCallPollPartitionsNotProcessingWhenNotPaused() throws Exception {
+        TestScheduler testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+
         KafkaConsumerRecord<String, String> mockRecord = mock(KafkaConsumerRecord.class);
         TopicPartition mockTopicPartitionOne = new TopicPartition(TOPIC_NAME, 0);
         TopicPartition mockTopicPartitionTwo = new TopicPartition(TOPIC_NAME, 1);
@@ -180,13 +444,14 @@ public class BaseWorkQueueManagerTest {
         when(partitionQueueManager.peekRecord(any(TopicPartition.class))).thenReturn(Optional.empty());
         spiedWorkQueueManager.assignPartitions(Set.of(mockTopicPartitionOne, mockTopicPartitionTwo));
 
-        TestUtils.sleep(200);
+        testScheduler.advanceTimeBy(6, TimeUnit.SECONDS);
 
         spiedWorkQueueManager.onCompletedProcessing(mockRecord);
 
         Set<TopicPartition> partitionsNotProcessing = Whitebox.getInternalState(spiedWorkQueueManager, "partitionsNotProcessing");
         assertTrue(partitionsNotProcessing.contains(mockTopicPartitionOne));
         // Called once when partitions are assigned. Should not be called after record finishes processing
+        verifyPrivate(spiedWorkQueueManager).invoke("pollLockedPartitions");
         verifyPrivate(spiedWorkQueueManager).invoke("pollPartitionsNotProcessing");
     }
 
@@ -228,11 +493,15 @@ public class BaseWorkQueueManagerTest {
 
     @Test
     public void testOnCompletedProcessingInteractionWithAssignPartitions() throws Exception {
+        TestScheduler testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+
         Set<TopicPartition> assignedPartitions = Set.of(
                 new TopicPartition(TOPIC_NAME, 0),
                 new TopicPartition(TOPIC_NAME, 1)
         );
         spiedWorkQueueManager.assignPartitions(assignedPartitions);
+        testScheduler.advanceTimeBy(6, TimeUnit.SECONDS);
 
         KafkaConsumerRecord<String, String> mockRecord = mock(KafkaConsumerRecord.class);
         when(mockRecord.topic()).thenReturn(TOPIC_NAME);
@@ -248,6 +517,8 @@ public class BaseWorkQueueManagerTest {
 
         verifyPrivate(spiedWorkQueueManager).invoke("pollPartitionsNotProcessing");
         verifyPrivate(spiedWorkQueueManager, times(2)).invoke("isPartitionPollingPaused");
+        verifyPrivate(spiedWorkQueueManager).invoke("pollLockedPartitions");
+        verifyPrivate(spiedWorkQueueManager).invoke("isLockedPartitionPollingPaused");
     }
 
     @Test
@@ -293,7 +564,7 @@ public class BaseWorkQueueManagerTest {
         assertTrue(spiedWorkQueueManager.partitionToWaitCycleTimerId.containsKey(topicPartition0));
         assertEquals(Long.valueOf(timerId), spiedWorkQueueManager.partitionToWaitCycleTimerId.get(topicPartition0));
         ArgumentCaptor<Handler<Long>> timerHandlerCaptor = ArgumentCaptor.forClass(Handler.class);
-        verify(vertx).setTimer(eq(waitCycleInterval), timerHandlerCaptor.capture());
+        verify(vertx).setTimer(eq((long) waitCycleInterval), timerHandlerCaptor.capture());
         assertFalse(spiedWorkQueueManager.partitionsNotProcessing.contains(topicPartition0));
         verify(spiedWorkQueueManager, never()).onCompletedProcessing(mockRecord);
         verify(spiedWorkQueueManager, never()).queuePartitionForProcessing(eq(mockRecord), eq(topicPartition0));
@@ -328,7 +599,7 @@ public class BaseWorkQueueManagerTest {
         assertFalse(spiedWorkQueueManager.partitionToWaitCycleTimerId.isEmpty());
         assertTrue(spiedWorkQueueManager.partitionToWaitCycleTimerId.containsKey(topicPartition0));
         assertEquals(Long.valueOf(timerId), spiedWorkQueueManager.partitionToWaitCycleTimerId.get(topicPartition0));
-        verify(vertx).setTimer(eq(waitCycleInterval), any());
+        verify(vertx).setTimer(eq((long) waitCycleInterval), any());
 
         spiedWorkQueueManager.partitionsRevoked(Set.of(topicPartition0));
         verify(vertx).cancelTimer(timerId);

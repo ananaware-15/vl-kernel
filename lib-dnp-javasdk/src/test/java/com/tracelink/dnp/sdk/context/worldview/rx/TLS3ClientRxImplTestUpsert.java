@@ -7,10 +7,15 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.common.util.schema.RftVersionedFileAttachment;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.observers.TestObserver;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.junit.Assert;
@@ -24,16 +29,18 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.RequestCharged;
 
 import java.time.Instant;
 
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest(TLS3ClientRxImpl.class)
+@PrepareForTest({TLS3ClientRxImpl.class, HeadObjectResponse.class,S3Utils.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 public class TLS3ClientRxImplTestUpsert {
 
@@ -163,6 +170,53 @@ public class TLS3ClientRxImplTestUpsert {
                     Assert.assertEquals(expectedVersionId, writeResult1.documents.get(0).getS3VersionId());
                 }).test()
                 .assertErrorMessage("Error");
+    }
+
+    @Test
+    public void testCreateVersionedFileAttachmentJson_success() {
+        // Arrange
+        String fileName = "test.pdf";
+        String fileExtension = null;
+        String mimeType = null;
+        String s3FileReference = "s3://bucket/key";
+        int version = 1;
+        long uploadedDateTime = System.currentTimeMillis();
+        String uploadedByUser = "user@test.com";
+
+        PowerMockito.mockStatic(HeadObjectResponse.class);
+        HeadObjectResponse mockHeadObjectResponse = PowerMockito.mock(HeadObjectResponse.class);
+
+        when(s3ClientRx.headObject(eq(S3TypeEnum.STATIC), eq(s3FileReference)))
+                .thenReturn(Maybe.just(mockHeadObjectResponse));
+
+        PowerMockito.mockStatic(S3Utils.class);
+        PowerMockito.when(S3Utils.getStringifiedJson(any()))
+                .thenReturn("{\"mocked\":\"json\"}");
+
+        TestObserver<String> testObserver = tls3ClientRx.createVersionedFileAttachmentJson(
+                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser
+        ).test();
+
+        testObserver.assertComplete();
+        testObserver.assertNoErrors();
+        testObserver.assertValue("{\"mocked\":\"json\"}");
+
+        PowerMockito.verifyStatic(S3Utils.class);
+        S3Utils.getStringifiedJson(any(RftVersionedFileAttachment.class));
+    }
+
+    @Test
+    public void testCreateVersionedFileAttachmentJson_fileNotFound() {
+        String s3FileReference = "s3://bucket/missing";
+        when(s3ClientRx.headObject(eq(S3TypeEnum.STATIC), eq(s3FileReference)))
+                .thenReturn(Maybe.empty());
+
+        TestObserver<String> testObserver = tls3ClientRx.createVersionedFileAttachmentJson(
+                "file", "txt", "text/plain", s3FileReference, 1, System.currentTimeMillis(), "user"
+        ).test();
+
+        testObserver.assertError(BadRequestException.class);
+        testObserver.assertNotComplete();
     }
 
 }

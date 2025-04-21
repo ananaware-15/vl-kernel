@@ -50,6 +50,7 @@ import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
@@ -134,7 +135,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
         SolutionIdCache.class, MPFKafkaProducer.class, VertxUtils.class, FeatureToggleClient.class, FeatureFlags.class,
         DnpContextRx.class, TLRedisClientRegistry.class, RequestMessageUtils.class, AwsUtils.class,
         NotificationMessageUtils.class, MessageUtils.class , RedisClientHolder.class, MultiRegionMessageUtils.class,
-        MPFPayloadScanner.class})
+        MPFPayloadScanner.class, MPFRedisClient.class})
 public class ContextTestHelper {
 
     protected static final Path BASE_ROOT_DIRECTORY = Path.of("target/test-classes").toAbsolutePath();

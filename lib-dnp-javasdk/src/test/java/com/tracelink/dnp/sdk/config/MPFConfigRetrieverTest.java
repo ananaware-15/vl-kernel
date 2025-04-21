@@ -10,8 +10,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.Ac
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
-import com.tracelink.dnp.sdk.redis.RedisClient;
-import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLSystemUtils;
@@ -56,12 +55,12 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Schedulers.class, DefaultMetricRegistry.class, RedisClientHolder.class, MPFConfigRetriever.class,
+@PrepareForTest({Schedulers.class, DefaultMetricRegistry.class, MPFRedisClient.class, MPFConfigRetriever.class,
         TLSystemUtils.class, EnvironmentUtils.class})
 public class MPFConfigRetrieverTest {
 
     private static MPFConfigRetriever mpfConfigRetriever;
-    private static RedisClient redisClient;
+    private static MPFRedisClient redisClient;
     private static Vertx vertx;
 
 
@@ -73,13 +72,6 @@ public class MPFConfigRetrieverTest {
         System.out.println("*************************************************************");
 
         MPFTestBaseHelper.initMetricsMocks();
-
-        mockStatic(RedisClientHolder.class);
-        redisClient = mock(RedisClient.class);
-        when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
-        vertx = mock(Vertx.class);
-        mpfConfigRetriever = MPFConfigRetriever.getInstance();
-        mpfConfigRetriever.init(vertx);
     }
 
     @AfterClass
@@ -91,6 +83,13 @@ public class MPFConfigRetrieverTest {
 
     @Before
     public void beforeEach() throws Exception {
+        mockStatic(MPFRedisClient.class);
+        redisClient = mock(MPFRedisClient.class);
+        when(MPFRedisClient.getInstance()).thenReturn(redisClient);
+        vertx = mock(Vertx.class);
+        mpfConfigRetriever = MPFConfigRetriever.getInstance();
+        mpfConfigRetriever.init(vertx);
+
         mockStatic(TLSystemUtils.class);
         when(TLSystemUtils.getSystemEnvKafkaClusterName())
                 .thenReturn(TLSystemUtils.LOCALHOST)

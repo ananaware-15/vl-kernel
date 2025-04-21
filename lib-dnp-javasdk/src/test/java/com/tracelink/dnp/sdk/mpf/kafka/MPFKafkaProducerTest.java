@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -108,7 +109,7 @@ import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 @PrepareForTest({ClassLoader.class, KafkaProducer.class, EnvironmentUtils.class,
         MPFConfigRetriever.class, MPFMessagePipelineManagerRegistry.class, DefaultMetricRegistry.class,
         DnpContextBuilder.class, FeatureToggleClient.class, TLRedisClientRegistry.class,
-        AwsUtils.class,  RedisClientHolder.class, MPFPayloadScanner.class})
+        AwsUtils.class,  RedisClientHolder.class, MPFPayloadScanner.class, MPFRedisClient.class})
 public class MPFKafkaProducerTest {
 
     private static ContextLogger contextLogger;

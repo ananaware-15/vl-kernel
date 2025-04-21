@@ -285,12 +285,12 @@ public class TLMessagePipeline {
         mpfKafkaConsumers.add(parallelKafkaConsumer);
         mpfKafkaClient.setPartitionsAssignedHandler(rebalanceNotifier::onPartitionsAssigned);
         mpfKafkaClient.setPartitionsRevokedHandler(rebalanceNotifier::onPartitionsRevoked);
-        mpfKafkaClient.setLatestOffsetsSupplier(offsetManager::getLatestOffsets);
+        mpfKafkaClient.setLatestOffsetsFunction(offsetManager::getLatestOffsets);
 
         return startHealthCheckTimer()
                 .andThen(Completable.defer(parallelKafkaConsumer::init))
                 .doOnComplete(() -> {
-                    offsetManager.init(parallelKafkaConsumer::markConsumerForRestart);
+                    offsetManager.init();
                     getLogger().info("Successfully started message pipeline with parallel consumer");
                 });
     }

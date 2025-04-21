@@ -286,7 +286,7 @@ public class WorldviewDocumentObjectProcessor {
         }
 
         contextLogger.debug("WVDOPL: handleFailure: persistFailureInOS jsonObject:" + jsonObject);
-        List<String> payload = Collections.singletonList(String.valueOf(jsonObject.encode()));
+        List<String> payload = Collections.singletonList(String.valueOf(jsonObject.toString()));
         return dnpContextRx.worldview().elasticsearch()
                 .index(ESIndexTypeEnum.MUTABLE, payload)
                 .doOnSuccess(bulkItemResponses -> contextLogger.debug("WVDOPL: handleFailure: "

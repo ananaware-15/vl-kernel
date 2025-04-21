@@ -505,7 +505,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
          pipeline.start().test().awaitCount(1).assertNoErrors();
 
         verify(parallelKafkaConsumer).init();
-        verify(offsetManager).init(any(Runnable.class));
+        verify(offsetManager).init();
         verify(processingManager, never()).shutdown();
         verify(workQueueManager, never()).clearQueues();
         verify(partitionQueueManager, never()).clearQueues();

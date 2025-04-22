@@ -12,6 +12,7 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.redis.exception.RedisTimeoutException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -259,7 +260,8 @@ public class MPFRedisClientTest {
                 .thenReturn(Completable.complete())
                 .thenReturn(Completable.complete())
                 .thenReturn(Completable.complete())
-                .thenReturn(Completable.error(new IllegalMonitorStateException("Lock not acquired by this thread")))
+                .thenReturn(Completable.error(new ServiceTemporaryUnavailableException("Lock not locked by current thread",
+                        new IllegalMonitorStateException("Lock not acquired by this thread"))))
                 .thenReturn(Completable.complete());
 
         MPFRedisClient.getInstance().acquireRevokedPartitionLock(topicPartition, consumerGroupName, expiration, logger)
@@ -277,6 +279,7 @@ public class MPFRedisClientTest {
 
         MPFRedisClient.getInstance().releaseRevokedPartitionLock(topicPartition, consumerGroupName, logger)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors()
                 .assertComplete();
         verify(redisClient, times(4)).rxReleaseLock(eq(expectedLockName), eq(capturedThreadIds.get(0)));

@@ -11,6 +11,7 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.RetryableException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.redisclient.utils.RedisEnvironment;
@@ -286,13 +287,16 @@ public class MPFRedisClient {
     public Completable releaseRevokedPartitionLock(TopicPartition topicPartition, String consumerGroupName,
                                                    ContextLogger logger) {
         AtomicInteger releaseCount = new AtomicInteger(0);
-        return releasePartitionLock(topicPartition, consumerGroupName, REVOKED_PARTITION_LOCK_THREAD_ID)
-                .doOnComplete(releaseCount::incrementAndGet)
+        return Completable.defer(() ->
+                        releasePartitionLock(topicPartition, consumerGroupName, REVOKED_PARTITION_LOCK_THREAD_ID)
+                                .doOnComplete(() -> logger.debug(() -> "Released lock for partition " + topicPartition
+                                        + " for time " + releaseCount.incrementAndGet())))
                 .repeat()
                 .onErrorComplete(err -> {
                     logger.debug(() -> "Released lock for partition " + topicPartition + " " + releaseCount.get()
                             + " times");
-                    return err instanceof IllegalMonitorStateException;
+                    return err instanceof IllegalMonitorStateException
+                            || err.getCause() instanceof IllegalMonitorStateException;
                 });
     }
 
@@ -329,6 +333,8 @@ public class MPFRedisClient {
                 .withExponentialDelay(500, 2)
                 // Don't retry releasing lock when wasn't acquired by this thread.
                 .withFailOnExceptionClass(IllegalMonitorStateException.class)
+                .withFailOnExceptionCheck(ServiceTemporaryUnavailableException.class,
+                        err -> err.getCause() instanceof IllegalMonitorStateException)
                 .build();
     }
 }

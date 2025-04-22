@@ -140,7 +140,7 @@ public class OffsetManager {
      * @return Completable once lock is released
      */
     private Completable releasePartitionLock(TopicPartition partition) {
-        return MPFRedisClient.getInstance().releaseRevokedPartitionLock(partition, consumerGroupName)
+        return MPFRedisClient.getInstance().releaseRevokedPartitionLock(partition, consumerGroupName, logger)
                 .doOnComplete(() -> logger.debug(() -> "Released lock for revoked partition " + partition))
                 .doOnError(err -> logger.error("Error releasing lock for revoked partition " + partition, err));
     }

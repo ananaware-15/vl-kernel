@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Class for interacting with Redis for MPF.
@@ -204,7 +205,7 @@ public class MPFRedisClient {
 
     /**
      * Acquire lock for a revoked topic partition with expiry time. Will retry if failed to acquire lock for any reason.
-     * Use {@link #releaseRevokedPartitionLock(TopicPartition, String)} to manually release this lock.
+     * Use {@link #releaseRevokedPartitionLock(TopicPartition, String, ContextLogger)} to manually release this lock.
      *
      * @param topicPartition    Topic partition to acquire lock for
      * @param consumerGroupName Consumer group trying to acquire lock
@@ -275,13 +276,24 @@ public class MPFRedisClient {
 
     /**
      * Release lock acquired using {@link #acquireRevokedPartitionLock(TopicPartition, String, long, ContextLogger)}
+     * Will repeatedly release the lock until an error is returned indicating the lock is no longer held to be released
      *
      * @param topicPartition    Topic partition to release lock for
      * @param consumerGroupName Consumer group trying to release lock
+     * @param logger            Context logger
      * @return Completable
      */
-    public Completable releaseRevokedPartitionLock(TopicPartition topicPartition, String consumerGroupName) {
-        return releasePartitionLock(topicPartition, consumerGroupName, REVOKED_PARTITION_LOCK_THREAD_ID);
+    public Completable releaseRevokedPartitionLock(TopicPartition topicPartition, String consumerGroupName,
+                                                   ContextLogger logger) {
+        AtomicInteger releaseCount = new AtomicInteger(0);
+        return releasePartitionLock(topicPartition, consumerGroupName, REVOKED_PARTITION_LOCK_THREAD_ID)
+                .doOnComplete(releaseCount::incrementAndGet)
+                .repeat()
+                .onErrorComplete(err -> {
+                    logger.debug(() -> "Released lock for partition " + topicPartition + " " + releaseCount.get()
+                            + " times");
+                    return err instanceof IllegalMonitorStateException;
+                });
     }
 
     /**
@@ -315,6 +327,8 @@ public class MPFRedisClient {
         return ExponentialRetryRx.builder()
                 .withMaximumRetryCount(3)
                 .withExponentialDelay(500, 2)
+                // Don't retry releasing lock when wasn't acquired by this thread.
+                .withFailOnExceptionClass(IllegalMonitorStateException.class)
                 .build();
     }
 }

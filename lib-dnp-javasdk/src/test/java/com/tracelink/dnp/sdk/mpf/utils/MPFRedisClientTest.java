@@ -13,6 +13,7 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.redis.exception.RedisTimeoutException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Completable;
@@ -45,6 +46,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.powermock.api.mockito.PowerMockito.mock;
@@ -80,7 +82,7 @@ public class MPFRedisClientTest {
         configCaptor = ArgumentCaptor.forClass(TLRedisClientConfig.class);
 
         vertx = mock(Vertx.class);
-        logger = mock(ContextLogger.class);
+        logger = spy(UnitTestUtils.createUnitTestLogger(MPFRedisClientTest.class));
 
         redisClient = mock(TLRedisClient.class);
         mockStatic(TLRedisClientRegistry.class);
@@ -254,6 +256,10 @@ public class MPFRedisClientTest {
         when(redisClient.rxAcquireLockWithExpiry(anyString(), anyLong(), anyLong(), anyLong()))
                 .thenReturn(Single.just(true));
         when(redisClient.rxReleaseLock(anyString(), anyLong()))
+                .thenReturn(Completable.complete())
+                .thenReturn(Completable.complete())
+                .thenReturn(Completable.complete())
+                .thenReturn(Completable.error(new IllegalMonitorStateException("Lock not acquired by this thread")))
                 .thenReturn(Completable.complete());
 
         MPFRedisClient.getInstance().acquireRevokedPartitionLock(topicPartition, consumerGroupName, expiration, logger)
@@ -269,11 +275,11 @@ public class MPFRedisClientTest {
         verify(redisClient, times(2)).rxAcquireLockWithExpiry(eq(expectedLockName), eq(0L), eq(expiration), lockThreadCaptor.capture());
         List<Long> capturedThreadIds = lockThreadCaptor.getAllValues();
 
-        MPFRedisClient.getInstance().releaseRevokedPartitionLock(topicPartition, consumerGroupName)
+        MPFRedisClient.getInstance().releaseRevokedPartitionLock(topicPartition, consumerGroupName, logger)
                 .test()
                 .assertNoErrors()
                 .assertComplete();
-        verify(redisClient).rxReleaseLock(eq(expectedLockName), eq(capturedThreadIds.get(0)));
+        verify(redisClient, times(4)).rxReleaseLock(eq(expectedLockName), eq(capturedThreadIds.get(0)));
 
         MPFRedisClient.getInstance().releaseAssignedPartitionLock(topicPartition, consumerGroupName)
                 .test()
@@ -323,16 +329,17 @@ public class MPFRedisClientTest {
         String consumerGroupName = "app:pipeline";
         String expectedLockName = "MPF-PARTITION-LOCK:app:pipeline:app.topic:0";
         when(redisClient.rxReleaseLock(anyString(), anyLong()))
+                .thenReturn(Completable.complete())
                 .thenReturn(Completable.error(new RedisTimeoutException("Error connecting to redis.")));
-        MPFRedisClient.getInstance().releaseRevokedPartitionLock(topicPartition, consumerGroupName)
+        MPFRedisClient.getInstance().releaseRevokedPartitionLock(topicPartition, consumerGroupName, logger)
                 .test()
                 .awaitCount(1)
                 .assertError(RedisTimeoutException.class);
-        verify(redisClient, times(4)).rxReleaseLock(eq(expectedLockName), anyLong());
+        verify(redisClient, times(5)).rxReleaseLock(eq(expectedLockName), anyLong());
         MPFRedisClient.getInstance().releaseAssignedPartitionLock(topicPartition, consumerGroupName)
                 .test()
                 .awaitCount(1)
                 .assertError(RedisTimeoutException.class);
-        verify(redisClient, times(8)).rxReleaseLock(eq(expectedLockName), anyLong());
+        verify(redisClient, times(9)).rxReleaseLock(eq(expectedLockName), anyLong());
     }
 }

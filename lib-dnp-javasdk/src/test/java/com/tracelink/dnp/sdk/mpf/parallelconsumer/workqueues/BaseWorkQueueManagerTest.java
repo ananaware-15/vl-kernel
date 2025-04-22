@@ -202,7 +202,7 @@ public class BaseWorkQueueManagerTest {
         verify(mpfRedisClient, times(3)).acquireAssignedPartitionLock(eq(t2p1), eq(consumerGroupName),
                 eq(parallelConsumerConfig.getRedisPartitionLockTimeoutMs().longValue()));
         verify(mpfRedisClient, never()).releaseAssignedPartitionLock(any(TopicPartition.class), anyString());
-        verify(mpfRedisClient, never()).releaseRevokedPartitionLock(any(TopicPartition.class), anyString());
+        verify(mpfRedisClient, never()).releaseRevokedPartitionLock(any(TopicPartition.class), anyString(), any(ContextLogger.class));
         verifyPrivate(spiedWorkQueueManager, never()).invoke("pollPartitionsNotProcessing");
         verifyPrivate(spiedWorkQueueManager).invoke("pollLockedPartitions");
         verify(vertx, never()).setTimer(anyLong(), any(Handler.class));
@@ -252,7 +252,7 @@ public class BaseWorkQueueManagerTest {
                 eq(parallelConsumerConfig.getRedisPartitionLockTimeoutMs().longValue()));
         verify(mpfRedisClient).releaseAssignedPartitionLock(eq(t1p0), anyString());
         verify(mpfRedisClient).releaseAssignedPartitionLock(eq(t2p1), anyString());
-        verify(mpfRedisClient, never()).releaseRevokedPartitionLock(any(TopicPartition.class), anyString());
+        verify(mpfRedisClient, never()).releaseRevokedPartitionLock(any(TopicPartition.class), anyString(), any(ContextLogger.class));
         verifyPrivate(spiedWorkQueueManager).invoke("pollPartitionsNotProcessing");
         verifyPrivate(spiedWorkQueueManager, times(2)).invoke("isPartitionPollingPaused");
         verifyPrivate(spiedWorkQueueManager).invoke("pollLockedPartitions");
@@ -290,7 +290,7 @@ public class BaseWorkQueueManagerTest {
         verify(mpfRedisClient, times(2)).acquireAssignedPartitionLock(eq(t2p1), eq(consumerGroupName),
                 eq(parallelConsumerConfig.getRedisPartitionLockTimeoutMs().longValue()));
         verify(mpfRedisClient, never()).releaseAssignedPartitionLock(any(TopicPartition.class), anyString());
-        verify(mpfRedisClient, never()).releaseRevokedPartitionLock(any(TopicPartition.class), anyString());
+        verify(mpfRedisClient, never()).releaseRevokedPartitionLock(any(TopicPartition.class), anyString(), any(ContextLogger.class));
         verifyPrivate(spiedWorkQueueManager).invoke("pollPartitionsNotProcessing");
         verifyPrivate(spiedWorkQueueManager).invoke("pollLockedPartitions");
         verify(vertx, never()).setTimer(eq(100L), any(Handler.class));

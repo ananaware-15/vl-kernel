@@ -60,9 +60,10 @@ public class WorldviewDocumentObjectProcessor {
                 + "s3ObjectKeyRelative:{}, s3ObjectETag:{}" + s3TypeEnum.name(), s3DocumentKeyRelative,
                 s3ObjectKeyRelative, s3ObjectETag);
 
+        S3TypeEnum fileAttachmentS3Bucket = S3TypeEnum.STATIC;
         String extractedTermsFileS3Key = s3DocumentKeyRelative + ".terms";
         // Check & get extracted terms file
-        return getDocumentFromS3(s3TypeEnum, extractedTermsFileS3Key)
+        return getDocumentFromS3(fileAttachmentS3Bucket, extractedTermsFileS3Key)
                 .switchIfEmpty(Maybe.defer(() -> {
                             contextLogger.debug("WVDOPL: Extracted Terms file doesn't "
                                     + "exist in S3, proceeding with Tika processing for " + s3DocumentKeyRelative);
@@ -70,11 +71,11 @@ public class WorldviewDocumentObjectProcessor {
                             // 1. get the document file from S3
                             // 2. extract the search terms
                             // 3. stored it into S3 as .terms file
-                            return getDocumentFromS3(s3TypeEnum, s3DocumentKeyRelative)
+                            return getDocumentFromS3(fileAttachmentS3Bucket, s3DocumentKeyRelative)
                                     .switchIfEmpty(Maybe.error(new KeyNotFoundException("S3 document not found in S3: "
                                             + s3DocumentKeyRelative)))
                                     .flatMap(doc -> extractTerms(doc).toMaybe())
-                                    .flatMap(extractedTerms -> storeExtractedTermsInS3(s3TypeEnum,
+                                    .flatMap(extractedTerms -> storeExtractedTermsInS3(fileAttachmentS3Bucket,
                                             s3DocumentKeyRelative, extractedTerms)
                                             .andThen(Maybe.just(extractedTerms)));
                         }

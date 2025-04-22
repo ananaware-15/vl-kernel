@@ -100,6 +100,8 @@ public class TikaProcessor {
     private Single<TikaProcessingResult> tikaProcess(byte[] bytes) {
         return Single.fromCallable(() -> {
             if (bytes.length == 0) {
+                logger.debug("Empty byte array received for Tika processing. "
+                        + "Returning empty TikaProcessingResult.");
                 return TikaProcessingResult.empty();
             }
 

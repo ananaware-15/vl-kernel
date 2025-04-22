@@ -222,7 +222,7 @@ public class TLS3ClientRxImplTest {
 
         PowerMockito.doReturn(Single.just(createPutObjectResponse())).when(clientUnderTest,
                 "putModeledObjectInternal", any(), anyString(),
-                any(), anyBoolean(), any());
+                any(), anyBoolean(), any(), any());
 
         PowerMockito.doReturn(Single.just(createGetObjectResponse("IN_PROGRESS", "/test/1"))).when(clientUnderTest,
                 "getModeledObjectInternal", any(), anyString());

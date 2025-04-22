@@ -231,6 +231,29 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         assertEquals(Optional.of(7L), partitionQueueManager.peekRecord(t1p1).map(KafkaConsumerRecord::offset));
     }
 
+    @Test
+    public void testSeekToLatestOffsetsEmpty() {
+        TopicPartition t1p0 = new TopicPartition(TOPIC_ONE, 0);
+        TopicPartition t1p1 = new TopicPartition(TOPIC_ONE, 1);
+
+        partitionQueueManager.partitionsAssigned(Set.of(t1p0, t1p1));
+        getConsumerRecords(t1p0, 0, 10).forEach(partitionQueueManager::addRecord);
+        getConsumerRecords(t1p1, 7, 5).forEach(partitionQueueManager::addRecord);
+
+        assertEquals(Optional.of(0L), partitionQueueManager.peekRecord(t1p0).map(KafkaConsumerRecord::offset));
+        assertEquals(Optional.of(7L), partitionQueueManager.peekRecord(t1p1).map(KafkaConsumerRecord::offset));
+
+        partitionQueueManager.seekToLatestOffsets(Set.of())
+                .test()
+                .assertComplete();
+        partitionQueueManager.seekToLatestOffsets(Set.of())
+                .test()
+                .assertComplete();
+        assertEquals(Optional.of(0L), partitionQueueManager.peekRecord(t1p0).map(KafkaConsumerRecord::offset));
+        assertEquals(Optional.of(7L), partitionQueueManager.peekRecord(t1p1).map(KafkaConsumerRecord::offset));
+        verify(mpfKafkaClient, never()).getLatestOffsets(anySet());
+    }
+
     private List<KafkaConsumerRecord<String, String>> getConsumerRecords(TopicPartition partition,
                                                                          long startOffset,
                                                                          int numRecords) {

@@ -16,6 +16,7 @@ import io.reactivex.Completable;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.HashMap;
@@ -154,6 +155,9 @@ public class PartitionQueueManager {
      * @return Completable after attempting to seek to latest committed offset for given partitions.
      */
     public Completable seekToLatestOffsets(Set<TopicPartition> partitions) {
+        if (CollectionUtils.isEmpty(partitions)) {
+            return Completable.complete();
+        }
         return mpfKafkaClient.getLatestOffsets(partitions)
                 .doOnSuccess(offsetMap -> offsetMap.forEach(this::seekToLatestOffset))
                 .ignoreElement()

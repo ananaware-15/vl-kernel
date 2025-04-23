@@ -2987,6 +2987,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     private Single<CacheInvalidator.Result> invalidateCacheKey(String cacheKey) {
+        contextLogger.info("Called invalidateCacheKey: {}", cacheKey);
         return cacheAdapter.getCacheInvalidator()
                 .invalidateKey(cacheAdapter.getMemcachedClient(), cacheKey)
                 .doOnSuccess(r -> contextLogger.debug("Cache invalidated for cacheKey {} at {}",
@@ -3247,6 +3248,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                         boolean isFailedStatus = "FAILED".equals(status);
                         boolean isCompletedStatus = "COMPLETED".equals(status);
+                        boolean isInProgressStatus = "IN_PROGRESS".equals(status);
                         boolean isSameS3ObjectReference = Objects.equals(s3ObjectReferenceInRequest,
                                 s3ObjectReferenceAlreadySaved);
 
@@ -3266,7 +3268,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         if (Objects.isNull(objectFromStore)
                                 || (isS3ObjectReferenceNotNull && isSameS3ObjectReference && isFailedStatus)
                                 || (isS3ObjectReferenceNotNull && !isSameS3ObjectReference && (isFailedStatus
-                                || isCompletedStatus))) {
+                                || isCompletedStatus))
+                                || isInProgressStatus) {
                             //Point 5 update status to IN_PROGRESS
                             jsonObject.getJsonObject("data").getJsonObject("documentDetails")
                                     .put("contentIndexStatus", "IN_PROGRESS");

@@ -243,10 +243,10 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         assertEquals(Optional.of(0L), partitionQueueManager.peekRecord(t1p0).map(KafkaConsumerRecord::offset));
         assertEquals(Optional.of(7L), partitionQueueManager.peekRecord(t1p1).map(KafkaConsumerRecord::offset));
 
-        partitionQueueManager.seekToLatestOffsets(Set.of())
+        partitionQueueManager.seekToLatestOffsets(Set.copyOf(List.of()))
                 .test()
                 .assertComplete();
-        partitionQueueManager.seekToLatestOffsets(Set.of())
+        partitionQueueManager.seekToLatestOffsets(null)
                 .test()
                 .assertComplete();
         assertEquals(Optional.of(0L), partitionQueueManager.peekRecord(t1p0).map(KafkaConsumerRecord::offset));

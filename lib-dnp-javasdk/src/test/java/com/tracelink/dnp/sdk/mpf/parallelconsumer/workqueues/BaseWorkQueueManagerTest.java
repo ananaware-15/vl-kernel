@@ -291,6 +291,7 @@ public class BaseWorkQueueManagerTest {
                 eq(parallelConsumerConfig.getRedisPartitionLockTimeoutMs().longValue()));
         verify(mpfRedisClient, never()).releaseAssignedPartitionLock(any(TopicPartition.class), anyString());
         verify(mpfRedisClient, never()).releaseRevokedPartitionLock(any(TopicPartition.class), anyString(), any(ContextLogger.class));
+        verify(partitionQueueManager, never()).seekToLatestOffsets(anySet());
         verifyPrivate(spiedWorkQueueManager).invoke("pollPartitionsNotProcessing");
         verifyPrivate(spiedWorkQueueManager).invoke("pollLockedPartitions");
         verify(vertx, never()).setTimer(eq(100L), any(Handler.class));

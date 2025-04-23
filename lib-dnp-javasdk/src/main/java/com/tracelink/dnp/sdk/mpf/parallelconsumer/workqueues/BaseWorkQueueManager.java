@@ -23,6 +23,7 @@ import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
@@ -281,17 +282,21 @@ public abstract class BaseWorkQueueManager {
                 .filter(Pair::getRight)
                 .map(Pair::getLeft)
                 .toList()
-                .flatMapCompletable(acquiredPartitions ->
-                        partitionQueueManager.seekToLatestOffsets(Set.copyOf(acquiredPartitions))
-                                .doOnComplete(() -> {
-                                    acquiredPartitions.forEach(partition -> {
-                                        lockedPartitionToAssignmentTimeMap.remove(partition);
-                                        partitionsNotProcessing.add(partition);
-                                    });
-                                    if (!acquiredPartitions.isEmpty() && isPartitionPollingPaused()) {
-                                        pollPartitionsNotProcessing();
-                                    }
-                                }).andThen(Completable.defer(() -> releasePartitionLocks(acquiredPartitions))));
+                .flatMapCompletable(acquiredPartitions -> {
+                    if (CollectionUtils.isEmpty(acquiredPartitions)) {
+                        return Completable.complete();
+                    }
+                    return partitionQueueManager.seekToLatestOffsets(Set.copyOf(acquiredPartitions))
+                            .doOnComplete(() -> {
+                                acquiredPartitions.forEach(partition -> {
+                                    lockedPartitionToAssignmentTimeMap.remove(partition);
+                                    partitionsNotProcessing.add(partition);
+                                });
+                                if (!acquiredPartitions.isEmpty() && isPartitionPollingPaused()) {
+                                    pollPartitionsNotProcessing();
+                                }
+                            }).andThen(Completable.defer(() -> releasePartitionLocks(acquiredPartitions)));
+                });
     }
 
     /**

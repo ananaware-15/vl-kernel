@@ -297,8 +297,13 @@ public class ProcessingManager {
                         consumerGroupName, partitionLockTimeoutMs + LOCK_EXPIRY_BUFFER_MS, logger)
                 .doOnSuccess(lockAcquired -> {
                     if (lockAcquired) {
-                        logger.debug(() -> "Acquired lock for revoked partition " + partition);
                         int updatedRefreshCount = revokedPartitionRefreshCountMap.getOrDefault(partition, -1) + 1;
+                        if (updatedRefreshCount == 0) {
+                            logger.info("Acquired lock for revoked partition " + partition);
+                        } else {
+                            logger.debug(() -> "Acquired lock for revoked partition " + partition + ". The lock has "
+                                    + "been refreshed " + updatedRefreshCount + " times.");
+                        }
                         if (updatedRefreshCount < partitionLockMaxRefreshCount) {
                             revokedPartitionRefreshCountMap.put(partition, updatedRefreshCount);
                         } else {

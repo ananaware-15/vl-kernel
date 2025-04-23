@@ -60,7 +60,7 @@ import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.common.util.schema.ROTProperties;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
-import com.tracelink.wv.utils.common.util.schema.RFTFileAttachmentExtended;
+import com.tracelink.wv.utils.common.util.schema.RftVersionedFileAttachment;
 import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
@@ -2374,10 +2374,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     .getJsonObject("documentDetails")
                     .getString("document");
 
-            RFTFileAttachmentExtended extendedAttachment = null;
+            RftVersionedFileAttachment extendedAttachment = null;
             try {
                 JsonNode jsonNode = objectMapper.readTree(document);
-                extendedAttachment = objectMapper.convertValue(jsonNode, RFTFileAttachmentExtended.class);
+                extendedAttachment = objectMapper.convertValue(jsonNode, RftVersionedFileAttachment.class);
             } catch (Exception ex) {
                 contextLogger.debug("Ignore field when trying to convert to RFTFileAttachmentExtended: {}",
                         absoluteField, ex);
@@ -2386,7 +2386,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             if (extendedAttachment != null) {
                 contextLogger.debug("collectAttachmentsFromJsonObject at path: {}", absoluteField);
 
-                // Since RFTFileAttachmentExtended extends RftFileAttachment, we can safely cast
+                // Since RftVersionedFileAttachment extends RftFileAttachment, we can safely cast
                 attachmentsFieldsList.set(
                         List.of(Pair.of(absoluteField, (RftFileAttachment) extendedAttachment))
                 );

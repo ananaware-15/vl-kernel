@@ -1,8 +1,7 @@
 package io.vertx.tracing.opentelemetry;
 
-import com.tracelink.dnp.sdk.tracing.LocalOTelContextMap;
+import com.tracelink.dnp.adminutils.tracing.LocalOTelContextMap;
 import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
-import com.tracelink.dnp.utils.functional.Try;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.common.AttributesBuilder;
@@ -14,8 +13,6 @@ import io.opentelemetry.context.propagation.ContextPropagators;
 import io.opentelemetry.context.propagation.TextMapGetter;
 import io.opentelemetry.context.propagation.TextMapSetter;
 import io.vertx.core.Context;
-import io.vertx.core.impl.ContextInternal;
-import io.vertx.core.impl.VertxThread;
 import io.vertx.core.impl.logging.Logger;
 import io.vertx.core.spi.tracing.SpanKind;
 import io.vertx.core.spi.tracing.TagExtractor;
@@ -24,7 +21,6 @@ import io.vertx.core.tracing.TracingPolicy;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 
 /**

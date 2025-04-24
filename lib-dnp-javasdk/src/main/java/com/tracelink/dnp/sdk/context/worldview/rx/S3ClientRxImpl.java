@@ -3302,7 +3302,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                                         //Point 26 read s3 search terms file
                                         return getSearchTermsFromS3(S3TypeEnum.STATIC, searchTermsKey)
-                                                .map(searchTerms -> {
+                                                .flatMapSingle(searchTerms -> {
                                                     //Point 27 merge paylaod with searchTerms
                                                     jsonObject.getJsonObject(schemaId.get())
                                                             .getJsonObject("documentDetails")

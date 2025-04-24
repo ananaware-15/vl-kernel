@@ -1,10 +1,10 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.api.context.worldview.s3.rftFileAttachment.FileStatus;
+import com.tracelink.dnp.api.context.worldview.s3.rftFileAttachment.RftFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
-import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
-import com.tracelink.wv.utils.pipeline.rule.validator.FileStatus;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 

@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetR
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedUrlParams;
 import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
+import com.tracelink.dnp.api.context.worldview.s3.rftFileAttachment.RftFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -48,7 +49,6 @@ import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.common.util.schema.ROTProperties;
-import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;

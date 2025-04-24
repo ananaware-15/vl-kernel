@@ -7,14 +7,14 @@ import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
+import com.tracelink.dnp.api.context.worldview.s3.rftFileAttachment.FileStatus;
+import com.tracelink.dnp.api.context.worldview.s3.rftFileAttachment.RftVersionedFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.utils.common.util.schema.RftVersionedFileAttachment;
-import com.tracelink.wv.utils.pipeline.rule.validator.FileStatus;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.elasticsearch.action.DocWriteRequest;
@@ -92,9 +92,10 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
                                                             String s3FileReference,
                                                             int version,
                                                             long uploadedDateTime,
-                                                            String uploadedByUser) {
+                                                            String uploadedByUser,
+                                                            List<RftVersionedFileAttachment> priorVersions) {
         return buildVersionedFileAttachment(fileName, fileExtension, mimeType, s3FileReference, version,
-                uploadedDateTime, uploadedByUser, S3TypeEnum.STATIC);
+                uploadedDateTime, uploadedByUser, S3TypeEnum.STATIC, priorVersions);
     }
 
     private Single<String> buildVersionedFileAttachment(String fileName,
@@ -104,7 +105,8 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
                                                         int version,
                                                         long uploadedDateTime,
                                                         String uploadedByUser,
-                                                        S3TypeEnum s3TypeEnum) {
+                                                        S3TypeEnum s3TypeEnum,
+                                                        List<RftVersionedFileAttachment> priorVersions) {
         return s3ClientRx.headObject(s3TypeEnum, s3FileReference)
                 .switchIfEmpty(Maybe.error(new BadRequestException("File Attachment not found for: "
                         + s3FileReference)))
@@ -135,7 +137,6 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
                     fileAttachment.setVersion(version);
                     fileAttachment.setUploadedDateTime(uploadedDateTime);
                     fileAttachment.setUploadedByUser(uploadedByUser);
-                    List<RftVersionedFileAttachment> priorVersions = new ArrayList<>();
                     fileAttachment.setPriorVersions(priorVersions);
 
                     return Single.fromCallable(() -> S3Utils.getStringifiedJson(fileAttachment));

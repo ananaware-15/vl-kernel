@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.js.tls3;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
+import com.tracelink.dnp.api.context.worldview.s3.rftFileAttachment.RftVersionedFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResult;
 import com.tracelink.dnp.api.models.TLJsonObject;
@@ -20,6 +21,8 @@ import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
+
+import java.util.List;
 
 /**
  * This class is used to create TLS3 client for js applications.
@@ -137,9 +140,11 @@ public class TLS3ClientJs {
      * @param s3FileReference   The reference (path or key) to the file in S3 storage.
      * @param version           The version number of the file.
      * @param uploadedDateTime  The timestamp (in milliseconds since epoch) when the file was uploaded.
-     * @param uploadedByUser    The identifier (e.g.,user email) of the user who uploaded the file.
+     * @param uploadedByUser    The identifier (e.g., user email) of the user who uploaded the file.
+     * @param priorVersions     A list of prior {@code RftVersionedFileAttachment} objects representing earlier versions
+     *                          of the file, if any.
      * @return                  A {@link Single} emitting the JSON string representation of the created
-     * {@code RftVersionedFileAttachment} object.
+     *                          {@code RftVersionedFileAttachment} object.
      */
     @JsFunction(
             description = "Creates a versioned file attachment object and returns its JSON representation as a string.",
@@ -177,20 +182,29 @@ public class TLS3ClientJs {
                     @JsParameter(
                             type = String.class,
                             name = "uploadedByUser",
-                            description = "The identifier (e.g., username or user ID) of the user who uploaded the file"
-                                    + "."
+                            description = "The identifier (e.g., username or user ID) of the user who uploaded the "
+                                    + "file."
+                    ),
+                    @JsParameter(
+                            type = List.class,
+                            name = "priorVersions",
+                            description = "List of previous RftVersionedFileAttachment objects representing earlier"
+                                    + " versions of the file."
                     )
             },
             returnType = @JsReturnType(
                     type = String.class,
                     genericType = String.class,
-                    description = "A JSON string representing the created RftVersionedFileAttachment object."))
+                    description = "A JSON string representing the created RftVersionedFileAttachment object."
+            ))
     @HostAccess.Export
     public Single<String> createFileAttachmentJson(String fileName, String fileExtension, String mimeType,
                                                    String s3FileReference, Integer version, Long uploadedDateTime,
-                                                   String uploadedByUser) {
+                                                   String uploadedByUser,
+                                                   List<RftVersionedFileAttachment> priorVersions) {
         return tls3ClientRx.createVersionedFileAttachmentJson(
-                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser
+                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser,
+                priorVersions
         );
     }
 

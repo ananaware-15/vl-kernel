@@ -6,12 +6,10 @@ import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
-import com.tracelink.dnp.api.context.worldview.s3.rftFileAttachment.FileStatus;
 import com.tracelink.dnp.api.context.worldview.s3.rftFileAttachment.RftVersionedFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
@@ -181,9 +179,9 @@ public class TLS3ClientRxImplTestUpsert {
         String fileName = "test.pdf";
         String fileExtension = null;
         String mimeType = null;
-        String s3FileReference = "s3://bucket/key";
+        String s3FileReference = "s3";
         int version = 1;
-        long uploadedDateTime = System.currentTimeMillis();
+        long uploadedDateTime = 1745514807113L;
         String uploadedByUser = "user@test.com";
 
         PowerMockito.mockStatic(HeadObjectResponse.class);
@@ -192,20 +190,12 @@ public class TLS3ClientRxImplTestUpsert {
         when(s3ClientRx.headObject(eq(S3TypeEnum.STATIC), eq(s3FileReference)))
                 .thenReturn(Maybe.just(mockHeadObjectResponse));
 
-        PowerMockito.mockStatic(S3Utils.class);
-        PowerMockito.when(S3Utils.getStringifiedJson(any()))
-                .thenReturn("{\"mocked\":\"json\"}");
-
         TestObserver<String> testObserver = tls3ClientRx.createVersionedFileAttachmentJson(
-                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser,
-                new ArrayList<>()).test();
+                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser).test();
 
         testObserver.assertComplete();
         testObserver.assertNoErrors();
-        testObserver.assertValue("{\"mocked\":\"json\"}");
-
-        PowerMockito.verifyStatic(S3Utils.class);
-        S3Utils.getStringifiedJson(any(RftVersionedFileAttachment.class));
+        testObserver.assertValue("{\"fileName\":\"test.pdf\",\"fileExtension\":\"pdf\",\"mimeType\":null,\"s3FileReference\":\"s3\",\"fileSize\":0,\"fileStatus\":\"UPLOADED\",\"version\":1,\"uploadedDateTime\":1745514807113,\"uploadedByUser\":\"user@test.com\",\"priorVersions\":[]}");
     }
 
     @Test
@@ -215,15 +205,14 @@ public class TLS3ClientRxImplTestUpsert {
                 .thenReturn(Maybe.empty());
 
         TestObserver<String> testObserver = tls3ClientRx.createVersionedFileAttachmentJson(
-                "file", "txt", "text/plain", s3FileReference, 1, System.currentTimeMillis(), "user",
-                new ArrayList<>()).test();
+                "file", "txt", "text/plain", s3FileReference, 1, System.currentTimeMillis(), "user").test();
 
         testObserver.assertError(BadRequestException.class);
         testObserver.assertNotComplete();
     }
 
     @Test
-    public void testCreateVersionedFileAttachmentJson_successWithPriorVersionsSets() {
+    public void testCreateVersionedFileAttachmentJson_successWithPriorVersionsSet() {
         // Arrange
         String fileName = "test.pdf";
         String fileExtension = null;
@@ -236,20 +225,6 @@ public class TLS3ClientRxImplTestUpsert {
 
         RftVersionedFileAttachment rftVersionedFileAttachment = new RftVersionedFileAttachment(
         );
-
-        rftVersionedFileAttachment.setVersion(1);
-        rftVersionedFileAttachment.setUploadedDateTime(1745478218);
-        rftVersionedFileAttachment.setUploadedByUser("shruti@test.com");
-        rftVersionedFileAttachment.setFileName("name");
-        rftVersionedFileAttachment.setFileExtension("pdf");
-        rftVersionedFileAttachment.setFileStatus(FileStatus.ATTACHED);
-        rftVersionedFileAttachment.setMimeType("type");
-        rftVersionedFileAttachment.setS3FileReference("ref");
-        rftVersionedFileAttachment.setFileSize(12);
-        rftVersionedFileAttachment.setPriorVersions(new ArrayList<>());
-
-        priorVersions.add(rftVersionedFileAttachment);
-
         PowerMockito.mockStatic(HeadObjectResponse.class);
         HeadObjectResponse mockHeadObjectResponse = PowerMockito.mock(HeadObjectResponse.class);
 
@@ -261,12 +236,11 @@ public class TLS3ClientRxImplTestUpsert {
 //                .thenReturn("{\"mocked\":\"json\"}");
 
         TestObserver<String> testObserver = tls3ClientRx.createVersionedFileAttachmentJson(
-                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser,
-                priorVersions).test();
+                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser).test();
 
         testObserver.assertComplete();
         testObserver.assertNoErrors();
-        testObserver.assertValue("{\"fileName\":\"test.pdf\",\"fileExtension\":\"pdf\",\"mimeType\":null,\"s3FileReference\":\"s3\",\"fileSize\":0,\"fileStatus\":\"UPLOADED\",\"version\":2,\"uploadedDateTime\":1745479398738,\"uploadedByUser\":\"user@test.com\",\"priorVersions\":[{\"fileName\":\"name\",\"fileExtension\":\"pdf\",\"mimeType\":\"type\",\"s3FileReference\":\"ref\",\"fileSize\":12,\"fileStatus\":\"ATTACHED\",\"version\":1,\"uploadedDateTime\":1745478218,\"uploadedByUser\":\"shruti@test.com\",\"priorVersions\":[]}]}");
+        testObserver.assertValue("{\"fileName\":\"test.pdf\",\"fileExtension\":\"pdf\",\"mimeType\":null,\"s3FileReference\":\"s3\",\"fileSize\":0,\"fileStatus\":\"UPLOADED\",\"version\":2,\"uploadedDateTime\":1745478219,\"uploadedByUser\":\"user@test.com\",\"priorVersions\":[]}");
     }
 
 }

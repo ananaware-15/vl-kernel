@@ -141,8 +141,6 @@ public class TLS3ClientJs {
      * @param version           The version number of the file.
      * @param uploadedDateTime  The timestamp (in milliseconds since epoch) when the file was uploaded.
      * @param uploadedByUser    The identifier (e.g., user email) of the user who uploaded the file.
-     * @param priorVersions     A list of prior {@code RftVersionedFileAttachment} objects representing earlier versions
-     *                          of the file, if any.
      * @return                  A {@link Single} emitting the JSON string representation of the created
      *                          {@code RftVersionedFileAttachment} object.
      */
@@ -184,12 +182,6 @@ public class TLS3ClientJs {
                             name = "uploadedByUser",
                             description = "The identifier (e.g., username or user ID) of the user who uploaded the "
                                     + "file."
-                    ),
-                    @JsParameter(
-                            type = List.class,
-                            name = "priorVersions",
-                            description = "List of previous RftVersionedFileAttachment objects representing earlier"
-                                    + " versions of the file."
                     )
             },
             returnType = @JsReturnType(
@@ -200,11 +192,9 @@ public class TLS3ClientJs {
     @HostAccess.Export
     public Single<String> createFileAttachmentJson(String fileName, String fileExtension, String mimeType,
                                                    String s3FileReference, Integer version, Long uploadedDateTime,
-                                                   String uploadedByUser,
-                                                   List<RftVersionedFileAttachment> priorVersions) {
+                                                   String uploadedByUser) {
         return tls3ClientRx.createVersionedFileAttachmentJson(
-                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser,
-                priorVersions
+                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser
         );
     }
 

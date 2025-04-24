@@ -67,7 +67,7 @@ public class MPFConfigRetriever implements TLCache {
     private Cache<String, String> redisCache;
     private Counter getAppMsgInfoFailuresCounter;
 
-    private static final MPFConfigRetriever INSTANCE = new MPFConfigRetriever();
+    private static MPFConfigRetriever INSTANCE = new MPFConfigRetriever();
     private volatile boolean initialized = false;
     private TLContext tlContext;
 

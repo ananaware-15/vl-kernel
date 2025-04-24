@@ -3311,7 +3311,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                             jsonObject.toString());
                                                     //Point 28 index into opensearch
                                                     return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum,
-                                                            jsonObject, res);
+                                                            jsonObject, res)
+                                                            .doOnSuccess(success ->
+                                                                    contextLogger.info("Request successfully "
+                                                                            + "executed for document type point no "
+                                                                            + "28"))
+                                                            .doOnError(err -> contextLogger.error("Error "
+                                                                    + "while executing documentType request "
+                                                                    + "step 26 to 28"));
                                                 })
                                                 .ignoreElement()
                                                 .toSingleDefault(res);
@@ -3330,7 +3337,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                 jsonObject.toString());
                                         //Point 31
                                         return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum, jsonObject,
-                                                res);
+                                                res)
+                                                .doOnSuccess(success ->
+                                                        contextLogger.info("Request successfully "
+                                                                + "executed for document type point no "
+                                                                + "30 to 31"))
+                                                .doOnError(err -> contextLogger.error("Error "
+                                                        + "while executing documentType request "
+                                                        + "step 30 to 31"));
 
                                     }).doOnError(err -> contextLogger.error("Error while inserting data"
                                                     + " into s3 for tls3upsert: {}",
@@ -3345,7 +3359,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     jsonObject.remove("data");
                                     contextLogger.debug("Upsert request paylaod for opensearch: {}",
                                             jsonObject.toString());
-                                    return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum, jsonObject, res);
+                                    return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum, jsonObject, res)
+                                    .doOnSuccess(success ->
+                                            contextLogger.info("Request successfully "
+                                                    + "executed for document type"))
+                                            .doOnError(err -> contextLogger.error("Error "
+                                                    + "while executing documentType request "));
                                 }).doOnError(err -> contextLogger.error("Error while inserting data into s3 for "
                                                 + "tls3upsert: {}",
                                         err));

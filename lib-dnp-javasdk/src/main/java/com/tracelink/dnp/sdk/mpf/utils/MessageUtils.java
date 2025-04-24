@@ -1177,6 +1177,10 @@ public class MessageUtils {
      * @return trimmed license plate with only the first 2 and last call from original
      */
     public static String trimLicensePlate(ContextLogger contextLogger, String licensePlate) {
+        if (StringUtils.isEmpty(licensePlate)) {
+            contextLogger.error("Error: Trying to trim null license plate");
+            return "";
+        }
         String[] licenseParts = licensePlate.split(LICENSE_PLATE_DELIMITER);
         if (licenseParts.length < 5) {
             return licensePlate;
@@ -1198,7 +1202,13 @@ public class MessageUtils {
     public static Message trimLicensePlateIfNeeded(MPFPayloadBase payloadBase, ModuleContext moduleContext,
                                                    ContextLogger contextLogger) {
         Message message = (Message) payloadBase;
-        trimLicensePlateIfNeeded(message.getContext().getHeaders(), moduleContext, contextLogger);
+        HeadersInternalRequestHeaderV2 headers = message.getContext().getHeaders();
+        if (StringUtils.isEmpty(headers.getLicensePlate())) {
+            contextLogger.error("Error: message with processing id {} has null license plate",
+                    message.getMessageProcessingId());
+            return message;
+        }
+        trimLicensePlateIfNeeded(headers, moduleContext, contextLogger);
         return message;
     }
 
@@ -1211,6 +1221,11 @@ public class MessageUtils {
      */
     public static void trimLicensePlateIfNeeded(HeadersInternalRequestHeaderV2 header, ModuleContext moduleContext,
                                                    ContextLogger contextLogger) {
+        if (StringUtils.isEmpty(header.getLicensePlate())) {
+            contextLogger.error("Error: header with fromMethod {} and stack {} has null license plate",
+                    header.getFromMethod(), header.getStack());
+            return;
+        }
         int maxLpSegments =  MapUtils.getInteger(moduleContext.getConfigMap(), MAX_NUMBER_OF_LICENSE_PLATE_SEGMENTS,
                 MAX_NUM_OF_LP_SEGMENTS_DEFAULT);
         String[] segments = header.getLicensePlate().split(LICENSE_PLATE_DELIMITER);

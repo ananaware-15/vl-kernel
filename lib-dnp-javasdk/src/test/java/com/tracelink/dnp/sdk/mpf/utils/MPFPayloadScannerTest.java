@@ -21,7 +21,6 @@ import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreev3.MetadataMana
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
@@ -36,7 +35,6 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import org.powermock.reflect.Whitebox;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -57,6 +55,7 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 /**
  * Test class for MPFPayloadScanner.
@@ -68,7 +67,7 @@ import static org.mockito.Mockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({DefaultMetricRegistry.class})
+@PrepareForTest({DefaultMetricRegistry.class, MPFRedisClient.class})
 public class MPFPayloadScannerTest {
     private ContextLogger contextLogger;
     private DnpContextRx contextRx;
@@ -79,7 +78,7 @@ public class MPFPayloadScannerTest {
     private EventClientHolder eventClientRxHolder;
     private EventClient eventClient;
     private EventClientHolder eventClientNonRxHolder;
-    private RedisClient redisClient;
+    private MPFRedisClient redisClient;
 
     @BeforeClass
     public static void before() {
@@ -114,12 +113,13 @@ public class MPFPayloadScannerTest {
         when(context.transport()).thenReturn(transportClient);
         when(transportClient.events()).thenReturn(eventClient);
         eventClientNonRxHolder = new EventClientHolder(context);
-        redisClient = mock(RedisClient.class);
+        redisClient = mock(MPFRedisClient.class);
+        mockStatic(MPFRedisClient.class);
+        when(MPFRedisClient.getInstance()).thenReturn(redisClient);
 
         MPFTestBaseHelper.initMetricsMocks();
 
         MPFPayloadScanner.init(ModuleContext.builder().build());
-        Whitebox.setInternalState(MPFPayloadScanner.getInstance(), "redisClient", redisClient);
     }
 
     @Test

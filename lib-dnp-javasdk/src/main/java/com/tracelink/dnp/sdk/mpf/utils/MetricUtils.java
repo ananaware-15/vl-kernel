@@ -33,6 +33,7 @@ public class MetricUtils {
     public static final String PC_PARTITION_QUEUE_SIZE = "mpf.parallel.consumer.partition.queue.size";
     public static final String PC_WORKER_QUEUE_SIZE = "mpf.parallel.consumer.worker.queue.size";
     public static final String PC_KAFKA_COMMIT_SIZE = "mpf.parallel.consumer.kafka.commit.size";
+    public static final String PC_REDIS_COMMIT_SIZE = "mpf.parallel.consumer.redis.commit.size";
 
     // Counters
     public static final String PARTITION_GROUP_INVALID_COUNTER = "partition.group.invalid.group";

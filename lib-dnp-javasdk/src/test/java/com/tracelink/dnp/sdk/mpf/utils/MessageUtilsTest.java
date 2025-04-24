@@ -59,7 +59,6 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,10 +80,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRe
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.API_TOKEN_KEY_CENSOR;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.API_TOKEN_SECRET_CENSOR;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.AUTHZ_TOKEN_CENSOR;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.LICENSE_PLATE_DELIMITER;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_NUMBER_OF_LICENSE_PLATE_SEGMENTS;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_NUM_OF_LP_SEGMENTS_DEFAULT;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.PAYLOAD_CENSOR;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertArrayEquals;
@@ -932,6 +931,17 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         MessageUtils.trimLicensePlateIfNeeded(message, moduleContext, contextLogger);
         String[] updatedSegments = message.getContext().getHeaders().getLicensePlate().split(LICENSE_PLATE_DELIMITER);
         assertEquals(40, updatedSegments.length);
+    }
+
+    @Test
+    public void testTrimLicensePlateNull() {
+        List<MessageStackEntry> stackEntries = List.of();
+        HeadersInternalRequestHeaderV2 header = MPFBaseUtil.createMockHeadersInternalRequestHeaderV2();
+        header.setLicensePlate(null);
+        Message message = MessageUtils.createNewMessage(stackEntries, header, contextLogger, Guid.type1());
+        MessageUtils.trimLicensePlateIfNeeded(message, moduleContext, contextLogger);
+        MessageUtils.trimLicensePlateIfNeeded(header, moduleContext, contextLogger);
+        assertEquals("", MessageUtils.trimLicensePlate(contextLogger, null));
     }
 
     /**

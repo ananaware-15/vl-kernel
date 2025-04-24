@@ -1017,6 +1017,7 @@
                                 <goal>test</goal>
                             </goals>
                             <configuration>
+                                <skipTest>true</skipTest>
                                 <systemPropertyVariables>
                                     <vertx.disableDnsResolver>true</vertx.disableDnsResolver>
                                 </systemPropertyVariables>

@@ -295,7 +295,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         getType(), messageProcessors.size()))
                 .ignoreElements()
                 .andThen(Completable.defer(() -> registerTransactionWorkflowHandlers(config)))
-                .andThen(Completable.defer(() -> registerWorldviewMessageHandlers(appName, config, scanRecords)));
+                .andThen(Completable.defer(() -> registerWorldviewMessageHandlers(config, scanRecords)));
     }
 
     /**
@@ -322,16 +322,16 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      * Registers the Worldview Document Object message handler and its processor,
      * if the Document Object service is available for the application.
      *
-     * @param appName     the application name
      * @param config      the configuration JSON
      * @param scanRecords the list of scan records to update
      * @return a Completable indicating registration completion
      */
-    protected Completable registerWorldviewMessageHandlers(String appName,
-                                                           JsonObject config,
+    protected Completable registerWorldviewMessageHandlers(JsonObject config,
                                                            List<ScanRecord> scanRecords) {
-        String serviceName = appName + ":" + appName + "-document-object-service";
-        defaultLogger.info("registerWorldviewMessageHandlers: mpfDocumentObjectServiceName: {}", serviceName);
+        String serviceName = parent.moduleContext.getApplicationName()
+                + ":" + parent.moduleContext.getApplicationName()
+                + "-document-object-service";
+        defaultLogger.debug("registerWorldviewMessageHandlers: mpfDocumentObjectServiceName: {}", serviceName);
 
         return MPFConfigRetriever.getInstance()
                 .getConfigForMessageService(serviceName)
@@ -341,14 +341,15 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .onErrorResumeNext(err -> {
                     if (err instanceof MPFBadRequestException
                             && err.getCause() instanceof KeyNotFoundException) {
-                        defaultLogger.info("Document object service not found in Redis. "
+                        defaultLogger.debug("Document object service not found in Redis. "
                                         + "Service name: {}, skipping handler registration for application: {}",
-                                serviceName, appName);
+                                serviceName, parent.moduleContext.getApplicationName());
                         return Completable.complete();
                     }
 
                     String errorMsg = String.format("Error retrieving document object service from Redis. "
-                            + "Service name: %s, application: %s", serviceName, appName);
+                            + "Service name: %s, application: %s",
+                            serviceName, parent.moduleContext.getApplicationName());
 
                     defaultLogger.error(errorMsg, err);
                     return Completable.error(new InternalServerErrorException(errorMsg, err));
@@ -365,7 +366,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     private Completable registerWorldviewDocumentObjectTypeMessageHandler(JsonObject config,
                                                                           List<ScanRecord> scanRecords,
                                                                           String serviceName) {
-        defaultLogger.info("Registering Worldview DocumentObjectType MessageHandler for serviceName:{}",
+        defaultLogger.debug("Registering Worldview DocumentObjectType MessageHandler for serviceName:{}",
                 serviceName);
 
         MessageHandler messageHandler = new MessageHandler();
@@ -396,7 +397,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         processor.register(startupContext, parent.getMessageHandlerRegistry())
                                 .doOnComplete(() -> messageProcessors.add(processor)))
                 .doOnComplete(() ->
-                        defaultLogger.info("Registered Worldview DocumentObjectType MessageHandler"));
+                        defaultLogger.debug("Registered Worldview DocumentObjectType MessageHandler"));
     }
 
     /**
@@ -693,7 +694,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     @Override
     Completable startMessagePipelineManager(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
         // If no message handlers found by the scan, then no need to start message pipeline manager
-        defaultLogger.info("startMessagePipelineManager MessageHandlers Count:{} and MessageHandlers:{}",
+        defaultLogger.debug("startMessagePipelineManager MessageHandlers Count:{} and MessageHandlers:{}",
                 scannerResults.getMessageHandlers().size(), scannerResults.getMessageHandlers());
         return CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
                 || PropertiesUtils.disableLocalMessageHandlers()

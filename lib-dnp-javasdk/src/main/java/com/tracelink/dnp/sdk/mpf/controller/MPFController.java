@@ -815,9 +815,10 @@ public class MPFController {
     private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter) {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         String messageType = messageAdapter.getMessageType();
-        pipelineManager.getContextLogger().info("getMessageHandlerFQNs messageClass:{}, messageType:{}, "
-                        + "messageService:{}", messageClass,
-                messageAdapter.getMessageType(), messageAdapter.getMessageService());
+        pipelineManager.getContextLogger()
+                .debug(() -> String.format("getMessageHandlerFQNs messageClass: %s, messageType: %s, "
+                        + "messageService: %s", messageClass,
+                messageAdapter.getMessageType(), messageAdapter.getMessageService()));
         Set<String> messageServices;
         if (isTransactionWorkflowClass(messageClass) && !messageAdapter.hasCompletedTransactionWorkflow()) {
             return includePrefixForFqnForTransactionWorkflow(messageAdapter)
@@ -827,11 +828,11 @@ public class MPFController {
                         return Single.just(map);
                     });
         } else if (StringUtils.equals(messageType, GlobalConstants.MPF_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_TYPE)) {
-            pipelineManager.getContextLogger().info("MessageHandlerFQN for document object type");
             return includePrefixForFqnForDocumentObjectType(messageAdapter)
                     .flatMap(pair -> {
-                        pipelineManager.getContextLogger().info("document object routing: pair.left:{}, "
-                                        + "pair.right:{}", pair.getLeft(), pair.getRight());
+                        pipelineManager.getContextLogger().debug(() ->
+                                String.format("document object routing: pair.left: %s, "
+                                        + "pair.right: %s", pair.getLeft(), pair.getRight()));
                         Map<String, String> map = Maps.newHashMap();
                         map.put(pair.getLeft(), pair.getRight());
                         return Single.just(map);

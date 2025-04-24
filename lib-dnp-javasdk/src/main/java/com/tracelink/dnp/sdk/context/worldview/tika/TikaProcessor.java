@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.tika;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.tika.Tika;
@@ -16,6 +17,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class TikaProcessor {
 
@@ -25,11 +27,7 @@ public class TikaProcessor {
     private static final TikaProcessor INSTANCE;
 
     static {
-        try {
-            INSTANCE = new TikaProcessor();
-        } catch (IOException e) {
-            throw new ExceptionInInitializerError("Failed to initialize TikaProcessor: " + e.getMessage());
-        }
+        INSTANCE = new TikaProcessor();
     }
 
     public static TikaProcessor getInstance() {
@@ -52,13 +50,22 @@ public class TikaProcessor {
     private final AutoDetectParser parser;
     private final LanguageDetector languageDetector;
     private final Tika tika;
+    private final AtomicBoolean isInit = new AtomicBoolean();
 
-    private TikaProcessor() throws IOException {
+    private TikaProcessor() {
         this.parser = new AutoDetectParser();
         this.languageDetector = LanguageDetector.getDefaultLanguageDetector();
-        this.languageDetector.loadModels();
         this.tika = new Tika();
     }
+
+    private Completable init() {
+        return Completable.fromAction(() -> {
+            if (isInit.compareAndSet(false, true)) {
+                this.languageDetector.loadModels();
+            }
+        });
+    }
+
 
     /**
      * Process a file synchronously and return the result if file type is allowed.
@@ -68,7 +75,7 @@ public class TikaProcessor {
      * @throws TikaProcessingException if an error occurs during processing or if the file is blacklisted
      */
     public Single<TikaProcessingResult> process(byte[] bytes) {
-        return getMimeType(bytes)
+        return init().andThen(Single.defer(() -> getMimeType(bytes)))
                 .flatMap(mimeType -> isMimeTypeBlacklisted(mimeType)
                         .flatMap(isBlacklisted -> {
                             if (isBlacklisted) {
@@ -77,24 +84,21 @@ public class TikaProcessor {
                             }
                             return tikaProcess(bytes);
                         })
-                )
-                .subscribeOn(Schedulers.io())
-                .observeOn(Schedulers.computation());
+                );
     }
 
     private Single<Boolean> isMimeTypeBlacklisted(String mimeType) {
-        return Single.fromCallable(() -> BLACKLISTED_FILE_TYPES.contains(mimeType))
-                .subscribeOn(Schedulers.io());
+        return Single.fromCallable(() -> BLACKLISTED_FILE_TYPES.contains(mimeType));
     }
 
     private Single<String> getMimeType(byte[] file) {
         return Single.fromCallable(() -> {
             try (InputStream inputStream = new ByteArrayInputStream(file)) {
                 String mimeType = tika.detect(inputStream);
-                logger.info("Detected MIME Type: {}", mimeType);
+                logger.debug("Detected MIME Type: {}", mimeType);
                 return mimeType;
             }
-        }).subscribeOn(Schedulers.io());
+        });
     }
 
     private Single<TikaProcessingResult> tikaProcess(byte[] bytes) {
@@ -120,12 +124,12 @@ public class TikaProcessor {
             String content = ContentCleaner.cleanContent(handler.toString());
             String language = detectLanguage(content);
 
-            logger.info("Extracted Content: {}", content);
-            logger.info("Extracted Metadata: {}", metadata);
-            logger.info("Detected Language: {}", language);
+            logger.debug("Extracted Content: {}", content);
+            logger.debug("Extracted Metadata: {}", metadata);
+            logger.debug("Detected Language: {}", language);
 
             return new TikaProcessingResult(content, metadata, language);
-        }).subscribeOn(Schedulers.io());
+        });
     }
 
     private String detectLanguage(String content) {

@@ -29,8 +29,6 @@ public class WorldviewDocumentObjectTypeHandlerV1 implements
             SingleMessage<OpensearchManagerDocumentObjectTypeDefinitionV1> tlJsonObjectSingleMessage) {
 
         return Single.defer(() -> {
-            dnpContextRx.log().info("WorldviewDocumentObjectTypeHandlerV1 execution started");
-
             WorldviewDocumentObjectProcessor worldviewDocumentObjectProcessor =
                     new WorldviewDocumentObjectProcessor(dnpContextRx);
 
@@ -46,7 +44,7 @@ public class WorldviewDocumentObjectTypeHandlerV1 implements
 
             return worldviewDocumentObjectProcessor.process(s3Type, s3DocumentKeyRelative,
                             s3ModeledObjectKeyRelative, s3ModeledObjectETag)
-                    .doOnComplete(() -> dnpContextRx.log().info("WorldviewDocumentObjectTypeHandlerV1 "
+                    .doOnComplete(() -> dnpContextRx.log().debug("WorldviewDocumentObjectTypeHandlerV1 "
                             + "execution completed"))
                     .doOnError(throwable -> dnpContextRx.log().error("WorldviewDocumentObjectTypeHandlerV1 "
                             + "Error", throwable))

@@ -54,17 +54,15 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
         return s3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, s3Options,
                         elasticsearchClientRx, esIndexTypeEnum)
                 .map(putObjectResponse -> new WriteResult(List.of(new WriteResultEntry(id, putObjectResponse.eTag(),
-                        putObjectResponse.versionId()))))
-                .flatMap(Single::just);
+                        putObjectResponse.versionId()))));
     }
 
     static ElasticsearchClientRxImpl getElasticsearchClientRxImplInstance(ElasticsearchClientRx
                                                                                   elasticsearchClientRx) {
         ElasticsearchClientRxImpl elasticsearchClientRxImpl;
-        if (elasticsearchClientRx instanceof ElasticsearchClientRx) {
+        if (elasticsearchClientRx instanceof ElasticsearchClientRxImpl) {
             elasticsearchClientRxImpl = (ElasticsearchClientRxImpl) elasticsearchClientRx;
         } else {
-            elasticsearchClientRxImpl = null;
             throw new IllegalStateException("The Elasticsearch Client Impl needs to be passed in "
                     + "order to index the data into opensearch");
         }
@@ -76,7 +74,6 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
         if (s3ClientRx instanceof S3ClientRxImpl) {
             s3ClientRxImpl = (S3ClientRxImpl) s3ClientRx;
         } else {
-            s3ClientRxImpl = null;
             throw new IllegalStateException("The S3 Client Impl needs to be passed in "
                     + "order for file attachments to be processed");
         }

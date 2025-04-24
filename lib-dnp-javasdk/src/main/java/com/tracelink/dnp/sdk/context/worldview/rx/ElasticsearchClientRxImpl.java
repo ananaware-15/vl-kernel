@@ -1433,6 +1433,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     .withPayload(Json.IMPL.getMapper().writeValueAsString(docMap))
                                     .withTargetIndex(targetIndex)
                                     .withOperationType(opType.name());
+                            contextLogger.info("Opensearch paylaod: {}", opensearchPayload);
                             return Pair.of(req, opensearchPayload);
                         } catch (JsonProcessingException e) {
                             throw new InternalException("Invalid JSON format for ES Document in request", e);

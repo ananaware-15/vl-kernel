@@ -103,7 +103,6 @@ public class WorldviewDocumentObjectProcessor {
     private Maybe<byte[]> getDocumentFromS3(S3TypeEnum s3TypeEnum, String s3DocumentKeyRelative) {
         return dnpContextRx.worldview().s3()
                 .getUnmodeledObjectAsBytes(s3TypeEnum, s3DocumentKeyRelative)
-                .subscribeOn(Schedulers.io())
                 .doOnSuccess(doc -> contextLogger.debug("WVDOPL: Fetched "
                         + "document from S3: " + s3DocumentKeyRelative));
     }
@@ -135,7 +134,6 @@ public class WorldviewDocumentObjectProcessor {
         return dnpContextRx.worldview().s3()
                 .putUnmodeledObjectAsBytes(s3TypeEnum, extractedTermsFileS3Key, extractedTerms)
                 .ignoreElement()
-                .subscribeOn(Schedulers.io())
                 .doOnComplete(() -> contextLogger.debug("WVDOPL: Stored extracted "
                         + "terms at: " + extractedTermsFileS3Key));
     }
@@ -154,7 +152,6 @@ public class WorldviewDocumentObjectProcessor {
         return dnpContextRx.worldview().s3()
                 .getModeledObject(s3TypeEnum, s3ObjectKeyRelative)
                 .toSingle()
-                .subscribeOn(Schedulers.io())
                 .flatMap(jsonObject -> {
                     JsonObject data = jsonObject.getJsonObject("data");
                     JsonObject documentDetails = data.getJsonObject("documentDetails");
@@ -206,8 +203,7 @@ public class WorldviewDocumentObjectProcessor {
         return dnpContextRx.worldview().elasticsearch()
                 .index(ESIndexTypeEnum.MUTABLE, indexDocuments)
                 .doOnSuccess(bulkItemResponses ->
-                        contextLogger.debug("WVDOPL: UpdateStatusAndExtractedTermsInOS successful"))
-                .subscribeOn(Schedulers.io());
+                        contextLogger.debug("WVDOPL: UpdateStatusAndExtractedTermsInOS successful"));
     }
 
     /**
@@ -233,7 +229,6 @@ public class WorldviewDocumentObjectProcessor {
 
         return dnpContextRx.worldview().s3()
                 .getModeledObject(s3TypeEnum, s3ObjectKeyRelative)
-                .subscribeOn(Schedulers.io())
                 .map(jsonObject -> updateFailureDetails(jsonObject, error))
                 .flatMapCompletable(updatedJson -> persistFailureInS3AndOS(s3TypeEnum, s3ObjectKeyRelative,
                         updatedJson))

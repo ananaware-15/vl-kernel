@@ -3364,7 +3364,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     Maybe<String> getSearchTermsFromS3(S3TypeEnum s3TypeEnum, String s3DocumentKeyRelative) {
         return dnpContextRx.worldview().s3()
                 .getUnmodeledObjectAsBase64Encoded(s3TypeEnum, s3DocumentKeyRelative)
-                .subscribeOn(Schedulers.io())
                 .doOnSuccess(doc -> contextLogger.debug("Fetched document from S3: " + s3DocumentKeyRelative))
                 .doOnError(err -> contextLogger.error("Unable to fetch document from S3 for search terms with key: {}",
                         s3DocumentKeyRelative));

@@ -76,6 +76,7 @@ import java.util.stream.Stream;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.context.MPFTestBaseHelper.MOCK_TRANSACTION_SERVICE_FQN;
+import static com.tracelink.dnp.sdk.context.MPFTestBaseHelper.MOCK_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.QUEUE_URL_HEADER;
@@ -408,6 +409,12 @@ public class MPFBaseUtil {
     public static ActionFetchMessageServiceMessageServiceTypeDef getTransactionWorkflowMessageService() {
         return getMockMessageService()
                 .withMessageServiceFqn(TRANSACTION_WORKFLOW_MESSAGE_SERVICE)
+                .withMessageServiceType("decider");
+    }
+
+    public static ActionFetchMessageServiceMessageServiceTypeDef getWorldviewDocumentObjectMessageService() {
+        return getMockMessageService()
+                .withMessageServiceFqn(MOCK_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_SERVICE)
                 .withMessageServiceType("decider");
     }
 

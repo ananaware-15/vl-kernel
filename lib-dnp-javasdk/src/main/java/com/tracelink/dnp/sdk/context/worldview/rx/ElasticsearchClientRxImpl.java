@@ -269,7 +269,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         Single<BulkResponse> action = initialize(isRetryWithNewESClient)
-                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE, apiVersion, false))
+                .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE, apiVersion,
+                        false)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.UPDATE);
@@ -286,7 +287,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         Single<BulkResponse> action = initialize(isRetryWithNewESClient)
-                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE, apiVersion, false))
+                .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE, apiVersion,
+                                false)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.CREATE);

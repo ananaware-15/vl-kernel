@@ -1,6 +1,7 @@
 package io.vertx.tracing.opentelemetry;
 
 import com.tracelink.dnp.adminutils.tracing.LocalOTelContextMap;
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
 import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;

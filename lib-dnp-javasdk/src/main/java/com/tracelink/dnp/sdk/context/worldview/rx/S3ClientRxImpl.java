@@ -2426,7 +2426,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                      Boolean update,
                                                      String s3ETag) throws Exception {
 
-        contextLogger.debug("attachmentsFieldsList: {}", attachments.stream()
+        contextLogger.debug(() -> "attachmentsFieldsList: " + attachments.stream()
                 .map(Pair::getLeft)
                 .collect(Collectors.joining(", ")));
 
@@ -3254,8 +3254,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     AtomicReference<String> schemaId = new AtomicReference<>(getSchemaIdFromJsonObject(jsonObject));
                     int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
 
-                    Schema schema = clientSchemaManager.getSchema(schemaId.get(), schemaVersion).isEmpty()
-                            ? null : clientSchemaManager.getSchema(schemaId.get(), schemaVersion).get();
+                    Schema schema = clientSchemaManager.getSchema(schemaId.get(), schemaVersion).orElse(null);
                     contextLogger.debug("s3AccessControl: schemaId: {}, schemaVersion: {}", schemaId,
                             schemaVersion);
                     if (Objects.nonNull(schema) && Objects.nonNull(schema.getSchemaNode())
@@ -3352,7 +3351,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                             .getJsonObject("documentDetails")
                                                             .put("extractedTerms", searchTerms);
                                                     contextLogger.debug("Upsert request payload for OpenSearch: {}",
-                                                            jsonObject.toString());
+                                                            jsonObject);
                                                     //Point 28 index into opensearch
                                                     return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum,
                                                             jsonObject, res)

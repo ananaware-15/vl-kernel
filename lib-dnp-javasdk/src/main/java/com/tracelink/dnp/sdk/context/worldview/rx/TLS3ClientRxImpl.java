@@ -57,19 +57,7 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
                         putObjectResponse.versionId()))));
     }
 
-    static ElasticsearchClientRxImpl getElasticsearchClientRxImplInstance(ElasticsearchClientRx
-                                                                                  elasticsearchClientRx) {
-        ElasticsearchClientRxImpl elasticsearchClientRxImpl;
-        if (elasticsearchClientRx instanceof ElasticsearchClientRxImpl) {
-            elasticsearchClientRxImpl = (ElasticsearchClientRxImpl) elasticsearchClientRx;
-        } else {
-            throw new IllegalStateException("The Elasticsearch Client Impl needs to be passed in "
-                    + "order to index the data into opensearch");
-        }
-        return elasticsearchClientRxImpl;
-    }
-
-    private static S3ClientRxImpl getS3ClientRxImplInstance(S3ClientRx s3ClientRx) {
+    static S3ClientRxImpl getS3ClientRxImplInstance(S3ClientRx s3ClientRx) {
         S3ClientRxImpl s3ClientRxImpl;
         if (s3ClientRx instanceof S3ClientRxImpl) {
             s3ClientRxImpl = (S3ClientRxImpl) s3ClientRx;

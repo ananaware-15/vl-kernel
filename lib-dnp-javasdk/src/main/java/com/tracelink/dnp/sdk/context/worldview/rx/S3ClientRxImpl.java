@@ -3330,8 +3330,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                             .andThen(Single.just(result));
                                                 });
                                     }).doOnError(err -> contextLogger.error("Error while inserting data"
-                                                    + " into s3 for tls3upsert: {}",
-                                            err));
+                                                    + " into s3 for tls3upsert ", err));
                         } else if (isS3ObjectReferenceNotNull && isSameS3ObjectReference && isCompletedStatus) {
                             String searchTermsKey = s3ObjectReferenceInRequest + ".terms";
 
@@ -3358,18 +3357,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                     return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum,
                                                             jsonObject, res)
                                                             .doOnSuccess(success ->
-                                                                    contextLogger.info("Request successfully "
-                                                                            + "executed for document type point no "
-                                                                            + "28"))
+                                                                    contextLogger.debug("Request successfully "
+                                                                            + "executed for document type. "))
                                                             .doOnError(err -> contextLogger.error("Error "
-                                                                    + "while executing documentType request "
-                                                                    + "step 26 to 28"));
+                                                                    + "while executing documentType request ", err));
                                                 })
                                                 .ignoreElement()
                                                 .toSingleDefault(res);
                                     }).doOnError(err -> contextLogger.error("Error while inserting data"
-                                                    + " into s3 for tls3upsert: {}",
-                                            err));
+                                                    + " into s3 for tls3upsert", err));
                         } else {
                             //Point 30
                             return putModeledObjectForTLS3(s3TypeEnum, keyRelative, jsonObject, s3Options,
@@ -3384,16 +3380,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum, jsonObject,
                                                 res)
                                                 .doOnSuccess(success ->
-                                                        contextLogger.info("Request successfully "
-                                                                + "executed for document type point no "
-                                                                + "30 to 31"))
+                                                        contextLogger.debug("Request successfully "
+                                                                + "executed."))
                                                 .doOnError(err -> contextLogger.error("Error "
-                                                        + "while executing documentType request "
-                                                        + "step 30 to 31"));
+                                                        + "while executing request", err));
 
                                     }).doOnError(err -> contextLogger.error("Error while inserting data"
-                                                    + " into s3 for tls3upsert: {}",
-                                            err));
+                                                    + " into s3 for tls3upsert", err));
                         }
                     } else {
                         return putModeledObjectForTLS3(s3TypeEnum, keyRelative, jsonObject, s3Options, objectFromStore,
@@ -3405,17 +3398,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     contextLogger.debug("Upsert request paylaod for opensearch: {}",
                                             jsonObject.toString());
                                     return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum, jsonObject, res)
-                                    .doOnSuccess(success ->
-                                            contextLogger.info("Request successfully "
-                                                    + "executed for document type"))
+                                            .doOnSuccess(success ->
+                                                    contextLogger.debug("Request successfully "
+                                                            + "executed"))
                                             .doOnError(err -> contextLogger.error("Error "
-                                                    + "while executing documentType request "));
-                                }).doOnError(err -> contextLogger.error("Error while inserting data into s3 for "
-                                                + "tls3upsert: {}",
-                                        err));
+                                                    + "while executing request ", err));
+                                }).doOnError(err -> contextLogger.error("Error while inserting data into"
+                                                + " s3 for tls3upsert", err));
                     }
-                }).doOnError(err -> contextLogger.error("Error while inserting data into s3 for tls3upsert: {}",
-                        err));
+                }).doOnError(err -> contextLogger.error("Error while inserting data into s3 for "
+                                + "tls3upsert", err));
     }
 
     /**
@@ -3429,8 +3421,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return dnpContextRx.worldview().s3()
                 .getUnmodeledObjectAsBase64Encoded(s3TypeEnum, s3DocumentKeyRelative)
                 .doOnSuccess(doc -> contextLogger.debug("Fetched document from S3: " + s3DocumentKeyRelative))
-                .doOnError(err -> contextLogger.error("Unable to fetch document from S3 for search terms with key: {}",
-                        s3DocumentKeyRelative));
+                .doOnError(err -> contextLogger.error("Unable to fetch document from S3 for search terms "
+                                + "with key: {}", s3DocumentKeyRelative, err));
     }
 
     private Single<PutObjectResponse> indexIntoOpensearch(ElasticsearchClientRx elasticsearchClientRx,

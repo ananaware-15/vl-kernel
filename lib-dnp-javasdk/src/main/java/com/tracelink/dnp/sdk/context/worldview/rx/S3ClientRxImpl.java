@@ -3077,7 +3077,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 s3TypeEnum,
                 keyRelative,
                 cacheKeyForOptimisticLocking)
-                .andThen(updateModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options))
+                .andThen(Single.defer(() -> upsertModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options)))
                 .delay(OPTIMISTIC_LOCK_INVALIDATION_DELAY_MS, TimeUnit.MILLISECONDS)
                 .doFinally(() -> {
                     if (s3Options != null
@@ -3148,6 +3148,51 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
 
         return wrapInMetricsSingle(action, S3MetricsEnum.UPSERT_MODELED_OBJECT);
+    }
+
+    /**
+     * Helper method for update modeled object.
+     *
+     * @param s3TypeEnum s3TypeEnum
+     * @param keyRelative keyRelative
+     * @param jsonObject jsonObject
+     * @param s3Options s3Options
+     * @return jsonObject
+     */
+    private Single<PutObjectResponse> upsertModeledObjectHelper(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                                JsonObject jsonObject, S3Options s3Options) {
+        return doesObjectExistInternal(s3TypeEnum, keyRelative)
+                .flatMap(exists -> {
+                    if (exists) {
+                        return getObjectMetadata(s3TypeEnum, keyRelative)
+                                .map(metadata -> {
+                                    boolean hasAccess = hasAccess(keyRelative, metadata, true);
+                                    if (!hasAccess) {
+                                        throw accessDeniedException();
+                                    }
+                                    String schemaId = getSchemaIdFromJsonObject(jsonObject);
+                                    int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+                                    isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadata);
+                                    if (s3Options != null
+                                            && s3Options.getEnableOptimisticLocking()) {
+                                        return validateDataVersionForOptimisticLocking(keyRelative, jsonObject,
+                                                metadata);
+                                    }
+                                    return metadata;
+                                })
+                                .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
+                                .flatMap(objectFromStore -> authorizeByS3ClientOwner(jsonObject, objectFromStore,
+                                        WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
+                                        .flatMap(authorizedJsonObject ->
+                                                putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
+                                                        true, objectFromStore, null)));
+                    } else {
+                        s3FileToBeCheckedOnOldPath.remove(keyRelative);
+                        initializeDataVersionForCreate(jsonObject, s3Options);
+                        return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
+                                false, null, null);
+                    }
+                });
     }
 
     /**

@@ -12,6 +12,8 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.ConcurrentHashSet;
@@ -19,6 +21,7 @@ import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.common.errors.WakeupException;
 
@@ -496,8 +499,8 @@ public class OffsetManager {
     }
 
     /**
-     * Get the latest recorded offsets from redis and compare with the in-memory offsets. The higher value will be used
-     * as the latest offset.
+     * Get the latest recorded offsets from redis, kafka, and in-memory offsets. The highest value will be used
+     * as the latest offset. If offset cannot be found in any source, will not be part of returned map.
      *
      * @param partitions Partitions to retrieve offsets for
      *
@@ -509,10 +512,50 @@ public class OffsetManager {
             return Single.just(Collections.emptyMap());
         }
         Map<TopicPartition, Long> latestOffsets = partitions.stream()
-                .collect(Collectors.toMap(partition -> partition,
-                        partition -> offsetTracker.getOrDefault(partition, 0L)));
+                .filter(offsetTracker::containsKey)
+                .collect(Collectors.toMap(partition -> partition, offsetTracker::get));
         if (!MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
             return Single.just(latestOffsets);
+        }
+        return getLatestCommittedKafkaOffsets(partitions)
+                .flatMap(kafkaOffsetMap -> {
+                    kafkaOffsetMap.forEach((partition, offset) -> latestOffsets.merge(partition, offset, Math::max));
+                    return getLatestCommittedRedisOffsets(latestOffsets.keySet())
+                            .map(redisOffsetMap ->
+                                    getLatestFromCommittedOffsets(latestOffsets, redisOffsetMap));
+                }).onErrorReturn(err -> {
+                    logger.error("Error computing latest offsets. The error will be ignored and tracked offsets in"
+                            + " memory will be used.", err);
+                    return latestOffsets;
+                });
+    }
+
+    /**
+     * Get the latest offset committed to Kafka.
+     * If cannot find a committed offset, will not include that partition in returned map.
+     *
+     * @param partitions Partitions to get offsets for
+     * @return Single map of partition to offset.
+     */
+    private Single<Map<TopicPartition, Long>> getLatestCommittedKafkaOffsets(Set<TopicPartition> partitions) {
+        return Observable.fromIterable(partitions)
+                .flatMapMaybe(partition -> mpfKafkaClient.getCommittedOffset(partition)
+                        .onErrorResumeNext(Maybe.empty())
+                        .map(optionalOffset -> Pair.of(partition, optionalOffset)))
+                .toMap(Pair::getLeft, Pair::getRight)
+                .doOnSuccess(kafkaCommittedOffsets::putAll);
+    }
+
+    /**
+     * Get the latest offset committed to Redis
+     * If cannot find a committed offset, will not include that partition in returned map.
+     *
+     * @param partitions Partitions to get offsets for
+     * @return Single map of partition key to string value of offset.
+     */
+    private Single<Map<String, String>> getLatestCommittedRedisOffsets(Set<TopicPartition> partitions) {
+        if (CollectionUtils.isEmpty(partitions)) {
+            return Single.just(Collections.emptyMap());
         }
         List<String> fieldKeys = partitions.stream().map(this::convertPartitionToFieldKey).collect(Collectors.toList());
         return MPFRedisClient.getInstance().rxGetMultiHashFieldValue(offsetHashKey, fieldKeys)
@@ -520,36 +563,40 @@ public class OffsetManager {
                     logger.error("Error retrieving latest offsets from Redis. Error will be ignored and offsets "
                             + "will be retrieved from Kafka and/or from in-memory", err);
                     return Collections.emptyMap();
-                })
-                .map(offsetMap -> {
-                    offsetMap.forEach((fieldKey, offsetString) -> {
-                        TopicPartition partition = convertFieldKeyToPartition(fieldKey);
-                        try {
-                            long redisOffset = Long.parseLong(offsetString);
-                            long latestInMemOffset = latestOffsets.computeIfAbsent(partition, tp -> 0L);
-                            redisCommittedOffsets.put(fieldKey, redisOffset);
-                            if (redisOffset > latestInMemOffset) {
-                                logger.info("Updating in-memory offset for partition {} to {}", partition,
-                                        redisOffset);
-                                latestOffsets.put(partition, redisOffset);
-                                int offsetDifference = (int) (redisOffset - latestInMemOffset);
-                                offsetTracker.put(partition, redisOffset);
-                                kafkaBufferSizePerPartition.computeIfAbsent(partition, ign -> new AtomicInteger(0))
-                                        .addAndGet(offsetDifference);
-                                kafkaMessageBufferSize.addAndGet(offsetDifference);
-                            }
-                        } catch (NumberFormatException nfe) {
-                            logger.warn("Invalid offset returned from redis for message pipeline: " + offsetHashKey
-                                    + " and partition: " + fieldKey + ", Value was: " + offsetString, nfe);
-                            latestOffsets.put(partition, offsetTracker.getOrDefault(partition, 0L));
-                        }
-                    });
-                    return latestOffsets;
-                })
-                .onErrorReturn(err -> {
-                    logger.error("Error computing latest offsets. The error will be ignored and tracked offsets in"
-                            + " memory will be used.", err);
-                    return latestOffsets;
                 });
+    }
+
+    /**
+     * Get the latest offset from what is in memory, committed to kafka, or committed to redis.
+     * If there is no offset in memory nor found in kafka, does not include that partition in the returned map.
+     *
+     * @param latestOffsets  Map of partition to latest offsets from memory and Kafka to update and return.
+     * @param redisOffsetMap Map of partition redis key to offset string value.
+     * @return Map of partition to latest processed offset.
+     */
+    private Map<TopicPartition, Long> getLatestFromCommittedOffsets(Map<TopicPartition, Long> latestOffsets,
+                                                                    Map<String, String> redisOffsetMap) {
+        redisOffsetMap.forEach((fieldKey, offsetString) -> {
+            TopicPartition partition = convertFieldKeyToPartition(fieldKey);
+            try {
+                long redisOffset = Long.parseLong(offsetString);
+                Long latestInMemOffset = latestOffsets.get(partition);
+                redisCommittedOffsets.put(fieldKey, redisOffset);
+                if (Objects.nonNull(latestInMemOffset) && redisOffset > latestInMemOffset) {
+                    logger.info("Updating in-memory offset for partition {} to {}", partition,
+                            redisOffset);
+                    latestOffsets.put(partition, redisOffset);
+                    int offsetDifference = (int) (redisOffset - latestInMemOffset);
+                    offsetTracker.put(partition, redisOffset);
+                    kafkaBufferSizePerPartition.computeIfAbsent(partition, ign -> new AtomicInteger(0))
+                            .addAndGet(offsetDifference);
+                    kafkaMessageBufferSize.addAndGet(offsetDifference);
+                }
+            } catch (NumberFormatException nfe) {
+                logger.warn("Invalid offset returned from redis for message pipeline: " + offsetHashKey
+                        + " and partition: " + fieldKey + ", Value was: " + offsetString, nfe);
+            }
+        });
+        return latestOffsets;
     }
 }

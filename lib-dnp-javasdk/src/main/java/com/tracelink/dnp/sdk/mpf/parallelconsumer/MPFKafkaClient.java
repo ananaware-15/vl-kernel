@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.Handler;
@@ -18,12 +19,11 @@ import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
-import org.apache.commons.collections4.CollectionUtils;
 
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -190,6 +190,23 @@ public class MPFKafkaClient {
     }
 
     /**
+     * Get the offset committed to Kafka for the given partition
+     *
+     * @param partition Topic partition to find the committed offset for.
+     * @return Single optional of the committed offset of the given partition.
+     */
+    public Maybe<Long> getCommittedOffset(TopicPartition partition) {
+        return kafkaConsumer.rxCommitted(partition)
+                .flatMapMaybe(offsetAndMetadata -> Maybe.fromCallable(() ->
+                                Optional.ofNullable(offsetAndMetadata).map(OffsetAndMetadata::getOffset).orElse(null))
+                .doOnSuccess(committedOffset -> logger.debug(() -> "Latest Kafka committed offset for partition "
+                        + partition + " is: " + committedOffset)))
+                .doOnError(err -> logger.error("Failed to find committed offset for partition "
+                        + partition, err))
+                .doOnComplete(() -> logger.info("No committed offset found in Kafka for partition " + partition));
+    }
+
+    /**
      * Get the latest offsets for the given partitions.
      *
      * @param partitions Partitions to get the latest offsets for
@@ -216,12 +233,6 @@ public class MPFKafkaClient {
     private Completable sortLatestOffsets(Map<TopicPartition, Long> offsetTracker,
                                           TopicPartition partition,
                                           Map<TopicPartition, Long> latestOffsets) {
-        Single<OffsetAndMetadata> committedSingle = kafkaConsumer.rxCommitted(partition)
-                .doOnSuccess(committedOffset -> logger.debug(() -> "Latest Kafka committed offset for partition "
-                        + partition + " is: " + (Objects.nonNull(committedOffset)
-                        ? committedOffset.getOffset() : null)))
-                .doOnError(err -> logger.error("Failed to find committed offset for partition "
-                        + partition, err));
         Single<Long> beginningOffsetSingle = kafkaConsumer.rxBeginningOffsets(partition)
                 .doOnSuccess(beginningOffset -> logger.debug(() -> "Beginning offset in Kafka for partition "
                         + partition + " is: " + beginningOffset))
@@ -232,10 +243,9 @@ public class MPFKafkaClient {
                         + partition + " is: " + endOffset))
                 .doOnError(err -> logger.error("failed to find ending offset for partition "
                         + partition, err));
-        return Single.zip(committedSingle, beginningOffsetSingle, endOffsetSingle,
-                (committedOffset, beginningOffset, endingOffset) -> {
-                sortLatestOffsets(offsetTracker, partition, committedOffset, beginningOffset, endingOffset,
-                        latestOffsets);
+        return Single.zip(beginningOffsetSingle, endOffsetSingle,
+                (beginningOffset, endingOffset) -> {
+                sortLatestOffsets(offsetTracker, partition, beginningOffset, endingOffset, latestOffsets);
                 return latestOffsets;
             })
         .ignoreElement()
@@ -243,32 +253,21 @@ public class MPFKafkaClient {
     }
 
     /**
-     * Compare and update the latest offsets if the committed offset is higher than the current one in memory.
+     * Compare and update the latest offsets if outside the current bounds of the partition
      *
      * @param offsetTracker     Latest offsets tracked by OffsetManager
      * @param partition         Partition to update the latest offset for
-     * @param offsetAndMetadata Latest offsets from Kafka
      * @param beginningOffset   Beginning offset for the partition
      * @param endingOffset      Ending offset for the partition
      * @param latestOffsets     Map holding final calculated latest offsets
      */
     private void sortLatestOffsets(Map<TopicPartition, Long> offsetTracker, TopicPartition partition,
-                                   OffsetAndMetadata offsetAndMetadata, Long beginningOffset, Long endingOffset,
-                                   Map<TopicPartition, Long> latestOffsets) {
+                                   Long beginningOffset, Long endingOffset, Map<TopicPartition, Long> latestOffsets) {
         long latestOffset;
-        if (Objects.nonNull(offsetAndMetadata)) {
-            if (offsetAndMetadata.getOffset() > offsetTracker.computeIfAbsent(partition, tp -> 0L)) {
-                logger.info("Committed offset is higher than the highest committed "
-                                + "offset in memory. Resetting partition {} to offset {}",
-                        partition, offsetAndMetadata.getOffset());
-                latestOffset = offsetAndMetadata.getOffset();
-            } else if (offsetTracker.get(partition) > endingOffset) {
-                logger.warn("Committed offset of {} is higher than the ending offset of {} for partition {}. Setting "
-                                + "offset to the ending offset", offsetTracker.get(partition), endingOffset, partition);
-                latestOffset = endingOffset;
-            } else {
-                latestOffset = offsetTracker.get(partition);
-            }
+        if (offsetTracker.get(partition) > endingOffset) {
+            logger.warn("Committed offset of {} is higher than the ending offset of {} for partition {}. Setting "
+                    + "offset to the ending offset", offsetTracker.get(partition), endingOffset, partition);
+            latestOffset = endingOffset;
         } else {
             latestOffset = offsetTracker.get(partition);
         }

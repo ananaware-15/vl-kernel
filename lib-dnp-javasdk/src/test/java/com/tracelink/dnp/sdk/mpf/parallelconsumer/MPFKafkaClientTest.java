@@ -17,6 +17,7 @@ import io.vertx.core.Handler;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.impl.AsyncResultSingle;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -228,6 +229,34 @@ public class MPFKafkaClientTest {
     }
 
     @Test
+    public void testGetCommittedOffset() {
+        initClient();
+        mpfKafkaClient.getCommittedOffset(t1p0)
+                .test()
+                .assertValue(101L)
+                .assertNoErrors();
+        verify(kafkaConsumer).rxCommitted(t1p0);
+
+        when(kafkaConsumer.rxCommitted(eq(t1p1)))
+                .thenReturn(Single.error(new RuntimeException("Error getting committed offsets")));
+        mpfKafkaClient.getCommittedOffset(t1p1)
+                .test()
+                .assertError(RuntimeException.class);
+        verify(kafkaConsumer).rxCommitted(t1p1);
+
+        when(kafkaConsumer.rxCommitted(eq(t2p0)))
+                .thenReturn(AsyncResultSingle.toSingle(asyncResultHandler ->
+                        asyncResultHandler.handle(Future.succeededFuture())));
+        mpfKafkaClient.getCommittedOffset(t2p0)
+                .test()
+                .awaitCount(1)
+                .assertComplete()
+                .assertNoValues()
+                .assertNoErrors();
+        verify(kafkaConsumer).rxCommitted(t2p0);
+    }
+
+    @Test
     public void testGetLatestOffsets() {
         initClient();
         mpfKafkaClient.getLatestOffsets(Set.of(t1p0, t1p1, t2p0))
@@ -236,9 +265,7 @@ public class MPFKafkaClientTest {
                 .assertValue(Map.of(t1p0, 101L, t1p1, 202L, t2p0, 301L));
 
         verify(kafkaConsumer, never()).rxAssignment();
-        verify(kafkaConsumer).rxCommitted(eq(t1p0));
-        verify(kafkaConsumer).rxCommitted(eq(t1p1));
-        verify(kafkaConsumer).rxCommitted(eq(t2p0));
+        verify(kafkaConsumer, never()).rxCommitted(any());
         verify(kafkaConsumer).rxBeginningOffsets(eq(t1p0));
         verify(kafkaConsumer).rxBeginningOffsets(eq(t1p1));
         verify(kafkaConsumer).rxBeginningOffsets(eq(t2p0));
@@ -259,9 +286,7 @@ public class MPFKafkaClientTest {
                 .assertValue(Map.of(t1p0, 400L, t1p1, 202L, t2p0, 301L));
 
         verify(kafkaConsumer, never()).rxAssignment();
-        verify(kafkaConsumer).rxCommitted(eq(t1p0));
-        verify(kafkaConsumer).rxCommitted(eq(t1p1));
-        verify(kafkaConsumer).rxCommitted(eq(t2p0));
+        verify(kafkaConsumer, never()).rxCommitted(any());
         verify(kafkaConsumer).rxBeginningOffsets(eq(t1p0));
         verify(kafkaConsumer).rxBeginningOffsets(eq(t1p1));
         verify(kafkaConsumer).rxBeginningOffsets(eq(t2p0));
@@ -284,9 +309,7 @@ public class MPFKafkaClientTest {
                 .assertValue(Map.of(t1p0, 102L, t1p1, 202L, t2p0, 301L));
 
         verify(kafkaConsumer, never()).rxAssignment();
-        verify(kafkaConsumer).rxCommitted(eq(t1p0));
-        verify(kafkaConsumer).rxCommitted(eq(t1p1));
-        verify(kafkaConsumer).rxCommitted(eq(t2p0));
+        verify(kafkaConsumer, never()).rxCommitted(any());
         verify(kafkaConsumer).rxBeginningOffsets(eq(t1p0));
         verify(kafkaConsumer).rxBeginningOffsets(eq(t1p1));
         verify(kafkaConsumer).rxBeginningOffsets(eq(t2p0));
@@ -313,24 +336,6 @@ public class MPFKafkaClientTest {
     }
 
     @Test
-    public void testGetLatestOffsetsCommittedError() {
-        when(kafkaConsumer.rxCommitted(any(TopicPartition.class)))
-                .thenReturn(Single.error(new RuntimeException("Error getting committed offsets")));
-        initClient();
-        mpfKafkaClient.getLatestOffsets(Set.of(t1p0, t1p1))
-                .test()
-                .assertNoErrors()
-                .assertValue(Map.of());
-
-        verify(kafkaConsumer, never()).rxAssignment();
-        verify(kafkaConsumer, times(2)).rxCommitted(any(TopicPartition.class));
-        verify(kafkaConsumer, times(2)).rxBeginningOffsets(any(TopicPartition.class));
-        verify(kafkaConsumer, never()).rxSeek(any(TopicPartition.class), anyLong());
-        verify(kafkaConsumer, never()).rxPaused();
-        verify(kafkaConsumer, never()).rxResume(anySet());
-    }
-
-    @Test
     public void testGetLatestOffsetsBeginningOffsetError() {
         when(kafkaConsumer.rxBeginningOffsets(eq(t1p0)))
                 .thenReturn(Single.error(new RuntimeException("Error getting beginning offset")));
@@ -340,7 +345,7 @@ public class MPFKafkaClientTest {
                 .assertValue(Map.of(t1p1, 202L, t2p0, 301L));
 
         verify(kafkaConsumer, never()).rxAssignment();
-        verify(kafkaConsumer, times(3)).rxCommitted(any(TopicPartition.class));
+        verify(kafkaConsumer, never()).rxCommitted(any(TopicPartition.class));
         verify(kafkaConsumer, times(3)).rxBeginningOffsets(any(TopicPartition.class));
         verify(kafkaConsumer, never()).rxSeek(any(TopicPartition.class), anyLong());
         verify(kafkaConsumer, never()).rxPaused();

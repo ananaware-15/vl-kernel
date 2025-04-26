@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
 import io.reactivex.plugins.RxJavaPlugins;
@@ -58,6 +59,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_REDIS_COMMIT_SIZE;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
+import static junit.framework.TestCase.assertNull;
 import static junit.framework.TestCase.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -98,6 +100,8 @@ public class OffsetManagerTest {
     private ArgumentCaptor<List<String>> fieldKeyCaptor;
     private ArgumentCaptor<Map<String, String>> fieldKeyValueCaptor;
     private MPFConfigRetriever mpfConfigRetriever;
+    private TopicPartition tp0;
+    private TopicPartition tp1;
 
 
     @BeforeClass
@@ -132,6 +136,7 @@ public class OffsetManagerTest {
         vertx = mock(Vertx.class);
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(OffsetManagerTest.class));
         mpfKafkaClient = mock(MPFKafkaClient.class);
+        when(mpfKafkaClient.getCommittedOffset(any(TopicPartition.class))).thenReturn(Maybe.empty());
         metricRegistry = mock(DefaultMetricRegistry.class);
         when(mpfKafkaClient.commitOffsets(commitCaptor.capture())).thenReturn(Completable.complete());
         when(mpfKafkaClient.closeKafkaConsumer()).thenReturn(Completable.complete());
@@ -153,6 +158,8 @@ public class OffsetManagerTest {
 
         fieldKeyCaptor = ArgumentCaptor.forClass(List.class);
         fieldKeyValueCaptor = ArgumentCaptor.forClass(Map.class);
+        tp0 = new TopicPartition("topic", 0);
+        tp1 = new TopicPartition("topic", 1);
     }
 
     @After
@@ -771,6 +778,40 @@ public class OffsetManagerTest {
     }
 
     @Test
+    public void testGetLatestOffsetsRedisContainsLaterOffsetsThanKafka() {
+        String topicName = "testGetLatestOffsetsRedisContainsLaterOffsetsThanKafka";
+        when(mpfRedisClient.rxGetMultiHashFieldValue(anyString(), anyList()))
+                .thenReturn(Single.just(Map.of(topicName + ":0", "11", topicName + ":1", "20")));
+        Set<TopicPartition> assignedPartitions = Set.of(new TopicPartition(topicName, 0), new TopicPartition(topicName, 1));
+        offsetManager.partitionsAssigned(assignedPartitions);
+        TopicPartition tp0 = new TopicPartition(topicName, 0);
+        TopicPartition tp1 = new TopicPartition(topicName, 1);
+        when(mpfKafkaClient.getCommittedOffset(tp0))
+                .thenReturn(Maybe.just(11L));
+        when(mpfKafkaClient.getCommittedOffset(tp1))
+                .thenReturn(Maybe.just(10L));
+
+        AtomicInteger kafkaMessageBufferSize = Whitebox.getInternalState(offsetManager, "kafkaMessageBufferSize", OffsetManager.class);
+        Map<TopicPartition, AtomicInteger> kafkaBufferSizePerPartition = Whitebox.getInternalState(offsetManager, "kafkaBufferSizePerPartition", OffsetManager.class);
+        assertEquals(0, kafkaMessageBufferSize.get());
+
+        offsetManager.getLatestOffsets(assignedPartitions)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(val -> 11L == val.get(tp0))
+                .assertValue(val -> 20L == val.get(tp1));
+
+        verify(mpfRedisClient).rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), fieldKeyCaptor.capture());
+        List<String> fieldKeys = fieldKeyCaptor.getValue();
+        assertTrue(fieldKeys.contains(topicName + ":0"));
+        assertTrue(fieldKeys.contains(topicName + ":1"));
+        assertEquals(10, kafkaMessageBufferSize.get());
+        assertNull(kafkaBufferSizePerPartition.get(tp0));
+        assertEquals(10, kafkaBufferSizePerPartition.get(tp1).get());
+    }
+
+    @Test
     public void testGetLatestOffsetsRedisContainsEarlierOffsets() {
         when(mpfRedisClient.rxGetMultiHashFieldValue(anyString(), anyList()))
                 .thenReturn(Single.just(Map.of("topic:0", "10", "topic:1", "10")));
@@ -792,6 +833,32 @@ public class OffsetManagerTest {
     }
 
     @Test
+    public void testGetLatestOffsetsRedisContainsEarlierOffsetsThanKafka() {
+        when(mpfRedisClient.rxGetMultiHashFieldValue(anyString(), anyList()))
+                .thenReturn(Single.just(Map.of("topic:0", "11", "topic:1", "20")));
+        Set<TopicPartition> assignedPartitions = Set.of(tp0, tp1);
+        offsetManager.partitionsAssigned(assignedPartitions);
+        for (int i = 1; i <= 10; i++) {
+            offsetManager.onCompletedProcessing(getConsumerRecord("topic", i % 2, i));
+        }
+
+        when(mpfKafkaClient.getCommittedOffset(tp0))
+                .thenReturn(Maybe.just(15L));
+        when(mpfKafkaClient.getCommittedOffset(tp1))
+                .thenReturn(Maybe.just(30L));
+
+        TestObserver<Map<TopicPartition, Long>> testObserver = offsetManager.getLatestOffsets(assignedPartitions).test();
+        Map<TopicPartition, Long> offsetMap = testObserver.awaitCount(1).values().get(0);
+        assertEquals(Long.valueOf(15), offsetMap.get(tp0));
+        assertEquals(Long.valueOf(30), offsetMap.get(tp1));
+
+        verify(mpfRedisClient).rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), fieldKeyCaptor.capture());
+        List<String> fieldKeys = fieldKeyCaptor.getValue();
+        assertTrue(fieldKeys.contains("topic:0"));
+        assertTrue(fieldKeys.contains("topic:1"));
+    }
+
+    @Test
     public void testGetLatestOffsetsRedisError() {
         when(mpfRedisClient.rxGetMultiHashFieldValue(anyString(), anyList()))
                 .thenReturn(Single.error(new ServiceUnavailableException()));
@@ -805,6 +872,80 @@ public class OffsetManagerTest {
         Map<TopicPartition, Long> offsetMap = testObserver.awaitCount(1).values().get(0);
         assertEquals(Long.valueOf(11), offsetMap.get(new TopicPartition("topic", 0)));
         assertEquals(Long.valueOf(10), offsetMap.get(new TopicPartition("topic", 1)));
+
+        verify(mpfRedisClient).rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), fieldKeyCaptor.capture());
+        List<String> fieldKeys = fieldKeyCaptor.getValue();
+        assertTrue(fieldKeys.contains("topic:0"));
+        assertTrue(fieldKeys.contains("topic:1"));
+    }
+
+    @Test
+    public void testGetLatestOffsetsKafkaError() {
+        when(mpfKafkaClient.getCommittedOffset(any(TopicPartition.class)))
+                .thenReturn(Maybe.error(new ServiceUnavailableException()));
+        Set<TopicPartition> assignedPartitions = Set.of(tp0, tp1);
+        offsetManager.partitionsAssigned(assignedPartitions);
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic", 0, 10L));
+
+        TestObserver<Map<TopicPartition, Long>> testObserver = offsetManager.getLatestOffsets(assignedPartitions).test().awaitCount(1);
+        Map<TopicPartition, Long> offsetMap = testObserver.awaitCount(1).values().get(0);
+        assertEquals(Long.valueOf(11), offsetMap.get(tp0));
+        assertEquals(1 , offsetMap.size());
+
+        verify(mpfRedisClient).rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), fieldKeyCaptor.capture());
+        List<String> fieldKeys = fieldKeyCaptor.getValue();
+        assertTrue(fieldKeys.contains("topic:0"));
+        assertFalse(fieldKeys.contains("topic:1"));
+    }
+
+    @Test
+    public void testGetLatestOffsetsKafkaErrorNoMemOffsets() {
+        when(mpfKafkaClient.getCommittedOffset(any(TopicPartition.class)))
+                .thenReturn(Maybe.error(new ServiceUnavailableException()));
+        Set<TopicPartition> assignedPartitions = Set.of(tp0, tp1);
+        offsetManager.partitionsAssigned(assignedPartitions);
+
+        TestObserver<Map<TopicPartition, Long>> testObserver = offsetManager.getLatestOffsets(assignedPartitions).test().awaitCount(1);
+        Map<TopicPartition, Long> offsetMap = testObserver.awaitCount(1).values().get(0);
+        assertTrue(offsetMap.isEmpty());
+
+        verify(mpfRedisClient, never()).rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), fieldKeyCaptor.capture());
+    }
+
+    @Test
+    public void testGetLatestOffsetsNoKafkaOrMemOffsets() {
+        when(mpfKafkaClient.getCommittedOffset(any(TopicPartition.class)))
+                .thenReturn(Maybe.empty());
+        Set<TopicPartition> assignedPartitions = Set.of(tp0, tp1);
+        offsetManager.partitionsAssigned(assignedPartitions);
+
+        TestObserver<Map<TopicPartition, Long>> testObserver = offsetManager.getLatestOffsets(assignedPartitions).test().awaitCount(1);
+        Map<TopicPartition, Long> offsetMap = testObserver.awaitCount(1).values().get(0);
+        assertTrue(offsetMap.isEmpty());
+
+        verify(mpfRedisClient, never()).rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), fieldKeyCaptor.capture());
+    }
+
+    @Test
+    public void testGetLatestOffsetsNoRedisOffsets() {
+        when(mpfRedisClient.rxGetMultiHashFieldValue(anyString(), anyList()))
+                .thenReturn(Single.just(Map.of()));
+        Set<TopicPartition> assignedPartitions = Set.of(tp0, tp1);
+        offsetManager.partitionsAssigned(assignedPartitions);
+        for (int i = 1; i <= 10; i++) {
+            offsetManager.onCompletedProcessing(getConsumerRecord("topic", i % 2, i));
+        }
+
+        when(mpfKafkaClient.getCommittedOffset(tp0))
+                .thenReturn(Maybe.just(1L));
+        when(mpfKafkaClient.getCommittedOffset(tp1))
+                .thenReturn(Maybe.just(30L));
+        offsetManager.partitionsAssigned(assignedPartitions);
+
+        TestObserver<Map<TopicPartition, Long>> testObserver = offsetManager.getLatestOffsets(assignedPartitions).test().awaitCount(1);
+        Map<TopicPartition, Long> offsetMap = testObserver.awaitCount(1).values().get(0);
+        assertEquals(Long.valueOf(11), offsetMap.get(tp0));
+        assertEquals(Long.valueOf(30), offsetMap.get(tp1));
 
         verify(mpfRedisClient).rxGetMultiHashFieldValue(eq(OFFSET_HASH_KEY), fieldKeyCaptor.capture());
         List<String> fieldKeys = fieldKeyCaptor.getValue();

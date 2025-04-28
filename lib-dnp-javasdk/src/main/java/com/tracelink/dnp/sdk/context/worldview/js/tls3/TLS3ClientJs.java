@@ -141,6 +141,7 @@ public class TLS3ClientJs {
      * @param version           The version number of the file.
      * @param uploadedDateTime  The timestamp (in milliseconds since epoch) when the file was uploaded.
      * @param uploadedByUser    The identifier (e.g., user email) of the user who uploaded the file.
+     * @param priorVersions     The priorVersions of the document.
      * @return                  A {@link Single} emitting the JSON string representation of the created
      *                          {@code RftVersionedFileAttachment} object.
      */
@@ -182,6 +183,12 @@ public class TLS3ClientJs {
                             name = "uploadedByUser",
                             description = "The identifier (e.g., username or user ID) of the user who uploaded the "
                                     + "file."
+                    )
+                    ,
+                    @JsParameter(
+                            type = List.class,
+                            name = "priorVersions",
+                            description = "The prior versions of the document."
                     )
             },
             returnType = @JsReturnType(

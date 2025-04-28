@@ -183,8 +183,7 @@ public class TLS3ClientJs {
                             name = "uploadedByUser",
                             description = "The identifier (e.g., username or user ID) of the user who uploaded the "
                                     + "file."
-                    )
-                    ,
+                    ),
                     @JsParameter(
                             type = List.class,
                             name = "priorVersions",

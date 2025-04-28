@@ -82,7 +82,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({MPFRedisClient.class, MPFConfigRetriever.class})
+@PrepareForTest({MPFRedisClient.class, MPFConfigRetriever.class, TLMessagePipelineManager.class})
 public class ProcessingManagerTest {
 
     public static final String TEST_TOPIC = "test-app.testTopic";
@@ -422,8 +422,6 @@ public class ProcessingManagerTest {
         assertFalse(partitionRefreshMap.containsKey(tp1));
         assertEquals(1, partitionRefreshMap.get(tp2).longValue());
 
-
-
         testScheduler.advanceTimeBy(parallelConsumerConfig.getRedisPartitionLockTimeoutMs() + 1000, TimeUnit.MILLISECONDS);
         verifyAcquireLock(tp0, 2);
         verifyAcquireLock(tp1, 3);
@@ -500,6 +498,86 @@ public class ProcessingManagerTest {
         }).test().awaitCount(1).assertNoErrors();
     }
 
+    @Test
+    public void testPodShutdownWhileRefreshingLock() throws Exception {
+        TestScheduler testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+        mockStatic(TLMessagePipelineManager.class);
+        when(TLMessagePipelineManager.isPodShuttingDown()).thenReturn(false);
+
+        // Invoke processRecord method
+        Completable result = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord);
+        Set<TopicPartition> activePartitions = Whitebox.getInternalState(processingManager, "activePartitions");
+
+        processingManager.partitionsRevoked(Set.of(tp0));
+        testScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
+        verifyAcquireLock(tp0, 1);
+
+        // Verify that the TopicPartition was added to locked partition map
+        Map<TopicPartition, Integer> partitionRefreshMap =
+                Whitebox.getInternalState(processingManager, "revokedPartitionRefreshCountMap");
+        assertEquals(1, partitionRefreshMap.size());
+        assertEquals(0, partitionRefreshMap.get(tp0).longValue());
+
+        // Add buffer to allow observable interval iteration to execute
+        testScheduler.advanceTimeBy(parallelConsumerConfig.getRedisPartitionLockTimeoutMs() + 1000, TimeUnit.MILLISECONDS);
+        verifyAcquireLock(tp0, 2);
+        assertEquals(1, partitionRefreshMap.get(tp0).longValue());
+
+        testScheduler.advanceTimeBy(parallelConsumerConfig.getRedisPartitionLockTimeoutMs() + 1000, TimeUnit.MILLISECONDS);
+        verifyAcquireLock(tp0, 3);
+        assertEquals(2, partitionRefreshMap.get(tp0).longValue());
+
+        when(TLMessagePipelineManager.isPodShuttingDown()).thenReturn(true);
+        // Pod is shutting down so will no longer try to acquire lock
+        testScheduler.advanceTimeBy(parallelConsumerConfig.getRedisPartitionLockTimeoutMs() + 1000, TimeUnit.MILLISECONDS);
+        verifyAcquireLock(tp0, 3);
+        assertEquals(2, partitionRefreshMap.get(tp0).longValue());
+        assertTrue(activePartitions.contains(tp0));
+        result.doOnComplete(() -> {
+            assertTrue(activePartitions.isEmpty());
+            verify(offsetManager).onCompletedProcessing(mockRecord);
+            verify(workQueueManager).onCompletedProcessing(mockRecord);
+        }).test().awaitCount(1).assertNoErrors();
+    }
+
+    @Test
+    public void testPipelineShutdownWhileRefreshingLock() throws Exception {
+        TestScheduler testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+
+        // Invoke processRecord method
+        Completable result = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord);
+        Set<TopicPartition> activePartitions = Whitebox.getInternalState(processingManager, "activePartitions");
+
+        processingManager.partitionsRevoked(Set.of(tp0));
+        testScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
+        verifyAcquireLock(tp0, 1);
+
+        // Verify that the TopicPartition was added to locked partition map
+        Map<TopicPartition, Integer> partitionRefreshMap =
+                Whitebox.getInternalState(processingManager, "revokedPartitionRefreshCountMap");
+        assertEquals(1, partitionRefreshMap.size());
+        assertEquals(0, partitionRefreshMap.get(tp0).longValue());
+
+        // Add buffer to allow observable interval iteration to execute
+        testScheduler.advanceTimeBy(parallelConsumerConfig.getRedisPartitionLockTimeoutMs() + 1000, TimeUnit.MILLISECONDS);
+        verifyAcquireLock(tp0, 2);
+        assertEquals(1, partitionRefreshMap.get(tp0).longValue());
+
+        processingManager.shutdown();
+        // Pipeline is shutting down, but pod isn't so will still try to acquire lock
+        testScheduler.advanceTimeBy(parallelConsumerConfig.getRedisPartitionLockTimeoutMs() + 1000, TimeUnit.MILLISECONDS);
+        verifyAcquireLock(tp0, 3);
+        assertEquals(2, partitionRefreshMap.get(tp0).longValue());
+        assertTrue(activePartitions.contains(tp0));
+        result.doOnComplete(() -> {
+            assertTrue(activePartitions.isEmpty());
+            verify(offsetManager).onCompletedProcessing(mockRecord);
+            verify(workQueueManager).onCompletedProcessing(mockRecord);
+        }).test().awaitCount(1).assertNoErrors();
+    }
+
     /**
      * Verify number of times acquireLock has been called for partition.
      *
@@ -548,7 +626,8 @@ public class ProcessingManagerTest {
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class)))
                 .thenReturn(Completable.error(S3Exception.builder().build()));
         when(workQueueManager.takeRecord(any(WorkClassification.class)))
-                .thenReturn(Optional.of(getConsumerRecord(TEST_TOPIC, 0)));
+                .thenReturn(Optional.of(getConsumerRecord(TEST_TOPIC, 0)))
+                .thenReturn(Optional.empty());
         TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
         when(pipelineManager.handleSqsRateLimitError(anyList())).thenReturn(Completable.complete());
         processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, parallelConsumerConfig, contextLogger,

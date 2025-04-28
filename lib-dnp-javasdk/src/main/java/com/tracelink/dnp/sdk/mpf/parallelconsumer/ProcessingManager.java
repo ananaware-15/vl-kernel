@@ -324,7 +324,8 @@ public class ProcessingManager {
         if (Objects.isNull(partitionLockRefreshDisposable) || partitionLockRefreshDisposable.isDisposed()) {
             partitionLockRefreshDisposable = Observable.interval(partitionLockTimeoutMs, TimeUnit.MILLISECONDS,
                             Schedulers.io())
-                    .takeWhile(ign -> !isShuttingDown.get() && !revokedPartitionRefreshCountMap.isEmpty()
+                    .takeWhile(ign -> !TLMessagePipelineManager.isPodShuttingDown()
+                            && !revokedPartitionRefreshCountMap.isEmpty()
                             && MPFConfigRetriever.getInstance().useRedisOffsetManagement())
                     .doOnEach(ign -> logger.debug(() -> "Refreshing locks for revoked partitions. Currently there are "
                             + revokedPartitionRefreshCountMap.size() + " revoked partitions still processing."))

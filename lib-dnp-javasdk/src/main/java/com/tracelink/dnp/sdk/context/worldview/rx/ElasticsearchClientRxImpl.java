@@ -112,6 +112,7 @@ import java.util.stream.Stream;
 
 import static com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils.performCommonCustomAttributeSubstitution;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_4717_OPENSEARCH_BATCH_PROCESSING;
+import static io.reactivex.Single.defer;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -268,7 +269,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         Single<BulkResponse> action = initialize(isRetryWithNewESClient)
-                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE, apiVersion, false))
+                .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE, apiVersion,
+                        false)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.UPDATE);
@@ -285,7 +287,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         Single<BulkResponse> action = initialize(isRetryWithNewESClient)
-                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE, apiVersion, false))
+                .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE, apiVersion,
+                                false)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.CREATE);
@@ -312,7 +315,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     .fetchSourceContext(new FetchSourceContext(
                                             true,
                                             new String[]{},
-                                            new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID})))
+                                            new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID, EXTRACTED_TERMS})))
                             .forEach(request::add);
                     return request;
                 })
@@ -447,7 +450,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         Single<SearchResponse> action = initialize(isRetryWithNewESClient)
-                .andThen(Single.defer(() -> buildSearchSourceBuilder(indexType,
+                .andThen(defer(() -> buildSearchSourceBuilder(indexType,
                         queryObject, fromDate, toDate)))
                 .map((searchSourceBuilder) -> {
                     contextLogger.debug("Search : Final ES Query : " + searchSourceBuilder);
@@ -647,7 +650,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                          */
                         includeFieldsWithSubstitution.add(includeFields[index]);
                     }
-                    var defaultExcludeFields = new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID};
+                    var defaultExcludeFields = new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID, EXTRACTED_TERMS};
                     var userExcludeFields = Optional.ofNullable(queryObject.getExcludeFields())
                             .orElse(new String[]{});
                     var excludeFields = ArrayUtils.addAll(defaultExcludeFields, userExcludeFields);
@@ -1251,7 +1254,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         return initialize(isRetryWithNewESClient)
-                .andThen(Single.defer(() ->
+                .andThen(defer(() ->
                         restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT)
                         .observeOn(Schedulers.io())))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
@@ -1271,7 +1274,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         return initialize(isRetryWithNewESClient)
-                .andThen(Single.defer(() ->
+                .andThen(defer(() ->
                         restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT)
                         .observeOn(Schedulers.io())))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
@@ -1283,7 +1286,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                        ESApiVersionEnum apiVersion,
                                        Boolean isTLS3Request) {
 
-        contextLogger.debug("received index request for {} with payload size {}", indexType, payload.size());
+        contextLogger.debug("received index request for {} with payload  {}", indexType, payload);
 
         return Observable.fromIterable(payload)
                 .flatMapSingle(jsonObj -> {
@@ -1387,8 +1390,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             if (isTLS3Request) {
                                 docMap.put(LAST_UPDATED_DATE_TIME, payloadJson
                                         .getValue(LAST_UPDATED_DATE_TIME));
-                                docMap.put(CREATION_DATE_TIME, payloadJson
-                                        .getValue(CREATION_DATE_TIME));
+                                if (payloadJson.containsKey(CREATION_DATE_TIME)) {
+                                    docMap.put(CREATION_DATE_TIME, payloadJson.getValue(CREATION_DATE_TIME));
+                                } else if (oldDoc.containsKey(CREATION_DATE_TIME)) {
+                                    docMap.put(CREATION_DATE_TIME, oldDoc.get(CREATION_DATE_TIME));
+                                }
                             } else {
                                 docMap.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
                                 // if the existing document already contains CREATION_DATE_TIME, use the same
@@ -1412,8 +1418,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         } else {
                             var creationTime = isTLS3Request
                                     ? payloadJson.getValue(CREATION_DATE_TIME) : String.valueOf(DnpUtils.utcNow());
+                            var updatedDateTime = isTLS3Request
+                                    ? payloadJson.getValue(LAST_UPDATED_DATE_TIME) : String.valueOf(DnpUtils.utcNow());
                             docMap.put(CREATION_DATE_TIME, creationTime);
                             docMap.put(CREATED_BY_USER_ID, getUserId());
+                            docMap.put(LAST_UPDATED_DATE_TIME, updatedDateTime);
                         }
                         var docId = new StringBuilder();
                         DocWriteRequest<?> req = (opType == DocWriteRequest.OpType.UPDATE)

@@ -75,7 +75,6 @@ public class ProcessingManager {
     private final AtomicReference<Timer.Sample> processorIdleRef = new AtomicReference<>();
     private final String consumerGroupName;
     private final DefaultMetricRegistry metricRegistry;
-    static final long PROCESSOR_PARTITION_LOCK_THREAD_ID = 0L;
     // Allow buffer for 1+3 retries of acquiring the lock to timeout after 10 seconds, plus backoff between retries.
     static final long LOCK_EXPIRY_BUFFER_MS = 45000L;
 

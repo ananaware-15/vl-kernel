@@ -181,11 +181,7 @@ public class PartitionQueueManager {
             return;
         }
         int removedRecords = 0;
-        while (!queue.isEmpty()) {
-            KafkaConsumerRecord<String, String> record = queue.peek();
-            if (record.offset() >= offset) {
-                break;
-            }
+        while (!queue.isEmpty() && queue.peek().offset() < offset) {
             queue.poll();
             removedRecords++;
         }

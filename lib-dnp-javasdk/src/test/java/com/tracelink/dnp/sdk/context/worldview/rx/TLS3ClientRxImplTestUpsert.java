@@ -183,6 +183,7 @@ public class TLS3ClientRxImplTestUpsert {
         int version = 1;
         long uploadedDateTime = 1745514807113L;
         String uploadedByUser = "user@test.com";
+        List<String> priorVersions = new ArrayList<>();
 
         PowerMockito.mockStatic(HeadObjectResponse.class);
         HeadObjectResponse mockHeadObjectResponse = PowerMockito.mock(HeadObjectResponse.class);
@@ -191,7 +192,8 @@ public class TLS3ClientRxImplTestUpsert {
                 .thenReturn(Maybe.just(mockHeadObjectResponse));
 
         TestObserver<String> testObserver = tls3ClientRx.createVersionedFileAttachmentJson(
-                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser).test();
+                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser,
+                priorVersions).test();
 
         testObserver.assertComplete();
         testObserver.assertNoErrors();
@@ -205,7 +207,8 @@ public class TLS3ClientRxImplTestUpsert {
                 .thenReturn(Maybe.empty());
 
         TestObserver<String> testObserver = tls3ClientRx.createVersionedFileAttachmentJson(
-                "file", "txt", "text/plain", s3FileReference, 1, System.currentTimeMillis(), "user").test();
+                "file", "txt", "text/plain", s3FileReference, 1, System.currentTimeMillis(), "user",
+                new ArrayList<>()).test();
 
         testObserver.assertError(BadRequestException.class);
         testObserver.assertNotComplete();
@@ -236,7 +239,8 @@ public class TLS3ClientRxImplTestUpsert {
 //                .thenReturn("{\"mocked\":\"json\"}");
 
         TestObserver<String> testObserver = tls3ClientRx.createVersionedFileAttachmentJson(
-                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser).test();
+                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser,
+                 new ArrayList<>()).test();
 
         testObserver.assertComplete();
         testObserver.assertNoErrors();

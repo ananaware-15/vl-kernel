@@ -92,9 +92,10 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
                                                             String s3FileReference,
                                                             int version,
                                                             long uploadedDateTime,
-                                                            String uploadedByUser) {
+                                                            String uploadedByUser,
+                                                            List<String> priorVersions) {
         return buildVersionedFileAttachment(fileName, fileExtension, mimeType, s3FileReference, version,
-                uploadedDateTime, uploadedByUser, S3TypeEnum.STATIC);
+                uploadedDateTime, uploadedByUser, S3TypeEnum.STATIC, priorVersions);
     }
 
     private Single<String> buildVersionedFileAttachment(String fileName,
@@ -104,7 +105,8 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
                                                         int version,
                                                         long uploadedDateTime,
                                                         String uploadedByUser,
-                                                        S3TypeEnum s3TypeEnum) {
+                                                        S3TypeEnum s3TypeEnum,
+                                                        List<String> priorVersions) {
         return s3ClientRx.headObject(s3TypeEnum, s3FileReference)
                 .switchIfEmpty(Maybe.error(new BadRequestException("File Attachment not found for: "
                         + s3FileReference)))
@@ -136,6 +138,7 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
                     fileAttachment.setVersion(version);
                     fileAttachment.setUploadedDateTime(uploadedDateTime);
                     fileAttachment.setUploadedByUser(uploadedByUser);
+                    fileAttachment.setPriorVersions(priorVersions);
 
                     return Single.fromCallable(() -> S3Utils.getStringifiedJson(fileAttachment));
                 });

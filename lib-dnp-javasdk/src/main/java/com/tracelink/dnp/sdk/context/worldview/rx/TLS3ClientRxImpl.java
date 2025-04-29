@@ -107,6 +107,9 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
                                                         String uploadedByUser,
                                                         S3TypeEnum s3TypeEnum) {
         return s3ClientRx.headObject(s3TypeEnum, s3FileReference)
+                .doOnSuccess(obj -> contextLogger.info("S3 headObject success for {}",
+                        s3FileReference))
+                .doOnComplete(() -> contextLogger.warn("S3 headObject returned empty for {}", s3FileReference))
                 .switchIfEmpty(Maybe.error(new BadRequestException("File Attachment not found for: "
                         + s3FileReference)))
                 .flatMapSingle(headObjectResponse -> {

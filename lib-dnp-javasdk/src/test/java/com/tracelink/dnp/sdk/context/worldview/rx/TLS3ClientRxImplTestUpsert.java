@@ -192,8 +192,7 @@ public class TLS3ClientRxImplTestUpsert {
                 .thenReturn(Maybe.just(mockHeadObjectResponse));
 
         TestObserver<String> testObserver = tls3ClientRx.createVersionedFileAttachmentJson(
-                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser,
-                priorVersions).test();
+                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser).test();
 
         testObserver.assertComplete();
         testObserver.assertNoErrors();
@@ -207,8 +206,7 @@ public class TLS3ClientRxImplTestUpsert {
                 .thenReturn(Maybe.empty());
 
         TestObserver<String> testObserver = tls3ClientRx.createVersionedFileAttachmentJson(
-                "file", "txt", "text/plain", s3FileReference, 1, System.currentTimeMillis(), "user",
-                new ArrayList<>()).test();
+                "file", "txt", "text/plain", s3FileReference, 1, System.currentTimeMillis(), "user").test();
 
         testObserver.assertError(BadRequestException.class);
         testObserver.assertNotComplete();
@@ -239,8 +237,7 @@ public class TLS3ClientRxImplTestUpsert {
 //                .thenReturn("{\"mocked\":\"json\"}");
 
         TestObserver<String> testObserver = tls3ClientRx.createVersionedFileAttachmentJson(
-                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser,
-                 new ArrayList<>()).test();
+                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser).test();
 
         testObserver.assertComplete();
         testObserver.assertNoErrors();

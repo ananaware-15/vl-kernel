@@ -183,11 +183,6 @@ public class TLS3ClientJs {
                             name = "uploadedByUser",
                             description = "The identifier (e.g., username or user ID) of the user who uploaded the "
                                     + "file."
-                    ),
-                    @JsParameter(
-                            type = List.class,
-                            name = "priorVersions",
-                            description = "The prior versions of the document."
                     )
             },
             returnType = @JsReturnType(
@@ -200,8 +195,7 @@ public class TLS3ClientJs {
                                                    String s3FileReference, Integer version, Long uploadedDateTime,
                                                    String uploadedByUser, List<String> priorVersions) {
         return tls3ClientRx.createVersionedFileAttachmentJson(
-                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser,
-                priorVersions
+                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser
         );
     }
 

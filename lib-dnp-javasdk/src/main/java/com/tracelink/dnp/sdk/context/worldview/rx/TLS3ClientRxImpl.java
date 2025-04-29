@@ -143,6 +143,10 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
                     fileAttachment.setPriorVersions(new ArrayList<>());
 
                     return Single.just(S3Utils.getStringifiedJson(fileAttachment));
+                }).onErrorResumeNext(err -> {
+                    contextLogger.error("Error while creating versionedFileAttachmentjson", err);
+                    return Single.error(new BadRequestException("Error while creating versionedFileAttachmentjson",
+                            err));
                 });
     }
 }

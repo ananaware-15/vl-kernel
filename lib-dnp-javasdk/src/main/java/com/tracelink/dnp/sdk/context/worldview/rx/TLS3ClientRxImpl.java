@@ -50,33 +50,21 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
         S3Utils.generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
         String id = jsonObject.getString(ID);
         contextLogger.debug("Upsert request paylaod: {}", jsonObject.toString());
-        return s3ClientRx.upsertModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options)
+        S3ClientRxImpl s3ClientRxImpl = getS3ClientRxImplInstance(s3ClientRx);
+        return s3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, s3Options,
+                        elasticsearchClientRx, esIndexTypeEnum)
                 .map(putObjectResponse -> new WriteResult(List.of(new WriteResultEntry(id, putObjectResponse.eTag(),
-                        putObjectResponse.versionId()))))
-                .flatMap(res -> {
-                    String schemaId = jsonObject.getString("schemaId");
-                    jsonObject.put(schemaId, jsonObject.getValue("data"));
-                    jsonObject.remove("data");
-                    contextLogger.debug("Upsert request paylaod for opensearch: {}", jsonObject.toString());
-                    ElasticsearchClientRxImpl elasticsearchClientRxImpl =
-                            getElasticsearchClientRxImplInstance(elasticsearchClientRx);
-                    return elasticsearchClientRxImpl.indexInternal(esIndexTypeEnum, List.of(jsonObject.toString()),
-                                     DocWriteRequest.OpType.INDEX, ESApiVersionEnum.V1,true)
-                            .flatMap(indexResponse -> Single.just(res));
-                });
-
+                        putObjectResponse.versionId()))));
     }
 
-    static ElasticsearchClientRxImpl getElasticsearchClientRxImplInstance(ElasticsearchClientRx
-                                                                                  elasticsearchClientRx) {
-        ElasticsearchClientRxImpl elasticsearchClientRxImpl;
-        if (elasticsearchClientRx instanceof ElasticsearchClientRx) {
-            elasticsearchClientRxImpl = (ElasticsearchClientRxImpl) elasticsearchClientRx;
+    static S3ClientRxImpl getS3ClientRxImplInstance(S3ClientRx s3ClientRx) {
+        S3ClientRxImpl s3ClientRxImpl;
+        if (s3ClientRx instanceof S3ClientRxImpl) {
+            s3ClientRxImpl = (S3ClientRxImpl) s3ClientRx;
         } else {
-            elasticsearchClientRxImpl = null;
-            throw new IllegalStateException("The Elasticsearch Client Impl needs to be passed in "
-                    + "order to index the data into opensearch");
+            throw new IllegalStateException("The S3 Client Impl needs to be passed in "
+                    + "order for file attachments to be processed");
         }
-        return elasticsearchClientRxImpl;
+        return s3ClientRxImpl;
     }
 }

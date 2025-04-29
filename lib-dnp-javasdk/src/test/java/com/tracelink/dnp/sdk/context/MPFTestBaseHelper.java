@@ -145,6 +145,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 })
 public class MPFTestBaseHelper {
     protected static final Vertx VERTX = VertxHelper.init();
+    public static final String MOCK_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_SERVICE = "qe:qe-document-object-service";
     protected static ModuleContext moduleContext = ModuleContext.builder()
             .withApplicationId(uuid())
             .withManifestId(uuid())
@@ -435,6 +436,9 @@ public class MPFTestBaseHelper {
 
         when(mpfConfigRetriever.getConfigForMessageService(TRANSACTION_WORKFLOW_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getTransactionWorkflowMessageService()));
+
+        when(mpfConfigRetriever.getConfigForMessageService(MOCK_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_SERVICE))
+                .thenReturn(Single.just(MPFBaseUtil.getWorldviewDocumentObjectMessageService()));
 
         when(mpfConfigRetriever.getConfigForMessageService(MOCK_TRANSACTION_SERVICE_FQN))
                 .thenReturn(Single.just(MPFBaseUtil.getMockTransactionWorkflowMessageService()));

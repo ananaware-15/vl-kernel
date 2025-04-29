@@ -179,7 +179,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.140.0-integration-TL-68876-ui-tracing-SNAPSHOT</version>
+            <version>1.141.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

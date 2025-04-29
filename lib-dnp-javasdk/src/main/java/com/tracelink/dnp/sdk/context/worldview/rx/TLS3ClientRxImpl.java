@@ -93,8 +93,8 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
                                                             int version,
                                                             long uploadedDateTime,
                                                             String uploadedByUser) {
-        return Single.defer(() -> buildVersionedFileAttachment(fileName, fileExtension, mimeType, s3FileReference,
-                version, uploadedDateTime, uploadedByUser, S3TypeEnum.STATIC));
+        return buildVersionedFileAttachment(fileName, fileExtension, mimeType, s3FileReference,
+                version, uploadedDateTime, uploadedByUser, S3TypeEnum.STATIC);
 
     }
 
@@ -139,7 +139,7 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
                     fileAttachment.setUploadedByUser(uploadedByUser);
                     fileAttachment.setPriorVersions(new ArrayList<>());
 
-                    return Single.fromCallable(() -> S3Utils.getStringifiedJson(fileAttachment));
+                    return Single.just(S3Utils.getStringifiedJson(fileAttachment));
                 });
     }
 }

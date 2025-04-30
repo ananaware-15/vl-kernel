@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.SizeBasedWorkClassification;
@@ -48,20 +49,19 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
     /**
      * Constructor
      *
-     * @param partitionQueueManager     PartitionQueueManager
-     * @param workClassifications       map of work classifications by their name
-     * @param workQueuePollingDelayMs   Polling delay when queue is empty
-     * @param metricRegistry            Default metric registry
-     * @param waitCycleIntervalMs       Polling delay after record is memory throttled and being retried with wait cycle
-     * @param vertx                     Vertx instance
-     * @param logger                    Context logger
+     * @param partitionQueueManager  PartitionQueueManager
+     * @param workClassifications    map of work classifications by their name
+     * @param parallelConsumerConfig Parallel consumer configuration
+     * @param metricRegistry         Default metric registry
+     * @param vertx                  Vertx instance
+     * @param logger                 Context logger
      */
     public SizeBasedWorkQueueManager(PartitionQueueManager partitionQueueManager,
                                      Map<String, SizeBasedWorkClassification> workClassifications,
-                                     long workQueuePollingDelayMs, DefaultMetricRegistry metricRegistry,
-                                     long waitCycleIntervalMs, Vertx vertx, ContextLogger logger) {
-        super(partitionQueueManager, new HashSet<>(workClassifications.values()), workQueuePollingDelayMs,
-                waitCycleIntervalMs, vertx, metricRegistry, logger);
+                                     ParallelConsumer parallelConsumerConfig,
+                                     DefaultMetricRegistry metricRegistry,Vertx vertx, ContextLogger logger) {
+        super(partitionQueueManager, new HashSet<>(workClassifications.values()), parallelConsumerConfig,
+                vertx, metricRegistry, logger);
         this.workClassificationMap = workClassifications;
         workClassifications.values().forEach(workClassification -> {
             workQueueMap.computeIfAbsent(workClassification, key -> new ConcurrentLinkedQueue<>());
@@ -157,20 +157,13 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
 
     @Override
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
+        super.partitionsRevoked(revokedPartitions);
         workQueueMap.values().forEach(queue -> queue.removeIf(revokedPartitions::contains));
-        revokedPartitions.forEach((topicPartition) -> {
-            if (partitionToWaitCycleTimerId.containsKey(topicPartition)) {
-                long timerId = partitionToWaitCycleTimerId.remove(topicPartition);
-                vertx.cancelTimer(timerId);
-            }
-            partitionsNotProcessing.remove(topicPartition);
-        });
     }
 
     @Override
     public void clearQueues() {
+        super.clearQueues();
         workQueueMap.values().forEach(ConcurrentLinkedQueue::clear);
-        partitionToWaitCycleTimerId.forEach(((topicPartition, timerId) -> vertx.cancelTimer(timerId)));
-        partitionToWaitCycleTimerId.clear();
     }
 }

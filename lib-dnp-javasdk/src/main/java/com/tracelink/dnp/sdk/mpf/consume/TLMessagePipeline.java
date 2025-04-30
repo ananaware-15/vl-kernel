@@ -96,7 +96,6 @@ public class TLMessagePipeline {
     private static final int SHUTDOWN_WAIT_BUFFER_MS = 30 * 60 * 1000;
     private final Map<String, Set<String>> throttlingOptOuts;
     public static final int DEFAULT_MAX_WAIT_CYCLES = 4;
-    public static final int DEFAULT_WAIT_CYCLE_INTERVAL_MS = 2000;
     // SQS-related constants/fields
     public static final String QUEUE_URL_HEADER = "QUEUE_URL_HEADER";
     public static final String RECEIPT_HANDLE_HEADER = "RECEIPT_HANDLE_HEADER";
@@ -265,18 +264,17 @@ public class TLMessagePipeline {
     private Completable startParallelConsumer(MPFController mpfController) {
         getLogger().info("Message pipeline is starting parallel consumer");
         ParallelConsumer parallelConsumerConfig = config.getParallelConsumer();
+        MPFKafkaClient mpfKafkaClient = new MPFKafkaClient(getLogger().createChildLogger(), pipelineManager.getVertx());
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
         partitionQueueManager = new PartitionQueueManager(parallelConsumerConfig.getPartitionQueueSize(),
                 parallelConsumerConfig.getPartitionQueueResumePercentage(), consumerConfig.getConsumerGroupName(),
-                metricRegistry, consumerConfig.getTopicsToPoll(), pipelineManager.getVertx(),
+                mpfKafkaClient, metricRegistry, consumerConfig.getTopicsToPoll(), pipelineManager.getVertx(),
                 getLogger().createChildLogger());
         constructWorkQueueManager(parallelConsumerConfig, metricRegistry);
-        MPFKafkaClient mpfKafkaClient = new MPFKafkaClient(getLogger().createChildLogger(), pipelineManager.getVertx());
         offsetManager = new OffsetManager(pipelineManager.getVertx(), parallelConsumerConfig, mpfKafkaClient,
-                metricRegistry, consumerConfig.getConsumerGroupName(),
-                getLogger().createChildLogger());
+                metricRegistry, consumerConfig.getConsumerGroupName(), getLogger().createChildLogger());
         processingManager = new ProcessingManager(mpfController, workQueueManager, offsetManager,
-                parallelConsumerConfig.getProcessorPollingDelayMs(), getLogger().createChildLogger(),
+                parallelConsumerConfig, getLogger().createChildLogger(),
                 pipelineManager::handleSqsRateLimitError, metricRegistry, consumerConfig.getConsumerGroupName());
         parallelKafkaConsumer = new ParallelKafkaConsumer(config, partitionQueueManager, this, mpfKafkaClient,
                 getLogger().createChildLogger(), pipelineManager.getVertx());
@@ -302,9 +300,7 @@ public class TLMessagePipeline {
         } else {
             this.workQueueManager = new SimpleWorkQueueManager(partitionQueueManager,
                     parallelConsumerConfig.getDefaultNumberOfProcessors(),
-                    parallelConsumerConfig.getWorkQueuePollingDelayMs(), metricRegistry,
-                    Optional.ofNullable(parallelConsumerConfig.getWaitCycleInterval())
-                            .orElse(DEFAULT_WAIT_CYCLE_INTERVAL_MS), pipelineManager.getVertx(),
+                    parallelConsumerConfig, metricRegistry, pipelineManager.getVertx(),
                     getLogger().createChildLogger());
         }
     }
@@ -327,10 +323,7 @@ public class TLMessagePipeline {
                         processorClass.getLowerBoundInKb(), processorClass.getIsDefaultClassification())));
 
         return new SizeBasedWorkQueueManager(partitionQueueManager, workClassMap,
-                parallelConsumerConfig.getWorkQueuePollingDelayMs(), metricRegistry,
-                Optional.ofNullable(parallelConsumerConfig.getWaitCycleInterval())
-                        .orElse(DEFAULT_WAIT_CYCLE_INTERVAL_MS), pipelineManager.getVertx(),
-                getLogger().createChildLogger());
+                parallelConsumerConfig, metricRegistry, pipelineManager.getVertx(), getLogger().createChildLogger());
     }
 
     /**

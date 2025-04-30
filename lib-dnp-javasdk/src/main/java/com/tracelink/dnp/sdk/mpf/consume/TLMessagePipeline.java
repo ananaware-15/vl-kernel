@@ -250,9 +250,25 @@ public class TLMessagePipeline {
         getLogger().debug("Consumer config: {}", consumerConfig);
         MPFController mpfController = new MPFController(this, consumerConfig);
 
-        return Objects.nonNull(config.getIsParallelConsumerEnabled()) && config.getIsParallelConsumerEnabled()
+        return shouldStartParallelConsumer()
                 ? startParallelConsumer(mpfController)
                 : startPipelineLegacy(mpfController);
+    }
+
+    /**
+     * Determine if the config indicates pipeline should be started as parallel consumer or legacy.
+     *
+     * @return True if pipeline should start parallel consumer, else false
+     */
+    private boolean shouldStartParallelConsumer() {
+        boolean shouldStartPc = Objects.nonNull(config.getIsParallelConsumerEnabled())
+                && config.getIsParallelConsumerEnabled();
+        if (shouldStartPc && Objects.isNull(config.getParallelConsumer())) {
+            getLogger().warn("Message pipeline has isParallelConsumerEnabled == true, but the parallel consumer "
+                    + "config is null");
+            shouldStartPc = false;
+        }
+        return shouldStartPc;
     }
 
     /**

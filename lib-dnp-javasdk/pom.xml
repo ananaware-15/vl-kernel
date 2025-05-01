@@ -26,7 +26,7 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
-        <lib.dnp.polyglot.version>1.14.0</lib.dnp.polyglot.version>
+        <lib.dnp.polyglot.version>1.15.0</lib.dnp.polyglot.version>
     </properties>
 
     <reporting>
@@ -121,7 +121,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.85.0</version>
+            <version>4.86.0</version>
         </dependency>
 
         <dependency>
@@ -199,13 +199,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-sdk-common</artifactId>
-            <version>1.2.0</version>
-        </dependency>
-
-        <dependency>
-            <groupId>com.tracelink</groupId>
-            <artifactId>lib-ref-count</artifactId>
-            <version>1.1.0</version>
+            <version>1.3.0</version>
         </dependency>
 
         <dependency>
@@ -489,31 +483,6 @@
             <version>${resilience4jVersion}</version>
         </dependency>
 
-        <dependency>
-            <groupId>org.apache.commons</groupId>
-            <artifactId>commons-lang3</artifactId>
-            <version>3.17.0</version>
-        </dependency>
-        <dependency>
-            <groupId>org.apache.commons</groupId>
-            <artifactId>commons-collections4</artifactId>
-            <version>4.5.0</version>
-        </dependency>
-        <dependency>
-            <groupId>org.apache.commons</groupId>
-            <artifactId>commons-pool2</artifactId>
-            <version>2.12.1</version>
-        </dependency>
-        <dependency>
-            <groupId>commons-io</groupId>
-            <artifactId>commons-io</artifactId>
-            <version>2.19.0</version>
-        </dependency>
-        <dependency>
-            <groupId>commons-codec</groupId>
-            <artifactId>commons-codec</artifactId>
-            <version>1.18.0</version>
-        </dependency>
         <dependency>
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-compress</artifactId>

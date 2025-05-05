@@ -67,6 +67,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
+import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.TimeoutException;
 import org.apache.kafka.common.errors.WakeupException;
@@ -829,6 +830,40 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, times(0)).rxPause(eq(TOPIC_PARTITION_SET));
         verify(kafkaConsumer, times(1)).rxResume(eq(TOPIC_PARTITION_SET));
         verify(kafkaConsumer, never()).rxPoll(any(Duration.class));
+    }
+
+    @Test
+    public void pauseErrorTest() {
+        when(kafkaConsumer.pause())
+                .thenThrow(new KafkaException("Expected error pausing consumer"));
+        resumeKafkaConsumer();
+        verify(kafkaConsumer, times(1)).rxSeek(any(io.vertx.kafka.client.common.TopicPartition.class), anyLong());
+        verify(kafkaConsumer, times(1)).rxPaused();
+        verify(kafkaConsumer, times(2)).rxAssignment();
+        verify(kafkaConsumer, times(1)).rxCommitted(any(io.vertx.kafka.client.common.TopicPartition.class));
+        verify(kafkaConsumer, times(1)).pause();
+        verify(kafkaConsumer, times(1)).resume();
+        verify(kafkaConsumer, never()).rxPause(eq(TOPIC_PARTITION_SET));
+        verify(kafkaConsumer, times(1)).rxResume(eq(TOPIC_PARTITION_SET));
+        verify(kafkaConsumer, never()).rxPoll(any(Duration.class));
+        verify(contextLogger, times(1)).warn(eq("Error pausing message consumption. This error will be ignored"), any(Throwable.class));
+    }
+
+    @Test
+    public void rxPauseErrorTest() {
+        when(kafkaConsumer.rxPause(anySet()))
+                .thenReturn(Completable.error(new Exception("Expected error pausing partitions")));
+        resumeKafkaConsumer();
+        verify(kafkaConsumer, times(1)).rxSeek(any(io.vertx.kafka.client.common.TopicPartition.class), anyLong());
+        verify(kafkaConsumer, times(1)).rxPaused();
+        verify(kafkaConsumer, times(2)).rxAssignment();
+        verify(kafkaConsumer, times(1)).rxCommitted(any(io.vertx.kafka.client.common.TopicPartition.class));
+        verify(kafkaConsumer, times(1)).pause();
+        verify(kafkaConsumer, times(1)).resume();
+        verify(kafkaConsumer, times(1)).rxPause(eq(TOPIC_PARTITION_SET));
+        verify(kafkaConsumer, times(1)).rxResume(eq(TOPIC_PARTITION_SET));
+        verify(kafkaConsumer, never()).rxPoll(any(Duration.class));
+        verify(contextLogger, times(1)).warn(eq("Error pausing message consumption. This error will be ignored"), any(Throwable.class));
     }
 
     @Test

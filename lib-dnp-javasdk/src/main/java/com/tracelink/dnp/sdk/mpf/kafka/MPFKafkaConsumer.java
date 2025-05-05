@@ -1108,7 +1108,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 }).andThen(Completable.defer(() -> kafkaConsumer.rxPause(partitions))))
                 .observeOn(Schedulers.io())
                 .doOnDispose(activePausesOrResumes::decrementAndGet)
-                .doOnEvent(err -> activePausesOrResumes.decrementAndGet());
+                .doOnEvent(err -> {
+                    activePausesOrResumes.decrementAndGet();
+                    if (Objects.nonNull(err)) {
+                        contextLogger.warn("Error pausing message consumption. This error will be ignored", err);
+                    }
+                })
+                .onErrorComplete();
     }
 
     /**

@@ -6,6 +6,8 @@
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.SizeBasedWorkClassification;
@@ -25,7 +27,9 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
@@ -52,10 +56,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.spy;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PrepareForTest({MPFConfigRetriever.class})
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 public class SizeBasedWorkQueueManagerTest {
@@ -98,11 +104,24 @@ public class SizeBasedWorkQueueManagerTest {
         metricRegistry = mock(DefaultMetricRegistry.class);
         partitionQueueManager = mock(PartitionQueueManager.class);
         summary = mock(DistributionSummary.class);
+        ParallelConsumer parallelConsumerConfig = new ParallelConsumer()
+                .withWorkQueuePollingDelayMs(500)
+                .withWaitCycleInterval(500)
+                .withRedisPartitionLockTimeoutMs(30000)
+                .withRedisPartitionLockPollingIntervalMs(5000)
+                .withMaxMessageProcessingTimeInMins(2);
+
         when(metricRegistry.summary(eq(SizeBasedWorkQueueManager.class), eq(PC_WORKER_QUEUE_SIZE), anyList()))
                 .thenReturn(summary);
+
+        MPFConfigRetriever mpfConfigRetriever = PowerMockito.mock(MPFConfigRetriever.class);
+        when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(false);
+        mockStatic(MPFConfigRetriever.class);
+        when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
+
         workQueueManager = spy(new SizeBasedWorkQueueManager(partitionQueueManager,
                 Map.of(SMALL_WORK_CLASS, small, MEDIUM_WORK_CLASS, medium, LARGE_WORK_CLASS, large),
-                500, metricRegistry, 500, vertx,
+                parallelConsumerConfig, metricRegistry, vertx,
                 UnitTestUtils.createUnitTestLogger(SizeBasedWorkQueueManager.class)));
     }
 
@@ -149,7 +168,7 @@ public class SizeBasedWorkQueueManagerTest {
     }
 
     @Test
-    public void testTakeRecordFromWhiteListedClass() throws Exception {
+    public void testTakeRecordFromWhiteListedClass() {
         TopicPartition topicPartition = new TopicPartition(TOPIC_NAME, 0);
         KafkaConsumerRecord<String, String> expectedRecord = getConsumerRecordWithMessageSize(TOPIC_NAME, 0, 100L);
         workQueueManager.assignPartitions(Set.of(topicPartition));
@@ -246,6 +265,11 @@ public class SizeBasedWorkQueueManagerTest {
         assertTrue(workQueueMap.get(large).isEmpty());
         verify(vertx).cancelTimer(eq(2L));
         assertTrue(workQueueManager.partitionToWaitCycleTimerId.isEmpty());
+    }
+
+    @Test
+    public void testPartitionsRevokedRemovesWorkQueueState() {
+        BaseWorkQueueManagerTest.testPartitionsRevokedRemovesWorkQueueState(workQueueManager, vertx);
     }
 
     @Test

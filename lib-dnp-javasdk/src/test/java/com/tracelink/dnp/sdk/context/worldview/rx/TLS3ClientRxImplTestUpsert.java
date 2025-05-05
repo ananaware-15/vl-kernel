@@ -14,6 +14,7 @@ import io.reactivex.Single;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.junit.Assert;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -45,8 +46,8 @@ public class TLS3ClientRxImplTestUpsert {
     static ModuleContext moduleContext;
     static ElasticsearchClientRxImpl elasticsearchClientRxImpl;
 
-    @BeforeClass
-    public static void init() throws Exception {
+    @Before
+    public  void init() throws Exception {
         intOS();
         initS3();
         initTLS3();
@@ -55,6 +56,7 @@ public class TLS3ClientRxImplTestUpsert {
     public static void initS3() {
         elasticsearchClientRx = Mockito.mock(ElasticsearchClientRx.class);
         s3ClientRx = Mockito.mock(S3ClientRx.class);
+        s3ClientRxImpl = Mockito.mock(S3ClientRxImpl.class);
         moduleContext = Mockito.mock(ModuleContext.class);
         contextLogger = Utils.createStartUpLogger(S3ClientRxImpl.class, moduleContext);
         Mockito.when(s3ClientRx.upsertModeledObject(any(), anyString(), any(), any())).thenReturn(Single.just(createPutObjectResponse()));
@@ -74,9 +76,13 @@ public class TLS3ClientRxImplTestUpsert {
     public static void initTLS3() throws Exception {
         moduleContext = Mockito.mock(ModuleContext.class);
         contextLogger = Utils.createStartUpLogger(TLS3ClientRxImpl.class, moduleContext);
-        tls3ClientRx = new TLS3ClientRxImpl(elasticsearchClientRx, s3ClientRx, contextLogger);
         PowerMockito.mockStatic(TLS3ClientRxImpl.class);
-        PowerMockito.when(TLS3ClientRxImpl.getElasticsearchClientRxImplInstance(any())).thenReturn(elasticsearchClientRxImpl);
+        PowerMockito.when(TLS3ClientRxImpl.getS3ClientRxImplInstance(any(S3ClientRx.class)))
+                .thenAnswer(invocation -> {
+                    System.out.println("Static method mocked successfully");
+                    return s3ClientRxImpl;
+                });
+        tls3ClientRx = new TLS3ClientRxImpl(elasticsearchClientRx, s3ClientRx, contextLogger);
     }
 
     private static PutObjectResponse createPutObjectResponse() {
@@ -116,7 +122,7 @@ public class TLS3ClientRxImplTestUpsert {
         String expectedTag = "my-tag";
         String expectedVersionId = "version_1";
         S3Options s3Options = S3Options.builder().build();
-        Mockito.when(s3ClientRx.upsertModeledObject(any(), anyString(), any(), any())).thenReturn(Single.just(createPutObjectResponse()));
+        Mockito.when(s3ClientRxImpl.upsertModeledObjectTLS3(any(), anyString(), any(), any(), any(), any())).thenReturn(Single.just(createPutObjectResponse()));
         tls3ClientRx.upsert(s3TypeEnum, esIndexTypeEnum, keyRelative, jsonObject, s3Options)
                 .doOnSuccess(writeResult1 -> {
                     Assert.assertEquals(expectedId, writeResult1.documents.get(0).getId());
@@ -155,7 +161,7 @@ public class TLS3ClientRxImplTestUpsert {
         String expectedTag = "my-tag";
         String expectedVersionId = "version_1";
         S3Options s3Options = S3Options.builder().build();
-        Mockito.when(s3ClientRx.upsertModeledObject(any(), anyString(), any(), any())).thenReturn(Single.error(new Throwable("Error")));
+        Mockito.when(s3ClientRxImpl.upsertModeledObjectTLS3(any(), anyString(), any(), any(), any(), any())).thenReturn(Single.error(new Throwable("Error")));
         tls3ClientRx.upsert(s3TypeEnum, esIndexTypeEnum, keyRelative, jsonObject, s3Options)
                 .doOnSuccess(writeResult1 -> {
                     Assert.assertEquals(expectedId, writeResult1.documents.get(0).getId());

@@ -114,7 +114,7 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
 
                     fileAttachment.setS3FileReference(s3FileReference);
                     fileAttachment.setFileStatus(FileStatus.UPLOADED);
-                    fileAttachment.setFileSize(Math.toIntExact(headObjectResponse.contentLength()));
+                    fileAttachment.setFileSize(headObjectResponse.contentLength());
 
                     String resolvedMimeType = (mimeType == null || mimeType.trim().isEmpty())
                             ? headObjectResponse.contentType()

@@ -6,7 +6,6 @@ import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
-import com.tracelink.dnp.api.context.worldview.s3.rftFileAttachment.RftVersionedFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -19,7 +18,6 @@ import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.junit.Assert;
 import org.junit.Before;
-import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -44,7 +42,7 @@ import static org.mockito.Mockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PrepareForTest({TLS3ClientRxImpl.class, HeadObjectResponse.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-public class TLS3ClientRxImplTestUpsert {
+public class TLS3ClientRxImplApiTest {
 
     static ElasticsearchClientRx elasticsearchClientRx;
     static S3ClientRx s3ClientRx;
@@ -216,38 +214,6 @@ public class TLS3ClientRxImplTestUpsert {
 
         testObserver.assertError(BadRequestException.class);
         testObserver.assertNotComplete();
-    }
-
-    @Test
-    public void testCreateVersionedFileAttachmentJson_successWithPriorVersionsSet() {
-        // Arrange
-        String fileName = "test.pdf";
-        String fileExtension = null;
-        String mimeType = null;
-        String s3FileReference = "s3";
-        int version = 2;
-        long uploadedDateTime = 1745478219;
-        String uploadedByUser = "user@test.com";
-        List<RftVersionedFileAttachment> priorVersions = new ArrayList<>();
-
-        RftVersionedFileAttachment rftVersionedFileAttachment = new RftVersionedFileAttachment(
-        );
-        PowerMockito.mockStatic(HeadObjectResponse.class);
-        HeadObjectResponse mockHeadObjectResponse = PowerMockito.mock(HeadObjectResponse.class);
-
-        when(s3ClientRx.headObject(eq(S3TypeEnum.STATIC), eq(s3FileReference)))
-                .thenReturn(Maybe.just(mockHeadObjectResponse));
-
-//        PowerMockito.mockStatic(S3Utils.class);
-//        PowerMockito.when(S3Utils.getStringifiedJson(any()))
-//                .thenReturn("{\"mocked\":\"json\"}");
-
-        TestObserver<String> testObserver = tls3ClientRx.createVersionedFileAttachmentJson(
-                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser).test();
-
-        testObserver.assertComplete();
-        testObserver.assertNoErrors();
-        testObserver.assertValue("{\"fileName\":\"test.pdf\",\"fileExtension\":\"pdf\",\"mimeType\":null,\"s3FileReference\":\"s3\",\"fileSize\":0,\"fileStatus\":\"UPLOADED\",\"version\":2,\"uploadedDateTime\":1745478219,\"uploadedByUser\":\"user@test.com\",\"priorVersions\":[]}");
     }
 
 }

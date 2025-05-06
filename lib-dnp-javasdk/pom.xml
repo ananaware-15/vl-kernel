@@ -14,7 +14,6 @@
 
     <properties>
         <moduleType>library</moduleType>
-        <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
         <awssdk.version>2.21.19</awssdk.version>
@@ -696,19 +695,6 @@
             <version>4.0.0</version>
         </dependency>
 
-        <!-- Checkstyle, Code Coverage, Find Bugs -->
-        <dependency>
-            <groupId>com.puppycrawl.tools</groupId>
-            <artifactId>checkstyle</artifactId>
-            <version>${checkstyle.puppycrawl.version}</version>
-            <scope>test</scope>
-            <exclusions>
-                <exclusion>
-                    <groupId>commons-logging</groupId>
-                    <artifactId>commons-logging</artifactId>
-                </exclusion>
-            </exclusions>
-        </dependency>
         <dependency>
             <groupId>org.apache.httpcomponents</groupId>
             <artifactId>httpclient</artifactId>

@@ -190,12 +190,13 @@ public class TLS3ClientJs {
                     description = "A JSON string representing the created RftVersionedFileAttachment object."
             ))
     @HostAccess.Export
-    public Single<String> createVersionedFileAttachmentJson(String fileName, String fileExtension, String mimeType,
+    public Value createVersionedFileAttachmentJson(String fileName, String fileExtension, String mimeType,
                                                    String s3FileReference, Integer version, Long uploadedDateTime,
                                                    String uploadedByUser) {
-        return tls3ClientRx.createVersionedFileAttachmentJson(
+        var result = tls3ClientRx.createVersionedFileAttachmentJson(
                 fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser
         );
+        return jsJava.toAsyncObject(result);
     }
 
 

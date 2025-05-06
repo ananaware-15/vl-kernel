@@ -196,7 +196,7 @@ public class TLS3ClientJs {
         var result = tls3ClientRx.createVersionedFileAttachmentJson(
                 fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser
         );
-        return jsJava.toAsyncObject(result);
+        return jsJava.toAsyncString(result);
     }
 
 

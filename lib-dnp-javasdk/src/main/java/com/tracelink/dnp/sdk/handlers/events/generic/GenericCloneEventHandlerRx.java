@@ -10,16 +10,14 @@ import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.apache.commons.lang3.StringUtils.EMPTY;
@@ -113,13 +111,13 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                         localFieldSchema, (JsonObject) targetCloneObject);
                 break;
             default:
-                cloneFieldForAction((JsonObject) localSourceObj, fieldName,
+                cloneFieldForAction((JsonObject) localSourceObj, fieldName, fieldType,
                         localFieldSchema, cloneAction, (JsonObject) targetCloneObject);
                 break;
         }
     }
 
-    private static void cloneFieldForAction(JsonObject sourceObject, String fieldName, JsonNode fieldTypeJson,
+    private static void cloneFieldForAction(JsonObject sourceObject, String fieldName, String fieldType, JsonNode fieldTypeJson,
                                             String cloneAction, JsonObject clonedObject) {
         switch (cloneAction) {
             case "CLONE":
@@ -132,7 +130,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
             case "DO_NOT_CLONE":
             default:
                 // Apply default value if defined
-                clonedObject.put(fieldName, fieldTypeJson.get("ftProperties").get("defaultValue"));
+                //clonedObject.put(fieldName, SchemaUtils.getDefaultValue(fieldType, fieldTypeJson));
                 break;
         }
     }
@@ -152,6 +150,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         if (sourceObj.containsKey(groupName)) {
             Object sourceGroupObj = sourceObj.getValue(groupName);
             var targetGroup = new JsonObject();
+            //localSchema.forEach();
             //TODO need recursive operation to clone fields of group(could be collections or simple fields or groups again)
             /*localSchema.forEach(entry -> {
                 localSchema.get(entry.)
@@ -193,30 +192,32 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         }
     }
 
-    /*
-    private static void extracted(Single<Map<String, TLROTSchemaInfoCache.ROTSchemaInfo>> readSchema) {
-        var processing = readSchema
-                .flatMap(schemaMap -> {
-                    schemaMap.forEach((schemaId, schema) -> {
-                        var fieldRuleMap = schema.getFieldRule();
-                        var fieldTypeMap = schema.getFieldRule();
-                        fieldTypeMap.entrySet().parallelStream()
-                                .map(fieldType -> {
-                                   var fieldRule = fieldRuleMap.get(fieldType);
-                                   var fieldTypeJson = fieldType.getValue();
-                                   String cloneAtion = fieldTypeJson.get("ftProperties").get("cloneAction").asText();
-                                   var typeOfField = fieldTypeJson.get("fieldType");
-                                   // cloneAction null then consider as doNotClone
-                                   // if doNotClone & check-copy default
-                                   // copy if clone
-                                   // rftGroup fieldType means group
-                                   // rtfCollection
-
-                                    return null;
-                                });
-                    });
-                    return Single.just("");
-                });
+    private static class AdditionalInput {
+        Map<String, Object> fieldInput;
+        List fieldsToClone;
     }
-     */
+
+    private AdditionalInput parseAdditionalInput(String additionalInputJson) {
+        AdditionalInput result = new AdditionalInput();
+        try {
+            JsonObject additionalInput = JsonObject.fromJson(additionalInputJson).get();
+
+            // Parse fieldInput
+            String fieldInputStr = additionalInput.getString("fieldInput");
+            result.fieldInput = new HashMap<>();
+            JsonArray fieldInputArray = JsonArray.fromJson(fieldInputStr).get();
+            for (int i = 0; i < fieldInputArray.size(); i++) {
+                JsonObject fieldObj = fieldInputArray.getJsonObject(i);
+                fieldObj.forEach(entry -> result.fieldInput.put(entry.getKey(), entry.getValue()));
+            }
+
+            // Parse fieldsToClone
+            String fieldsToCloneStr = additionalInput.getString("fieldsToClone");
+            result.fieldsToClone = JsonArray.fromJson(fieldsToCloneStr).get().getList();
+
+            return result;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Failed to parse additionalInput", e);
+        }
+    }
 }

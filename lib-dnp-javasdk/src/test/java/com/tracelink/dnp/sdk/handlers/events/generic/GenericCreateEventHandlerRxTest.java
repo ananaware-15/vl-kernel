@@ -1,5 +1,8 @@
 package com.tracelink.dnp.sdk.handlers.events.generic;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
@@ -13,7 +16,10 @@ import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.models.rot.RotSchema;
+import com.tracelink.dnp.sdk.models.rot.TempSchemaWrapper;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import com.tracelink.dnp.utils.ResourceUtils;
 import io.reactivex.Single;
 import org.junit.Before;
 import org.junit.Test;
@@ -64,6 +70,17 @@ public class GenericCreateEventHandlerRxTest {
         context = PowerMockito.mock(DnpContextRx.class);
         PowerMockito.when(context.log()).thenReturn(logger);
         PowerMockito.when(context.worldview()).thenReturn(worldviewClientRx);
+    }
+
+    @Test
+    public void testSchemeGeneration() throws JsonProcessingException {
+        var jsonSchemaFilePath = "rotschema/rotschema.json";
+        ObjectMapper objectMapper = new ObjectMapper();
+        objectMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+        String subTypeROTSchema = ResourceUtils.loadResource(jsonSchemaFilePath);
+        TempSchemaWrapper rotSchema =  objectMapper.readValue(subTypeROTSchema, TempSchemaWrapper.class);
+        System.out.println("Mapped RotSchema: " + rotSchema);
+
     }
 
     @Test

@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
@@ -38,19 +39,18 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
     /**
      * Constructor.
      *
-     * @param partitionQueueManager     PartitionQueueManager
-     * @param numberOfProcessors        Number of processors to create
-     * @param workQueuePollingDelayMs   Polling delay when queue is empty
-     * @param waitCycleIntervalMs       Polling delay after record is memory throttled and being retried with wait cycle
-     * @param vertx                     Vertx instance
-     * @param metricRegistry            Default metric registry
-     * @param logger                    Context logger
+     * @param partitionQueueManager  PartitionQueueManager
+     * @param numberOfProcessors     Number of processors to create
+     * @param parallelConsumer       Parallel consumer configuration
+     * @param vertx                  Vertx instance
+     * @param metricRegistry         Default metric registry
+     * @param logger                 Context logger
      */
     public SimpleWorkQueueManager(PartitionQueueManager partitionQueueManager, int numberOfProcessors,
-                                  long workQueuePollingDelayMs, DefaultMetricRegistry metricRegistry,
-                                  long waitCycleIntervalMs, Vertx vertx, ContextLogger logger) {
+                                  ParallelConsumer parallelConsumer, DefaultMetricRegistry metricRegistry,
+                                  Vertx vertx, ContextLogger logger) {
         super(partitionQueueManager, Set.of(new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors)),
-                workQueuePollingDelayMs, waitCycleIntervalMs, vertx, metricRegistry, logger);
+                parallelConsumer, vertx, metricRegistry, logger);
         simpleWorkClassification = new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors);
     }
 
@@ -75,14 +75,8 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
 
     @Override
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
+        super.partitionsRevoked(revokedPartitions);
         workQueue.removeIf(revokedPartitions::contains);
-        revokedPartitions.forEach((topicPartition) -> {
-            if (partitionToWaitCycleTimerId.containsKey(topicPartition)) {
-                long timerId = partitionToWaitCycleTimerId.remove(topicPartition);
-                vertx.cancelTimer(timerId);
-            }
-            partitionsNotProcessing.remove(topicPartition);
-        });
     }
 
     @Override
@@ -94,9 +88,8 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
 
     @Override
     public void clearQueues() {
+        super.clearQueues();
         workQueue.clear();
-        partitionToWaitCycleTimerId.forEach((topicPartition, timerId) -> vertx.cancelTimer(timerId));
-        partitionToWaitCycleTimerId.clear();
     }
 
     /**

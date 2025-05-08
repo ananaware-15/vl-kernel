@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -7,16 +7,23 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
+import io.reactivex.Observable;
+import io.reactivex.Single;
+import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.common.TopicPartition;
@@ -56,41 +63,63 @@ public class ProcessingManager {
     private final ContextLogger logger;
     private final AtomicBoolean isShuttingDown = new AtomicBoolean(false);
     private final Set<TopicPartition> activePartitions = new ConcurrentHashSet<>();
+    private final Map<TopicPartition, Integer> revokedPartitionRefreshCountMap = new ConcurrentHashMap<>();
     private final Map<WorkClassification, List<Flowable<Object>>> processors =
             new ConcurrentHashMap<>();
     private final long processorPollingDelayMs;
+    private final long partitionLockTimeoutMs;
+    private final int partitionLockMaxRefreshCount;
+    private Disposable partitionLockRefreshDisposable;
     private final AtomicBoolean isStarted = new AtomicBoolean(false);
     private final Counter s3ThrottlingExceptionCounter;
     private final AtomicReference<Timer.Sample> processorIdleRef = new AtomicReference<>();
     private final String consumerGroupName;
     private final DefaultMetricRegistry metricRegistry;
+    // Allow buffer for 1+3 retries of acquiring the lock to timeout after 10 seconds, plus backoff between retries.
+    static final long LOCK_EXPIRY_BUFFER_MS = 45000L;
 
     /**
      * Constructor.
      *
-     * @param controller            MPF Controller
-     * @param workQueueManager      Work Queue Manager
-     * @param offsetManager         Offset Manager
-     * @param processorPollingDelay Delay between polls when no work is available in the work queue
-     * @param backoffFunction       Function to invoke SQS backoff
-     * @param logger                Context Logger
-     * @param metricRegistry        Default Metric Registry
-     * @param consumerGroupName     Consumer Group Name
+     * @param controller             MPF Controller
+     * @param workQueueManager       Work Queue Manager
+     * @param offsetManager          Offset Manager
+     * @param parallelConsumerConfig Parallel Consumer Config
+     * @param backoffFunction        Function to invoke SQS backoff
+     * @param logger                 Context Logger
+     * @param metricRegistry         Default Metric Registry
+     * @param consumerGroupName      Consumer Group Name
      */
     public ProcessingManager(MPFController controller, BaseWorkQueueManager workQueueManager,
-                             OffsetManager offsetManager, long processorPollingDelay, ContextLogger logger,
+                             OffsetManager offsetManager, ParallelConsumer parallelConsumerConfig,
+                             ContextLogger logger,
                              Function<List<KafkaConsumerRecord<String, String>>, Completable> backoffFunction,
                              DefaultMetricRegistry metricRegistry, String consumerGroupName) {
         this.controller = controller;
         this.workQueueManager = workQueueManager;
         this.offsetManager = offsetManager;
-        this.processorPollingDelayMs = processorPollingDelay;
+        this.processorPollingDelayMs = parallelConsumerConfig.getProcessorPollingDelayMs();
+        this.partitionLockTimeoutMs = parallelConsumerConfig.getRedisPartitionLockTimeoutMs();
+        this.partitionLockMaxRefreshCount = calculateMaxPartitionLockRefreshCount(
+                parallelConsumerConfig.getMaxMessageProcessingTimeInMins(), partitionLockTimeoutMs);
         this.backoffFunction = backoffFunction;
         this.logger = logger;
         this.s3ThrottlingExceptionCounter = metricRegistry.counter(this.getClass(),
                 MESSAGE_S3_THROTTLING_ERROR_COUNTER);
         this.metricRegistry = metricRegistry;
         this.consumerGroupName = consumerGroupName;
+    }
+
+    /**
+     * Calculate the max times that a partition lock can be refreshed after which it should be allowed to expire
+     *
+     * @param maxMessageProcessingTimeInMins Processing timeout in minutes
+     * @param partitionLockTimeoutMs         Partition lock refresh time in milliseconds
+     * @return Number of times a lock for a revoked partition can be refreshed.
+     */
+    private int calculateMaxPartitionLockRefreshCount(int maxMessageProcessingTimeInMins, long partitionLockTimeoutMs) {
+        long processingTimeoutMs = TimeUnit.MINUTES.toMillis(maxMessageProcessingTimeInMins);
+        return (int) Math.ceil((1.0 * processingTimeoutMs) / partitionLockTimeoutMs) - 1;
     }
 
     /**
@@ -168,12 +197,13 @@ public class ProcessingManager {
     private Completable processRecord(KafkaConsumerRecord<String, String> record) {
         TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
         activePartitions.add(topicPartition);
-        logger.debug(() -> "Processing record from topicPartition " + topicPartition + "Currently there are "
+        logger.debug(() -> "Processing record from topicPartition " + topicPartition + ". Currently there are "
                         + activePartitions.size() + " active partitions");
         return controller.processConsumerRecord(record)
                 .onErrorResumeNext(err -> handleProcessingError(err, record, topicPartition))
                 .doOnEvent(err -> handleCompletedProcessing(record, topicPartition, err))
-                .onErrorComplete().subscribeOn(Schedulers.io());
+                .onErrorComplete()
+                .subscribeOn(Schedulers.io());
     }
 
     /**
@@ -200,6 +230,7 @@ public class ProcessingManager {
         offsetManager.onCompletedProcessing(record);
         workQueueManager.onCompletedProcessing(record);
         activePartitions.remove(topicPartition);
+        revokedPartitionRefreshCountMap.remove(topicPartition);
     }
 
     /**
@@ -241,6 +272,69 @@ public class ProcessingManager {
      * @param revokedPartitions Set of revoked partitions
      */
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
-        // TODO TL-60842 Acquire redis lock if revoked partition is active
+        if (TLMessagePipelineManager.isPodShuttingDown()
+                || !MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
+            return;
+        }
+        Observable.fromIterable(revokedPartitions)
+                .filter(activePartitions::contains)
+                .flatMapSingle(this::acquirePartitionLock)
+                .ignoreElements()
+                .doOnComplete(this::startTimerToRefreshPartitionLocks)
+                .subscribeOn(Schedulers.io())
+                .subscribe();
+    }
+
+    /**
+     * Acquire lock for the given partition.
+     *
+     * @param partition Partition to acquire lock for
+     * @return True if able to acquire lock, false if unable after exhausting retries.
+     */
+    private Single<Boolean> acquirePartitionLock(TopicPartition partition) {
+        return MPFRedisClient.getInstance().acquireRevokedPartitionLock(partition,
+                        consumerGroupName, partitionLockTimeoutMs + LOCK_EXPIRY_BUFFER_MS, logger)
+                .doOnSuccess(lockAcquired -> {
+                    if (lockAcquired) {
+                        int updatedRefreshCount = revokedPartitionRefreshCountMap.getOrDefault(partition, -1) + 1;
+                        if (updatedRefreshCount == 0) {
+                            logger.info("Acquired lock for revoked partition " + partition);
+                        } else {
+                            logger.debug(() -> "Acquired lock for revoked partition " + partition + ". The lock has "
+                                    + "been refreshed " + updatedRefreshCount + " times.");
+                        }
+                        if (updatedRefreshCount < partitionLockMaxRefreshCount) {
+                            revokedPartitionRefreshCountMap.put(partition, updatedRefreshCount);
+                        } else {
+                            logger.debug(() -> "Lock for partition " + partition + " has already refreshed "
+                                    + updatedRefreshCount + " times. Will not refresh lock for this partition again.");
+                            revokedPartitionRefreshCountMap.remove(partition);
+                        }
+                    } else {
+                        logger.warn(() -> "Unable to acquire lock for revoked partition " + partition);
+                        revokedPartitionRefreshCountMap.remove(partition);
+                    }
+                });
+    }
+
+    /**
+     * Start observable timer to refresh partition locks for in-progress messages if one is not already running.
+     */
+    private void startTimerToRefreshPartitionLocks() {
+        if (Objects.isNull(partitionLockRefreshDisposable) || partitionLockRefreshDisposable.isDisposed()) {
+            partitionLockRefreshDisposable = Observable.interval(partitionLockTimeoutMs, TimeUnit.MILLISECONDS,
+                            Schedulers.io())
+                    .takeWhile(ign -> !TLMessagePipelineManager.isPodShuttingDown()
+                            && !revokedPartitionRefreshCountMap.isEmpty()
+                            && MPFConfigRetriever.getInstance().useRedisOffsetManagement())
+                    .doOnEach(ign -> logger.debug(() -> "Refreshing locks for revoked partitions. Currently there are "
+                            + revokedPartitionRefreshCountMap.size() + " revoked partitions still processing."))
+                    .flatMapCompletable(ign -> Observable.fromIterable(revokedPartitionRefreshCountMap.keySet())
+                            .flatMapCompletable(partition -> acquirePartitionLock(partition).ignoreElement()))
+                    .subscribeOn(Schedulers.io())
+                    .doOnComplete(() -> logger.debug(() -> "Completed refreshing locks for revoked partitions."))
+                    .doOnDispose(() -> logger.debug(() -> "Stopped refreshing locks for revoked partitions."))
+                    .subscribe();
+        }
     }
 }

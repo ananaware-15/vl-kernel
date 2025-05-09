@@ -19,7 +19,6 @@ public class RFTExtField extends Field {
     @JsonProperty("data")
     private Map<String, RFTExtField> fields;
 
-    // Getters and setters
     public Map<String, RFTExtField> getFields() {
         return fields;
     }

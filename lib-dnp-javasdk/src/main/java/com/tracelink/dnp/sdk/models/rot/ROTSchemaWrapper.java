@@ -1,4 +1,5 @@
 package com.tracelink.dnp.sdk.models.rot;
+
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.Map;
 
@@ -24,6 +25,4 @@ public class ROTSchemaWrapper {
     public void setOperationsByType(Map<String, Object> operationsByType) {
         this.operationsByType = operationsByType;
     }
-
-        // Getters and setters
-    }
+}

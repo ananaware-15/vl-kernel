@@ -24,5 +24,4 @@ public class FieldRule {
     public void setRequired(Boolean required) {
         isRequired = required;
     }
-// Getters and setters
 }

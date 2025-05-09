@@ -125,5 +125,4 @@ public class ROTFields {
     public void setData(Map<String, RFTExtField> data) {
         this.data = data;
     }
-// Getters and setters
-    }
+}

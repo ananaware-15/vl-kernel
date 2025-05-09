@@ -2,12 +2,10 @@ package com.tracelink.dnp.sdk.handlers.events.generic;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.models.rot.*;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils.DataObjectEventType;
 import com.tracelink.dnp.utils.DnpUtils;
@@ -21,7 +19,16 @@ import io.vertx.core.json.Json;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.*;
+import com.tracelink.dnp.sdk.models.rot.ROTSchemaWrapper;
+import com.tracelink.dnp.sdk.models.rot.ROTFields;
+import com.tracelink.dnp.sdk.models.rot.RFTExtField;
+import com.tracelink.dnp.sdk.models.rot.ROTSchema;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.apache.commons.lang3.StringUtils.EMPTY;
 
@@ -53,9 +60,9 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         Single<String> readSchemaJson = TLRedisClientRegistry.getProvider()
                 .getClient()
                 .flatMap(redisClient ->
-                    new TLROTSchemaInfoCache(logger)
-                            .getROTSchemaInfo(solutionId, schemaIdAndSubTypes, redisClient, logger)
-                            .map(ign -> ""));
+                        new TLROTSchemaInfoCache(logger)
+                                .getROTSchemaInfo(solutionId, schemaIdAndSubTypes, redisClient, logger)
+                                .map(ign -> ""));
 
         var processing = readSource
                 .flatMap(sourceObject -> readSchemaJson
@@ -123,8 +130,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                 cloneGroup(fieldName, cloneAction, rftExtField, localSourceObj, localClonedObject);
                 break;
             case "rftCollection":
-                //cloneCollection(fieldName, cloneAction, (JsonObject) localSourceObj,
-                //        rftExtField, (JsonObject) targetCloneObject);
+                cloneCollection(fieldName, cloneAction, rftExtField, localSourceObj, localClonedObject);
                 break;
             default:
                 cloneFieldForAction((JsonObject) localSourceObj, fieldName, fieldType,
@@ -134,8 +140,8 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         targetCloneObject.put(fieldName, localClonedObject);
     }
 
-    private static void cloneFieldForAction(JsonObject sourceObject, String fieldName, String fieldType, RFTExtField rftExtField,
-                                            String cloneAction, JsonObject localClonedObject) {
+    private static void cloneFieldForAction(JsonObject sourceObject, String fieldName, String fieldType,
+                                            RFTExtField rftExtField, String cloneAction, JsonObject localClonedObject) {
         var fieldTypeJson = JsonObject.mapFrom(rftExtField.getTlFieldType().getFtProperties())
                 .orElse(new JsonObject());
         switch (cloneAction) {
@@ -177,34 +183,28 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         ((JsonObject) clonedParentObject).put(groupName, targetGroup);
     }
 
-    private void cloneCollection(String collectionName,
-                                 String cloneAction, JsonObject source, JsonNode localSchema, JsonObject target) {
+    private void cloneCollection(String collectionName, String cloneAction, RFTExtField rftExtField,
+                                 Object localSourceObj, Object clonedParentObject) {
         //TODO handle case where collection is of group/typeDef
         if (StringUtils.equals(cloneAction, "DO_NOT_CLONE")) {
-            target.put(collectionName, new JsonArray());
+            ((JsonObject) clonedParentObject).put(collectionName, new JsonArray());
             return;
         }
-        if (source.containsKey(collectionName)) {
-            Object sourceCollectionObj = source.getValue(collectionName);
-            if (sourceCollectionObj instanceof JsonArray) {
-                JsonArray sourceCollection = (JsonArray) sourceCollectionObj;
-                List<Object> targetCollection = new ArrayList<>();
+        var visualization = rftExtField.getTlFieldType().getFtProperties().getVisualization();
+        // TODO possibly LIST, SET and TABLE/MAP.. not sure
 
-                for (Object item : sourceCollection) {
-                    if (item instanceof JsonObject) {
-                        JsonObject sourceItem = (JsonObject) item;
-                        GenericTLObject targetItem = new GenericTLObject();
-                        sourceItem.forEach(entry -> targetItem.put(entry.getKey(), entry.getValue()));
-                        targetCollection.add(targetItem);
-                    } else {
-                        targetCollection.add(item);
-                    }
-                }
+        if ("LIST".equals(visualization) && localSourceObj instanceof JsonArray) {
 
-                target.put(collectionName, new JsonArray(targetCollection));
-            }
-        } else {
-            target.put(collectionName, new JsonArray());
+            JsonArray sourceCollection = (JsonArray) localSourceObj;
+            List<Object> targetCollection = new ArrayList<>();
+            var collectionSchema = rftExtField.getFields().values().stream().findFirst();
+            collectionSchema.ifPresent(collection ->
+                    sourceCollection.getList().stream().peek(item -> {
+                        var clonedCollectionItem = new JsonObject();
+                        cloneForFieldType((JsonObject) item, collectionName, collection, clonedCollectionItem);
+                        targetCollection.add(clonedCollectionItem);
+                    }));
+            ((JsonObject) clonedParentObject).put(collectionName, new JsonArray(targetCollection));
         }
     }
 

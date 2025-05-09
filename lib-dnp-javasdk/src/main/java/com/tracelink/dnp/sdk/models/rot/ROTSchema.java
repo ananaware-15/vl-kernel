@@ -145,6 +145,4 @@ public class ROTSchema {
     public void setFields(ROTFields fields) {
         this.fields = fields;
     }
-
-// Getters and setters
 }

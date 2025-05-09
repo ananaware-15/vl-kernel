@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.Map;
 
-public class RftField {
+public class ROTFields {
     @JsonProperty("id")
     private Field id;
 
@@ -36,7 +36,7 @@ public class RftField {
     private Field currentSubState;
 
     @JsonProperty("data")
-    private Map<String, RftExtField> data;
+    private Map<String, RFTExtField> data;
 
     public Field getId() {
         return id;
@@ -118,11 +118,11 @@ public class RftField {
         this.currentSubState = currentSubState;
     }
 
-    public Map<String, RftExtField> getData() {
+    public Map<String, RFTExtField> getData() {
         return data;
     }
 
-    public void setData(Map<String, RftExtField> data) {
+    public void setData(Map<String, RFTExtField> data) {
         this.data = data;
     }
 // Getters and setters

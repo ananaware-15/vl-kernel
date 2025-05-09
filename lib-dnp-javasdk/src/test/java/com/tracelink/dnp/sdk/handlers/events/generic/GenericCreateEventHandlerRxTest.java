@@ -16,8 +16,7 @@ import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.models.rot.RotSchema;
-import com.tracelink.dnp.sdk.models.rot.TempSchemaWrapper;
+import com.tracelink.dnp.sdk.models.rot.ROTSchemaWrapper;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import io.reactivex.Single;
@@ -74,11 +73,11 @@ public class GenericCreateEventHandlerRxTest {
 
     @Test
     public void testSchemeGeneration() throws JsonProcessingException {
-        var jsonSchemaFilePath = "rotschema/rotschema.json";
+        var jsonSchemaFilePath = "rotschema/rotSchemaCollection.json";
         ObjectMapper objectMapper = new ObjectMapper();
         objectMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
         String subTypeROTSchema = ResourceUtils.loadResource(jsonSchemaFilePath);
-        TempSchemaWrapper rotSchema =  objectMapper.readValue(subTypeROTSchema, TempSchemaWrapper.class);
+        ROTSchemaWrapper rotSchema =  objectMapper.readValue(subTypeROTSchema, ROTSchemaWrapper.class);
         System.out.println("Mapped RotSchema: " + rotSchema);
 
     }

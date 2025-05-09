@@ -2,18 +2,18 @@ package com.tracelink.dnp.sdk.models.rot;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.Map;
 
-public class TempSchemaWrapper {
+public class ROTSchemaWrapper {
     @JsonProperty("schema")
-    private RotSchema schema;
+    private ROTSchema schema;
 
     @JsonProperty("operationsByType")
     private Map<String, Object> operationsByType;
 
-    public RotSchema getSchema() {
+    public ROTSchema getSchema() {
         return schema;
     }
 
-    public void setSchema(RotSchema schema) {
+    public void setSchema(ROTSchema schema) {
         this.schema = schema;
     }
 

@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.models.rot;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-public class RotSchema {
+public class ROTSchema {
     @JsonProperty("id")
     private String id;
 
@@ -40,7 +40,7 @@ public class RotSchema {
     private String objectTypeSchemaId;
 
     @JsonProperty("fields")
-    private RftField fields;
+    private ROTFields fields;
 
     public String getId() {
         return id;
@@ -138,11 +138,11 @@ public class RotSchema {
         this.objectTypeSchemaId = objectTypeSchemaId;
     }
 
-    public RftField getFields() {
+    public ROTFields getROTFields() {
         return fields;
     }
 
-    public void setFields(RftField fields) {
+    public void setFields(ROTFields fields) {
         this.fields = fields;
     }
 

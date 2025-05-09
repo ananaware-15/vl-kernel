@@ -39,9 +39,14 @@ public class GlobalConstants {
     public static final String TRANSACTION_WORKFLOW_PAUSE_TYPE = "workflow-manager:transaction-workflow-is-pausing:v1";
     public static final String TL_902_DISABLE_MPFMESSAGE_THROTTLING = "TL_902_DisableMPFMessageThrottling";
     public static final String TL_4717_OPENSEARCH_BATCH_PROCESSING = "TL_4717_Opensearch_Batch_Processing";
+    public static final String TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE
+            = "TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE";
+
     public static final String TL_44514_MPFDLQ_MANAGER_SUPPORT = "TL_44514_MPFDLQManagerSupport";
     public static final String USE_REDIS_FOR_SOLUTION_ID_LOOKUP = "TL_2564_REDIS_SOLUTION_ID";
     public static final String TL_13854_NEW_MPF_S3_PREFIX = "TL_13854_NewMpfS3Prefix";
+    public static final String TL_59440_MPF_REDIS_OFFSET_MANAGEMENT = "TL_59440_MPFRedisOffsetManagement";
+    public static final String TL_59440_DEDICATED_MPF_REDIS_CLIENT = "TL_59440_DedicatedMPFRedisClient";
     public static final boolean DEFAULT_MPFDLQ_MANAGER_SUPPORT = false;
     public static final String TL_28356_REDIS_READ_WRITE_MESSAGE_STATE = "TL_28356_RedisReadWriteMessageState";
     public static final String TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT = "TL_39147_Message_Timer_Service_ID_Support";
@@ -64,6 +69,8 @@ public class GlobalConstants {
     public static final String SEPARATE_CONSUMERS_PER_TOPIC = "separateConsumerPerTopic";
     public static final boolean SEPARATE_CONSUMERS_PER_TOPIC_DEFAULT = false;
     public static final String TL_23634_STRIP_OFF_NON_INDEXED_FIELDS = "TL_23634_strip_off_non_indexed_fields";
+    public static final String MPF_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_TYPE =
+            "opensearch-manager:document-object-message-type:v1";
 
     public enum WorkflowType {
         INTERACTIVE("interactive workflow"),

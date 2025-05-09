@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.adminutils.authorization.exception.TokenValidationException;
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
@@ -35,6 +36,7 @@ import com.tracelink.dnp.pojos.mpfdlqmanager.indexdlqmessagetypedefv1.MpfDlqMana
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
@@ -148,6 +150,9 @@ public class MPFErrorHandlingUtil {
      * @return True if the message should NOT be retried, else false
      */
     public static boolean shouldFailImmediately(Throwable throwable, ModuleContext moduleContext) {
+        if (checkForInvalidTokenException(throwable)) {
+            return true;
+        }
         boolean isRetryableByDefault = MapUtils.getBoolean(moduleContext.getConfigMap(),
                 IS_RETRYABLE_BY_DEFAULT, false);
         if (isRetryableByDefault) {
@@ -159,7 +164,19 @@ public class MPFErrorHandlingUtil {
             return !(throwable instanceof RetryableException || throwable instanceof MPFRetryableException
                     || isExceptionInList(throwable, false));
         }
+    }
 
+    /**
+     * Check if the caused exception is TokenValidationException
+     *
+     * @param throwable Throwable exception to check
+     * @return true if caused exception is TokenValidationException
+     */
+    private static boolean checkForInvalidTokenException(Throwable throwable) {
+        if (throwable instanceof DnpContextInitializationException) {
+            return throwable.getCause() instanceof TokenValidationException;
+        }
+        return false;
     }
 
     /**

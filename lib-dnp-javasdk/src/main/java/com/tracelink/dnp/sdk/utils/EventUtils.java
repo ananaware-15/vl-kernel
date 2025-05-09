@@ -613,33 +613,105 @@ public class EventUtils {
     }
 
     public enum DataObjectEventType {
-        CREATE("create"),
-        READ("read"),
-        UPDATE("update"),
-        DELETE("delete"),
-        QUERY("query"),
-        BROWSE("browse"),
-        BULK_READ("bulkread"),
-        IDENTITY("identity"),
-        DOWNLOAD_ATTACHMENT("download-attachment"),
-        ADD_ATTACHMENT("add-attachment");
+        CREATE("create", false),
+        READ("read", false),
+        UPDATE("update", false),
+        DELETE("delete", false),
+        QUERY("query", false),
+        BROWSE("browse", false),
+        BULK_READ("bulkread", false),
+        IDENTITY("identity", false),
+        DOWNLOAD_ATTACHMENT("download-attachment", false),
+        ADD_ATTACHMENT("add-attachment", false),
+        IMPORT("import", true),
+        EXPORT("export", true);
 
         private final String type;
-        private final String prefix;
+        private final boolean isObjectOperation;
 
-        DataObjectEventType(String type) {
+        DataObjectEventType(String type, boolean isObjectOperation) {
             this.type = type;
-            this.prefix = type + "-";
+            this.isObjectOperation = isObjectOperation;
         }
 
-        public String prefix() {
-            return prefix;
+        /**
+         * Generates an event name based on whether the event type is an object operation
+         * or an event.
+         *
+         * @param objectTypeName The name of the object type involved in the event.
+         * @return A String representing the generated event name. If the event is an object operation,
+         *         the format will be "objectTypeName-operationType". Otherwise, it will be "action-objectTypeName".
+         */
+        public String getEventName(String objectTypeName) {
+            return isObjectOperation
+                    ? String.join("-", objectTypeName, this.type)
+                    : String.join("-", this.type, objectTypeName);
         }
+
 
         @Override
         public String toString() {
             return type;
         }
+    }
+
+    /**
+     * Extracts the data object name from a fully qualified event name.
+     * This method attempts to parse the event name and remove the operation type,
+     * returning the underlying data object name.
+     *
+     * @param fqnEventName The fully qualified event name in the format "app:operation-object:version"
+     *                     or "app:object-operation:version".
+     * @return A Try containing the extracted data object name in the format "app:object:version" if successful.
+     *         If parsing fails, the Try will contain an IllegalArgumentException.
+     * @throws IllegalArgumentException if the event name format is invalid or not recognized as a generic type.
+     */
+    public static Try<String> dataObjectFromEventName(String fqnEventName) {
+        return Try.of(() -> {
+            String[] parts = fqnEventName.split(":");
+            if (parts.length < 3) {
+                throw new IllegalArgumentException("Invalid event name: " + fqnEventName);
+            }
+            var eventPart = parts[1];
+            for (var eventType : DataObjectEventType.values()) {
+                if (eventType.isObjectOperation && eventPart.endsWith("-" + eventType.type)) {
+                    return String.join(":", parts[0],
+                            eventPart.substring(0, eventPart.length() - (eventType.type.length() + 1)),
+                            parts[2]);
+                } else if (eventPart.startsWith(eventType.type + "-")) {
+                    return String.join(":", parts[0],
+                            eventPart.substring(eventType.type.length() + 1),
+                            parts[2]);
+                }
+            }
+
+            throw new IllegalArgumentException("Event name is not a generic type: " + eventPart);
+        });
+    }
+
+    /**
+     * Attempts to determine the DataObjectEventType from a given short event name
+     * of the format action-objectTypeName or objectTypeName-operation.
+     * This method checks if the event name matches any of the predefined DataObjectEventType patterns.
+     *
+     * @param eventName The name of the event to analyze. This should be a string representing
+     *                  the short event name.
+     * @return A Try containing the matched DataObjectEventType if successful. If no match is found,
+     *         the Try will contain an IllegalArgumentException.
+     * @throws IllegalArgumentException if the event name does not match any known pattern.
+     */
+    public static Try<DataObjectEventType> fromEventName(String eventName) {
+        return Try.of(() -> {
+
+            for (DataObjectEventType type : DataObjectEventType.values()) {
+                if (type.isObjectOperation && eventName.endsWith("-" + type.type)) {
+                    return type;
+                } else if (eventName.startsWith(type.type + "-")) {
+                    return type;
+                }
+            }
+            throw new IllegalArgumentException("Invalid event name: " + eventName);
+        });
     }
 
     /**
@@ -652,7 +724,7 @@ public class EventUtils {
     public static String constructRequestEvent(String dataObject, DataObjectEventType eventType) {
         String[] parts = dataObject.split(":");
         return parts.length == 3
-               ? String.join(":", parts[0], eventType.prefix() + parts[1], parts[2])
+               ? String.join(":", parts[0], eventType.getEventName(parts[1]), parts[2])
                : "";
     }
 
@@ -666,7 +738,7 @@ public class EventUtils {
     public static String constructResponseEvent(String dataObject, DataObjectEventType eventType) {
         String[] parts = dataObject.split(":");
         return parts.length == 3
-               ? String.join(":", parts[0], eventType.prefix() + parts[1] + "-response", parts[2])
+               ? String.join(":", parts[0], eventType.getEventName(parts[1]) + "-response", parts[2])
                : "";
     }
 
@@ -681,49 +753,7 @@ public class EventUtils {
                 .filter(parts -> parts.length > 1)
                 .mapException(ex -> new IllegalArgumentException("Invalid event name: " + eventName))
                 .map(parts -> parts[1])
-                .map(part -> {
-                    if (part.startsWith(DataObjectEventType.CREATE.prefix())) {
-                        return DataObjectEventType.CREATE;
-                    }
-
-                    if (part.startsWith(DataObjectEventType.READ.prefix())) {
-                        return DataObjectEventType.READ;
-                    }
-
-                    if (part.startsWith(DataObjectEventType.UPDATE.prefix())) {
-                        return DataObjectEventType.UPDATE;
-                    }
-
-                    if (part.startsWith(DataObjectEventType.DELETE.prefix())) {
-                        return DataObjectEventType.DELETE;
-                    }
-
-                    if (part.startsWith(DataObjectEventType.QUERY.prefix())) {
-                        return DataObjectEventType.QUERY;
-                    }
-
-                    if (part.startsWith(DataObjectEventType.BROWSE.prefix())) {
-                        return DataObjectEventType.BROWSE;
-                    }
-
-                    if (part.startsWith(DataObjectEventType.BULK_READ.prefix())) {
-                        return DataObjectEventType.BULK_READ;
-                    }
-
-                    if (part.startsWith(DataObjectEventType.IDENTITY.prefix())) {
-                        return DataObjectEventType.IDENTITY;
-                    }
-
-                    if (part.startsWith(DataObjectEventType.DOWNLOAD_ATTACHMENT.prefix())) {
-                        return DataObjectEventType.DOWNLOAD_ATTACHMENT;
-                    }
-
-                    if (part.startsWith(DataObjectEventType.ADD_ATTACHMENT.prefix())) {
-                        return DataObjectEventType.ADD_ATTACHMENT;
-                    }
-
-                    throw new IllegalArgumentException("Invalid event type for event name: " + eventName);
-                });
+                .flatMap(EventUtils::fromEventName);
     }
 
     /**

@@ -45,6 +45,7 @@ import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
+import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
 
@@ -866,55 +867,59 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     protected Single<PipelineRequestContextPack> sendFactMessageRequest(PipelineRequestContextPack contextPack) {
-        return Single.just(contextPack)
-                .flatMap(pack -> Observable.fromIterable(pack.getPipelineRequestContextList())
-                        .concatMapSingle(context -> {
-                            contextPack.getContextLogger().debug("TLDBClientRxImpl-factMessage: dataModel {}",
-                                    context.getDataModel());
-                            contextPack.getContextLogger().debug("TLDBClientRxImpl-factMessage: publishing fact "
-                                    + "message: {}", context.getDataMeshFactMessage());
-                            if (!wvFactGenerationConfig.isFactGenerationDisabled()) {
-                                if (context.getDataMeshFactMessage() != null) {
-                                    tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
-                                            .TOTAL_GENERATED_FACT_MESSAGE).increment();
-                                    String factId = context.getDataMeshFactMessage().getId();
+        if (wvFactGenerationConfig.isFactGenerationDisabled()) {
+            return Single.just(contextPack);
+        }
+        return Observable.fromIterable(contextPack.getPipelineRequestContextList())
+                .filter(context -> context.getDataMeshFactMessage() != null)
+                .buffer(100)
+                .concatMapSingle(pipelineRequestContextList ->
+                        sendFactMessagesForBatch(pipelineRequestContextList, contextPack.getContextLogger())
+                )
+                .doOnComplete(() -> contextPack.getContextLogger().debug("DATA_MESH_PUBLISH: TLDBClientRxImpl: "
+                        + "published all facts Successfully"))
+                .doOnError(exception ->
+                        contextPack.getContextLogger().error("DATA_MESH_PUBLISH: TLDBClientRxImpl:"
+                                + " failed to publish facts", exception))
+                .ignoreElements()
+                .toSingleDefault(contextPack);
+    }
 
-                                    var messageType = ProcessChainUtils.getDatameshFactMessageType(
-                                            dnpContext.transport().messages());
-                                    var result = dnpContext.transport().messages()
-                                            .publishFact(messageType, context.getDataMeshFactMessage())
-                                            .doOnError(e -> {
-                                                tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
-                                                        .TOTAL_FAILED_FACT_MESSAGE).increment();
-                                                contextPack.getContextLogger().error(
-                                                        "DATA_MESH_PUBLISH: TLDBClientRxImpl: Failed to publish "
-                                                                + "fact message, factId: " + factId, e);
-                                            })
-                                            .doOnComplete(() -> {
-                                                tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
-                                                        .TOTAL_SUCCESS_FACT_MESSAGE).increment();
-                                                contextPack.getContextLogger().debug(
-                                                        "DATA_MESH_PUBLISH: TLDBClientRxImpl: Successfully "
-                                                                + "published fact message, factId: " + factId);
-                                            });
+    @Override
+    protected Single<List<PipelineRequestContext>> sendFactMessagesForBatch(
+            List<PipelineRequestContext> pipelineRequestContextList, ContextLogger contextLogger) {
+        contextLogger.debug("DATA_MESH_PUBLISH: TLDBClientRxImpl: publish {} facts", pipelineRequestContextList.size());
+        return Observable.fromIterable(pipelineRequestContextList)
+                .flatMapCompletable(context -> {
+                    String factId = context.getDataMeshFactMessage().getId();
+                    String messageType = ProcessChainUtils.getDatameshFactMessageType(
+                            dnpContext.transport().messages());
 
-                                    if (wvFactGenerationConfig.skipFailingTxInCaseOfErrors()) {
-                                        return result
-                                                .onErrorResumeNext(e -> Completable.fromSingle(Single.just(context)))
-                                                .toSingleDefault(Single.just(context));
-                                    } else {
-                                        return result
-                                                .onErrorResumeNext(ex -> Completable.error(
-                                                        new BadRequestException("Failed to publish fact "
-                                                                + "message and hence failing the transaction", ex)))
-                                                .toSingleDefault(Single.just(context));
-                                    }
+                    return dnpContext.transport().messages()
+                            .publishFact(messageType, context.getDataMeshFactMessage())
+                            .doOnError(e -> {
+                                tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
+                                        .TOTAL_FAILED_FACT_MESSAGE).increment();
+                                contextLogger.error("DATA_MESH_PUBLISH: TLDBClientRxImpl: Failed to publish "
+                                        + "fact message, factId: " + factId, e);
+                            })
+                            .doOnComplete(() -> {
+                                contextLogger.debug("DATA_MESH_PUBLISH: TLDBClientRxImpl: Successfully "
+                                        + "published fact message, factId: " + factId);
+                                tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
+                                        .TOTAL_SUCCESS_FACT_MESSAGE).increment();
+                            })
+                            .onErrorResumeNext(exception -> {
+                                contextLogger.error("DATA_MESH_PUBLISH: TLDBClientRxImpl: failed to publish fact:{}",
+                                        factId, exception);
+                                if (wvFactGenerationConfig.skipFailingTxInCaseOfErrors()) {
+                                    return Completable.complete();
                                 }
-                            }
-                            return Single.just(context);
-                        })
-                        .toList()
-                        .map(list -> contextPack));
+                                return Completable.error(new BadRequestException("Failed to publish fact "
+                                        + "message and hence failing the transaction", exception));
+                            });
+                })
+                .toSingleDefault(pipelineRequestContextList);
     }
 
     /*

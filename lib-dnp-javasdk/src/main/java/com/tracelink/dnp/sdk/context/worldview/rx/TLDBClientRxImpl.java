@@ -1,16 +1,13 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
@@ -23,7 +20,6 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
-import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.networkadministration.gettracelinkidbycompanyresponsev1.NetworkAdministrationGetTracelinkIdByCompanyResponseV1;
@@ -42,7 +38,6 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.client.api.TLDBWriteBatch;
 import com.tracelink.wv.client.api.TLDBWriteOptions;
 import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
@@ -70,6 +65,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.HashSet;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -94,6 +90,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     private Set<String> linkingOff;
     private RedisClient redisClient;
     private WvFactGenerationConfig wvFactGenerationConfig;
+
+    public Set<String> idExists = new HashSet<>();
 
     public TLDBClientRxImpl(TLDBDelegator dbRx) {
         this.dbRx = dbRx;
@@ -539,7 +537,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext, boolean bypassWorkflow) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
-                packContext.getContextLogger());
+                packContext.getContextLogger(), dbRx, genNewReadContextPack(), idExists);
 
         TLDBWriteBatchImpl tldbWriteBatchImpl = (TLDBWriteBatchImpl) tldbWriteBatch.toTLDBWriteBatch();
         TLDBWriteOptions existingWriteOptions = tldbWriteBatchImpl.getTldbWriteOptions();

@@ -7,7 +7,9 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.messages.MPFVersion;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBOperations;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.utils.functional.Try;
@@ -20,11 +22,12 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.rule.FieldRuleValidatorManager;
 import com.tracelink.wv.utils.util.json.JsonUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.kafka.common.protocol.types.Field;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.Collections;
 
 public class ProcessChainUtils {
     public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType:v2";
@@ -345,6 +348,90 @@ public class ProcessChainUtils {
                     jsonMap.put(FactGenerator.Action.UPDATE, modifiedJson);
                 } else if (action.equals(TLDBOperations.CREATE)) {
                     jsonMap.put(FactGenerator.Action.CREATE, modifiedJson);
+                }
+            }
+            return tldbWriteBatch;
+        }).getOrElseGet(e -> {
+            // exception will be trigger in rx chain
+            contextLogger.error("TLDBClientRxImpl: injectId and ownerId failed.", e);
+            return null;
+        });
+    }
+
+    /**
+     * inject id and ownerId to write batch
+     * removes sub state is empty string
+     * @param batch - write batch
+     * @param ownerId - ownerId from request
+     * @param contextLogger - logger
+     * @param dbRx - TLDBDelegator to interact with db
+     * @param readContextPack - readContext
+     * @param idExists - list of id's exist in db
+     * @return WriteBatchImpl
+     */
+    public static WriteBatchImpl injectIdAndOwnerIdToBatch(WriteBatch batch, String ownerId,
+                                                           ContextLogger contextLogger, TLDBDelegator dbRx,
+                                                           TLDBDelegator.ReadContextPack readContextPack,
+                                                           Set<String> idExists) {
+        return Try.of(() -> {
+            WriteBatchImpl tldbWriteBatch = (WriteBatchImpl) batch;
+            Map<TLDBOperations, List<String>> map = tldbWriteBatch.getTLDBOperationsJsonMap();
+            Map<FactGenerator.Action, List<String>> jsonMap = tldbWriteBatch.getJsonMap();
+            for (TLDBOperations action : map.keySet()) {
+                if (action.equals(TLDBOperations.DELETE)) {
+                    continue;
+                }
+                List<String> jsons = map.get(action);
+                List<JsonNode> jsonNodes = convertToJsonNode(jsons);
+                List<String> modifiedJson = new ArrayList<>();
+                List<String> modifiedJsonSaveUpdate = Collections.synchronizedList(new ArrayList<>());
+                List<String> modifiedJsonSaveCreate = Collections.synchronizedList(new ArrayList<>());
+                for (JsonNode jsonNode : jsonNodes) {
+                    ObjectNode objectNode = (ObjectNode) jsonNode;
+                    if (ownerId != null) {
+                        objectNode.put(JsonAttributes.OWNER_ID, ownerId);
+                    } else {
+                        objectNode.remove(JsonAttributes.OWNER_ID);
+                    }
+
+                    if (objectNode.has(JsonAttributes.WORKFLOW_SUB_STATE)
+                            && StringUtils.isEmpty(objectNode.get(JsonAttributes.WORKFLOW_SUB_STATE).textValue())) {
+                        objectNode.remove(JsonAttributes.WORKFLOW_SUB_STATE);
+                    }
+
+                    JsonNode idNode = jsonNode.get(JsonAttributes.ID);
+                    if (idNode == null) {
+                        String id = Guid.type1();
+                        objectNode.put(JsonAttributes.ID, id);
+                        modifiedJson.add(JsonUtils.toJsonString(objectNode));
+                    } else {
+                        if (action.equals(TLDBOperations.SAVE)) {
+                            dbRx.getMany(List.of(JsonUtils.toJsonString(idNode)),
+                                            readContextPack).map(ReadResult::documents)
+                                    .doOnSuccess(entryList -> {
+                                        if (!entryList.isEmpty()) {
+                                            idExists.add(JsonUtils.toJsonString(idNode));
+                                            modifiedJsonSaveUpdate.add(JsonUtils.toJsonString(objectNode));
+                                        } else {
+                                            modifiedJsonSaveCreate.add(JsonUtils.toJsonString(objectNode));
+                                        }
+                                    }).ignoreElement();
+                        }
+                    }
+
+                }
+                map.put(action, modifiedJson);
+                if (action.equals(TLDBOperations.UPDATE)) {
+                    jsonMap.computeIfAbsent(FactGenerator.Action.UPDATE, k -> new ArrayList<>())
+                            .addAll(modifiedJson);
+                } else if (action.equals(TLDBOperations.CREATE)) {
+                    jsonMap.computeIfAbsent(FactGenerator.Action.CREATE, k -> new ArrayList<>())
+                            .addAll(modifiedJson);
+                } else if (action.equals(TLDBOperations.SAVE)) {
+                    jsonMap.computeIfAbsent(FactGenerator.Action.CREATE, k -> new ArrayList<>())
+                            .addAll(modifiedJsonSaveCreate);
+                    jsonMap.computeIfAbsent(FactGenerator.Action.UPDATE, k -> new ArrayList<>())
+                            .addAll(modifiedJsonSaveUpdate);
                 }
             }
             return tldbWriteBatch;

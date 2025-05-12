@@ -298,7 +298,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         packContext.getContextLogger()));
         AtomicReference<FactGenerator.Action> action = new AtomicReference<>(FactGenerator.Action.CREATE);
         try {
-            JsonNode idNode = ((ObjectNode) JsonUtils.fromString(modifiedJson.get())).get(JsonAttributes.ID);
+            ObjectNode objectNode = (ObjectNode) JsonUtils.fromString(modifiedJson.get());
+            JsonNode idNode = objectNode.get(JsonAttributes.ID);
             writeContext.getContextLogger().info("saveOne:idNode {}", idNode);
             if (idNode != null) {
                 dbRx.getMany(List.of(JsonUtils.toJsonString(idNode)),

@@ -539,7 +539,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         packContext.getContextLogger().info("TLDBClientRxImpl: batchWrite with new save method change");
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
-                packContext.getContextLogger(), dbRx, genNewReadContextPack(), idExists);
+                packContext.getContextLogger());
 
         TLDBWriteBatchImpl tldbWriteBatchImpl = (TLDBWriteBatchImpl) tldbWriteBatch.toTLDBWriteBatch();
         TLDBWriteOptions existingWriteOptions = tldbWriteBatchImpl.getTldbWriteOptions();
@@ -610,6 +610,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     if (!saveJsonsList.isEmpty()) {
                         updatedTldbWriteBatch.save(updatedSaveJsonsList, newWriteOptions);
                     }
+                    ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
+                            packContext.getContextLogger(), dbRx, genNewReadContextPack(), idExists);
                     if (tldbWriteBatch.getJsonMap().containsKey(FactGenerator.Action.DELETE)
                             && !tldbWriteBatch.getJsonMap().get(FactGenerator.Action.DELETE).isEmpty()) {
                         updatedTldbWriteBatch.delete(tldbWriteBatch.getJsonMap()

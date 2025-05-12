@@ -298,8 +298,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         packContext.getContextLogger()));
         AtomicReference<FactGenerator.Action> action = new AtomicReference<>(FactGenerator.Action.CREATE);
         try {
-            ObjectNode objectNode = (ObjectNode) JsonUtils.fromString(modifiedJson.get());
-            JsonNode idNode = objectNode.get(JsonAttributes.ID);
+            JsonNode idNode = ((ObjectNode) JsonUtils.fromString(modifiedJson.get())).get(JsonAttributes.ID);
+            writeContext.getContextLogger().info("saveOne:idNode {}", idNode);
             if (idNode != null) {
                 dbRx.getMany(List.of(JsonUtils.toJsonString(idNode)),
                                 genNewReadContextPack()).map(ReadResult::documents)
@@ -312,6 +312,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         } catch (Exception e) {
             writeContext.getContextLogger().warn("String json is not parsable");
         }
+        writeContext.getContextLogger().info("saveOne:action {}", action);
         S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
         String jsonBeforeStatusUpdate = modifiedJson.get();
         getContextLogger().debug(" saveOne:modified json: " + jsonBeforeStatusUpdate);

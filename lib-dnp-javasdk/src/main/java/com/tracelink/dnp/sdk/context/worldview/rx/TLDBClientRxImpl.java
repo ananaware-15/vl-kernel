@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
@@ -49,6 +51,8 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
 
+import com.tracelink.wv.utils.util.json.JsonAttributes;
+import com.tracelink.wv.utils.util.json.JsonUtils;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -292,6 +296,22 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         AtomicReference<String> modifiedJson = new AtomicReference<>(ProcessChainUtils
                 .injectIdAndOwnerId(json, packContext.getOwnerId(),
                         packContext.getContextLogger()));
+        AtomicReference<FactGenerator.Action> action = new AtomicReference<>(FactGenerator.Action.CREATE);
+        try {
+            ObjectNode objectNode = (ObjectNode) JsonUtils.fromString(modifiedJson.get());
+            JsonNode idNode = objectNode.get(JsonAttributes.ID);
+            if (idNode != null) {
+                dbRx.getMany(List.of(JsonUtils.toJsonString(idNode)),
+                                genNewReadContextPack()).map(ReadResult::documents)
+                        .doOnSuccess(entryList -> {
+                            if (!entryList.isEmpty()) {
+                                action.set(FactGenerator.Action.UPDATE);
+                            }
+                        });
+            }
+        } catch (Exception e) {
+            writeContext.getContextLogger().warn("String json is not parsable");
+        }
         S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
         String jsonBeforeStatusUpdate = modifiedJson.get();
         getContextLogger().debug(" saveOne:modified json: " + jsonBeforeStatusUpdate);
@@ -307,7 +327,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                     getContextLogger().debug(" putTagsResults: " + putTagsResults);
                                     getContextLogger().debug(" going for tldb persistence");
                                     return  wrapInMetricsSingle(saveOneInternal(modifiedJson.get(),
-                                                    writeContext, bypassWorkflow),
+                                                    writeContext, bypassWorkflow, action.get()),
                                             TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_ONE_REQUEST);
                                 }).onErrorResumeNext(err -> {
                                     getContextLogger().error("Something went wrong while persisting object to TLDB",
@@ -324,7 +344,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     private Single<WriteResult> saveOneInternal(String modifiedJson, WriteContext writeContext,
-                                                boolean bypassWorkflow) {
+                                                boolean bypassWorkflow, FactGenerator.Action action) {
         CommonConditionV1 condition = new CommonConditionV1();
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
@@ -344,7 +364,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                     Pair.of(subworkflowVersionOwner.getLeft(), subworkflowVersionOwner.getMiddle()),
                                     workflowData);
                         }))
-                .andThen(getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(modifiedJson))
+                .andThen(getDataMapWithActonType(action, List.of(modifiedJson))
                         .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
                                 idToOperationMap))
                         .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext, primaryKeyContextualOwnerIdMap,

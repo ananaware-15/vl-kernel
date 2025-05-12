@@ -378,7 +378,9 @@ public class ProcessChainUtils {
         return Try.of(() -> {
             WriteBatchImpl tldbWriteBatch = (WriteBatchImpl) batch;
             Map<TLDBOperations, List<String>> map = tldbWriteBatch.getTLDBOperationsJsonMap();
+            contextLogger.info("ProcessChainUtils: map {}", map);
             Map<FactGenerator.Action, List<String>> jsonMap = tldbWriteBatch.getJsonMap();
+            contextLogger.info("ProcessChainUtils: jsonMap {}", jsonMap);
             for (TLDBOperations action : map.keySet()) {
                 if (action.equals(TLDBOperations.DELETE)) {
                     continue;

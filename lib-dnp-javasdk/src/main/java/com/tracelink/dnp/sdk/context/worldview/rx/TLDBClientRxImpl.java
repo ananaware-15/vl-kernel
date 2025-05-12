@@ -344,7 +344,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                     Pair.of(subworkflowVersionOwner.getLeft(), subworkflowVersionOwner.getMiddle()),
                                     workflowData);
                         }))
-                .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(modifiedJson))
+                .andThen(getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(modifiedJson))
                         .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
                                 idToOperationMap))
                         .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext, primaryKeyContextualOwnerIdMap,
@@ -553,6 +553,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             } else if (key == TLDBOperations.UPDATE) {
                 updateJsonsList.addAll(value);
             } else if (key == TLDBOperations.SAVE) {
+                packContext.getContextLogger().info("batchWrite : {}", value);
                 saveJsonsList.addAll(value);
             }
         });
@@ -596,9 +597,9 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
         return Single.zip(updatedCreateJsonsListSingle, updatedUpdateJsonsListSingle, updatedSaveJsonsListSingle,
                 (updatedCreateJsonsList, updatedUpdateJsonsList, updatedSaveJsonsList) -> {
-                    getContextLogger().debug("batchWrite:combinedJsonsList:" + combinedJsonsList);
-                    getContextLogger().debug("batchWrite:updatedCreateJsonsList:" + updatedCreateJsonsList);
-                    getContextLogger().debug("batchWrite:updatedUpdateJsonsList:" + updatedUpdateJsonsList);
+                    getContextLogger().info("batchWrite:combinedJsonsList:" + combinedJsonsList);
+                    getContextLogger().info("batchWrite:updatedCreateJsonsList:" + updatedCreateJsonsList);
+                    getContextLogger().info("batchWrite:updatedUpdateJsonsList:" + updatedUpdateJsonsList);
 
                     WriteBatchImpl updatedTldbWriteBatch = new WriteBatchImpl(getContextLogger());
                     if (!updateJsonsList.isEmpty()) {

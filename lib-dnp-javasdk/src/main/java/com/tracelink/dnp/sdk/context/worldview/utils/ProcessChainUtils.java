@@ -373,6 +373,8 @@ public class ProcessChainUtils {
                                                            ContextLogger contextLogger, TLDBDelegator dbRx,
                                                            TLDBDelegator.ReadContextPack readContextPack,
                                                            Set<String> idExists) {
+        contextLogger.info("ProcessChainUtils: "
+                + "injectIdAndOwnerIdToBatch new method to segregate save into create and update");
         return Try.of(() -> {
             WriteBatchImpl tldbWriteBatch = (WriteBatchImpl) batch;
             Map<TLDBOperations, List<String>> map = tldbWriteBatch.getTLDBOperationsJsonMap();
@@ -406,6 +408,7 @@ public class ProcessChainUtils {
                         modifiedJson.add(JsonUtils.toJsonString(objectNode));
                     } else {
                         if (action.equals(TLDBOperations.SAVE)) {
+                            contextLogger.info("ProcessChainUtils: inside save action for segregation");
                             dbRx.getMany(List.of(JsonUtils.toJsonString(idNode)),
                                             readContextPack).map(ReadResult::documents)
                                     .doOnSuccess(entryList -> {
@@ -428,8 +431,10 @@ public class ProcessChainUtils {
                     jsonMap.computeIfAbsent(FactGenerator.Action.CREATE, k -> new ArrayList<>())
                             .addAll(modifiedJson);
                 } else if (action.equals(TLDBOperations.SAVE)) {
+                    contextLogger.info("ProcessChainUtils: modifiedJsonSaveCreate {}", modifiedJsonSaveCreate);
                     jsonMap.computeIfAbsent(FactGenerator.Action.CREATE, k -> new ArrayList<>())
                             .addAll(modifiedJsonSaveCreate);
+                    contextLogger.info("ProcessChainUtils: modifiedJsonSaveUpdate {}", modifiedJsonSaveUpdate);
                     jsonMap.computeIfAbsent(FactGenerator.Action.UPDATE, k -> new ArrayList<>())
                             .addAll(modifiedJsonSaveUpdate);
                 }

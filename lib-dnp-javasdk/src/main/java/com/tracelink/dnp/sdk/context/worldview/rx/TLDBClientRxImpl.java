@@ -610,7 +610,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     if (!saveJsonsList.isEmpty()) {
                         updatedTldbWriteBatch.save(updatedSaveJsonsList, newWriteOptions);
                     }
-                    ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
+                    ProcessChainUtils.injectIdAndOwnerIdToBatch(updatedTldbWriteBatch, packContext.getOwnerId(),
                             packContext.getContextLogger(), dbRx, genNewReadContextPack(), idExists);
                     if (tldbWriteBatch.getJsonMap().containsKey(FactGenerator.Action.DELETE)
                             && !tldbWriteBatch.getJsonMap().get(FactGenerator.Action.DELETE).isEmpty()) {

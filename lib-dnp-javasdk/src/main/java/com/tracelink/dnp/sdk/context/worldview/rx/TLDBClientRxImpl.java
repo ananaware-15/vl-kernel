@@ -292,11 +292,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
      * @return WriteResult
      */
     public Single<WriteResult> saveOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
+        writeContext.getContextLogger().info("saveOne:entered function");
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
+        writeContext.getContextLogger().info("saveOne:packContext done");
         AtomicReference<String> modifiedJson = new AtomicReference<>(ProcessChainUtils
                 .injectIdAndOwnerId(json, packContext.getOwnerId(),
                         packContext.getContextLogger()));
+        writeContext.getContextLogger().info("saveOne:modifiedJson {}", modifiedJson);
         AtomicReference<FactGenerator.Action> action = new AtomicReference<>(FactGenerator.Action.CREATE);
+        writeContext.getContextLogger().info("saveOne:default action {}", action);
         try {
             writeContext.getContextLogger().info("saveOne:started");
             ObjectNode objectNode = (ObjectNode) JsonUtils.fromString(modifiedJson.get());

@@ -67,7 +67,6 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
-import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.TimeoutException;
 import org.apache.kafka.common.errors.WakeupException;
@@ -833,40 +832,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void pauseErrorTest() {
-        when(kafkaConsumer.pause())
-                .thenThrow(new KafkaException("Expected error pausing consumer"));
-        resumeKafkaConsumer();
-        verify(kafkaConsumer, times(1)).rxSeek(any(io.vertx.kafka.client.common.TopicPartition.class), anyLong());
-        verify(kafkaConsumer, times(1)).rxPaused();
-        verify(kafkaConsumer, times(2)).rxAssignment();
-        verify(kafkaConsumer, times(1)).rxCommitted(any(io.vertx.kafka.client.common.TopicPartition.class));
-        verify(kafkaConsumer, times(1)).pause();
-        verify(kafkaConsumer, times(1)).resume();
-        verify(kafkaConsumer, never()).rxPause(eq(TOPIC_PARTITION_SET));
-        verify(kafkaConsumer, times(1)).rxResume(eq(TOPIC_PARTITION_SET));
-        verify(kafkaConsumer, never()).rxPoll(any(Duration.class));
-        verify(contextLogger, times(1)).warn(eq("Error pausing message consumption. This error will be ignored"), any(Throwable.class));
-    }
-
-    @Test
-    public void rxPauseErrorTest() {
-        when(kafkaConsumer.rxPause(anySet()))
-                .thenReturn(Completable.error(new Exception("Expected error pausing partitions")));
-        resumeKafkaConsumer();
-        verify(kafkaConsumer, times(1)).rxSeek(any(io.vertx.kafka.client.common.TopicPartition.class), anyLong());
-        verify(kafkaConsumer, times(1)).rxPaused();
-        verify(kafkaConsumer, times(2)).rxAssignment();
-        verify(kafkaConsumer, times(1)).rxCommitted(any(io.vertx.kafka.client.common.TopicPartition.class));
-        verify(kafkaConsumer, times(1)).pause();
-        verify(kafkaConsumer, times(1)).resume();
-        verify(kafkaConsumer, times(1)).rxPause(eq(TOPIC_PARTITION_SET));
-        verify(kafkaConsumer, times(1)).rxResume(eq(TOPIC_PARTITION_SET));
-        verify(kafkaConsumer, never()).rxPoll(any(Duration.class));
-        verify(contextLogger, times(1)).warn(eq("Error pausing message consumption. This error will be ignored"), any(Throwable.class));
-    }
-
-    @Test
     public void resumeNoCommittedOffsetTest() {
         when(kafkaConsumer.rxCommitted(any(io.vertx.kafka.client.common.TopicPartition.class)))
                 .thenReturn(AsyncResultSingle.toSingle(handler -> handler.handle(new SucceededFuture<>(null))));
@@ -985,6 +950,93 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(mockRecords1))
                 .thenReturn(Single.just(mockRecords2))
                 .thenReturn(Single.just(mockRecords3));
+
+        when(kafkaConsumer.rxAssignment())
+                .thenReturn(Single.just(Set.of(topicPartition1, topicPartition2, topicPartition3)));
+
+        when(kafkaConsumer.rxCommitted(topicPartition1))
+                .thenReturn(Single.just(new OffsetAndMetadata().setOffset(startingOffset1 + 1)));
+        when(kafkaConsumer.rxCommitted(topicPartition2))
+                .thenReturn(Single.just(new OffsetAndMetadata().setOffset(OFFSET + 1)));
+        when(kafkaConsumer.rxCommitted(topicPartition3))
+                .thenReturn(Single.just(new OffsetAndMetadata().setOffset(startingOffset2 - 1)));
+
+        when(kafkaConsumer.rxSeek(eq(topicPartition2), anyLong()))
+                .thenReturn(Completable.error(new IllegalStateException("Simulated error for seeking to revoked partition")));
+
+        when(kafkaConsumer.toObservable()).thenReturn(Observable.fromIterable(List.of())); // ensure not processing
+        spiedMpfKafkaConsumer.startPoll(false)
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.resumeMessageConsumption()))
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.pauseMessageConsumption()))
+                .doOnComplete(() -> pollWhilePaused(3))
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.resumeMessageConsumption()))
+                .test()
+                .awaitCount(1, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS))
+                .assertResult();
+        verify(kafkaConsumer, times(1)).rxSeek(eq(topicPartition1), eq(startingOffset1 + 1));
+        verify(kafkaConsumer, times(1)).rxSeek(eq(topicPartition2), eq(OFFSET + 1));
+        verify(kafkaConsumer, times(1)).rxSeek(eq(topicPartition3), eq(startingOffset2 - 1));
+        verify(kafkaConsumer, times(3)).rxSeek(any(io.vertx.kafka.client.common.TopicPartition.class), anyLong());
+        verify(kafkaConsumer, times(1)).resume();
+    }
+
+    @Test
+    public void resumeWithSeekSeekErrorAndSkippedMessagesTest() {
+        io.vertx.kafka.client.common.TopicPartition topicPartition1 = new io.vertx.kafka.client.common.TopicPartition(TOPIC, PARTITION);
+        long startingOffset1 = 3L;
+        KafkaConsumerRecords<String, String> mockRecords1 = getMockKafkaConsumerRecords(new PartitionGroupConfiguration(),
+                false, TOPIC, PARTITION, startingOffset1, 5);
+        io.vertx.kafka.client.common.TopicPartition topicPartition2 = new io.vertx.kafka.client.common.TopicPartition("topic2", 3);
+        long startingOffset2 = 5L;
+        KafkaConsumerRecords<String, String> mockRecords2 = getMockKafkaConsumerRecords(new PartitionGroupConfiguration(), false,
+                topicPartition2.getTopic(), topicPartition2.getPartition(), startingOffset2, 5);
+        io.vertx.kafka.client.common.TopicPartition topicPartition3 = new io.vertx.kafka.client.common.TopicPartition("topic2", 0);
+        KafkaConsumerRecords<String, String> mockRecords3 = getMockKafkaConsumerRecords(new PartitionGroupConfiguration(), false,
+                topicPartition3.getTopic(), topicPartition3.getPartition(), startingOffset2, 5);
+
+        when(kafkaConsumer.rxPoll(eq(Duration.ZERO)))
+                .thenReturn(Single.just(mockRecords1))
+                .thenReturn(Single.just(mockRecords2))
+                .thenReturn(Single.just(mockRecords3));
+
+        when(kafkaConsumer.rxAssignment())
+                .thenReturn(Single.just(Set.of(topicPartition1, topicPartition2, topicPartition3)));
+
+        when(kafkaConsumer.rxCommitted(topicPartition2))
+                .thenReturn(Single.just(new OffsetAndMetadata().setOffset(OFFSET + 1)));
+
+        when(kafkaConsumer.rxSeek(eq(topicPartition2), anyLong()))
+                .thenReturn(Completable.error(new Exception("Simulated error for seeking to partition")));
+
+        when(kafkaConsumer.rxClose()).thenReturn(Completable.complete());
+
+        when(kafkaConsumer.toObservable()).thenReturn(Observable.fromIterable(List.of())); // ensure not processing
+        spiedMpfKafkaConsumer.startPoll(false)
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.resumeMessageConsumption()))
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.pauseMessageConsumption()))
+                .doOnComplete(() -> pollWhilePaused(3))
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.resumeMessageConsumption()))
+                .test()
+                .awaitCount(1, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS))
+                .assertResult();
+
+        verify(kafkaConsumer, times(1)).rxSeek(eq(topicPartition2), eq(OFFSET + 1));
+        verify(kafkaConsumer, times(1)).rxClose();
+    }
+
+    @Test
+    public void resumeWithSeekErrorNoRecordsPolledTest() {
+        io.vertx.kafka.client.common.TopicPartition topicPartition1 = new io.vertx.kafka.client.common.TopicPartition(TOPIC, PARTITION);
+        long startingOffset1 = 3L;
+        KafkaConsumerRecords<String, String> mockRecords1 = getMockEmptyKafkaConsumerRecords();
+        io.vertx.kafka.client.common.TopicPartition topicPartition2 = new io.vertx.kafka.client.common.TopicPartition("topic2", 3);
+        long startingOffset2 = 5L;
+        io.vertx.kafka.client.common.TopicPartition topicPartition3 = new io.vertx.kafka.client.common.TopicPartition("topic2", 0);
+
+        when(kafkaConsumer.rxPoll(eq(Duration.ZERO)))
+                .thenReturn(Single.just(mockRecords1))
+                .thenReturn(Single.just(mockRecords1))
+                .thenReturn(Single.just(mockRecords1));
 
         when(kafkaConsumer.rxAssignment())
                 .thenReturn(Single.just(Set.of(topicPartition1, topicPartition2, topicPartition3)));

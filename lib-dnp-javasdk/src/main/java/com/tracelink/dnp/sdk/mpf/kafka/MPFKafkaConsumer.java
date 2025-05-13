@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -139,6 +140,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private static final int DEFAULT_SESSION_TIMEOUT_MS = 45000;
     private final Optional<String> assignedTopic;
     public static final String WAIT_CYCLE_HEADER = "WAIT_CYCLE_HEADER";
+    private final Set<TopicPartition> skippedMessages = new ConcurrentHashSet<>();
 
 
     /**
@@ -294,6 +296,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             kafkaConsumer = KafkaConsumer.create(messagePipeline.getPipelineManager().getVertx(), consumerConfigs);
             isConsumerClosed.set(false);
             activePausesOrResumes.set(0);
+            skippedMessages.clear();
             if (isConsumerPaused.get()) {
                 kafkaConsumer.pause();
                 contextLogger.debug(() -> "Kafka consumer paused on init for either a health check or deployment.");
@@ -362,12 +365,26 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         .observeOn(Schedulers.io())
                         .doOnError(err -> contextLogger.error("Failed to poll kafka to keep the consumer alive "
                                 + " while it is paused.", err))
-                        .doOnSuccess(records -> contextLogger.debug(() -> "Polling while paused to prevent consumer "
-                                + "poll timeout expiration returned " + records.size() + " records"))
+                        .doOnSuccess(records -> {
+                            contextLogger.debug(() -> "Polling while paused to prevent consumer poll timeout expiration"
+                                    + " returned " + records.size() + " records");
+                            if (!records.isEmpty()) {
+                                for (int i = 0; i < records.size(); i++) {
+                                    KafkaConsumerRecord<String, String> record = records.recordAt(i);
+                                    addRecordToSkippedMessages(record);
+                                }
+                            }
+                        })
                         .ignoreElement();
             }
             return Completable.complete();
         });
+    }
+
+    private void addRecordToSkippedMessages(KafkaConsumerRecord<String, String> record) {
+        TopicPartition partition = new TopicPartition(record.topic(), record.partition());
+        contextLogger.debug(() -> "Adding record from partition " + partition + " to skipped messages list");
+        skippedMessages.add(partition);
     }
 
     /**
@@ -572,7 +589,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         poll().subscribeOn(Schedulers.io()).subscribe();
                         return Completable.complete();
                     }
-                    return handleConsumerPollingError();
+                    return closeAndRecreateConsumer();
                 });
     }
 
@@ -611,7 +628,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         poll().subscribeOn(Schedulers.io()).subscribe();
                         return Completable.complete();
                     }
-                    return handleConsumerPollingError();
+                    return closeAndRecreateConsumer();
                 });
 
     }
@@ -961,6 +978,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             contextLogger.warn("{} messages were polled before the consumer was paused because of "
                     + "HEALTH-CHECK/DEPLOYMENT. These messages will be re-polled when the consumer is resumed",
                     records.size());
+            records.forEach(this::addRecordToSkippedMessages);
             return false;
         }
         return true;
@@ -1017,7 +1035,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      *
      * @return Completable of complete
      */
-    private Completable handleConsumerPollingError() {
+    private Completable closeAndRecreateConsumer() {
         return closeKafkaConsumer()
                 .flatMapCompletable(wasConsumerClosed -> wasConsumerClosed
                         ? recreateKafkaConsumer() : Completable.complete());
@@ -1108,13 +1126,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 }).andThen(Completable.defer(() -> kafkaConsumer.rxPause(partitions))))
                 .observeOn(Schedulers.io())
                 .doOnDispose(activePausesOrResumes::decrementAndGet)
-                .doOnEvent(err -> {
-                    activePausesOrResumes.decrementAndGet();
-                    if (Objects.nonNull(err)) {
-                        contextLogger.warn("Error pausing message consumption. This error will be ignored", err);
-                    }
-                })
-                .onErrorComplete();
+                .doOnEvent(err -> activePausesOrResumes.decrementAndGet());
     }
 
     /**
@@ -1182,6 +1194,14 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         .flatMapCompletable(partitions -> kafkaConsumer.rxResume(partitions))))
                 .doOnDispose(activePausesOrResumes::decrementAndGet)
                 .doOnEvent(err -> activePausesOrResumes.decrementAndGet())
+                .onErrorResumeNext(err -> {
+                    if (err instanceof MPFFailedSeekException) {
+                        contextLogger.error("Error seeking offsets. Consumer will be recreated to avoid skipping "
+                                + "messages", err);
+                        return closeAndRecreateConsumer();
+                    }
+                    return Completable.error(err);
+                })
                 .observeOn(Schedulers.io());
     }
 
@@ -1253,10 +1273,21 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         return Observable.fromIterable(partitionOffsetMapForResume.entrySet())
                 .flatMapCompletable(partitionAndOffset ->
                         kafkaConsumer.rxSeek(partitionAndOffset.getKey(), partitionAndOffset.getValue())
+                                .doOnComplete(() -> skippedMessages.remove(partitionAndOffset.getKey()))
                                 .doOnError(err -> contextLogger.error("Failed to set kafka offset "
                                         + partitionAndOffset.getValue() + " for partition "
                                         + partitionAndOffset.getKey() + " when resuming message consumption", err))
-                                .onErrorComplete())
+                                .onErrorResumeNext(err -> {
+                                    if (err instanceof IllegalStateException) {
+                                        return Completable.complete();
+                                    } else if (skippedMessages.contains(partitionAndOffset.getKey())) {
+                                        return Completable.error(new MPFFailedSeekException("Seek failed for partition "
+                                                + partitionAndOffset.getKey()));
+                                    }
+                                    contextLogger.warn("Seek for partition {} failed, but will be ignored, as no "
+                                            + "messages were polled from this partition", partitionAndOffset.getKey());
+                                    return Completable.complete();
+                                }))
                 .doOnComplete(partitionOffsetMapForResume::clear);
     }
 
@@ -1321,6 +1352,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         } else {
             // failure
             mpfMetricRegistry.getFailureTimer(metricEnum, ex).record(time, TimeUnit.NANOSECONDS);
+        }
+    }
+
+    class MPFFailedSeekException extends MPFException {
+
+        public MPFFailedSeekException(String message) {
+            super(message);
         }
     }
 }

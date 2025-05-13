@@ -191,7 +191,7 @@ public class TLS3ClientJs {
             ))
     @HostAccess.Export
     public Value createVersionedFileAttachmentJson(String fileName, String fileExtension, String mimeType,
-                                                   String s3FileReference, Integer version, Long uploadedDateTime,
+                                                   String s3FileReference, int version, long uploadedDateTime,
                                                    String uploadedByUser) {
         var result = tls3ClientRx.createVersionedFileAttachmentJson(
                 fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser

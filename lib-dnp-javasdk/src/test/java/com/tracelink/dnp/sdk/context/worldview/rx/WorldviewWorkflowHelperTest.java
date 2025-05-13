@@ -88,9 +88,10 @@ import io.reactivex.Single;
 
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.APP_OWNER_SOLUTION_ASSOCIATION;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.MULTIPLE_STARTING_STATES;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.NO_DEFAULT_STARTING_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.RECENTLY_SENT_REBUILD;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.REDIS_REBUILD_FLAG;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.STARTING_DEFAULT_BASE_STATES_DOESNT_HAVE_SUB_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_WORKFLOW_CREATE_FAILED;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_WORKFLOW_UPDATE_ACTIVE_FAIL;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_WORKFLOW_UPDATE_BTPA_FAILED;
@@ -434,19 +435,149 @@ public class WorldviewWorkflowHelperTest {
     }
 
     @Test
-    public void testPopulateStartingState_multipleStates_baseStateNotPopulated() {
+    public void testPopulateStartingState_multipleStates_defaultBaseAndSubStateFound() {
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockWorkflowVersionId", TLDBTestUtils.baseWorkflowBlobWithDefaultState(),
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockSubWorkflowId", TLDBTestUtils.subWorkflowBlobWithDefaultStartState(),
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+
         WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockJsonObject(),
-                        mockBlankCondition(), mockStartingStates())
+                        mockBlankCondition(), mockStartingStates(), "mockWorkflowVersionId", "mockSubWorkflowId", redisClient)
                 .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
-                .assertError(err -> err.getMessage().contains(MULTIPLE_STARTING_STATES));
+                .assertValue(x -> StringUtils.contains(x, "firstState"))
+                .assertValue(x -> StringUtils.contains(x, "1"));
+    }
+
+    @Test
+    public void testPopulateStartingState_multipleStates_defaultStartSubStateNotPresentRedis() {
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockWorkflowVersionId", TLDBTestUtils.baseWorkflowBlobWithDefaultState(),
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockSubWorkflowId", TLDBTestUtils.subWorkflowBlobWithDefaultStartSubStateNotPresent(),
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+
+        WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockJsonObject(),
+                        mockBlankCondition(), mockStartingStates(), "mockWorkflowVersionId", "mockSubWorkflowId", redisClient)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(error -> error.getMessage().contains(STARTING_DEFAULT_BASE_STATES_DOESNT_HAVE_SUB_STATE));
+    }
+
+    @Test
+    public void testPopulateStartingState_multipleStates_defaultBaseStateFound() {
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockWorkflowVersionId", TLDBTestUtils.baseWorkflowBlobWithDefaultState(),
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+
+        WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockJsonObject(),
+                        mockBlankCondition(), mockStartingStates(), "mockWorkflowVersionId", "", redisClient)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertValue(json -> json.contains("\"currentBaseState\":\"firstState\""))
+                .assertValue(json -> !json.contains("\"currentSubState\""));
+    }
+
+    @Test
+    public void testPopulateStartingState_multipleStates_SingleBaseStateFoundWithoutIsDefault() {
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockWorkflowVersionId", TLDBTestUtils.baseWorkflowBlob(),
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockSubWorkflowId", TLDBTestUtils.subWorkflowBlobWithDefaultStartState(),
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+
+        WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockJsonObject(),
+                        mockBlankCondition(), mockStartingStatesSingleBaseMultipleSubStates(), "mockWorkflowVersionId", "mockSubWorkflowId", redisClient)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertValue(json -> json.contains("\"currentBaseState\":\"firstState\""))
+                .assertValue(json -> json.contains("\"currentSubState\":\"1\""));
+    }
+
+    @Test
+    public void testPopulateStartingState_multipleStates_SingleSubStateWithoutDefault() {
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockWorkflowVersionId", TLDBTestUtils.baseWorkflowBlobWithDefaultState(),
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockSubWorkflowId", TLDBTestUtils.subWorkflowBlobSingleSubStateWithoutDefaultStartState(),
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+
+        WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockJsonObject(),
+                        mockBlankCondition(), mockStartingStatesSingleBaseMultipleSubStates(), "mockWorkflowVersionId", "mockSubWorkflowId", redisClient)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertValue(json -> json.contains("\"currentBaseState\":\"firstState\""))
+                .assertValue(json -> json.contains("\"currentSubState\":\"1\""));
+    }
+
+    @Test
+    public void testPopulateStartingState_multipleStates_subStateNotFromBaseState() {
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockWorkflowVersionId", TLDBTestUtils.baseWorkflowBlobWithDefaultState(),
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockSubWorkflowId", TLDBTestUtils.subWorkflowBlobWithDefaultStartStateNotFromBaseState(),
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+
+        WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockJsonObject(),
+                        mockBlankCondition(), mockStartingStates(), "mockWorkflowVersionId", "mockSubWorkflowId", redisClient)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertValue(x -> StringUtils.contains(x, "firstState"));
+    }
+
+    @Test
+    public void testPopulateStartingState_multipleStates_NoDefaultSubState() {
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockWorkflowVersionId", TLDBTestUtils.baseWorkflowBlobWithDefaultState(),
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockSubWorkflowId", TLDBTestUtils.subWorkflowBlobWithNoDefaultStartSubState(),
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+
+        WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockJsonObject(),
+                        mockBlankCondition(), mockStartingStates(), "mockWorkflowVersionId", "mockSubWorkflowId", redisClient)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(error -> error.getMessage().contains(STARTING_DEFAULT_BASE_STATES_DOESNT_HAVE_SUB_STATE));
+    }
+
+    @Test
+    public void testPopulateStartingState_multipleStates_baseStateNotPopulated() {
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockWorkflowVersionId", TLDBTestUtils.baseWorkflowBlobMultipleStartingBaseStates(),
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockSubWorkflowId", TLDBTestUtils.subWorkflowBlob(),
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockJsonObject(),
+                        mockBlankCondition(), mockStartingStates(), "mockWorkflowVersionId", "mockSubWorkflowId", redisClient)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains(NO_DEFAULT_STARTING_STATE));
     }
 
     @Test
     public void testPopulateStartingState_multipleStates_baseStatePopulated() {
         WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockNewJsonObject3(),
-                        mockBlankCondition(), mockStartingStates())
+                        mockBlankCondition(), mockStartingStates(), "mockWorkflowVersionId", "mockSubWorkflowId", redisClient)
                 .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
@@ -456,14 +587,14 @@ public class WorldviewWorkflowHelperTest {
     @Test
     public void testPopulateStartingState_multipleStates_baseStatePopulated_noMatch() {
         WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockNewJsonObject1(),
-                        mockBlankCondition(), mockStartingStates())
+                        mockBlankCondition(), mockStartingStates(), "mockWorkflowVersionId", "mockSubWorkflowId", redisClient)
                 .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
                 .assertError(err -> err.getMessage().contains(INVALID_TRANSITION));
 
         WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockNewJsonObject5(),
-                        mockBlankCondition(), mockStartingStates())
+                        mockBlankCondition(), mockStartingStates(), "mockWorkflowVersionId", "mockSubWorkflowId", redisClient)
                 .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
@@ -473,7 +604,7 @@ public class WorldviewWorkflowHelperTest {
     @Test
     public void testPopulateStartingState_multipleStates_baseStateAndSubStatePopulated() {
         WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockNewJsonObject4(),
-                        mockBlankCondition(), mockStartingStates())
+                        mockBlankCondition(), mockStartingStates(), "mockWorkflowVersionId", "mockSubWorkflowId", redisClient)
                 .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
@@ -484,7 +615,7 @@ public class WorldviewWorkflowHelperTest {
     @Test
     public void testPopulateStartingState_multipleStates_baseStateAndSubStatePopulated_noMatch() {
         WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockNewJsonObject2(),
-                        mockBlankCondition(), mockStartingStates())
+                        mockBlankCondition(), mockStartingStates(), "mockWorkflowVersionId", "mockSubWorkflowId", redisClient)
                 .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
@@ -2348,6 +2479,17 @@ public class WorldviewWorkflowHelperTest {
         WorkflowState state4 = new WorkflowState("startingBase4", "startingSub2", "startingBase4", "startingSub2");
         startingStates.add(state1);
         startingStates.add(state2);
+        startingStates.add(state3);
+        startingStates.add(state4);
+        return startingStates;
+    }
+
+    private List<WorkflowState> mockStartingStatesSingleBaseMultipleSubStates() {
+        List<WorkflowState> startingStates = new ArrayList<>();
+        WorkflowState state1 = new WorkflowState("firstState", "startingBase1");
+        WorkflowState state3 = new WorkflowState("firstState", "1", "startingBase1", "startingSub1");
+        WorkflowState state4 = new WorkflowState("firstState", "2", "startingBase1", "startingSub2");
+        startingStates.add(state1);
         startingStates.add(state3);
         startingStates.add(state4);
         return startingStates;

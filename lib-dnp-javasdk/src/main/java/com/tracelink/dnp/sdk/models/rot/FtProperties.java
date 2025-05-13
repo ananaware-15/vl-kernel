@@ -49,6 +49,15 @@ public class FtProperties {
     @JsonProperty("standardPickListScope")
     private String standardPickListScope;
 
+    @JsonProperty("defaultDecimalValue")
+    private Double defaultDecimalValue;
+
+    @JsonProperty("defaultValue")
+    private String defaultValue;
+
+    @JsonProperty("defaultSelection")
+    private String defaultSelection;
+
     @JsonProperty("cloneAction")
     private String cloneAction;
 
@@ -170,6 +179,30 @@ public class FtProperties {
 
     public void setStandardPickListScope(String standardPickListScope) {
         this.standardPickListScope = standardPickListScope;
+    }
+
+    public Double getDefaultDecimalValue() {
+        return defaultDecimalValue;
+    }
+
+    public void setDefaultDecimalValue(Double defaultDecimalValue) {
+        this.defaultDecimalValue = defaultDecimalValue;
+    }
+
+    public String getDefaultValue() {
+        return defaultValue;
+    }
+
+    public void setDefaultValue(String defaultValue) {
+        this.defaultValue = defaultValue;
+    }
+
+    public String getDefaultSelection() {
+        return defaultSelection;
+    }
+
+    public void setDefaultSelection(String defaultSelection) {
+        this.defaultSelection = defaultSelection;
     }
 
     public String getCloneAction() {

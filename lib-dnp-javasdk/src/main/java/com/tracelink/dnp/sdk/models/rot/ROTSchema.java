@@ -142,7 +142,7 @@ public class ROTSchema {
         return fields;
     }
 
-    public void setFields(ROTFields fields) {
+    public void setROTFields(ROTFields fields) {
         this.fields = fields;
     }
 }

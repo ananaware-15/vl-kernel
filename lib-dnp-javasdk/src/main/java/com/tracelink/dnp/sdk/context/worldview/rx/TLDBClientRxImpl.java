@@ -292,21 +292,21 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
      * @return WriteResult
      */
     public Single<WriteResult> saveOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
-        writeContext.getContextLogger().info("saveOne:entered function");
+        getContextLogger().info("saveOne:entered function");
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        writeContext.getContextLogger().info("saveOne:packContext done");
+        getContextLogger().info("saveOne:packContext done");
         AtomicReference<String> modifiedJson = new AtomicReference<>(ProcessChainUtils
                 .injectIdAndOwnerId(json, packContext.getOwnerId(),
                         packContext.getContextLogger()));
-        writeContext.getContextLogger().info("saveOne:modifiedJson {}", modifiedJson);
+        getContextLogger().info("saveOne:modifiedJson {}", modifiedJson);
         AtomicReference<FactGenerator.Action> action = new AtomicReference<>(FactGenerator.Action.CREATE);
-        writeContext.getContextLogger().info("saveOne:default action {}", action);
+        getContextLogger().info("saveOne:default action {}", action);
         try {
-            writeContext.getContextLogger().info("saveOne:started");
+            getContextLogger().info("saveOne:started");
             ObjectNode objectNode = (ObjectNode) JsonUtils.fromString(modifiedJson.get());
-            writeContext.getContextLogger().info("saveOne:after objectNode");
+            getContextLogger().info("saveOne:after objectNode");
             JsonNode idNode = objectNode.get(JsonAttributes.ID);
-            writeContext.getContextLogger().info("saveOne:idNode {}", idNode);
+            getContextLogger().info("saveOne:idNode {}", idNode);
             if (idNode != null) {
                 dbRx.getMany(List.of(JsonUtils.toJsonString(idNode)),
                                 genNewReadContextPack()).map(ReadResult::documents)
@@ -317,9 +317,9 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         });
             }
         } catch (Exception e) {
-            writeContext.getContextLogger().info("saveOne:Exception");
+            getContextLogger().info("saveOne:Exception");
         }
-        writeContext.getContextLogger().info("saveOne:action {}", action);
+        getContextLogger().info("saveOne:action {}", action);
         S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
         String jsonBeforeStatusUpdate = modifiedJson.get();
         getContextLogger().debug(" saveOne:modified json: " + jsonBeforeStatusUpdate);

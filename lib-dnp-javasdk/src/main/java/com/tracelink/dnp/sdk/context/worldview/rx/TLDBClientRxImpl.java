@@ -42,6 +42,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDBWriteOptions;
 import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
+import com.tracelink.wv.utils.common.util.Guid;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
@@ -58,6 +59,7 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import org.apache.commons.lang3.tuple.Triple;
@@ -78,6 +80,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
 import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.rollBackTags;
 import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.updateTags;
+import static com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils.convertToJsonNode;
 
 /**
  * TLDB rx client. This client will be created for each event.
@@ -520,10 +523,26 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     private Single<WriteResult> saveManyInternal(List<String> jsons, WriteContext writeContext,
-                                                 boolean bypassWorkflow) {
+                                                 boolean bypassWorkflow) throws Exception {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
+        List<String> modifiedSaveCreateJsons = new ArrayList<>();
+        List<String> modifiedSaveUpdateJsons = new ArrayList<>();
+        for (JsonNode jsonNode : convertToJsonNode(modifiedJsons)) {
+            String id = JsonUtils.toJsonString(jsonNode.get(com.tracelink.wv.utils.common.util.json.JsonAttributes.ID));
+            if (id != null) {
+                dbRx.getMany(List.of(JsonUtils.toJsonString(id)),
+                                genNewReadContextPack()).map(ReadResult::documents)
+                        .doOnSuccess(entryList -> {
+                            if (!entryList.isEmpty()) {
+                                modifiedSaveUpdateJsons.add(JsonUtils.toJsonString(jsonNode));
+                            } else {
+                                modifiedSaveCreateJsons.add(JsonUtils.toJsonString(jsonNode));
+                            }
+                        });
+            }
+        }
         WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
                 new WorldviewWorkflowHelper.BulkOperationHelper(modifiedJsons, bypassWorkflow,
                         Collections.synchronizedList(new ArrayList<>()), redisClient, new HashMap<>())
@@ -532,7 +551,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         Map<String,String> idToOperationMap = new HashMap<>();
 
         return WorldviewWorkflowHelper.bulkProcessWorkflow(dnpContext, bulkOperationHelper)
-                .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons))
+                .andThen(getDataMapWithActionType(FactGenerator.Action.UPDATE,
+                        FactGenerator.Action.CREATE, modifiedSaveUpdateJsons, modifiedSaveCreateJsons))
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
                         idToOperationMap))
                 .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext, primaryKeyContextualOwnerIdMap))
@@ -544,6 +564,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                             .map(writeResultEntryList -> result);
                 });
     }
+
 
     @Override
     public Single<DeleteResult> deleteMany(List<String> keys, WriteContext writeContext) {

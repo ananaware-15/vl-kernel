@@ -313,7 +313,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         });
             }
         } catch (Exception e) {
-            writeContext.getContextLogger().warn("String json is not parsable");
+            writeContext.getContextLogger().info("saveOne:Exception");
         }
         writeContext.getContextLogger().info("saveOne:action {}", action);
         S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();

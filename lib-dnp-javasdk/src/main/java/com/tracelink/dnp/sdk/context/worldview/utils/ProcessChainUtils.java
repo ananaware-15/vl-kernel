@@ -421,7 +421,6 @@ public class ProcessChainUtils {
                                 }).ignoreElement();
                     }
                 }
-                map.put(action, modifiedJson);
                 contextLogger.info("ProcessChainUtils: modifiedJsonSaveCreate {}", modifiedJsonSaveCreate);
                 jsonMap.computeIfAbsent(FactGenerator.Action.CREATE, k -> new ArrayList<>())
                         .addAll(modifiedJsonSaveCreate);

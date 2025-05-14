@@ -42,7 +42,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDBWriteOptions;
 import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
-import com.tracelink.wv.utils.common.util.Guid;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
@@ -59,7 +58,6 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import org.apache.commons.lang3.tuple.Triple;
@@ -551,8 +549,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         Map<String,String> idToOperationMap = new HashMap<>();
 
         return WorldviewWorkflowHelper.bulkProcessWorkflow(dnpContext, bulkOperationHelper)
-                .andThen(getDataMapWithActionType(FactGenerator.Action.UPDATE,
-                        FactGenerator.Action.CREATE, modifiedSaveUpdateJsons, modifiedSaveCreateJsons))
+                .andThen(getDataMapWithActionType(
+                        modifiedSaveUpdateJsons, modifiedSaveCreateJsons))
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
                         idToOperationMap))
                 .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext, primaryKeyContextualOwnerIdMap))
@@ -585,11 +583,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext, boolean bypassWorkflow) {
+        getContextLogger().info("TLDBClientRxImpl: batchWrite with new save method change");
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        packContext.getContextLogger().info("TLDBClientRxImpl: batchWrite with new save method change");
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
                 packContext.getContextLogger());
-
+        getContextLogger().info("TLDBClientRxImpl: batchWrite {}", tldbWriteBatch);
         TLDBWriteBatchImpl tldbWriteBatchImpl = (TLDBWriteBatchImpl) tldbWriteBatch.toTLDBWriteBatch();
         TLDBWriteOptions existingWriteOptions = tldbWriteBatchImpl.getTldbWriteOptions();
         WriteOptions newWriteOptions = toWriteOptions(existingWriteOptions);
@@ -669,7 +667,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                         k -> new ArrayList<>()), newWriteOptions);
                     }
 
-                    getContextLogger().debug("batchWrite:updatedTldbWriteBatch:" + updatedTldbWriteBatch
+                    getContextLogger().info("batchWrite:updatedTldbWriteBatch:" + updatedTldbWriteBatch
                             .getJsonMap());
                     S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview())
                             .getRawS3Client();

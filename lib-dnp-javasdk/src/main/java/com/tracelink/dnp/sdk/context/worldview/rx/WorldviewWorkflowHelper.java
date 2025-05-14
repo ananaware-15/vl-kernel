@@ -128,6 +128,12 @@ public class WorldviewWorkflowHelper {
     public static final String RECENTLY_SENT_REBUILD = "recentlySentRebuild";
     public static final String MULTIPLE_STARTING_STATES = "Multiple possible starting states found. "
             + "Please provide desired state to transition to.";
+    public static final String MULTIPLE_STARTING_DEFAULT_BASE_STATES = "Multiple default starting base states found.";
+    public static final String NO_DEFAULT_STARTING_STATE = "Default starting base state not found.";
+    public static final String BEGIN_TRANSITION_NOT_FOUND = "Begin to starting state transition not found.";
+    public static final String STARTING_DEFAULT_BASE_STATES_DOESNT_HAVE_SUB_STATE = "Default starting baseState does "
+            + "not have any default starting subState";
+    public static final String MULTIPLE_STARTING_SUB_STATES = "Multiple default starting subStates found.";
     public static final String NO_DEFAULT_TRANSITIONS_NONE_PROVIDED = "There are no default states to transition "
             + "to and no state was specified.";
     public static final String TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED = "Workflow States cannot change "
@@ -1340,7 +1346,8 @@ public class WorldviewWorkflowHelper {
                     if (response.size() == 1) {
                         return populateStartingState_oneState(context, newObject, condition, response.get(0));
                     } else if (response.size() > 1) {
-                        return populateStartingState_multipleStates(context, newObject, condition, response);
+                        return populateStartingState_multipleStates(context, newObject, condition, response,
+                                workflowVersionId, subWorkflowId, redisClient);
                     } else {
                         return Single.just(newObject.encode().get());
                     }
@@ -1400,6 +1407,115 @@ public class WorldviewWorkflowHelper {
     }
 
     /**
+     * Retrieves the default starting {@link WorkflowUtils.WorkflowState}, which includes both the base state
+     * and its corresponding default substate (if any), for the given workflow context.
+     *
+     * @param context           the reactive context carrying request-related metadata
+     * @param workflowVersionId the version ID of the workflow
+     * @param subWorkflowId     the ID of the sub-workflow (optional, can be null or empty)
+     * @param redisClient       the Redis client used to fetch workflow metadata
+     * @return a {@code Single} emitting the default starting {@link WorkflowUtils.WorkflowState},
+     *         or an error if configuration issues are found
+     */
+    private static Single<WorkflowUtils.WorkflowState> getDefaultStartingBaseAndSubState(
+            DnpContextRx context, String workflowVersionId, String subWorkflowId, RedisClient redisClient) {
+
+        return getWorkflowData(context, subWorkflowId, workflowVersionId, redisClient)
+                .flatMap(workflow -> getDefaultBaseState(workflow)
+                        .flatMap(baseState -> getDefaultSubState(workflow, baseState)));
+    }
+
+    /**
+     * Determines and returns the default starting base state from the given {@link WorkflowData}.
+     * @param workflowData the workflow definition containing workflow data from redis
+     * @return a {@code Single} emitting the default {@link WorkflowUtils.WorkflowState} if found,
+     *         {@code null} if not configured, or an error if multiple defaults exist
+     */
+    private static Single<WorkflowUtils.WorkflowState> getDefaultBaseState(WorkflowData workflowData) {
+        List<WorkflowData.Transition> matchingTransitions = Optional.ofNullable(workflowData.getTransitions())
+                .orElse(Collections.emptyList())
+                .stream()
+                .filter(transition -> transition.fromBaseState.equals(BEGIN_STATE))
+                .collect(Collectors.toList());
+
+        if (matchingTransitions.isEmpty()) {
+            return Single.error(new ValidationException(BEGIN_TRANSITION_NOT_FOUND));
+        }
+
+        if (matchingTransitions.size() == 1) {
+            WorkflowData.Transition onlyTransition = matchingTransitions.get(0);
+            return Single.just(new WorkflowUtils.WorkflowState(onlyTransition.toBaseState, onlyTransition.displayName));
+        }
+
+        List<WorkflowUtils.WorkflowState> defaultStates = matchingTransitions.stream()
+                .filter(transition -> transition.isDefault)
+                .map(transition ->
+                        new WorkflowUtils.WorkflowState(transition.toBaseState, transition.displayName))
+                .collect(Collectors.toList());
+
+        if (defaultStates.size() == 1) {
+            return Single.just(defaultStates.get(0));
+        }
+
+        return Single.error(new ValidationException(defaultStates.isEmpty()
+                ? NO_DEFAULT_STARTING_STATE : MULTIPLE_STARTING_DEFAULT_BASE_STATES));
+    }
+
+
+    /**
+     * Retrieves the default starting substate associated with the given base state
+     * from the provided {@link WorkflowData}.
+     * @param workflowData the workflow data containing the workflow data from redis
+     * @param baseState    the base state for which the default substate is to be found
+     * @return a {@code Single} emitting the resolved {@link WorkflowUtils.WorkflowState} including substate,
+     *         or an error if the substate configuration is invalid or ambiguous
+     */
+    private static Single<WorkflowUtils.WorkflowState> getDefaultSubState(
+            WorkflowData workflowData, WorkflowUtils.WorkflowState baseState) {
+
+        if (Objects.isNull(workflowData.getSubWorkflow())
+                || Objects.isNull(workflowData.getSubWorkflow().getSubStates())) {
+            return Single.just(
+                    new WorkflowUtils.WorkflowState(baseState.getBaseState(), null,
+                            baseState.getBaseStateDisplayName(), null));
+        }
+
+        var subStates = Optional.ofNullable(workflowData.getSubWorkflow())
+                .map(SubWorkflowData::getSubStates)
+                .orElse(Collections.emptyList())
+                .stream()
+                .filter(subState -> subState.startingSubState
+                        && subState.baseStateName.equals(baseState.getBaseState()))
+                .collect(Collectors.toList());
+
+        if (subStates.size() == 1) {
+            var subStateObj = subStates.get(0);
+            return Single.just(new WorkflowUtils.WorkflowState(baseState.getBaseState(), subStateObj.subStateName,
+                    baseState.getBaseStateDisplayName(), subStateObj.displayName));
+        }
+        if (subStates.isEmpty()) {
+            return Single.just(new WorkflowUtils.WorkflowState(baseState.getBaseState(), null,
+                    baseState.getBaseStateDisplayName(), null));
+        }
+
+        List<WorkflowUtils.WorkflowState> defaultSubState = subStates.stream()
+                .filter(subState -> subState.startingSubState
+                        && Objects.nonNull(subState.isDefaultStartingSubState) && subState.isDefaultStartingSubState
+                        && subState.baseStateName.equals(baseState.getBaseState()))
+                .map(subState -> new WorkflowUtils.WorkflowState(
+                        subState.baseStateName, subState.subStateName, baseState.getBaseStateDisplayName(),
+                        subState.displayName))
+                .collect(Collectors.toList());
+
+        return defaultSubState.size() == 1
+                ? Single.just(defaultSubState.get(0))
+                : Single.error(new ValidationException(defaultSubState.isEmpty()
+                        ? STARTING_DEFAULT_BASE_STATES_DOESNT_HAVE_SUB_STATE
+                        : MULTIPLE_STARTING_SUB_STATES
+        ));
+    }
+
+    /**
      * Populates the starting state on the json when there are multiple entries returned from get next state.
      *
      * @param context        - dnp context
@@ -1410,15 +1526,24 @@ public class WorldviewWorkflowHelper {
      */
     protected static Single<String> populateStartingState_multipleStates(
             DnpContextRx context, JsonObject newObject, CommonConditionV1 condition,
-            List<WorkflowUtils.WorkflowState> possibleStartingStates) {
+            List<WorkflowUtils.WorkflowState> possibleStartingStates, String workflowVersionId, String subWorkflowId,
+            RedisClient redisClient) {
         context.log().trace("Multiple starting states found, seeing if object's state match a starting state.");
         Optional<WorkflowUtils.WorkflowState> startingState = possibleStartingStates.stream()
-                .filter(possibleNextState -> StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
-                        possibleNextState.getBaseState())
-                        && !isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
-                        possibleNextState.getSubState())).findAny();
+                .filter(possibleNextState ->
+                        StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                                possibleNextState.getBaseState())
+                                && !isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
+                                possibleNextState.getSubState())).findAny();
         if (StringUtils.isEmpty(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
-            return Single.error(new ValidationException(MULTIPLE_STARTING_STATES));
+            return getDefaultStartingBaseAndSubState(context, workflowVersionId, subWorkflowId, redisClient)
+                    .flatMap(baseSubState -> {
+                        if (Objects.nonNull(baseSubState.getBaseState()) && !baseSubState.getBaseState().isEmpty()) {
+                            populateConditionAndObject(newObject, condition, baseSubState);
+                            return Single.just(newObject.encode().get());
+                        }
+                        return Single.error(new ValidationException(MULTIPLE_STARTING_STATES));
+                    });
         } else if (startingState.isPresent()) {
             context.log().debug("NextStateBaseState: " + startingState.get().getBaseState()
                     + ", NextStateSubState: " + startingState.get().getSubState());

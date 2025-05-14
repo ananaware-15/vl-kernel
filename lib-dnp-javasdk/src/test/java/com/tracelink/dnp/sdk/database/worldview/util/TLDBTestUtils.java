@@ -404,10 +404,106 @@ public class TLDBTestUtils {
                 + "\"applicationId\":\"APP_ID\",\"baseWorkflowId\":\"WORKFLOW_ID\"}";
     }
 
+    public static String baseWorkflowBlobMultipleStartingBaseStates() {
+        return "{\"baseStates\":["
+                + "{\"baseStateName\":\"firstState\",\"displayName\":\"displayFirst\"},"
+                + "{\"baseStateName\":\"secondState\",\"displayName\":\"displaySecond\"},"
+                + "{\"baseStateName\":\"thirdState\",\"displayName\":\"displayThird\"}],"
+                + "\"transitions\":["
+                + "{\"fromBaseState\":\"Begin\",\"toBaseState\":\"firstState\",\"displayName\":\"FIRST\","
+                + "\"transitionDescription\":\"no\",\"transitionName\":\"transitionOne\"},"
+                + "{\"fromBaseState\":\"Begin\",\"toBaseState\":\"firstSecondState\",\"displayName\":\"FIRSTSECOND\","
+                + "\"transitionDescription\":\"no\",\"transitionName\":\"transitionOneSecond\"},"
+                + "{\"fromBaseState\":\"firstState\",\"toBaseState\":\"secondState\",\"displayName\":\"SECOND\","
+                + "\"transitionDescription\":\"plz\",\"transitionName\":\"transitionTwo\"},"
+                + "{\"fromBaseState\":\"secondState\",\"toBaseState\":\"thirdState\",\"displayName\":\"THIRD\","
+                + "\"transitionDescription\":\"fruit\",\"transitionName\":\"transitionThree\"}],"
+                + "\"description\":\"Workflow test bonus (this is bonus)\",\"objectTypeId\":\"OBJECT_ID\","
+                + "\"applicationId\":\"APP_ID\",\"baseWorkflowId\":\"WORKFLOW_ID\"}";
+    }
+
     public static String subWorkflowBlob() {
         return "{\"subStates\":["
                 + "{\"baseStateName\":\"firstState\",\"subStateName\":\"1\",\"displayName\":\"displayName1\"},"
                 + "{\"baseStateName\":\"firstState\",\"subStateName\":\"2\",\"displayName\":\"displayName2\"}],"
+                + "\"customTransitions\":["
+                + "{\"fromBaseState\":\"firstState\",\"toBaseState\":\"secondState\","
+                + "\"displayName\":\"customDisplay\",\"transitionDescription\":\"trans\",\"transitionName\":\"NAME\","
+                + "\"fromSubState\":\"1\",\"toSubState\":\"2\",\"customTransitionConditions\":null,"
+                + "\"customTransitionActions\":null}],\"subWorkflowId\":\"subWorkflowId\","
+                + "\"connectedSolution\":\"connectedSolutionId\",\"baseWorkflowId\":\"baseWorkflowId\"}";
+    }
+
+    public static String baseWorkflowBlobWithDefaultState() {
+        return "{\"baseStates\":["
+                + "{\"baseStateName\":\"firstState\",\"displayName\":\"displayFirst\"},"
+                + "{\"baseStateName\":\"secondState\",\"displayName\":\"displaySecond\"},"
+                + "{\"baseStateName\":\"thirdState\",\"displayName\":\"displayThird\"}],"
+                + "\"transitions\":["
+                + "{\"fromBaseState\":\"Begin\",\"toBaseState\":\"firstState\",\"displayName\":\"FIRST\","
+                + "\"transitionDescription\":\"no\",\"transitionName\":\"transitionOne\", \"isDefault\": \"true\"},"
+                + "{\"fromBaseState\":\"Begin\",\"toBaseState\":\"secondStartState\",\"displayName\":\"SECOND START\","
+                + "\"transitionDescription\":\"no\",\"transitionName\":\"transitionSecondStart\", "
+                + "\"isDefault\": \"false\"},"
+                + "{\"fromBaseState\":\"firstState\",\"toBaseState\":\"secondState\",\"displayName\":\"SECOND\","
+                + "\"transitionDescription\":\"plz\",\"transitionName\":\"transitionTwo\"},"
+                + "{\"fromBaseState\":\"secondState\",\"toBaseState\":\"thirdState\",\"displayName\":\"THIRD\","
+                + "\"transitionDescription\":\"fruit\",\"transitionName\":\"transitionThree\"}],"
+                + "\"description\":\"Workflow test bonus (this is bonus)\",\"objectTypeId\":\"OBJECT_ID\","
+                + "\"applicationId\":\"APP_ID\",\"baseWorkflowId\":\"WORKFLOW_ID\"}";
+    }
+
+    public static String subWorkflowBlobWithDefaultStartState() {
+        return "{\"subStates\":["
+                + "{\"baseStateName\":\"firstState\",\"subStateName\":\"1\",\"displayName\":\"displayName1\", \"isDefaultStartingSubState\":\"true\", \"startingSubState\":\"true\"},"
+                + "{\"baseStateName\":\"firstState\",\"subStateName\":\"2\",\"displayName\":\"displayName2\", \"isDefaultStartingSubState\":\"false\", \"startingSubState\":\"true\"}],"
+                + "\"customTransitions\":["
+                + "{\"fromBaseState\":\"firstState\",\"toBaseState\":\"secondState\","
+                + "\"displayName\":\"customDisplay\",\"transitionDescription\":\"trans\",\"transitionName\":\"NAME\","
+                + "\"fromSubState\":\"1\",\"toSubState\":\"2\",\"customTransitionConditions\":null,"
+                + "\"customTransitionActions\":null}],\"subWorkflowId\":\"subWorkflowId\","
+                + "\"connectedSolution\":\"connectedSolutionId\",\"baseWorkflowId\":\"baseWorkflowId\"}";
+    }
+
+    public static String subWorkflowBlobWithDefaultStartSubStateNotPresent() {
+        return "{\"subStates\":["
+                + "{\"baseStateName\":\"firstState\",\"subStateName\":\"1\",\"displayName\":\"displayName1\", \"startingSubState\":\"true\"},"
+                + "{\"baseStateName\":\"firstState\",\"subStateName\":\"2\",\"displayName\":\"displayName1\", \"startingSubState\":\"true\"}],"
+                + "\"customTransitions\":["
+                + "{\"fromBaseState\":\"firstState\",\"toBaseState\":\"secondState\","
+                + "\"displayName\":\"customDisplay\",\"transitionDescription\":\"trans\",\"transitionName\":\"NAME\","
+                + "\"fromSubState\":\"1\",\"toSubState\":\"2\",\"customTransitionConditions\":null,"
+                + "\"customTransitionActions\":null}],\"subWorkflowId\":\"subWorkflowId\","
+                + "\"connectedSolution\":\"connectedSolutionId\",\"baseWorkflowId\":\"baseWorkflowId\"}";
+    }
+
+    public static String subWorkflowBlobSingleSubStateWithoutDefaultStartState() {
+        return "{\"subStates\":["
+                + "{\"baseStateName\":\"firstState\",\"subStateName\":\"1\",\"displayName\":\"displayName1\", \"startingSubState\":\"true\"}],"
+                + "\"customTransitions\":["
+                + "{\"fromBaseState\":\"firstState\",\"toBaseState\":\"secondState\","
+                + "\"displayName\":\"customDisplay\",\"transitionDescription\":\"trans\",\"transitionName\":\"NAME\","
+                + "\"fromSubState\":\"1\",\"toSubState\":\"2\",\"customTransitionConditions\":null,"
+                + "\"customTransitionActions\":null}],\"subWorkflowId\":\"subWorkflowId\","
+                + "\"connectedSolution\":\"connectedSolutionId\",\"baseWorkflowId\":\"baseWorkflowId\"}";
+    }
+
+    public static String subWorkflowBlobWithDefaultStartStateNotFromBaseState() {
+        return "{\"subStates\":["
+                + "{\"baseStateName\":\"SecondState\",\"subStateName\":\"1\",\"displayName\":\"displayName1\", \"isDefaultStartingSubState\":\"true\", \"startingSubState\":\"true\"},"
+                + "{\"baseStateName\":\"SecondState\",\"subStateName\":\"2\",\"displayName\":\"displayName2\", \"isDefaultStartingSubState\":\"false\", \"startingSubState\":\"true\"}],"
+                + "\"customTransitions\":["
+                + "{\"fromBaseState\":\"firstState\",\"toBaseState\":\"secondState\","
+                + "\"displayName\":\"customDisplay\",\"transitionDescription\":\"trans\",\"transitionName\":\"NAME\","
+                + "\"fromSubState\":\"1\",\"toSubState\":\"2\",\"customTransitionConditions\":null,"
+                + "\"customTransitionActions\":null}],\"subWorkflowId\":\"subWorkflowId\","
+                + "\"connectedSolution\":\"connectedSolutionId\",\"baseWorkflowId\":\"baseWorkflowId\"}";
+    }
+
+    public static String subWorkflowBlobWithNoDefaultStartSubState() {
+        return "{\"subStates\":["
+                + "{\"baseStateName\":\"firstState\",\"subStateName\":\"1\",\"displayName\":\"displayName1\", \"isDefaultStartingSubState\":\"false\", \"startingSubState\":\"true\"},"
+                + "{\"baseStateName\":\"firstState\",\"subStateName\":\"2\",\"displayName\":\"displayName2\", \"isDefaultStartingSubState\":\"false\", \"startingSubState\":\"true\"}],"
                 + "\"customTransitions\":["
                 + "{\"fromBaseState\":\"firstState\",\"toBaseState\":\"secondState\","
                 + "\"displayName\":\"customDisplay\",\"transitionDescription\":\"trans\",\"transitionName\":\"NAME\","

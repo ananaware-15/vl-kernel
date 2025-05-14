@@ -381,6 +381,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         });
     }
 
+    /**
+     * Add the partition a record belongs to the set.
+     *
+     * @param record Record to add
+     */
     private void addRecordToSkippedMessages(KafkaConsumerRecord<String, String> record) {
         TopicPartition partition = new TopicPartition(record.topic(), record.partition());
         contextLogger.debug(() -> "Adding record from partition " + partition + " to skipped messages list");
@@ -1355,6 +1360,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         }
     }
 
+    /**
+     * Exception thrown when a seek fails and there are skipped messages from the target partition.
+     */
     class MPFFailedSeekException extends MPFException {
 
         public MPFFailedSeekException(String message) {

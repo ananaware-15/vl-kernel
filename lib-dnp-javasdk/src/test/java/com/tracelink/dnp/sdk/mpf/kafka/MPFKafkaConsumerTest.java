@@ -968,7 +968,14 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         spiedMpfKafkaConsumer.startPoll(false)
                 .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.resumeMessageConsumption()))
                 .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.pauseMessageConsumption()))
-                .doOnComplete(() -> pollWhilePaused(3))
+                .doOnComplete(() -> {
+                    pollWhilePaused(3);
+                    Set<io.vertx.kafka.client.common.TopicPartition> skipped =
+                            Whitebox.getInternalState(spiedMpfKafkaConsumer, "skippedMessages", MPFKafkaConsumer.class);
+                    assertTrue(skipped.contains(topicPartition1));
+                    assertTrue(skipped.contains(topicPartition2));
+                    assertTrue(skipped.contains(topicPartition3));
+                })
                 .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.resumeMessageConsumption()))
                 .test()
                 .awaitCount(1, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS))
@@ -978,6 +985,12 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, times(1)).rxSeek(eq(topicPartition3), eq(startingOffset2 - 1));
         verify(kafkaConsumer, times(3)).rxSeek(any(io.vertx.kafka.client.common.TopicPartition.class), anyLong());
         verify(kafkaConsumer, times(1)).resume();
+
+        Set<io.vertx.kafka.client.common.TopicPartition> skipped =
+                Whitebox.getInternalState(spiedMpfKafkaConsumer, "skippedMessages", MPFKafkaConsumer.class);
+        assertFalse(skipped.contains(topicPartition1));
+        assertTrue(skipped.contains(topicPartition2));
+        assertFalse(skipped.contains(topicPartition3));
     }
 
     @Test

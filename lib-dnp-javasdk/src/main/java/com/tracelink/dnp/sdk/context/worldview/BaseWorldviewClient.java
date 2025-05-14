@@ -41,6 +41,7 @@ public abstract class BaseWorldviewClient {
     public static final String SCHEMA_IDS = "schemaIds";
     public static final String ID = "id";
     public static final String TIEBREAKER_ID = "tiebreakerId";
+    public static final String EXTRACTED_TERMS = "*.documentDetails.extractedTerms";
     public static final String SCHEMA_VERSION = "schemaVersion";
     public static final String APP_NAME = "appName";
     public static final String CUSTOM_ATTRIBUTE_PREFIX = "ext_";
@@ -56,6 +57,8 @@ public abstract class BaseWorldviewClient {
     public static final String CURRENT_BASE_STATE = "currentBaseState";
     public static final String CURRENT_SUB_STATE = "currentSubState";
     public static final String CURRENT_STATE = "currentState";
+    public static final String CACHE_ENTRY_CREATION_DATE_TIME = "cacheEntryCreationDateTime";
+    public static final String POD_NAME = "podName";
 
     public static final String AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG =
             "Operation can't be performed on the restricted folder for : ";

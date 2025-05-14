@@ -14,6 +14,7 @@ import io.reactivex.Single;
 import io.vavr.CheckedFunction0;
 
 import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.Map;
@@ -102,7 +103,14 @@ public class CircuitBreakerProxy implements InvocationHandler {
         } else {
             // Just proxy the call, don't apply the circuit breaker
             // For methods such as TLDBClient.createWriteBatch()
-            return method.invoke(target, args);
+            try {
+                return method.invoke(target, args);
+            } catch (Exception ex) {
+                if (ex instanceof InvocationTargetException) {
+                    throw ex.getCause();
+                }
+                throw ex;
+            }
         }
     }
 

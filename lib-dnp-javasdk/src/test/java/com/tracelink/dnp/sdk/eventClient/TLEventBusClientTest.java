@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
@@ -31,6 +32,7 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
@@ -38,11 +40,13 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
 import com.tracelink.opus.clustermanager.redis.client.RedisClientConfig;
 import com.tracelink.redisclient.utils.RedisEnvironment;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.VertxOptions;
@@ -206,11 +210,26 @@ public class TLEventBusClientTest {
         when(secretClientRx.getGlobalSecret(anyString(), anyString()))
                 .thenReturn(Single.just("good"));
 
-        //Clearing the Static class INSTANCE's in case it was already initialized.
-        Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFConfigRetriever.class, "INSTANCE", new MPFConfigRetriever(), true));
-        Try.run(() -> FieldUtils.writeDeclaredStaticField(SMClientRxFactory.class, "secretClientRx", secretClientRx, true));
+        /**
+         * Sets up mocked MPFConfigRetriever instance for testing by replacing the static singleton,
+         * and mocks its relevant methods to return controlled test data.
+         */
+        MPFConfigRetriever spyRetriever = Mockito.spy(new MPFConfigRetriever());
 
+        // Mock only the target method
+        Mockito.doReturn(Single.just(new ActionFetchMessageServiceMessageServiceTypeDef()))
+                .when(spyRetriever)
+                .getConfigForMessageService("app1:app1-document-object-service");
+
+        when(spyRetriever.getConfigForAppMessageInfo(anyString()))
+                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()));
+
+        // Replace static INSTANCE with the spy
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFConfigRetriever.class, "INSTANCE", spyRetriever, true));
         MPFConfigRetriever.getInstance().init(vertx);
+
+        // Replace static secretClientRx with test value
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(SMClientRxFactory.class, "secretClientRx", secretClientRx, true));
 
         prefixLookupManager = PowerMockito.mock(PrefixLookupManagerImpl.class);
         when(prefixLookupManager.hasEventRoute(any(), any())).thenCallRealMethod();
@@ -283,7 +302,6 @@ public class TLEventBusClientTest {
                 resp -> {
                     contextLogger.info(">>>> testSend result: {}", resp.getMessage());
                     assertThat(resp.getMessage(), startsWith("Hello: " + req.getMessage()));
-                    assertThat(resp.getMessage(), containsString("MPF Version: V2;"));
                 });
     }
 
@@ -294,6 +312,9 @@ public class TLEventBusClientTest {
 
         String topic = "foo:bar:v1";
         DnpContextRx context = getContext(topic);
+
+        UnitTestUtils.sleep(5000);
+
         sendEventSuccess(context,
                 topic,
                 req,

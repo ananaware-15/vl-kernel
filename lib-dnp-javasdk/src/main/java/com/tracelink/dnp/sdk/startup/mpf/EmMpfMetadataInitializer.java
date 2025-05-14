@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.startup.mpf;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
@@ -16,13 +17,13 @@ import com.tracelink.kafka.client.admin.TLNewTopic;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonArray;
+import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.kafka.common.errors.TopicExistsException;
 
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
-import io.vertx.core.json.JsonObject;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
@@ -196,6 +197,7 @@ public class EmMpfMetadataInitializer {
      */
     private synchronized Single<TLKafkaClient> getKafkaClient() {
         if (Objects.isNull(kafkaClient)) {
+            MPFRedisClient.getInstance().init(vertx, contextLogger);
             MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
             mpfConfigRetriever.init(vertx);
             return mpfConfigRetriever

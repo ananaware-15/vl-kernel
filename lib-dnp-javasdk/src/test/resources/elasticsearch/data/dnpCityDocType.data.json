@@ -1,0 +1,21 @@
+{
+  "id": "12345",
+  "schemaId": "dnpCity",
+  "schemaVersion": 1,
+  "dataVersion": 0,
+  "isDocument": true,
+  "objectType": "dnpCity",
+  "data": {
+    "documentDetails":{
+      "documentName": "documentName",
+      "fileExtension": "fileExtension",
+      "mimeType": "mimeType",
+      "fileSize": 123,
+      "contentIndexStatus": "IN_PROGRESS"
+    },
+    "id": "1",
+    "city": "Andover",
+    "state": "MA",
+    "zip": "01810"
+  }
+}

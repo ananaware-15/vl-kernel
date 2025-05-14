@@ -91,8 +91,9 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         var processing = pairSourceObjAndSchema
                 .map(pair -> cloneObject(context, pair.getValue(), pair.getKey()))
                 .flatMap(clonedObject -> {
+                    // TODO handle cloned object being empty
                     String id = DnpUtils.uuid();
-                    return Single.just(clonedObject)
+                    return Single.just(clonedObject.get())
                             .map(obj ->
                                     new GenericTLObject().with("id", id)
                                             .with("objectType", schemaId)
@@ -100,8 +101,8 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                                             .with("schemaVersion", schemaVersion)
                                             .with("data", obj))
                             .map(obj -> EventUtils.appendSchemaVersionToEvent(obj, schemaVersion))
-                            .map(Json::encode)
-                            .flatMap(jsonObject -> wvClient.create(id, jsonObject))
+                            .map(JsonObject::of)
+                            .flatMap(jsonObject -> wvClient.create(id, jsonObject.toString()))
                             .map(objectId -> new GenericTLObject().with("id", objectId));
                 });
 
@@ -120,18 +121,20 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         return rotSchema;
     }
 
-    private GenericTLObject cloneObject(DnpContextRx context,
+    private Optional<GenericTLObject> cloneObject(DnpContextRx context,
                                         ROTSchemaWrapper rotSchemaWrapper,
-                                        Object sourceObject) {
+                                        JsonObject sourceObject) {
         ROTSchema rotSchema = rotSchemaWrapper.getSchema();
-        var source = (JsonObject) sourceObject;
-        var data = source.getJsonObject("data");
-        JsonObject clonedObject = new JsonObject();
-        ROTFields fields = rotSchema.getROTFields();
-        fields.getData()
-                .forEach((fieldName, rftExtField) ->
-                        cloneForFieldType(data, fieldName, rftExtField, clonedObject));
-        return Json.decodeValue(clonedObject.toString(), GenericTLObject.class);
+        if (sourceObject.containsKey("data")) {
+            var data = sourceObject.getJsonObject("data");
+            JsonObject clonedObject = new JsonObject();
+            ROTFields fields = rotSchema.getROTFields();
+            fields.getData()
+                    .forEach((fieldName, rftExtField) ->
+                            cloneForFieldType(data, fieldName, rftExtField, clonedObject));
+            return Optional.of(Json.decodeValue(clonedObject.toString(), GenericTLObject.class));
+        }
+        return Optional.empty();
     }
 
     private void cloneForFieldType(
@@ -148,22 +151,23 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         Object value = parentSourceObj.getValue(fieldName);
         var localSourceObj = new JsonObject().put(fieldName, value);
         JsonObject localClonedObject = new JsonObject();
-        String cloneAction = Optional.ofNullable(fieldProperties.getCloneAction())
-                .orElse("DO_NOT_CLONE");
+        String cloneAction = Optional.ofNullable(fieldProperties.getCloneAction()).orElse("DO_NOT_CLONE");
         switch (fieldType) {
             case "rftGroup":
-                cloneGroup(fieldName, cloneAction, rftExtField, localSourceObj, localClonedObject);
+                var clonedGroup = cloneGroup(fieldName, cloneAction, rftExtField, localSourceObj, localClonedObject);
+                clonedGroup.ifPresent(grp -> targetCloneObject.put(fieldName, grp));
                 break;
             case "rftCollection":
-                cloneCollection(fieldName, cloneAction, rftExtField, value, localClonedObject);
+                var clonedCollection = cloneCollection(fieldName, cloneAction, rftExtField, localSourceObj, localClonedObject);
+                clonedCollection.ifPresent(collection -> targetCloneObject.put(fieldName, collection));
                 break;
             default:
-                cloneFieldForAction((JsonObject) localSourceObj, fieldName, fieldType,
-                        rftExtField, cloneAction, localClonedObject);
+                cloneFieldForAction(localSourceObj, fieldName, fieldType,
+                        rftExtField, cloneAction, targetCloneObject);
                 break;
         }
         System.out.println("Success Processing field: " + fieldName);
-        targetCloneObject.put(fieldName, localClonedObject);
+        // targetCloneObject.put(fieldName, localClonedObject);
     }
 
     private static void cloneFieldForAction(JsonObject sourceObject, String fieldName, String fieldType,
@@ -193,10 +197,10 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         }
     }
 
-    private void cloneGroup(String groupName, String cloneAction, RFTExtField rftExtField,
+    private Optional<JsonObject> cloneGroup(String groupName, String cloneAction, RFTExtField rftExtField,
                             Object localSourceObj, Object clonedParentObject) {
         if (StringUtils.equals(cloneAction, "DO_NOT_CLONE")) {
-            return;
+            return Optional.empty();
         }
 
         var value = ((JsonObject) localSourceObj).getJsonObject(groupName);
@@ -207,32 +211,45 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         });
 
         //TODO need recursive operation to clone fields of group(could be collections or simple fields or groups again)
-        ((JsonObject) clonedParentObject).put(groupName, targetGroup);
+        // ((JsonObject) clonedParentObject).put(groupName, targetGroup);
+        return Optional.of(targetGroup);
     }
 
-    private void cloneCollection(String collectionName, String cloneAction, RFTExtField rftExtField,
-                                 Object localSourceObj, Object clonedParentObject) {
+    private Optional<JsonArray> cloneCollection(String collectionName, String cloneAction, RFTExtField rftExtField,
+                                 JsonObject localSourceObj, Object clonedParentObject) {
         //TODO handle case where collection is of group/typeDef
         if (StringUtils.equals(cloneAction, "DO_NOT_CLONE")) {
-            ((JsonObject) clonedParentObject).put(collectionName, new JsonArray());
-            return;
+            return Optional.of(new JsonArray());
         }
         var visualization = rftExtField.getTlFieldType().getFtProperties().getVisualization();
         // TODO possibly LIST, SET and TABLE/MAP.. not sure
 
-        if ("LIST".equals(visualization) && localSourceObj instanceof JsonArray) {
-
-            JsonArray sourceCollection = (JsonArray) localSourceObj;
-            List<Object> targetCollection = new ArrayList<>();
+        if ("LIST".equals(visualization)) {
+            JsonArray collectionSourceObject = localSourceObj.getJsonArray(collectionName);
+            List<JsonObject> targetCollection = new ArrayList<>();
             var collectionSchema = rftExtField.getFields().values().stream().findFirst();
-            collectionSchema.ifPresent(collection ->
-                    sourceCollection.getList().stream().peek(item -> {
-                        var clonedCollectionItem = new JsonObject();
-                        cloneForFieldType((JsonObject) item, collectionName, collection, clonedCollectionItem);
-                        targetCollection.add(clonedCollectionItem);
-                    }));
-            ((JsonObject) clonedParentObject).put(collectionName, new JsonArray(targetCollection));
+            if (collectionSchema.isEmpty()) {
+                return Optional.of(new JsonArray());
+            }
+
+            var collection = collectionSchema.get();
+            if (StringUtils.equals(collection.getTlFieldType().getFieldType(), "rftGroup")) {
+                List<Map<String, Object>> listOfSourceObjCollection = collectionSourceObject.getList();
+                var collectionSize = listOfSourceObjCollection.size();
+                for (int i = 0; i < collectionSize; i++) {
+                    Map<String, Object> sourceObjectItem = listOfSourceObjCollection.get(i);
+                    var targetJsonObject = new JsonObject();
+                    collection.getFields().forEach((itemName, itemField) -> {
+                        cloneForFieldType(JsonObject.of(sourceObjectItem), itemName, itemField, targetJsonObject);
+                    });
+                    targetCollection.add(targetJsonObject);
+                }
+                return Optional.of(new JsonArray(targetCollection));
+            } else {
+                return Optional.of(collectionSourceObject);
+            }
         }
+        return Optional.of(new JsonArray());
     }
 
     private static class AdditionalInput {

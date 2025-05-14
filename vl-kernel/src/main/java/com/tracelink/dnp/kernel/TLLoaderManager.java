@@ -3,7 +3,6 @@ package com.tracelink.dnp.kernel;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.deploy.DeploymentData;
 import com.tracelink.dnp.utils.functional.Try;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.IsolatingClassLoader;
 import org.apache.commons.lang3.StringUtils;
 
@@ -19,10 +18,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 
 public class TLLoaderManager {
     public static class ClassLoaderHolder {
@@ -124,34 +120,11 @@ public class TLLoaderManager {
     }
 
     static URLClassLoader getCurrentClassLoader(ContextLogger logger) {
-        ClassLoader cl = Thread.currentThread().getContextClassLoader();
-
-        if (!(cl instanceof URLClassLoader)) {
-            // Use a thread from the IO pool to get the context classloader
-            logger.warn("Invalid class loader [{}], trying IO thread classloader", cl);
-            Try.run(() -> Thread.sleep(100));
-            CountDownLatch countDownLatch = new CountDownLatch(1);
-            AtomicReference<ClassLoader> clReference = new AtomicReference<>();
-            Schedulers.computation().scheduleDirect(() -> {
-                clReference.set(Thread.currentThread().getContextClassLoader());
-                countDownLatch.countDown();
-            });
-            boolean await = Try.of(() -> countDownLatch.await(30, TimeUnit.SECONDS))
-                    .getOrElseGet(ex -> false);
-            if (!await) {
-                throw new IllegalStateException("Unable to obtain context classloader within 30 seconds");
-            }
-            cl = clReference.get();
-        }
-
-        if (!(cl instanceof URLClassLoader)) {
-            logger.warn("Invalid class loader [{}], creating direct", cl);
-            URL url = Try.of(() -> Path.of("com.tracelink.dnp.sdk.TLLauncher").toAbsolutePath().toUri().toURL())
-                    .getOrElseGet(ex -> null);
-            cl = new URLClassLoader(new URL[] { url });
-        }
-
-        URLClassLoader urlClassLoader = (URLClassLoader) cl;
+        URL url = Try.of(() -> Path.of("/usr/src/app/config").toUri().toURL())
+                .recoverWith(ex -> Try.of(() ->
+                        Path.of("com.tracelink.dnp.sdk.TLLauncher").toAbsolutePath().toUri().toURL()))
+                .getOrElseGet(ex -> null);
+        URLClassLoader urlClassLoader = new URLClassLoader(new URL[] { url });
         logger.info("Created class loader with URLs {}", Arrays.toString(urlClassLoader.getURLs()));
 
         return urlClassLoader;

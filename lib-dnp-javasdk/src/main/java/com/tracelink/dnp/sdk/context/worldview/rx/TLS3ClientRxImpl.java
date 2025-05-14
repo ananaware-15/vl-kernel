@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.ID;
+import static java.util.Objects.isNull;
 
 /**
  * This class is a implementation of TLS3ClientRx interface
@@ -124,6 +125,9 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
 
                     fileAttachment.setVersion(version);
                     fileAttachment.setUploadedDateTime(uploadedDateTime);
+                    if (isNull(uploadedByUser)) {
+                        return Single.error(new BadRequestException("uploadedByUser cannot be null"));
+                    }
                     fileAttachment.setUploadedByUser(uploadedByUser);
                     fileAttachment.setPriorVersions(new ArrayList<>());
 

@@ -641,13 +641,18 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         getContextLogger().info("batchWrite : updatedSaveJsonsListSingle");
         Single<List<String>> updatedSaveJsonsListSingle = Observable.fromIterable(saveJsonsList)
                 .flatMapSingle(saveJson -> {
+                    getContextLogger().info("batchWrite : saveJson {}", saveJson);
                     AtomicReference<String> saveJsonAtomic = new AtomicReference<>(saveJson);
+                    getContextLogger().info("batchWrite : saveJsonAtomic {}", saveJsonAtomic);
                     return SchemaUtils.getAttachmentsMap(
                             getSolutionId(), saveJsonAtomic, tlrotSchemaInfoCache,
                             getContextLogger(), tlCustomizationCache
                     ).doOnSuccess(fileAttachmentsPair -> {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
-                    }).map(fileAttachmentsPair -> saveJsonAtomic.get());
+                    }).map(fileAttachmentsPair -> {
+                        getContextLogger().info("batchWrite : saveJsonAtomic {}", saveJsonAtomic.get());
+                        return saveJsonAtomic.get();
+                    });
                 }).toList();
 
         return Single.zip(updatedCreateJsonsListSingle, updatedUpdateJsonsListSingle, updatedSaveJsonsListSingle,

@@ -19,6 +19,7 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
+import org.jetbrains.annotations.TestOnly;
 
 import java.util.List;
 import java.util.Map;
@@ -40,10 +41,13 @@ public class MPFRedisClient {
     private static final long ASSIGNED_PARTITION_LOCK_THREAD_ID = 1L;
 
     private static TLRedisClient redisClient;
-    private static final MPFRedisClient INSTANCE = new MPFRedisClient();
+    private static MPFRedisClient INSTANCE = new MPFRedisClient();
     private ContextLogger logger;
     private Vertx vertx;
     private final AtomicBoolean usingDedicatedClient = new AtomicBoolean(false);
+
+    private MPFRedisClient() {
+    }
 
     /**
      * Get the singleton instance.
@@ -52,6 +56,16 @@ public class MPFRedisClient {
      */
     public static MPFRedisClient getInstance() {
         return INSTANCE;
+    }
+
+    /**
+     * Set the MPFRedisClient singleton instance.  Only for use during tests.
+     *
+     * @param instance - Global MPFRedisClient instance override
+     */
+    @TestOnly
+    public static void setInstance(MPFRedisClient instance) {
+        INSTANCE = instance;
     }
 
     /**

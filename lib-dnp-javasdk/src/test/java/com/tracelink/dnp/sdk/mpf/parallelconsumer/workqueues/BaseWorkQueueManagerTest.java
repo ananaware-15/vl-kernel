@@ -66,7 +66,7 @@ import static org.powermock.api.mockito.PowerMockito.verifyPrivate;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({BaseWorkQueueManager.class, MPFConfigRetriever.class, MPFRedisClient.class, MessageUtils.class})
+@PrepareForTest({BaseWorkQueueManager.class, MessageUtils.class})
 public class BaseWorkQueueManagerTest {
 
     public static final String TOPIC_NAME = "work-queue.topic";
@@ -111,16 +111,14 @@ public class BaseWorkQueueManagerTest {
 
         mpfConfigRetriever = mock(MPFConfigRetriever.class);
         when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(true);
-        mockStatic(MPFConfigRetriever.class);
-        when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
+        MPFConfigRetriever.setInstance(mpfConfigRetriever);
 
         mpfRedisClient = mock(MPFRedisClient.class);
         when(mpfRedisClient.acquireAssignedPartitionLock(any(TopicPartition.class), anyString(), anyLong()))
                 .thenReturn(Single.just(true));
         when(mpfRedisClient.releaseAssignedPartitionLock(any(TopicPartition.class), anyString()))
                 .thenReturn(Completable.complete());
-        mockStatic(MPFRedisClient.class);
-        when(MPFRedisClient.getInstance()).thenReturn(mpfRedisClient);
+        MPFRedisClient.setInstance(mpfRedisClient);
 
         parallelConsumerConfig = new ParallelConsumer()
                 .withWorkQueuePollingDelayMs(500)

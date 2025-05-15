@@ -430,14 +430,20 @@ public class ProcessChainUtils {
                     }
 
                 }
-                map.put(action, modifiedJson);
+
                 if (action.equals(TLDBOperations.UPDATE)) {
+                    map.put(action, modifiedJson);
                     jsonMap.computeIfAbsent(FactGenerator.Action.UPDATE, k -> new ArrayList<>())
                             .addAll(modifiedJson);
                 } else if (action.equals(TLDBOperations.CREATE)) {
+                    map.put(action, modifiedJson);
                     jsonMap.computeIfAbsent(FactGenerator.Action.CREATE, k -> new ArrayList<>())
                             .addAll(modifiedJson);
                 } else if (action.equals(TLDBOperations.SAVE)) {
+                    map.computeIfAbsent(action, k -> new ArrayList<>())
+                            .addAll(modifiedJsonSaveCreate);
+                    map.computeIfAbsent(action, k -> new ArrayList<>())
+                            .addAll(modifiedJsonSaveUpdate);
                     contextLogger.info("ProcessChainUtils: modifiedJsonSaveCreate {}", modifiedJsonSaveCreate);
                     jsonMap.computeIfAbsent(FactGenerator.Action.CREATE, k -> new ArrayList<>())
                             .addAll(modifiedJsonSaveCreate);

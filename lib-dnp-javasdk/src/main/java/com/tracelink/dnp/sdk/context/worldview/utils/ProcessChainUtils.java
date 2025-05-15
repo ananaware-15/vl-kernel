@@ -367,14 +367,15 @@ public class ProcessChainUtils {
      * @param dbRx - TLDBDelegator to interact with db
      * @param readContextPack - readContext
      * @param idExists - list of id's exist in db
+     *@return WriteBatchImpl
      */
-    public static void injectIdAndOwnerIdToBatch(WriteBatch batch, String ownerId,
+    public static WriteBatchImpl injectIdAndOwnerIdToBatch(WriteBatch batch, String ownerId,
                                                            ContextLogger contextLogger, TLDBDelegator dbRx,
                                                            TLDBDelegator.ReadContextPack readContextPack,
                                                            Set<String> idExists) {
         contextLogger.info("ProcessChainUtils: "
                 + "injectIdAndOwnerIdToBatch new method to segregate save into create and update");
-        Try.of(() -> {
+        return Try.of(() -> {
             WriteBatchImpl tldbWriteBatch = (WriteBatchImpl) batch;
             Map<TLDBOperations, List<String>> map = tldbWriteBatch.getTLDBOperationsJsonMap();
             contextLogger.info("ProcessChainUtils: map {}", map);
@@ -421,12 +422,21 @@ public class ProcessChainUtils {
                                 }).ignoreElement();
                     }
                 }
-                contextLogger.info("ProcessChainUtils: modifiedJsonSaveCreate {}", modifiedJsonSaveCreate);
-                jsonMap.computeIfAbsent(FactGenerator.Action.CREATE, k -> new ArrayList<>())
-                        .addAll(modifiedJsonSaveCreate);
-                contextLogger.info("ProcessChainUtils: modifiedJsonSaveUpdate {}", modifiedJsonSaveUpdate);
-                jsonMap.computeIfAbsent(FactGenerator.Action.UPDATE, k -> new ArrayList<>())
-                        .addAll(modifiedJsonSaveUpdate);
+                map.put(action, modifiedJson);
+                if (action.equals(TLDBOperations.UPDATE)) {
+                    jsonMap.computeIfAbsent(FactGenerator.Action.UPDATE, k -> new ArrayList<>())
+                            .addAll(modifiedJsonSaveUpdate);
+                } else if (action.equals(TLDBOperations.CREATE)) {
+                    jsonMap.computeIfAbsent(FactGenerator.Action.CREATE, k -> new ArrayList<>())
+                            .addAll(modifiedJsonSaveCreate);
+                } else if (action.equals(TLDBOperations.SAVE)) {
+                    contextLogger.info("ProcessChainUtils: modifiedJsonSaveCreate {}", modifiedJsonSaveCreate);
+                    jsonMap.computeIfAbsent(FactGenerator.Action.CREATE, k -> new ArrayList<>())
+                            .addAll(modifiedJsonSaveCreate);
+                    contextLogger.info("ProcessChainUtils: modifiedJsonSaveUpdate {}", modifiedJsonSaveUpdate);
+                    jsonMap.computeIfAbsent(FactGenerator.Action.UPDATE, k -> new ArrayList<>())
+                            .addAll(modifiedJsonSaveUpdate);
+                }
 
             }
             return tldbWriteBatch;

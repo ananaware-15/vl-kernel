@@ -588,7 +588,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         getContextLogger().info("TLDBClientRxImpl: batchWrite batch {}",
                 ((WriteBatchImpl)batch).getTLDBOperationsJsonMap().get(TLDBOperations.SAVE));
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
-                packContext.getContextLogger());
+                packContext.getContextLogger(),dbRx,genNewReadContextPack(), idExists);
 
         getContextLogger().info("TLDBClientRxImpl: batchWrite tldbWriteBatch tldbOperationsJsonMap {}",
                 tldbWriteBatch.getTLDBOperationsJsonMap().get(TLDBOperations.SAVE));
@@ -665,8 +665,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     if (!saveJsonsList.isEmpty()) {
                         updatedTldbWriteBatch.save(updatedSaveJsonsList, newWriteOptions);
                     }
-                    ProcessChainUtils.injectIdAndOwnerIdToBatch(updatedTldbWriteBatch, packContext.getOwnerId(),
-                            packContext.getContextLogger(), dbRx, genNewReadContextPack(), idExists);
+                    /*ProcessChainUtils.injectIdAndOwnerIdToBatch(updatedTldbWriteBatch, packContext.getOwnerId(),
+                            packContext.getContextLogger(), dbRx, genNewReadContextPack(), idExists);*/
                     if (tldbWriteBatch.getJsonMap().containsKey(FactGenerator.Action.DELETE)
                             && !tldbWriteBatch.getJsonMap().get(FactGenerator.Action.DELETE).isEmpty()) {
                         updatedTldbWriteBatch.delete(tldbWriteBatch.getJsonMap()
@@ -700,7 +700,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         List<String> modifiedSaveCreateJsons = new ArrayList<>();
         List<String> modifiedSaveUpdateJsons = new ArrayList<>();
         List<String> modifiedJsons = tldbWriteBatch.getTLDBOperationsJsonMap().get(TLDBOperations.SAVE);
-
+        dnpContext.log().info("batchWriteInternal: modifiedJsons {}", modifiedJsons);
         for (JsonNode jsonNode : convertToJsonNode(modifiedJsons)) {
             String id = JsonUtils.toJsonString(jsonNode.get(com.tracelink.wv.utils.common.util.json.JsonAttributes.ID));
             if (id != null) {

@@ -682,6 +682,17 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void pauseForSqsProcessingErrorTest() {
+        when(mockPipeline.pauseAllConsumers(any(TLMessagePipeline.PauseType.class)))
+                .thenReturn(Completable.error(new IllegalStateException("Partition was revoked")));
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName()).blockingAwait();
+        tlMessagePipelineManager.pausePipelinesForSqsProcessing().test()
+                .assertError(IllegalStateException.class);
+        verify(mockPipeline, times(1)).pauseAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertTrue(tlMessagePipelineManager.isPausedForSqsProcessing());
+    }
+
+    @Test
     public void pauseForSqsProcessingConfigChangeTest() {
         tlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName()).delay(10, TimeUnit.SECONDS).blockingAwait();
         tlMessagePipelineManager.pollSqs();

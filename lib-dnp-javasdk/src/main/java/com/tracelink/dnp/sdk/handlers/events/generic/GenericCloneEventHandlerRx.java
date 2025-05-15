@@ -154,11 +154,11 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         String cloneAction = Optional.ofNullable(fieldProperties.getCloneAction()).orElse("DO_NOT_CLONE");
         switch (fieldType) {
             case "rftGroup":
-                var clonedGroup = cloneGroup(fieldName, cloneAction, rftExtField, localSourceObj, localClonedObject);
+                var clonedGroup = cloneGroup(fieldName, cloneAction, rftExtField, parentSourceObj, localClonedObject);
                 clonedGroup.ifPresent(grp -> targetCloneObject.put(fieldName, grp));
                 break;
             case "rftCollection":
-                var clonedCollection = cloneCollection(fieldName, cloneAction, rftExtField, localSourceObj, localClonedObject);
+                var clonedCollection = cloneCollection(fieldName, cloneAction, rftExtField, (JsonArray) value, localClonedObject);
                 clonedCollection.ifPresent(collection -> targetCloneObject.put(fieldName, collection));
                 break;
             default:
@@ -216,7 +216,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
     }
 
     private Optional<JsonArray> cloneCollection(String collectionName, String cloneAction, RFTExtField rftExtField,
-                                 JsonObject localSourceObj, Object clonedParentObject) {
+                                 JsonArray localSourceObj, Object clonedParentObject) {
         //TODO handle case where collection is of group/typeDef
         if (StringUtils.equals(cloneAction, "DO_NOT_CLONE")) {
             return Optional.of(new JsonArray());
@@ -225,7 +225,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         // TODO possibly LIST, SET and TABLE/MAP.. not sure
 
         if ("LIST".equals(visualization)) {
-            JsonArray collectionSourceObject = localSourceObj.getJsonArray(collectionName);
+            //JsonArray collectionSourceObject = localSourceObj.getJsonArray(collectionName);
             List<JsonObject> targetCollection = new ArrayList<>();
             var collectionSchema = rftExtField.getFields().values().stream().findFirst();
             if (collectionSchema.isEmpty()) {
@@ -234,19 +234,21 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
 
             var collection = collectionSchema.get();
             if (StringUtils.equals(collection.getTlFieldType().getFieldType(), "rftGroup")) {
-                List<Map<String, Object>> listOfSourceObjCollection = collectionSourceObject.getList();
+                List<Map<String, Object>> listOfSourceObjCollection = localSourceObj.getList();
                 var collectionSize = listOfSourceObjCollection.size();
                 for (int i = 0; i < collectionSize; i++) {
                     Map<String, Object> sourceObjectItem = listOfSourceObjCollection.get(i);
                     var targetJsonObject = new JsonObject();
                     collection.getFields().forEach((itemName, itemField) -> {
-                        cloneForFieldType(JsonObject.of(sourceObjectItem), itemName, itemField, targetJsonObject);
+                        var parentObjectForLocal = new JsonObject();
+                        sourceObjectItem.forEach((key, value) -> parentObjectForLocal.put(key, value));
+                        cloneForFieldType(parentObjectForLocal, itemName, itemField, targetJsonObject);
                     });
                     targetCollection.add(targetJsonObject);
                 }
                 return Optional.of(new JsonArray(targetCollection));
             } else {
-                return Optional.of(collectionSourceObject);
+                return Optional.of(localSourceObj);
             }
         }
         return Optional.of(new JsonArray());

@@ -382,7 +382,7 @@ public class ProcessChainUtils {
             Map<FactGenerator.Action, List<String>> jsonMap = tldbWriteBatch.getJsonMap();
             contextLogger.info("ProcessChainUtils: jsonMap {}", jsonMap);
             for (TLDBOperations action : map.keySet()) {
-                if (!action.equals(TLDBOperations.SAVE)) {
+                if (action.equals(TLDBOperations.DELETE)) {
                     continue;
                 }
                 List<String> jsons = map.get(action);

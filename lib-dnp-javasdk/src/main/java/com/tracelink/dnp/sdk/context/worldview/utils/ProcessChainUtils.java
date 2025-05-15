@@ -404,14 +404,11 @@ public class ProcessChainUtils {
                     }
 
                     JsonNode idNode = jsonNode.get(JsonAttributes.ID);
-                    if (idNode == null) {
-                        String id = Guid.type1();
-                        objectNode.put(JsonAttributes.ID, id);
-                        modifiedJson.add(JsonUtils.toJsonString(objectNode));
-                    }
                     if (action == TLDBOperations.SAVE) {
                         contextLogger.info("ProcessChainUtils: inside save action for segregation");
                         if (idNode == null) {
+                            String id = Guid.type1();
+                            objectNode.put(JsonAttributes.ID, id);
                             modifiedJsonSaveCreate.add(JsonUtils.toJsonString(objectNode));
                         } else {
                             dbRx.getMany(List.of(JsonUtils.toJsonString(idNode)),
@@ -426,7 +423,12 @@ public class ProcessChainUtils {
                                     }).ignoreElement();
                         }
 
+                    } else if (idNode == null) {
+                        String id = Guid.type1();
+                        objectNode.put(JsonAttributes.ID, id);
+                        modifiedJson.add(JsonUtils.toJsonString(objectNode));
                     }
+
                 }
                 map.put(action, modifiedJson);
                 if (action.equals(TLDBOperations.UPDATE)) {

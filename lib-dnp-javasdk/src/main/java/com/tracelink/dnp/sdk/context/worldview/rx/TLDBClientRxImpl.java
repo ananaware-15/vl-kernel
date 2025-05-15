@@ -590,8 +590,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
                 packContext.getContextLogger(),dbRx,genNewReadContextPack(), idExists);
 
-        getContextLogger().info("TLDBClientRxImpl: batchWrite tldbWriteBatch tldbOperationsJsonMap {}",
-                tldbWriteBatch.getTLDBOperationsJsonMap().get(TLDBOperations.SAVE));
+        getContextLogger().info("TLDBClientRxImpl: batchWrite tldbWriteBatch jsonMap of factGenerator {}",
+                tldbWriteBatch.getJsonMap().get(FactGenerator.Action.CREATE));
 
         TLDBWriteBatchImpl tldbWriteBatchImpl = (TLDBWriteBatchImpl) tldbWriteBatch.toTLDBWriteBatch();
         TLDBWriteOptions existingWriteOptions = tldbWriteBatchImpl.getTldbWriteOptions();
@@ -697,24 +697,9 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         dnpContext.log().info(" batchWriteInternal:tldbWriteBatch:" + tldbWriteBatch.getJsonMap());
         dnpContext.log().info("Reached Batch Write with byworkflow set to {}", bypassWorkflow);
         //TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        List<String> modifiedSaveCreateJsons = new ArrayList<>();
-        List<String> modifiedSaveUpdateJsons = new ArrayList<>();
+
         List<String> modifiedJsons = tldbWriteBatch.getTLDBOperationsJsonMap().get(TLDBOperations.SAVE);
         dnpContext.log().info("batchWriteInternal: modifiedJsons {}", modifiedJsons);
-        for (JsonNode jsonNode : convertToJsonNode(modifiedJsons)) {
-            String id = JsonUtils.toJsonString(jsonNode.get(com.tracelink.wv.utils.common.util.json.JsonAttributes.ID));
-            if (id != null) {
-                dbRx.getMany(List.of(JsonUtils.toJsonString(id)),
-                                genNewReadContextPack()).map(ReadResult::documents)
-                        .doOnSuccess(entryList -> {
-                            if (!entryList.isEmpty()) {
-                                modifiedSaveUpdateJsons.add(JsonUtils.toJsonString(jsonNode));
-                            } else {
-                                modifiedSaveCreateJsons.add(JsonUtils.toJsonString(jsonNode));
-                            }
-                        });
-            }
-        }
 
         WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
                 new WorldviewWorkflowHelper.BulkOperationHelper(tldbWriteBatch.getJsonMap(), bypassWorkflow,

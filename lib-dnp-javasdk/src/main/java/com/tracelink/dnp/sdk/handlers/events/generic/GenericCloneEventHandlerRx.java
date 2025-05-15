@@ -1,8 +1,5 @@
 package com.tracelink.dnp.sdk.handlers.events.generic;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -10,11 +7,11 @@ import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils.DataObjectEventType;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import io.reactivex.Single;
-import io.vertx.core.json.Json;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -28,7 +25,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.EMPTY;
 
@@ -47,136 +43,118 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
     public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
 
         var wvClient = new WvClientRx(context, eventType);
-        Single<String> readSource = Try.ofNullable(event.get("id"))
+        var sourceObjId = event.get("id");
+        Single<String> readSource = Try.ofNullable(sourceObjId)
                 .mapException(ex -> new IllegalArgumentException("'id' missing"))
                 .map(Object::toString)
                 .toSingle()
                 .flatMap(id -> wvClient.read(id, schemaId))
                 .doOnError(ex -> logError(context, ex));
+
         var logger = context.log();
-        var schemaIdsAndSubTypes = List.of(Pair.of(schemaId, EMPTY));
+        //TODO consider subType schema
+        var schemaIdAndSubTypePair = Pair.of(schemaId, EMPTY);
         var solutionId = context.solution().id();
 
         var readSchemaJson = TLRedisClientRegistry.getProvider()
                 .getClient()
                 .flatMap(redisClient -> {
-                    if (StringUtils.isNotEmpty(solutionId)) {
-                        var redisKeys = schemaIdsAndSubTypes.stream()
-                                .map((schemaIdAndSubType) -> {
-                                    logger.debug("Redis genkey is {} :", genKey(solutionId, schemaIdAndSubType));
-                                    return genKey(solutionId, schemaIdAndSubType);
-                                })
-                                .distinct()
-                                .collect(Collectors.toList());
-                        return redisClient.rxGetMultiHashFieldValue("SMDM_ROT_SCHEMA_TABLE", redisKeys, logger)
-                                .map(rotSchemas -> Optional.ofNullable(rotSchemas.get(redisKeys.get(0)))
-                                        .orElse(EMPTY))// TODO handle not found case
-                                .onErrorResumeNext((throwable) -> {
-                                    logger.error("Error while connecting to Redis: {}", throwable.getMessage());
-                                    return Single.error(new RuntimeException("Error connecting to Redis: "
-                                            + throwable.getMessage(), throwable));
-                                });
-                    }
-                    return Single.just(EMPTY);
+                    var rotSchemaKey = genKey(solutionId, schemaIdAndSubTypePair);
+                    return redisClient.rxGetMultiHashFieldValue("SMDM_ROT_SCHEMA_TABLE", List.of(rotSchemaKey), logger)
+                            .map(rotSchemas -> Optional.ofNullable(rotSchemas.get(rotSchemaKey))
+                                    .orElseThrow(() -> new RuntimeException("ROT schema not found in redis for "
+                                            + rotSchemaKey)))
+                            .doOnError(ex -> {
+                                logger.error("Error while fetching ROT schema for " + rotSchemaKey, ex);
+                            });
                 });
 
         var pairSourceObjAndSchema = readSource
-                .flatMap(sourceObjectJson ->
-                    JsonObject.fromJson(sourceObjectJson)
-                            .toSingle()
-                            .flatMap(sourceObject ->
-                                    readSchemaJson
-                                            .map(this::parseROTSchema)
-                                            .map(schemaMap -> Pair.of(sourceObject, schemaMap))));
+                .flatMap(sourceObjectJson -> JsonObject.fromJson(sourceObjectJson)
+                        .toSingle()
+                        .flatMap(sourceObj -> readSchemaJson
+                                .flatMap(schemaJson -> Json.decodeValueRelaxed(schemaJson, ROTSchemaWrapper.class)
+                                        .toSingle()
+                                        .map(schema -> Pair.of(sourceObj, schema)))));
+
         var processing = pairSourceObjAndSchema
-                .map(pair -> cloneObject(context, pair.getValue(), pair.getKey()))
-                .flatMap(clonedObject -> {
-                    // TODO handle cloned object being empty
-                    String id = DnpUtils.uuid();
-                    return Single.just(clonedObject.get())
-                            .map(obj ->
-                                    new GenericTLObject().with("id", id)
-                                            .with("objectType", schemaId)
-                                            .with("schemaId", schemaId)
-                                            .with("schemaVersion", schemaVersion)
-                                            .with("data", obj))
-                            .map(obj -> EventUtils.appendSchemaVersionToEvent(obj, schemaVersion))
-                            .map(JsonObject::of)
-                            .flatMap(jsonObject -> wvClient.create(id, jsonObject.toString()))
-                            .map(objectId -> new GenericTLObject().with("id", objectId));
-                });
+                .flatMap(pair -> cloneObject(context, pair.getKey(), pair.getValue())
+                        .toSingle()
+                        .flatMap(clonedObject -> {
+                            String id = DnpUtils.uuid();
+                            var newObj = new GenericTLObject().with("id", id)
+                                    .with("objectType", schemaId)
+                                    .with("schemaId", schemaId)
+                                    .with("schemaVersion", schemaVersion)
+                                    .with("data", clonedObject);
+                            var objToSave =  EventUtils.appendSchemaVersionToEvent(newObj, schemaVersion);
+                            return Json.encode(objToSave)
+                                    .toSingle()
+                                    .flatMap(objString -> wvClient.create(id, objString))
+                                    .map(objectId -> new GenericTLObject().with("id", objectId));
+                        }));
 
         return processing.doOnError(ex -> logError(context, ex));
     }
 
-    private ROTSchemaWrapper parseROTSchema(String schemaJson) {
-        ObjectMapper objectMapper = new ObjectMapper();
-        ROTSchemaWrapper rotSchema;
-        objectMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
-        try {
-            rotSchema =  objectMapper.readValue(schemaJson, ROTSchemaWrapper.class);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException(e);
-        }
-        return rotSchema;
-    }
-
-    private Optional<GenericTLObject> cloneObject(DnpContextRx context,
-                                        ROTSchemaWrapper rotSchemaWrapper,
-                                        JsonObject sourceObject) {
+    private Try<GenericTLObject> cloneObject(DnpContextRx context,
+                                        JsonObject sourceObject, ROTSchemaWrapper rotSchemaWrapper) {
         ROTSchema rotSchema = rotSchemaWrapper.getSchema();
         if (sourceObject.containsKey("data")) {
-            var data = sourceObject.getJsonObject("data");
+            var sourceData = sourceObject.getJsonObject("data");
             JsonObject clonedObject = new JsonObject();
-            ROTFields fields = rotSchema.getROTFields();
-            fields.getData()
-                    .forEach((fieldName, rftExtField) ->
-                            cloneForFieldType(data, fieldName, rftExtField, clonedObject));
-            return Optional.of(Json.decodeValue(clonedObject.toString(), GenericTLObject.class));
+            ROTFields schemaFields = rotSchema.getROTFields();
+            schemaFields.getData()
+                    .forEach((fieldName, fieldSchema) ->
+                            cloneForFieldType(context, sourceData, fieldName, fieldSchema, clonedObject));
+            return Json.convertValue(clonedObject, GenericTLObject.class);
         }
-        return Optional.empty();
+        return Try.failure(new IllegalStateException("Data field not found in source object"));
     }
 
-    private void cloneForFieldType(
-            JsonObject parentSourceObj, String fieldName, RFTExtField rftExtField, JsonObject targetCloneObject) {
+    private void cloneForFieldType(DnpContextRx context, JsonObject parentSourceObj,
+                                   String fieldName, RFTExtField fieldSchema, JsonObject targetCloneObject) {
 
-        var tlFieldType = rftExtField.getTlFieldType();
+        var tlFieldType = fieldSchema.getTlFieldType();
         var fieldType = tlFieldType.getFieldType();
         var fieldProperties = tlFieldType.getFtProperties();
         if (!parentSourceObj.containsKey(fieldName)) {
-            return; // TODO check if need to return JSONObject, JsonArray etc
+            // as source object do not have this field, doesn't make sense to add default value in clone
+            // checkApplyDefaultValue(fieldName, fieldType, targetCloneObject, getFieldTypeJson(fieldSchema));
+            return;
         }
 
-        System.out.println("Processing field: " + fieldName);
-        Object value = parentSourceObj.getValue(fieldName);
-        var localSourceObj = new JsonObject().put(fieldName, value);
-        JsonObject localClonedObject = new JsonObject();
-        String cloneAction = Optional.ofNullable(fieldProperties.getCloneAction()).orElse("DO_NOT_CLONE");
+        context.log().info("Processing field: {}, type: {}", fieldName, fieldType);
+        Object currentSourceObj = parentSourceObj.getValue(fieldName);
+        String cloneAction = Optional.ofNullable(fieldProperties.getCloneAction())
+                .orElse("DO_NOT_CLONE");
+
         switch (fieldType) {
             case "rftGroup":
-                var clonedGroup = cloneGroup(fieldName, cloneAction, rftExtField, parentSourceObj, localClonedObject);
+                var clonedGroup = cloneGroup(context, fieldName, cloneAction, fieldSchema, parentSourceObj);
                 clonedGroup.ifPresent(grp -> targetCloneObject.put(fieldName, grp));
                 break;
             case "rftCollection":
-                var clonedCollection = cloneCollection(fieldName, cloneAction, rftExtField, (JsonArray) value, localClonedObject);
+                var clonedCollection = cloneCollection(context, cloneAction, fieldSchema, (JsonArray) currentSourceObj);
                 clonedCollection.ifPresent(collection -> targetCloneObject.put(fieldName, collection));
                 break;
             default:
-                cloneFieldForAction(localSourceObj, fieldName, fieldType,
-                        rftExtField, cloneAction, targetCloneObject);
+                cloneFieldForAction(context, fieldName, cloneAction, fieldSchema,
+                        fieldType, parentSourceObj, targetCloneObject);
                 break;
         }
-        System.out.println("Success Processing field: " + fieldName);
-        // targetCloneObject.put(fieldName, localClonedObject);
+        context.log().info("Success in processing field: {}, type: {}", fieldName, fieldType);
     }
 
-    private static void cloneFieldForAction(JsonObject sourceObject, String fieldName, String fieldType,
-                                            RFTExtField rftExtField, String cloneAction, JsonObject localClonedObject) {
-        var fieldTypeJson = JsonObject.mapFrom(rftExtField.getTlFieldType().getFtProperties())
-                .orElse(new JsonObject());
+    private void cloneFieldForAction(DnpContextRx context,
+                                     String fieldName, String cloneAction, RFTExtField fieldSchema,
+                                     String fieldType, JsonObject sourceObject, JsonObject localClonedObject) {
+        var fieldTypeJson = getFieldTypeJson(fieldSchema);
         switch (cloneAction) {
             case "CLONE":
-                cloneField(sourceObject, localClonedObject, fieldName);
+                if (sourceObject.containsKey(fieldName)) {
+                    localClonedObject.put(fieldName, sourceObject.getValue(fieldName));
+                }
                 break;
             case "USER_INPUT":
                 break;
@@ -185,20 +163,25 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
             case "DO_NOT_CLONE":
             default:
                 // Apply default value if defined
-                SchemaUtils.getDefaultValue(fieldType, fieldTypeJson)
-                        .ifPresent(defaultValue -> localClonedObject.put(fieldName, defaultValue));
+                checkApplyDefaultValue(fieldName, fieldType, localClonedObject, fieldTypeJson);
                 break;
         }
     }
 
-    private static void cloneField(JsonObject source, JsonObject target, String fieldName) {
-        if (source.containsKey(fieldName)) {
-            target.put(fieldName, source.getValue(fieldName));
-        }
+    private static JsonObject getFieldTypeJson(RFTExtField fieldSchema) {
+        return JsonObject.mapFrom(fieldSchema.getTlFieldType().getFtProperties())
+                .orElse(new JsonObject());
     }
 
-    private Optional<JsonObject> cloneGroup(String groupName, String cloneAction, RFTExtField rftExtField,
-                            Object localSourceObj, Object clonedParentObject) {
+    private void checkApplyDefaultValue(String fieldName, String fieldType,
+                                               JsonObject localClonedObject, JsonObject fieldTypeJson) {
+        SchemaUtils.getDefaultValue(fieldType, fieldTypeJson)
+                .ifPresent(defaultValue -> localClonedObject.put(fieldName, defaultValue));
+    }
+
+    private Optional<JsonObject> cloneGroup(DnpContextRx context, String groupName,
+                                            String cloneAction, RFTExtField rftExtField, Object localSourceObj) {
+
         if (StringUtils.equals(cloneAction, "DO_NOT_CLONE")) {
             return Optional.empty();
         }
@@ -207,17 +190,13 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         var targetGroup = new JsonObject();
         var fieldsMap = rftExtField.getFields();
         fieldsMap.forEach((fieldName, field) -> {
-            cloneForFieldType(value, fieldName, field, targetGroup);
+            cloneForFieldType(context, value, fieldName, field, targetGroup);
         });
-
-        //TODO need recursive operation to clone fields of group(could be collections or simple fields or groups again)
-        // ((JsonObject) clonedParentObject).put(groupName, targetGroup);
         return Optional.of(targetGroup);
     }
 
-    private Optional<JsonArray> cloneCollection(String collectionName, String cloneAction, RFTExtField rftExtField,
-                                 JsonArray localSourceObj, Object clonedParentObject) {
-        //TODO handle case where collection is of group/typeDef
+    private Optional<JsonArray> cloneCollection(DnpContextRx context, String cloneAction,
+                                                RFTExtField rftExtField, JsonArray localSourceObj) {
         if (StringUtils.equals(cloneAction, "DO_NOT_CLONE")) {
             return Optional.of(new JsonArray());
         }
@@ -225,7 +204,6 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         // TODO possibly LIST, SET and TABLE/MAP.. not sure
 
         if ("LIST".equals(visualization)) {
-            //JsonArray collectionSourceObject = localSourceObj.getJsonArray(collectionName);
             List<JsonObject> targetCollection = new ArrayList<>();
             var collectionSchema = rftExtField.getFields().values().stream().findFirst();
             if (collectionSchema.isEmpty()) {
@@ -242,7 +220,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                     collection.getFields().forEach((itemName, itemField) -> {
                         var parentObjectForLocal = new JsonObject();
                         sourceObjectItem.forEach((key, value) -> parentObjectForLocal.put(key, value));
-                        cloneForFieldType(parentObjectForLocal, itemName, itemField, targetJsonObject);
+                        cloneForFieldType(context, parentObjectForLocal, itemName, itemField, targetJsonObject);
                     });
                     targetCollection.add(targetJsonObject);
                 }
@@ -252,6 +230,25 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
             }
         }
         return Optional.of(new JsonArray());
+    }
+
+    // TODO to be moved/used from wv-utils
+    private String genKey(String solutionId, Pair<String, String> schemaIdAndSubType) {
+        return genKey(solutionId, (String)schemaIdAndSubType.getLeft(), (String)schemaIdAndSubType.getRight());
+    }
+
+    private String genKey(String solutionId, String schemaId, String subType) {
+        String owningAppName = schemaId.split(":")[0];
+        return StringUtils.isEmpty(subType) ? genBaseSchemaKey(schemaId) :
+                genSubTypeSchemaKey(solutionId, owningAppName, subType);
+    }
+
+    private String genBaseSchemaKey(String schemaId) {
+        return schemaId;
+    }
+
+    private String genSubTypeSchemaKey(String solutionId, String owningAppName, String subType) {
+        return solutionId + "::" + owningAppName + ":" + subType;
     }
 
     private static class AdditionalInput {
@@ -281,25 +278,6 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         } catch (Exception e) {
             throw new IllegalArgumentException("Failed to parse additionalInput", e);
         }
-    }
-
-    // TODO to be moved/used from wv-utils
-    private String genKey(String solutionId, Pair<String, String> schemaIdAndSubType) {
-        return genKey(solutionId, (String)schemaIdAndSubType.getLeft(), (String)schemaIdAndSubType.getRight());
-    }
-
-    private String genKey(String solutionId, String schemaId, String subType) {
-        String owningAppName = schemaId.split(":")[0];
-        return StringUtils.isEmpty(subType) ? genBaseSchemaKey(schemaId) :
-                genSubTypeSchemaKey(solutionId, owningAppName, subType);
-    }
-
-    private String genBaseSchemaKey(String schemaId) {
-        return schemaId;
-    }
-
-    private String genSubTypeSchemaKey(String solutionId, String owningAppName, String subType) {
-        return solutionId + "::" + owningAppName + ":" + subType;
     }
 
 }

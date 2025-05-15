@@ -616,6 +616,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         combinedJsonsList.addAll(updateJsonsList);
         combinedJsonsList.addAll(saveJsonsList);
         Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
+        getContextLogger().info("batchWrite : updatedCreateJsonsListSingle");
         Single<List<String>> updatedCreateJsonsListSingle = Observable.fromIterable(createJsonsList)
                 .flatMapSingle(createJson -> {
                     AtomicReference<String> createJsonAtomic = new AtomicReference<>(createJson);
@@ -626,7 +627,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                     }).map(fileAttachmentsPair -> createJsonAtomic.get());
                 }).toList();
-
+        getContextLogger().info("batchWrite : updatedUpdateJsonsListSingle");
         Single<List<String>> updatedUpdateJsonsListSingle = Observable.fromIterable(updateJsonsList)
                 .flatMapSingle(updateJson -> {
                     AtomicReference<String> updateJsonAtomic = new AtomicReference<>(updateJson);
@@ -637,7 +638,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                     }).map(fileAttachmentsPair -> updateJsonAtomic.get());
                 }).toList();
-
+        getContextLogger().info("batchWrite : updatedSaveJsonsListSingle");
         Single<List<String>> updatedSaveJsonsListSingle = Observable.fromIterable(saveJsonsList)
                 .flatMapSingle(saveJson -> {
                     AtomicReference<String> saveJsonAtomic = new AtomicReference<>(saveJson);

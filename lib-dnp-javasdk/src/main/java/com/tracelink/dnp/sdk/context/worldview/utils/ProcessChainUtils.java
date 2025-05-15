@@ -411,16 +411,21 @@ public class ProcessChainUtils {
                     }
                     if (action == TLDBOperations.SAVE) {
                         contextLogger.info("ProcessChainUtils: inside save action for segregation");
-                        dbRx.getMany(List.of(JsonUtils.toJsonString(idNode)),
-                                        readContextPack).map(ReadResult::documents)
-                                .doOnSuccess(entryList -> {
-                                    if (!entryList.isEmpty()) {
-                                        idExists.add(JsonUtils.toJsonString(idNode));
-                                        modifiedJsonSaveUpdate.add(JsonUtils.toJsonString(objectNode));
-                                    } else {
-                                        modifiedJsonSaveCreate.add(JsonUtils.toJsonString(objectNode));
-                                    }
-                                }).ignoreElement();
+                        if (idNode == null) {
+                            modifiedJsonSaveCreate.add(JsonUtils.toJsonString(objectNode));
+                        } else {
+                            dbRx.getMany(List.of(JsonUtils.toJsonString(idNode)),
+                                            readContextPack).map(ReadResult::documents)
+                                    .doOnSuccess(entryList -> {
+                                        if (!entryList.isEmpty()) {
+                                            idExists.add(JsonUtils.toJsonString(idNode));
+                                            modifiedJsonSaveUpdate.add(JsonUtils.toJsonString(objectNode));
+                                        } else {
+                                            modifiedJsonSaveCreate.add(JsonUtils.toJsonString(objectNode));
+                                        }
+                                    }).ignoreElement();
+                        }
+
                     }
                 }
                 map.put(action, modifiedJson);

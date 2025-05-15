@@ -408,7 +408,8 @@ public class ProcessChainUtils {
                         String id = Guid.type1();
                         objectNode.put(JsonAttributes.ID, id);
                         modifiedJson.add(JsonUtils.toJsonString(objectNode));
-                    } else {
+                    }
+                    if (action == TLDBOperations.SAVE) {
                         contextLogger.info("ProcessChainUtils: inside save action for segregation");
                         dbRx.getMany(List.of(JsonUtils.toJsonString(idNode)),
                                         readContextPack).map(ReadResult::documents)
@@ -425,10 +426,10 @@ public class ProcessChainUtils {
                 map.put(action, modifiedJson);
                 if (action.equals(TLDBOperations.UPDATE)) {
                     jsonMap.computeIfAbsent(FactGenerator.Action.UPDATE, k -> new ArrayList<>())
-                            .addAll(modifiedJsonSaveUpdate);
+                            .addAll(modifiedJson);
                 } else if (action.equals(TLDBOperations.CREATE)) {
                     jsonMap.computeIfAbsent(FactGenerator.Action.CREATE, k -> new ArrayList<>())
-                            .addAll(modifiedJsonSaveCreate);
+                            .addAll(modifiedJson);
                 } else if (action.equals(TLDBOperations.SAVE)) {
                     contextLogger.info("ProcessChainUtils: modifiedJsonSaveCreate {}", modifiedJsonSaveCreate);
                     jsonMap.computeIfAbsent(FactGenerator.Action.CREATE, k -> new ArrayList<>())

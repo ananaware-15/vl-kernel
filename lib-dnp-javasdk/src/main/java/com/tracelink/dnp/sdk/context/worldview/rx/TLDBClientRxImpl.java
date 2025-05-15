@@ -656,6 +656,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     getContextLogger().info("batchWrite:updatedUpdateJsonsList:" + updatedUpdateJsonsList);
 
                     WriteBatchImpl updatedTldbWriteBatch = new WriteBatchImpl(getContextLogger());
+
                     if (!updateJsonsList.isEmpty()) {
                         updatedTldbWriteBatch.update(updatedUpdateJsonsList, newWriteOptions);
                     }
@@ -663,8 +664,23 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         updatedTldbWriteBatch.create(updatedCreateJsonsList, newWriteOptions);
                     }
                     if (!saveJsonsList.isEmpty()) {
-                        updatedTldbWriteBatch.save(updatedSaveJsonsList, newWriteOptions);
+                        List<JsonNode> jsonNodes = convertToJsonNode(saveJsonsList);
+                        List<String> modifiedSaveCreateJsons = new ArrayList<>();
+                        List<String> modifiedSaveUpdateJsons = new ArrayList<>();
+                        for (JsonNode jsonNode : jsonNodes) {
+                            JsonNode idNode = jsonNode.get(com.tracelink.wv.utils.common.util.json.JsonAttributes.ID);
+                            String id = JsonUtils.toJsonString(idNode);
+                            if (idExists.contains(id)) {
+                                modifiedSaveUpdateJsons.add(JsonUtils.toJsonString(jsonNode));
+                            } else {
+                                modifiedSaveCreateJsons.add(JsonUtils.toJsonString(jsonNode));
+                            }
+                        }
+                        updatedTldbWriteBatch.save(modifiedSaveUpdateJsons, newWriteOptions);
+                        updatedTldbWriteBatch.saveCreate(modifiedSaveCreateJsons,newWriteOptions);
                     }
+
+
                     /*ProcessChainUtils.injectIdAndOwnerIdToBatch(updatedTldbWriteBatch, packContext.getOwnerId(),
                             packContext.getContextLogger(), dbRx, genNewReadContextPack(), idExists);*/
                     if (tldbWriteBatch.getJsonMap().containsKey(FactGenerator.Action.DELETE)

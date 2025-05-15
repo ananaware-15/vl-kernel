@@ -148,6 +148,19 @@ public class WriteBatchImpl implements WriteBatch {
                 .map(wvBatch -> this);
     }
 
+    /**
+     * save create
+     * @param list - list of Jsons
+     * @param writeOptions - write Options
+     * @return Try WriteBatch - returns writeBatch
+     */
+    public Try<WriteBatch> saveCreate(List<String> list,WriteOptions writeOptions) {
+        addToBatchJsonMap(FactGenerator.Action.UPDATE, list);
+        addToBatchTLDBOperationsJsonMap(TLDBOperations.CREATE, list);
+        return batch.save(list, toTLDBWriteOptions(writeOptions))
+                .map(wvBatch -> this);
+    }
+
     @Override
     public Try<WriteBatch> delete(String key) {
         return delete(Lists.newArrayList(key), DEFAULT_WV_OPTION);

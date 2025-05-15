@@ -933,7 +933,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void resumeWithSeekMultiplePartitionsTest() {
+    public void resumeWithSeekMultiplePartitionsTest() throws Exception {
         io.vertx.kafka.client.common.TopicPartition topicPartition1 = new io.vertx.kafka.client.common.TopicPartition(TOPIC, PARTITION);
         long startingOffset1 = 3L;
         KafkaConsumerRecords<String, String> mockRecords1 = getMockKafkaConsumerRecords(new PartitionGroupConfiguration(),
@@ -991,6 +991,10 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         assertFalse(skipped.contains(topicPartition1));
         assertTrue(skipped.contains(topicPartition2));
         assertFalse(skipped.contains(topicPartition3));
+
+        Whitebox.invokeMethod(spiedMpfKafkaConsumer, "revokePartitions", Set.of(topicPartition2));
+        skipped = Whitebox.getInternalState(spiedMpfKafkaConsumer, "skippedMessages", MPFKafkaConsumer.class);
+        assertFalse(skipped.contains(topicPartition2));
     }
 
     @Test

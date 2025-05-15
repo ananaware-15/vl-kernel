@@ -332,6 +332,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 contextLogger.info("Revoking {} for consumer {}", topicPartition.toString(), consumerClientId);
                 assignedPartitions.get(topicPartition.getTopic()).remove(topicPartition.getPartition());
             }
+            skippedMessages.remove(topicPartition);
         });
     }
 

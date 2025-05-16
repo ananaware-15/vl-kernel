@@ -416,6 +416,8 @@ public class ProcessChainUtils {
                                             readContextPack).map(ReadResult::documents)
                                     .doOnSuccess(entryList -> {
                                         if (!entryList.isEmpty()) {
+                                            contextLogger.info("modifiedJsonSave Update : {}",
+                                                    JsonUtils.toJsonString(objectNode));
                                             idExists.add(JsonUtils.toJsonString(idNode));
                                             modifiedJsonSaveUpdate.add(JsonUtils.toJsonString(objectNode));
                                         } else {

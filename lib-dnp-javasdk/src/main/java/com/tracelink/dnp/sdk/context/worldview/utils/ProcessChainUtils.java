@@ -410,6 +410,8 @@ public class ProcessChainUtils {
                         if (idNode == null) {
                             String id = Guid.type1();
                             objectNode.put(JsonAttributes.ID, id);
+                            contextLogger.info("modifiedJsonSave Create : {}",
+                                    JsonUtils.toJsonString(objectNode));
                             modifiedJsonSaveCreate.add(JsonUtils.toJsonString(objectNode));
                         } else {
                             dbRx.getMany(List.of(JsonUtils.toJsonString(idNode)),

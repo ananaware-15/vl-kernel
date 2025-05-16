@@ -13,7 +13,6 @@ import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResultEntry;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
-import org.elasticsearch.action.DocWriteRequest;
 
 import java.util.List;
 

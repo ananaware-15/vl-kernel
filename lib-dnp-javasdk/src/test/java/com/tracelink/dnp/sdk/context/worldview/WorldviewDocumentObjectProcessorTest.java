@@ -16,7 +16,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
-import org.elasticsearch.action.bulk.BulkResponse;
+import org.opensearch.action.bulk.BulkResponse;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;

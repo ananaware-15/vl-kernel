@@ -5,7 +5,7 @@ import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 import com.tracelink.dnp.polyglot.docs.annotations.JsProperty;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import org.elasticsearch.action.get.MultiGetItemResponse;
+import org.opensearch.action.get.MultiGetItemResponse;
 
 import java.util.Map;
 
@@ -28,7 +28,7 @@ public class JsMultiGetItemResponse {
     public static JsMultiGetItemResponse fromElasticsearchResponse(MultiGetItemResponse multiGetItemResponse) {
         return new JsMultiGetItemResponse()
                 .withIndex(multiGetItemResponse.getIndex())
-                .withType(multiGetItemResponse.getType())
+                .withType("_doc")
                 .withId(multiGetItemResponse.getId())
                 .withFound(multiGetItemResponse.getResponse().isExists())
                 .withSourceAsMap((Map<String, Object>) ElasticsearchUtils

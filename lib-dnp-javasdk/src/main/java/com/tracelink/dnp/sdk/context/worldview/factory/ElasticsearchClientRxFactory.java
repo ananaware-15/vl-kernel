@@ -14,12 +14,12 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.wv.utils.common.schema.SchemaType;
-import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
+import io.reactiverse.opensearch.client.reactivex.RestHighLevelClient;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.elasticsearch.action.admin.cluster.health.ClusterHealthRequest;
-import org.elasticsearch.client.RequestOptions;
+import org.opensearch.action.admin.cluster.health.ClusterHealthRequest;
+import org.opensearch.client.RequestOptions;
 import software.amazon.awssdk.services.elasticsearch.ElasticsearchAsyncClient;
 import software.amazon.awssdk.services.elasticsearch.model.DescribeElasticsearchDomainConfigRequest;
 import software.amazon.awssdk.services.elasticsearch.model.ElasticsearchDomainConfig;
@@ -88,9 +88,9 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
     /**
      * Get Elasticsearch non-rx client
      *
-     * @return org.elasticsearch.client.RestHighLevelClient
+     * @return org.opensearch.client.RestHighLevelClient
      */
-    public org.elasticsearch.client.RestHighLevelClient getElasticsearchClient() {
+    public org.opensearch.client.RestHighLevelClient getElasticsearchClient() {
         return this.getElasticsearchClient(false);
     }
 
@@ -98,18 +98,18 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
      * Get Elasticsearch non-rx client
      *
      * @param createNewClient Flag to determine whether a new client should be created or a cached one returned
-     * @return org.elasticsearch.client.RestHighLevelClient
+     * @return org.opensearch.client.RestHighLevelClient
      */
-    public org.elasticsearch.client.RestHighLevelClient getElasticsearchClient(Boolean createNewClient) {
+    public org.opensearch.client.RestHighLevelClient getElasticsearchClient(Boolean createNewClient) {
         var coreClients = loadClients(this,
                 awsHub,
                 contextLogger,
                 dnpHeaderData.getDataSpace(),
                 awsClientConfiguration,
-                Arrays.asList(org.elasticsearch.client.RestHighLevelClient.class),
+                Arrays.asList(org.opensearch.client.RestHighLevelClient.class),
                 createNewClient);
-        return (org.elasticsearch.client.RestHighLevelClient) coreClients
-                .get(org.elasticsearch.client.RestHighLevelClient.class);
+        return (org.opensearch.client.RestHighLevelClient) coreClients
+                .get(org.opensearch.client.RestHighLevelClient.class);
     }
 
 
@@ -125,11 +125,11 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 dnpHeaderData.getDataSpace(),
                 awsClientConfiguration,
                 Arrays.asList(
-                        org.elasticsearch.client.RestHighLevelClient.class,
+                        org.opensearch.client.RestHighLevelClient.class,
                         RestHighLevelClient.class));
 
-        var restHighLevelClient = (org.elasticsearch.client.RestHighLevelClient) coreClients
-                .get(org.elasticsearch.client.RestHighLevelClient.class);
+        var restHighLevelClient = (org.opensearch.client.RestHighLevelClient) coreClients
+                .get(org.opensearch.client.RestHighLevelClient.class);
         var reactiveRestHighLevelClient = (RestHighLevelClient) coreClients.get(RestHighLevelClient.class);
 
 
@@ -140,10 +140,10 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 try {
                     // Reload clients with a new token and bootstrap Elasticsearch index
                     coreClients = loadClients(this, awsHub, contextLogger, dnpHeaderData.getDataSpace(),
-                            awsClientConfiguration, List.of(org.elasticsearch.client.RestHighLevelClient.class,
+                            awsClientConfiguration, List.of(org.opensearch.client.RestHighLevelClient.class,
                                     RestHighLevelClient.class), true);
-                    restHighLevelClient = (org.elasticsearch.client.RestHighLevelClient) coreClients
-                            .get(org.elasticsearch.client.RestHighLevelClient.class);
+                    restHighLevelClient = (org.opensearch.client.RestHighLevelClient) coreClients
+                            .get(org.opensearch.client.RestHighLevelClient.class);
                     reactiveRestHighLevelClient = (RestHighLevelClient) coreClients.get(RestHighLevelClient.class);
                     bootstrapElasticsearchIndex(restHighLevelClient);
                 } catch (Exception ex) {
@@ -180,7 +180,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
      * @return True if the error indicates token expiry, otherwise false.
      */
     private boolean isTokenExpiryError(Throwable err) {
-        if (err instanceof org.elasticsearch.ElasticsearchStatusException) {
+        if (err instanceof org.opensearch.OpenSearchStatusException) {
             // Check if the error is due to an expired security token.
             if (err.getCause() != null && err.getCause().getMessage().contains("The security token included"
                     + " in the request is expired")) {
@@ -193,7 +193,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
         return false;
     }
 
-    private void bootstrapElasticsearchIndex(org.elasticsearch.client.RestHighLevelClient restHighLevelClient) {
+    private void bootstrapElasticsearchIndex(org.opensearch.client.RestHighLevelClient restHighLevelClient) {
         if (AwsHub.getSkipBootstrapElasticsearchIndex()) {
             return;
         }
@@ -265,7 +265,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
      * @throws IOException if anything goes wrong
      *
      */
-    protected String getDomainName(org.elasticsearch.client.RestHighLevelClient restHighLevelClient)
+    protected String getDomainName(org.opensearch.client.RestHighLevelClient restHighLevelClient)
             throws IOException {
         var response = restHighLevelClient.cluster()
                 .health(new ClusterHealthRequest(), RequestOptions.DEFAULT);

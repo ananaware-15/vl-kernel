@@ -3,8 +3,8 @@ package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 import com.tracelink.dnp.polyglot.docs.annotations.JsProperty;
-import org.elasticsearch.action.get.MultiGetItemResponse;
-import org.elasticsearch.action.get.MultiGetResponse;
+import org.opensearch.action.get.MultiGetItemResponse;
+import org.opensearch.action.get.MultiGetResponse;
 
 import java.util.Arrays;
 

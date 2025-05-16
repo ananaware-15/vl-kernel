@@ -18,7 +18,7 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.util.json.JsonUtils;
 import io.vertx.core.json.JsonObject;
-import org.elasticsearch.common.unit.Fuzziness;
+import org.opensearch.common.unit.Fuzziness;
 
 import java.util.Arrays;
 import java.util.HashMap;

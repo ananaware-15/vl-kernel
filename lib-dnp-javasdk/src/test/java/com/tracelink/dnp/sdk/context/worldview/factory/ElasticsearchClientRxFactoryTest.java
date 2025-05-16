@@ -9,14 +9,14 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
-import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
+import io.reactiverse.opensearch.client.reactivex.RestHighLevelClient;
 import io.vertx.reactivex.core.Vertx;
-import org.elasticsearch.ElasticsearchStatusException;
-import org.elasticsearch.action.admin.cluster.health.ClusterHealthResponse;
-import org.elasticsearch.action.support.master.AcknowledgedResponse;
-import org.elasticsearch.client.ClusterClient;
-import org.elasticsearch.client.ResponseException;
-import org.elasticsearch.rest.RestStatus;
+import org.opensearch.OpenSearchStatusException;
+import org.opensearch.action.admin.cluster.health.ClusterHealthResponse;
+import org.opensearch.action.support.master.AcknowledgedResponse;
+import org.opensearch.client.ClusterClient;
+import org.opensearch.client.ResponseException;
+import org.opensearch.core.rest.RestStatus;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
@@ -43,7 +43,7 @@ import static org.powermock.api.mockito.PowerMockito.doThrow;
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({AwsHub.class, ElasticsearchCoreClientFactory.class, ResponseException.class, ClusterClient.class, org.elasticsearch.client.RestHighLevelClient.class, ElasticsearchIndexUtils.class, ElasticsearchUtils.class})
+@PrepareForTest({AwsHub.class, ElasticsearchCoreClientFactory.class, ResponseException.class, ClusterClient.class, org.opensearch.client.RestHighLevelClient.class, ElasticsearchIndexUtils.class, ElasticsearchUtils.class})
 public class ElasticsearchClientRxFactoryTest {
 
     @Mock
@@ -85,13 +85,13 @@ public class ElasticsearchClientRxFactoryTest {
     @Test
     public void testCreateClient() throws Exception {
         RestHighLevelClient restHighLevelRxClientMock = PowerMockito.mock(RestHighLevelClient.class);
-        org.elasticsearch.client.RestHighLevelClient restHighLevelClientMock = PowerMockito.mock(org.elasticsearch.client.RestHighLevelClient.class);
+        org.opensearch.client.RestHighLevelClient restHighLevelClientMock = PowerMockito.mock(org.opensearch.client.RestHighLevelClient.class);
 
         Mockito.when(dnpHeaderData.getDataSpace()).thenReturn("default");
-        Mockito.when(awsHub.getClient(any(), any(), eq(io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelRxClientMock);
-        Mockito.when(awsHub.createClient(any(), any(), eq(io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelRxClientMock);
-        Mockito.when(awsHub.getClient(any(), any(), eq(org.elasticsearch.client.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelClientMock);
-        Mockito.when(awsHub.createClient(any(), any(), eq(org.elasticsearch.client.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelClientMock);
+        Mockito.when(awsHub.getClient(any(), any(), eq(io.reactiverse.opensearch.client.reactivex.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelRxClientMock);
+        Mockito.when(awsHub.createClient(any(), any(), eq(io.reactiverse.opensearch.client.reactivex.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelRxClientMock);
+        Mockito.when(awsHub.getClient(any(), any(), eq(org.opensearch.client.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelClientMock);
+        Mockito.when(awsHub.createClient(any(), any(), eq(org.opensearch.client.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelClientMock);
 
         PowerMockito.mockStatic(ElasticsearchCoreClientFactory.class);
         PowerMockito.when(ElasticsearchCoreClientFactory.getElasticsearchEndpoint(any())).thenReturn(CoreClientFactory.DEFAULT_ES_ENDPOINT);
@@ -121,13 +121,13 @@ public class ElasticsearchClientRxFactoryTest {
     @Test
     public void testCreateClient_withTokenExpiryException() throws Exception {
         RestHighLevelClient restHighLevelRxClientMock = PowerMockito.mock(RestHighLevelClient.class);
-        org.elasticsearch.client.RestHighLevelClient restHighLevelClientMock = PowerMockito.mock(org.elasticsearch.client.RestHighLevelClient.class);
+        org.opensearch.client.RestHighLevelClient restHighLevelClientMock = PowerMockito.mock(org.opensearch.client.RestHighLevelClient.class);
 
         Mockito.when(dnpHeaderData.getDataSpace()).thenReturn("default");
-        Mockito.when(awsHub.getClient(any(), any(), eq(io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelRxClientMock);
-        Mockito.when(awsHub.createClient(any(), any(), eq(io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelRxClientMock);
-        Mockito.when(awsHub.getClient(any(), any(), eq(org.elasticsearch.client.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelClientMock);
-        Mockito.when(awsHub.createClient(any(), any(), eq(org.elasticsearch.client.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelClientMock);
+        Mockito.when(awsHub.getClient(any(), any(), eq(io.reactiverse.opensearch.client.reactivex.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelRxClientMock);
+        Mockito.when(awsHub.createClient(any(), any(), eq(io.reactiverse.opensearch.client.reactivex.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelRxClientMock);
+        Mockito.when(awsHub.getClient(any(), any(), eq(org.opensearch.client.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelClientMock);
+        Mockito.when(awsHub.createClient(any(), any(), eq(org.opensearch.client.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelClientMock);
 
         PowerMockito.mockStatic(ElasticsearchCoreClientFactory.class);
         PowerMockito.when(ElasticsearchCoreClientFactory.getElasticsearchEndpoint(any())).thenReturn(CoreClientFactory.DEFAULT_ES_ENDPOINT);
@@ -139,7 +139,7 @@ public class ElasticsearchClientRxFactoryTest {
         // To throw the error for the first call and then return the valid mock response in subsequent call.
         var responseException = PowerMockito.mock(ResponseException.class);
         PowerMockito.when(responseException.getMessage()).thenReturn("The security token included in the request is expired");
-        doThrow(new ElasticsearchStatusException("Unable to parse response body", RestStatus.fromCode(403), responseException)).doReturn(clusterHealthResponse).when(clusterClient).health(any(), any());
+        doThrow(new OpenSearchStatusException("Unable to parse response body", RestStatus.fromCode(403), responseException)).doReturn(clusterHealthResponse).when(clusterClient).health(any(), any());
 
         PowerMockito.mockStatic(ElasticsearchIndexUtils.class);
         PowerMockito.mockStatic(ElasticsearchUtils.class);
@@ -160,13 +160,13 @@ public class ElasticsearchClientRxFactoryTest {
     @Test
     public void testCreateClient_withExceptionOtherThanTokenExpiry() throws Exception {
         RestHighLevelClient restHighLevelRxClientMock = PowerMockito.mock(RestHighLevelClient.class);
-        org.elasticsearch.client.RestHighLevelClient restHighLevelClientMock = PowerMockito.mock(org.elasticsearch.client.RestHighLevelClient.class);
+        org.opensearch.client.RestHighLevelClient restHighLevelClientMock = PowerMockito.mock(org.opensearch.client.RestHighLevelClient.class);
 
         Mockito.when(dnpHeaderData.getDataSpace()).thenReturn("default");
-        Mockito.when(awsHub.getClient(any(), any(), eq(io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelRxClientMock);
-        Mockito.when(awsHub.createClient(any(), any(), eq(io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelRxClientMock);
-        Mockito.when(awsHub.getClient(any(), any(), eq(org.elasticsearch.client.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelClientMock);
-        Mockito.when(awsHub.createClient(any(), any(), eq(org.elasticsearch.client.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelClientMock);
+        Mockito.when(awsHub.getClient(any(), any(), eq(io.reactiverse.opensearch.client.reactivex.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelRxClientMock);
+        Mockito.when(awsHub.createClient(any(), any(), eq(io.reactiverse.opensearch.client.reactivex.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelRxClientMock);
+        Mockito.when(awsHub.getClient(any(), any(), eq(org.opensearch.client.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelClientMock);
+        Mockito.when(awsHub.createClient(any(), any(), eq(org.opensearch.client.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelClientMock);
 
         PowerMockito.mockStatic(ElasticsearchCoreClientFactory.class);
         PowerMockito.when(ElasticsearchCoreClientFactory.getElasticsearchEndpoint(any())).thenReturn(CoreClientFactory.DEFAULT_ES_ENDPOINT);

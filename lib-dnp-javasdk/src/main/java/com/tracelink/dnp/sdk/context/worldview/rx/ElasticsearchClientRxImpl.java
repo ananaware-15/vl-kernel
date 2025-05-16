@@ -39,7 +39,7 @@ import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.util.Guid;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
-import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
+import io.reactiverse.opensearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Observable;
@@ -50,41 +50,41 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.lucene.search.join.ScoreMode;
-import org.elasticsearch.ElasticsearchException;
-import org.elasticsearch.action.DocWriteRequest;
-import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
-import org.elasticsearch.action.bulk.BulkItemResponse;
-import org.elasticsearch.action.bulk.BulkRequest;
-import org.elasticsearch.action.bulk.BulkResponse;
-import org.elasticsearch.action.delete.DeleteRequest;
-import org.elasticsearch.action.delete.DeleteResponse;
-import org.elasticsearch.action.get.GetResponse;
-import org.elasticsearch.action.get.MultiGetItemResponse;
-import org.elasticsearch.action.get.MultiGetRequest;
-import org.elasticsearch.action.get.MultiGetResponse;
-import org.elasticsearch.action.index.IndexResponse;
-import org.elasticsearch.action.search.SearchRequest;
-import org.elasticsearch.action.search.SearchResponse;
-import org.elasticsearch.client.GetAliasesResponse;
-import org.elasticsearch.client.RequestOptions;
-import org.elasticsearch.common.bytes.BytesReference;
-import org.elasticsearch.common.xcontent.XContentBuilder;
-import org.elasticsearch.common.xcontent.XContentFactory;
-import org.elasticsearch.index.get.GetResult;
-import org.elasticsearch.index.query.BoolQueryBuilder;
-import org.elasticsearch.index.query.MatchQueryBuilder;
-import org.elasticsearch.index.query.MultiMatchQueryBuilder;
-import org.elasticsearch.index.query.NestedQueryBuilder;
-import org.elasticsearch.index.query.QueryBuilder;
-import org.elasticsearch.index.query.QueryBuilders;
-import org.elasticsearch.index.query.QueryStringQueryBuilder;
-import org.elasticsearch.index.query.RangeQueryBuilder;
-import org.elasticsearch.index.reindex.BulkByScrollResponse;
-import org.elasticsearch.index.reindex.DeleteByQueryRequest;
-import org.elasticsearch.index.query.Operator;
-import org.elasticsearch.index.shard.ShardId;
-import org.elasticsearch.search.builder.SearchSourceBuilder;
-import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
+import org.opensearch.OpenSearchException;
+import org.opensearch.action.DocWriteRequest;
+import org.opensearch.action.admin.indices.alias.get.GetAliasesRequest;
+import org.opensearch.action.bulk.BulkItemResponse;
+import org.opensearch.action.bulk.BulkRequest;
+import org.opensearch.action.bulk.BulkResponse;
+import org.opensearch.action.delete.DeleteRequest;
+import org.opensearch.action.delete.DeleteResponse;
+import org.opensearch.action.get.GetResponse;
+import org.opensearch.action.get.MultiGetItemResponse;
+import org.opensearch.action.get.MultiGetRequest;
+import org.opensearch.action.get.MultiGetResponse;
+import org.opensearch.action.index.IndexResponse;
+import org.opensearch.action.search.SearchRequest;
+import org.opensearch.action.search.SearchResponse;
+import org.opensearch.client.GetAliasesResponse;
+import org.opensearch.client.RequestOptions;
+import org.opensearch.core.common.bytes.BytesReference;
+import org.opensearch.core.xcontent.XContentBuilder;
+import org.opensearch.common.xcontent.XContentFactory;
+import org.opensearch.index.get.GetResult;
+import org.opensearch.index.query.BoolQueryBuilder;
+import org.opensearch.index.query.MatchQueryBuilder;
+import org.opensearch.index.query.MultiMatchQueryBuilder;
+import org.opensearch.index.query.NestedQueryBuilder;
+import org.opensearch.index.query.QueryBuilder;
+import org.opensearch.index.query.QueryBuilders;
+import org.opensearch.index.query.QueryStringQueryBuilder;
+import org.opensearch.index.query.RangeQueryBuilder;
+import org.opensearch.index.reindex.BulkByScrollResponse;
+import org.opensearch.index.reindex.DeleteByQueryRequest;
+import org.opensearch.index.query.Operator;
+import org.opensearch.core.index.shard.ShardId;
+import org.opensearch.search.builder.SearchSourceBuilder;
+import org.opensearch.search.fetch.subphase.FetchSourceContext;
 
 import java.io.IOException;
 import java.time.ZonedDateTime;
@@ -122,7 +122,7 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implements ElasticsearchClientRx {
 
     private RestHighLevelClient restHighLevelClientRx;
-    private org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
+    private org.opensearch.client.RestHighLevelClient restHighLevelClient;
     private final ElasticsearchClientRxFactory factory;
     private final DnpContextRx dnpContextRx;
 
@@ -148,7 +148,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                      ClientSchemaManager clientSchemaManager,
                                      WvAccessControls wvAccessControls,
                                      RestHighLevelClient restHighLevelClientRx,
-                                     org.elasticsearch.client.RestHighLevelClient restHighLevelClient,
+                                     org.opensearch.client.RestHighLevelClient restHighLevelClient,
                                      WorldviewMetricRegistry worldviewMetricRegistry,
                                      RedisClient redisClient,
                                      DnpContextRx dnpContextRx,
@@ -172,7 +172,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return True if the error indicates token expiry and a retry is set to true, otherwise false.
      */
     private boolean isTokenExpiryError(Throwable err, AtomicBoolean isRetryWithNewESClient) {
-        if (!isRetryWithNewESClient.get() && err instanceof org.elasticsearch.ElasticsearchStatusException) {
+        if (!isRetryWithNewESClient.get() && err instanceof org.opensearch.OpenSearchStatusException) {
             // Check if the error is due to an expired security token.
             if (err.getCause() != null && err.getCause().getMessage().contains("The security token included"
                     + " in the request is expired")) {
@@ -334,7 +334,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                         .revertCustomAttributeSubstitution(response.getResponse().getSourceAsString());
                                 XContentBuilder xcontentBuilder = stringToXContentBuilder(newSourceAsString);
                                 GetResult getResult = new GetResult(response.getIndex(),
-                                        response.getType(),
                                         response.getId(),
                                         response.getResponse().getSeqNo(),
                                         response.getResponse().getPrimaryTerm(),
@@ -964,7 +963,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         } catch (IOException e) {
             contextLogger.error("OS_SubType: Error while parsing source returned from opensearch response,",
                     e.getMessage());
-            throw new ElasticsearchException(e);
+            throw new OpenSearchException(e);
         }
     }
 
@@ -1492,7 +1491,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 IntStream.range(0, opensearchPayloads.size())
                         .forEach(idx -> {
                             var docWriteResponse = new DeleteResponse(new ShardId("noOpsIndex", "noOpsUUID", 0),
-                                    "noOpsType", opensearchPayloads.get(idx).getDocId(), 0, 0, 0, true);
+                                    opensearchPayloads.get(idx).getDocId(), 0, 0, 0, true);
                             bulkItemResponses[idx] = new BulkItemResponse(idx, opType, docWriteResponse);
                         });
             } else {
@@ -1501,7 +1500,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             boolean isCreatedOp = (opType == DocWriteRequest.OpType.CREATE
                                     || opType == DocWriteRequest.OpType.INDEX);
                             var docWriteResponse = new IndexResponse(new ShardId("noOpsIndex", "noOpsUUID", 0),
-                                    "noOpsType", opensearchPayloads.get(idx).getDocId(), 0, 0, 0, isCreatedOp);
+                                    opensearchPayloads.get(idx).getDocId(), 0, 0, 0, isCreatedOp);
                             bulkItemResponses[idx] = new BulkItemResponse(idx, opType, docWriteResponse);
                         });
             }

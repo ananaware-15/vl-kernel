@@ -3,10 +3,10 @@ package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 import com.tracelink.dnp.polyglot.docs.annotations.JsProperty;
-import org.elasticsearch.action.DocWriteRequest;
-import org.elasticsearch.action.DocWriteResponse;
-import org.elasticsearch.action.bulk.BulkItemResponse;
-import org.elasticsearch.rest.RestStatus;
+import org.opensearch.action.DocWriteRequest;
+import org.opensearch.action.DocWriteResponse;
+import org.opensearch.action.bulk.BulkItemResponse;
+import org.opensearch.core.rest.RestStatus;
 
 @JsClass(displayName = "ElasticsearchBulkItemResponse",
         description = "Elasticsearch bulk item response")
@@ -29,7 +29,7 @@ public class JsBulkItemResponse {
     public static JsBulkItemResponse fromElasticsearchResponse(BulkItemResponse bulkItemResponse) {
         return new JsBulkItemResponse()
                 .withIndex(bulkItemResponse.getIndex())
-                .withType(bulkItemResponse.getType())
+                .withType("_doc")
                 .withId(bulkItemResponse.getId())
                 .withOpType(bulkItemResponse.getOpType())
                 .withResponseResult(bulkItemResponse.getResponse() == null

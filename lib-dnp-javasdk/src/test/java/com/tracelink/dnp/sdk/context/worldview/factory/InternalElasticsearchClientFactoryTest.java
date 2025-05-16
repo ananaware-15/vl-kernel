@@ -5,7 +5,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
+import io.reactiverse.opensearch.client.reactivex.RestHighLevelClient;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
 import org.junit.Test;
@@ -59,15 +59,15 @@ public class InternalElasticsearchClientFactoryTest {
      */
     @Test
     public void getClientTest() {
-        org.elasticsearch.client.RestHighLevelClient restHighLevelClientStub =
-                mock(org.elasticsearch.client.RestHighLevelClient.class);
+        org.opensearch.client.RestHighLevelClient restHighLevelClientStub =
+                mock(org.opensearch.client.RestHighLevelClient.class);
         when(awsHub.getClient(any(String.class),
                 any(CoreClientFactory.class), any(),
                 any(ContextLogger.class),
                 any(AwsClientConfiguration.class)))
                 .thenReturn(restHighLevelClientStub);
 
-        org.elasticsearch.client.RestHighLevelClient restHighLevelClientActual =
+        org.opensearch.client.RestHighLevelClient restHighLevelClientActual =
                 internalElasticsearchClientFactory.getClient();
         assertEquals(restHighLevelClientStub, restHighLevelClientActual);
     }

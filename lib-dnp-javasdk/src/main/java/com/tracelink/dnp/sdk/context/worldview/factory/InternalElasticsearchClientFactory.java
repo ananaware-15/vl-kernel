@@ -6,7 +6,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
+import io.reactiverse.opensearch.client.reactivex.RestHighLevelClient;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Collections;
@@ -37,16 +37,16 @@ public class InternalElasticsearchClientFactory implements ElasticsearchCoreClie
     /**
      * @return RestHighLevelClient
      */
-    public org.elasticsearch.client.RestHighLevelClient getClient() {
+    public org.opensearch.client.RestHighLevelClient getClient() {
         var coreClients = loadClients(this,
                 awsHub,
                 contextLogger,
                 DEFAULT_DATASPACE,
                 awsClientConfiguration,
-                Collections.singletonList(org.elasticsearch.client.RestHighLevelClient.class));
+                Collections.singletonList(org.opensearch.client.RestHighLevelClient.class));
 
-        return (org.elasticsearch.client.RestHighLevelClient)
-                coreClients.get(org.elasticsearch.client.RestHighLevelClient.class);
+        return (org.opensearch.client.RestHighLevelClient)
+                coreClients.get(org.opensearch.client.RestHighLevelClient.class);
     }
 
     /**

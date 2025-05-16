@@ -818,10 +818,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .flatMapSingle(record ->
                         wrapMetricInCompletable(config.isBatchProcessingEnabled()
                                         ? wrapInMetricsCompletable(mpfController
-                                        .processConsumerRecordWithBatchProcessing(record, offsetTracker),
+                                        .processConsumerRecordWithBatchProcessing(record, offsetTracker,
+                                                consumerClientId, consumerBatchId),
                                         "message.process.consumer.record")
-                                        : mpfController.processConsumerRecord(record),
-                                messageProcessingTimer)
+                                        : mpfController.processConsumerRecord(record, consumerClientId,
+                                        consumerBatchId), messageProcessingTimer)
                                 .subscribeOn(Schedulers.io())
                                 .andThen(Single.fromCallable(() -> Pair.of(record, Timer.start())))
                                 .onErrorResumeNext(throwable -> {

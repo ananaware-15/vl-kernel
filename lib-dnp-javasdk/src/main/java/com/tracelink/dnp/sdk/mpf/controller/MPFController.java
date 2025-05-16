@@ -165,7 +165,8 @@ public class MPFController {
      * @param consumerRecord The consumer record pulled from kafka
      * @return Single of MessageAdapter
      */
-    private Single<MessageAdapter> decodeMessageAndCreateAdapter(KafkaConsumerRecord<String, String> consumerRecord) {
+    private Single<MessageAdapter> decodeMessageAndCreateAdapter(KafkaConsumerRecord<String, String> consumerRecord,
+                                                                 String consumerClientId, String consumerBatchId) {
         return Completable.fromAction(() -> pipelineManager.getContextLogger().debug(() -> "Decoding input record: "
                         + censorSensitiveData(consumerRecord.value())))
                 .andThen(Single.defer(() -> Json.IMPL.decodeValueRelaxed(consumerRecord.value(), Message.class)
@@ -176,7 +177,7 @@ public class MPFController {
                                     .withConsumedFromTopic(consumerRecord.topic());
                         })
                         .flatMapSingle(decodedMessage -> MessageAdapterV2Impl.createAdapter(decodedMessage,
-                                pipelineManager, "consumerClientId", "consumerBatchId"))))
+                                pipelineManager, consumerClientId, consumerBatchId))))
                 .doOnError(err -> pipelineManager.getContextLogger().error("Error creating MessageAdapter. "
                         + "No version found for kafka message while decoding: "
                         + censorSensitiveData(consumerRecord.value()) + ". Error: ", err));
@@ -209,10 +210,13 @@ public class MPFController {
      * Decoding of the adapter has been moved into the controller to decouple this behavior from the consumer.
      *
      * @param consumerRecord Consumer Record to process
+     * @param consumerClientId  Consumer client id for logging
+     * @param consumerBatchId   Consumer batch id for logging
      * @return Completable
      */
-    public Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
-        return decodeMessageAndCreateAdapter(consumerRecord)
+    public Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord,
+                                             String consumerClientId, String consumerBatchId) {
+        return decodeMessageAndCreateAdapter(consumerRecord, consumerClientId, consumerBatchId)
                 .flatMapCompletable(adapter -> processConsumerRecord(consumerRecord, adapter)
                         .doOnEvent(err -> onFinishProcessing(consumerRecord, adapter, err))
                         .doOnDispose(() -> onFinishProcessing(consumerRecord, adapter, null)));
@@ -302,13 +306,16 @@ public class MPFController {
     /**
      * Decodes the adapter and then processes the record with batch processing.
      *
-     * @param consumerRecord Consumer Record to process
-     * @param offsetTracker  Offset tracker for which messages eligible for commit
+     * @param consumerRecord    Consumer Record to process
+     * @param offsetTracker     Offset tracker for which messages eligible for commit
+     * @param consumerClientId  Consumer client id for logging
+     * @param consumerBatchId   Consumer batch id for logging
      * @return Completable
      */
     public Completable processConsumerRecordWithBatchProcessing(KafkaConsumerRecord<String, String> consumerRecord,
-                                                                OffsetTracker offsetTracker) {
-        return decodeMessageAndCreateAdapter(consumerRecord)
+                                                                OffsetTracker offsetTracker,
+                                                                String consumerClientId, String consumerBatchId) {
+        return decodeMessageAndCreateAdapter(consumerRecord, consumerClientId, consumerBatchId)
                 .flatMapCompletable(adapter ->
                         processConsumerRecordWithBatchProcessing(consumerRecord, adapter, offsetTracker)
                                 .doOnEvent(err -> onFinishProcessing(consumerRecord, adapter, err))

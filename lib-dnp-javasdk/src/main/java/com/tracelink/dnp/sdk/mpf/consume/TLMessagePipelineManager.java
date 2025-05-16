@@ -61,6 +61,7 @@ public class TLMessagePipelineManager {
     private final Vertx vertx;
     private MPFContextReqsCarrier contextReqs;
     private String deadletterQueueTopicName = "";
+    private ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType applicationType;
     private final AtomicBoolean started = new AtomicBoolean(false);
     protected static final long CONFIG_CHECK_INTERVAL_MS = 30000;
     private final AtomicBoolean deploymentInProgress = new AtomicBoolean(true);
@@ -295,6 +296,7 @@ public class TLMessagePipelineManager {
                 .doOnSuccess(appMessageInfo -> contextLogger.debug("appMessageInfo is {}", appMessageInfo))
                 .doOnError(err -> contextLogger.error("Failed to get app message info", err))
                 .map(appMessageInfo -> {
+                    applicationType = appMessageInfo.getApplicationType();
                     deadletterQueueTopicName = appMessageInfo.getDeadLetterQueue();
                     return appMessageInfo;
                 })
@@ -706,5 +708,14 @@ public class TLMessagePipelineManager {
             }
             return Completable.complete();
         });
+    }
+
+    /**
+     * Get the Application Type
+     *
+     * @return ApplicationType enum value
+     */
+    public ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType getApplicationType() {
+        return applicationType;
     }
 }

@@ -18,6 +18,7 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
@@ -517,10 +518,10 @@ public class MPFTestBaseHelper {
 
         prefixLookupManager = mock(PrefixLookupManager.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), any())).thenReturn(
+                anyString(), any(MPFMessageClass.class), anyBoolean())).thenReturn(
                 Single.just(Pair.of("prefix", "ownerId")));
         Mockito.when(prefixLookupManager.getErrorMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), anyString())).thenReturn(Single.just(Pair.of("prefix", "ownerId")));
+                anyString(), anyString(), anyBoolean())).thenReturn(Single.just(Pair.of("prefix", "ownerId")));
 
         var logger = UnitTestUtils.createUnitTestLogger(MPFTestBaseHelper.class);
         applicationCoordinator = ApplicationCoordinator.builder()

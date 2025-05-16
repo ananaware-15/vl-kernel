@@ -29,6 +29,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ApplicationManagerFetchAppMessageInfoResponseV6;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -459,6 +460,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
 
         pipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry));
+        when(pipelineManager.getApplicationType())
+                .thenReturn(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.SYSTEM);
         pipelineManager.setContextReqs(contextReqs);
 
         TLErrorDeciderTest errorDeciderHandler = new TLErrorDeciderTest();
@@ -768,7 +771,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     @Test
     public void processConsumerRecordKeyNotFoundNoStack() {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), any())).thenReturn(
+                anyString(), any(MPFMessageClass.class), anyBoolean())).thenReturn(
                 Single.error(new KeyNotFoundException("Key not found")));
         doReturn(Single.just(new Message())).when(adapterV2)
                 .updateAndReturnMessageForError(any(KeyNotFoundException.class), any(MPFKafkaConfig.class));
@@ -789,7 +792,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     @Test
     public void processConsumerRecordRetryableTLRedisClientNoStack() {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), any())).thenReturn(
+                anyString(), any(MPFMessageClass.class), anyBoolean())).thenReturn(
                 Single.error(new TLRedisClientException("Oops")));
 
         Map<String, Object> configMap = moduleContext.getConfigMap();
@@ -812,7 +815,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     @Test
     public void processConsumerRecordProcessorNotFoundFailureNoStack() {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), any())).thenReturn(
+                anyString(), any(MPFMessageClass.class), anyBoolean())).thenReturn(
                 Single.just(Pair.of("badPrefix", "ownerId")));
 
         spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2())
@@ -835,7 +838,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     @Test
     public void processConsumerRecordKeyNotFoundWithStack() {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), any())).thenReturn(
+                anyString(), any(MPFMessageClass.class), anyBoolean())).thenReturn(
                 Single.error(new KeyNotFoundException("Key not found")));
         when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
@@ -862,7 +865,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     @Test
     public void processConsumerRecordProcessorNotFoundWithStack() {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), any())).thenReturn(
+                anyString(), any(MPFMessageClass.class), anyBoolean())).thenReturn(
                 Single.just(Pair.of("badPrefix", "ownerId")));
         when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
@@ -889,7 +892,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     @Test
     public void processResponseConsumerRecordKeyNotFoundWithStack() {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), any())).thenReturn(
+                anyString(), any(MPFMessageClass.class), anyBoolean())).thenReturn(
                 Single.error(new KeyNotFoundException("Key not found")));
         Message message = ((Message) adapterV2.getMessage()).withMessageClass(MPFMessageClass.DECIDER_RESPONSE);
         String parentId = "parent-id";
@@ -1001,7 +1004,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     @Test
     public void processConsumerRecordWithBatchProcessingKeyNotFoundNoStack() {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), any())).thenReturn(
+                anyString(), any(MPFMessageClass.class), anyBoolean())).thenReturn(
                 Single.error(new KeyNotFoundException("Key not found")));
         doReturn(Single.just(new Message())).when(adapterV2)
                 .updateAndReturnMessageForError(any(KeyNotFoundException.class), any(MPFKafkaConfig.class));
@@ -1023,7 +1026,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     @Test
     public void processConsumerRecordWithBatchProcessingRetryableTLRedisClientNoStack() {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), any())).thenReturn(
+                anyString(), any(MPFMessageClass.class), anyBoolean())).thenReturn(
                 Single.error(new TLRedisClientException("Oops")));
         Map<String, Object> configMap = moduleContext.getConfigMap();
         configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
@@ -1046,7 +1049,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     @Test
     public void processConsumerRecordWithBatchProcessingKeyNotFoundWithStack() {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), any())).thenReturn(
+                anyString(), any(MPFMessageClass.class), anyBoolean())).thenReturn(
                 Single.error(new KeyNotFoundException("Key not found")));
         Message message = (Message) adapterV2.getMessage();
         message.setStack(List.of(new MessageStackEntry().withMessageProcessingId("id")
@@ -1127,7 +1130,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     public void processErrorMessageHandlerFallBackFailure_v2() {
         mockErrorAdapterV2();
         PowerMockito.when(prefixLookupManager.getErrorMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), anyString())).thenReturn(
+                anyString(), anyString(), anyBoolean())).thenReturn(
                 Single.just(Pair.of("badPrefix", "ownerId")));
         when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
@@ -1143,8 +1146,10 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
-        verify(prefixLookupManager).getErrorMsgHandlerPrefix(anyString(), anyString(), anyString(),
+        verify(prefixLookupManager, never()).getErrorMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), anyString());
+        verify(prefixLookupManager).getErrorMsgHandlerPrefix(anyString(), anyString(), anyString(),
+                anyString(), anyString(), anyBoolean());
         verify(adapterV2, never()).processMessage(any(), eq(dnpBaseDeciderErrorMessageProcessorV2));
     }
 

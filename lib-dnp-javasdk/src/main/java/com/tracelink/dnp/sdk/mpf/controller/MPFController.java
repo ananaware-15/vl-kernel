@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
@@ -107,6 +108,7 @@ public class MPFController {
     private Counter maxWaitCyclesExceededCounter;
     private Counter waitCycleCounter;
     private final Map<String, DistributionSummary> distributionSummaryByTopics = new HashMap<>();
+    private final boolean allowPrometheusFallback;
 
     private final MPFBatchMetricRegistry mpfMetricRegistry;
 
@@ -124,9 +126,24 @@ public class MPFController {
         this.appName = pipelineManager.getModuleContext().getApplicationName();
         this.prefixLookupManager = pipelineManager.getContextReqs().getPrefixLookupManager();
         this.config = config;
+        this.allowPrometheusFallback = allowPrometheusFallback();
 
         this.defaultMetricRegistry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
         buildControllerMetrics();
+    }
+
+    /**
+     * Compare the applicationType with the list of approved prometheus fallback applicationTypes to determine if
+     * prometheus routing fallback should be allowed.
+     *
+     * @return True if fallback is allowed, else false
+     */
+    private boolean allowPrometheusFallback() {
+        Set<ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType> allowPrometheusFallbackTypes =
+                Set.of(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.SYSTEM,
+                        ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.USER_APPLICATION,
+                        ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.OTHER);
+        return allowPrometheusFallbackTypes.contains(pipelineManager.getApplicationType());
     }
 
     /**
@@ -998,7 +1015,7 @@ public class MPFController {
         }
 
         return prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType,
-                        messageAdapter.getMessageClass())
+                        messageAdapter.getMessageClass(), allowPrometheusFallback)
                 .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER, messageServiceName,
                         messageType), pair.getRight()));
     }
@@ -1050,7 +1067,8 @@ public class MPFController {
         }
 
         return prefixLookupManager.getErrorMsgHandlerPrefix(appName, owner, messageAdapter.getMessageService(),
-                        pipelineManager.getModuleContext().getPrefix(), messageAdapter.getDefaultMessageHandlerOwner())
+                        pipelineManager.getModuleContext().getPrefix(), messageAdapter.getDefaultMessageHandlerOwner(),
+                        allowPrometheusFallback)
                 .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER,
                         messageAdapter.getMessageService()), pair.getRight()));
 

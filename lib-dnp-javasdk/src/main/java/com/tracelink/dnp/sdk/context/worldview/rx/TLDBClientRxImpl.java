@@ -600,10 +600,6 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 saveJsonsList.addAll(value);
             }
         });
-        getContextLogger().info("TLDBClientRxImpl: BatchWrite saveJsonsList size : {}", saveJsonsList.size());
-        for (String value : saveJsonsList) {
-            getContextLogger().info("TLDBClientRxImpl: saveJsonsList elements : {}", value);
-        }
         List<String> combinedJsonsList = new ArrayList<>();
         combinedJsonsList.addAll(createJsonsList);
         combinedJsonsList.addAll(updateJsonsList);
@@ -619,7 +615,6 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                     }).map(fileAttachmentsPair -> createJsonAtomic.get());
                 }).toList();
-        getContextLogger().info("batchWrite : updatedUpdateJsonsListSingle");
         Single<List<String>> updatedUpdateJsonsListSingle = Observable.fromIterable(updateJsonsList)
                 .flatMapSingle(updateJson -> {
                     AtomicReference<String> updateJsonAtomic = new AtomicReference<>(updateJson);
@@ -630,21 +625,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                     }).map(fileAttachmentsPair -> updateJsonAtomic.get());
                 }).toList();
-        getContextLogger().info("batchWrite : updatedSaveJsonsListSingle");
         Single<List<String>> updatedSaveJsonsListSingle = Observable.fromIterable(saveJsonsList)
                 .flatMapSingle(saveJson -> {
-                    getContextLogger().info("batchWrite : saveJson {}", saveJson);
                     AtomicReference<String> saveJsonAtomic = new AtomicReference<>(saveJson);
-                    getContextLogger().info("batchWrite : saveJsonAtomic {}", saveJsonAtomic);
                     return SchemaUtils.getAttachmentsMap(
                             getSolutionId(), saveJsonAtomic, tlrotSchemaInfoCache,
                             getContextLogger(), tlCustomizationCache
                     ).doOnSuccess(fileAttachmentsPair -> {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
-                    }).map(fileAttachmentsPair -> {
-                        getContextLogger().info("batchWrite : saveJsonAtomic {}", saveJsonAtomic.get());
-                        return saveJsonAtomic.get();
-                    });
+                    }).map(fileAttachmentsPair -> saveJsonAtomic.get());
                 }).toList();
 
         return Single.zip(updatedCreateJsonsListSingle, updatedUpdateJsonsListSingle, updatedSaveJsonsListSingle,
@@ -703,11 +692,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     private Single<BatchWriteResult> batchWriteInternal(WriteBatchImpl tldbWriteBatch,
                                                         TLDBDelegator.WriteContextPack packContext,
-                                                        boolean bypassWorkflow) throws Exception {
+                                                        boolean bypassWorkflow) {
         dnpContext.log().debug(" batchWriteInternal:tldbWriteBatch:" + tldbWriteBatch.getJsonMap());
         dnpContext.log().debug("Reached Batch Write with byworkflow set to {}", bypassWorkflow);
         //TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-
         WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
                 new WorldviewWorkflowHelper.BulkOperationHelper(tldbWriteBatch.getJsonMap(), bypassWorkflow,
                         Collections.synchronizedList(new ArrayList<>()),

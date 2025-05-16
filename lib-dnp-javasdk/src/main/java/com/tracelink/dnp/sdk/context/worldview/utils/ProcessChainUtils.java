@@ -381,6 +381,8 @@ public class ProcessChainUtils {
             contextLogger.info("ProcessChainUtils: map {}", map);
             Map<FactGenerator.Action, List<String>> jsonMap = tldbWriteBatch.getJsonMap();
             contextLogger.info("ProcessChainUtils: jsonMap {}", jsonMap);
+            boolean isCreateFirst = true;
+            boolean isUpdateFirst = true;
             for (TLDBOperations action : map.keySet()) {
                 if (action.equals(TLDBOperations.DELETE)) {
                     continue;
@@ -439,26 +441,53 @@ public class ProcessChainUtils {
                 }
 
                 if (action.equals(TLDBOperations.UPDATE)) {
-                    map.computeIfAbsent(action, k -> new ArrayList<>())
-                            .addAll(modifiedJson);
-                    jsonMap.computeIfAbsent(FactGenerator.Action.UPDATE, k -> new ArrayList<>())
-                            .addAll(modifiedJson);
+                    if (isUpdateFirst) {
+                        map.put(action, modifiedJson);
+                        jsonMap.put(FactGenerator.Action.UPDATE, modifiedJson);
+                        isUpdateFirst = false;
+
+                    } else {
+                        map.computeIfAbsent(action, k -> new ArrayList<>())
+                                .addAll(modifiedJson);
+                        jsonMap.computeIfAbsent(FactGenerator.Action.UPDATE, k -> new ArrayList<>())
+                                .addAll(modifiedJson);
+                    }
+
                 } else if (action.equals(TLDBOperations.CREATE)) {
-                    map.computeIfAbsent(action, k -> new ArrayList<>())
-                            .addAll(modifiedJson);
-                    jsonMap.computeIfAbsent(FactGenerator.Action.CREATE, k -> new ArrayList<>())
-                            .addAll(modifiedJson);
+                    if (isCreateFirst) {
+                        map.put(action, modifiedJson);
+                        jsonMap.put(FactGenerator.Action.CREATE, modifiedJson);
+                        isCreateFirst = false;
+                    } else {
+                        map.computeIfAbsent(action, k -> new ArrayList<>())
+                                .addAll(modifiedJson);
+                        jsonMap.computeIfAbsent(FactGenerator.Action.CREATE, k -> new ArrayList<>())
+                                .addAll(modifiedJson);
+                    }
+
                 } else if (action.equals(TLDBOperations.SAVE)) {
-                    map.computeIfAbsent(action, k -> new ArrayList<>())
-                            .addAll(modifiedJsonSaveCreate);
-                    map.computeIfAbsent(action, k -> new ArrayList<>())
-                            .addAll(modifiedJsonSaveUpdate);
-                    contextLogger.info("ProcessChainUtils: modifiedJsonSaveCreate {}", modifiedJsonSaveCreate);
-                    jsonMap.computeIfAbsent(FactGenerator.Action.CREATE, k -> new ArrayList<>())
-                            .addAll(modifiedJsonSaveCreate);
-                    contextLogger.info("ProcessChainUtils: modifiedJsonSaveUpdate {}", modifiedJsonSaveUpdate);
-                    jsonMap.computeIfAbsent(FactGenerator.Action.UPDATE, k -> new ArrayList<>())
-                            .addAll(modifiedJsonSaveUpdate);
+                    if (isCreateFirst) {
+                        map.put(action, modifiedJsonSaveCreate);
+                        jsonMap.put(FactGenerator.Action.CREATE, modifiedJsonSaveCreate);
+                        isCreateFirst = false;
+                    } else {
+                        map.computeIfAbsent(action, k -> new ArrayList<>())
+                                .addAll(modifiedJsonSaveCreate);
+                        jsonMap.computeIfAbsent(FactGenerator.Action.CREATE, k -> new ArrayList<>())
+                                .addAll(modifiedJsonSaveCreate);
+                    }
+
+                    if (isUpdateFirst) {
+                        map.put(action, modifiedJsonSaveUpdate);
+                        jsonMap.put(FactGenerator.Action.UPDATE, modifiedJsonSaveUpdate);
+                        isUpdateFirst = false;
+
+                    } else {
+                        map.computeIfAbsent(action, k -> new ArrayList<>())
+                                .addAll(modifiedJsonSaveUpdate);
+                        jsonMap.computeIfAbsent(FactGenerator.Action.UPDATE, k -> new ArrayList<>())
+                                .addAll(modifiedJsonSaveUpdate);
+                    }
                 }
 
             }

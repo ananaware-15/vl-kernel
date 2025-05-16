@@ -373,14 +373,10 @@ public class ProcessChainUtils {
                                                            ContextLogger contextLogger, TLDBDelegator dbRx,
                                                            TLDBDelegator.ReadContextPack readContextPack,
                                                            Set<String> idExists) {
-        contextLogger.info("ProcessChainUtils: "
-                + "injectIdAndOwnerIdToBatch new method to segregate save into create and update");
         return Try.of(() -> {
             WriteBatchImpl tldbWriteBatch = (WriteBatchImpl) batch;
             Map<TLDBOperations, List<String>> map = tldbWriteBatch.getTLDBOperationsJsonMap();
-            contextLogger.info("ProcessChainUtils: map {}", map);
             Map<FactGenerator.Action, List<String>> jsonMap = tldbWriteBatch.getJsonMap();
-            contextLogger.info("ProcessChainUtils: jsonMap {}", jsonMap);
             boolean isCreateFirst = true;
             boolean isUpdateFirst = true;
             for (TLDBOperations action : map.keySet()) {
@@ -394,7 +390,6 @@ public class ProcessChainUtils {
                 List<String> modifiedJsonSaveCreate = Collections.synchronizedList(new ArrayList<>());
                 for (JsonNode jsonNode : jsonNodes) {
                     ObjectNode objectNode = (ObjectNode) jsonNode;
-                    contextLogger.info("UnmodifiedJsonSave Create : {}", JsonUtils.toJsonString(objectNode));
                     if (ownerId != null) {
                         objectNode.put(JsonAttributes.OWNER_ID, ownerId);
                     } else {
@@ -408,26 +403,19 @@ public class ProcessChainUtils {
 
                     JsonNode idNode = jsonNode.get(JsonAttributes.ID);
                     if (action == TLDBOperations.SAVE) {
-                        contextLogger.info("ProcessChainUtils: inside save action for segregation");
                         if (idNode == null) {
                             String id = Guid.type1();
                             objectNode.put(JsonAttributes.ID, id);
-                            contextLogger.info("modifiedJsonSave Create : {}",
-                                    JsonUtils.toJsonString(objectNode));
                             modifiedJsonSaveCreate.add(JsonUtils.toJsonString(objectNode));
                         } else {
                             dbRx.getMany(List.of(JsonUtils.toJsonString(idNode)),
                                             readContextPack).map(ReadResult::documents)
                                     .doOnSuccess(entryList -> {
                                         if (!entryList.isEmpty()) {
-                                            contextLogger.info("modifiedJsonSave Update : {}",
-                                                    JsonUtils.toJsonString(objectNode));
                                             idExists.add(JsonUtils.toJsonString(idNode));
                                             modifiedJsonSaveUpdate.add(JsonUtils.toJsonString(objectNode));
                                         } else {
                                             modifiedJsonSaveCreate.add(JsonUtils.toJsonString(objectNode));
-                                            contextLogger.info("modifiedJsonSave Create : {}",
-                                                    JsonUtils.toJsonString(objectNode));
                                         }
                                     }).ignoreElement();
                         }

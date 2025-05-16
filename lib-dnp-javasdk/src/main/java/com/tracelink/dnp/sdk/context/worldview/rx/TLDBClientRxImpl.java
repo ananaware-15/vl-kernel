@@ -611,6 +611,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 saveJsonsList.addAll(value);
             }
         });
+        getContextLogger().info("TLDBClientRxImpl: BatchWrite saveJsonsList size : {}", saveJsonsList.size());
+        for (String value : saveJsonsList) {
+            getContextLogger().info("TLDBClientRxImpl: saveJsonsList elements : {}", value);
+        }
         List<String> combinedJsonsList = new ArrayList<>();
         combinedJsonsList.addAll(createJsonsList);
         combinedJsonsList.addAll(updateJsonsList);

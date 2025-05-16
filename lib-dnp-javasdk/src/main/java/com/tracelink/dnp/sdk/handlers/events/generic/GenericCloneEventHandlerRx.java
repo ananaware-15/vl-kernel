@@ -203,7 +203,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         var visualization = rftExtField.getTlFieldType().getFtProperties().getVisualization();
         // TODO possibly LIST, SET and TABLE/MAP.. not sure
 
-        if ("LIST".equals(visualization)) {
+        //if ("LIST".equals(visualization)) {
             List<JsonObject> targetCollection = new ArrayList<>();
             var collectionSchema = rftExtField.getFields().values().stream().findFirst();
             if (collectionSchema.isEmpty()) {
@@ -228,8 +228,8 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
             } else {
                 return Optional.of(localSourceObj);
             }
-        }
-        return Optional.of(new JsonArray());
+        //}
+        //return Optional.of(new JsonArray());
     }
 
     // TODO to be moved/used from wv-utils

@@ -1,0 +1,1280 @@
+{
+  "createdByUserId": "c7f1c4b0-edec-11ef-8179-0242ac110018",
+  "dataVersion": 14,
+  "schemaId": "multienterprise-process-connect:mpcBusinessTransactionObject",
+  "schemaVersion": 3,
+  "id": "STATIC#tracelink_twf/93/objectType=multienterprise-process-connect:mpcBusinessTransactionObject/id=9345ba46-ed95-5034-959a-b8e632b5ab01",
+  "ownerId": "563ac53b-6fa5-4e11-ade1-3b0b9a92f3aa",
+  "currentBaseState": "CONCLUDE_OUTBOUND",
+  "transactionDetails": {
+    "processStatus": "DONE",
+    "messageService": "multienterprise-process-connect:mpc-base-mpcBusinessTransactionObject-message-service",
+    "baseTransitionPostAction": "multienterprise-process-connect:mpc-base-bto-conclude-outbound-message-service|multienterprise-process-connect:mpc-base-bto-conclude-outbound-message-type:v3"
+  },
+  "subType": "ext_TRACELINK_externalManufacturingSentAdvanceShipNotice",
+  "lastUpdatedByUserId": "c7f1c4b0-edec-11ef-8179-0242ac110018",
+  "contextualOwnerId": "563ac53b-6fa5-4e11-ade1-3b0b9a92f3aa",
+  "objectType": "multienterprise-process-connect:mpcBusinessTransactionObject",
+  "lastUpdatedDateTime": 1747291812620,
+  "creationDateTime": 1747291627829,
+  "data": {
+    "b2bTransaction": {
+      "b2bProcessingTimingInformation": {
+        "inboundTimestampInformation": {
+          "fileArrivedTimestamp": 1747291503000,
+          "receivedByB2bTransactionProcessorTimestamp": 1747291544127,
+          "sentToTransformTimestamp": 1747291551818,
+          "receivedByGatewayTimestamp": 1747291535883,
+          "receivedTransformedFileByB2bTransactionProcessorTimestamp": 1747291569371,
+          "sentToBusinessApplicationTimestamp": 1747291614595
+        }
+      },
+      "searchTerms": [],
+      "inbound": {
+        "inboundDeliveryOption": "TRANSFORM_AND_DELIVER",
+        "fileName": "karateAutomationASN.xml",
+        "targetApplicationName": "multienterprise-process-connect",
+        "transformVersion": 1,
+        "b2bConnectionIdentifier": "547a0843-bdb3-45b6-b3ef-482964cc9bcf",
+        "originatingTLRegion": "tl-us-region",
+        "b2bConnectionName": "AUTOADMIN-SFTP",
+        "payloadS3FilePresignedURL": "https://qualkubvir-plattest02-dnp-static.s3.amazonaws.com/mpf-system/37/dataspace%3Ddefault/ownerid%3D563ac53b-6fa5-4e11-ade1-3b0b9a92f3aa/b2b-transaction-processor%3Ainbound-transaction-decider-messageService-PROCESS-3735a164-3158-11f0-b13d-f9e014eee3f2-data-b2bTransaction-inbound-payloadS3FilePresignedURL?X-Amz-Security-Token=IQoJb3JpZ2luX2VjEG8aCXVzLWVhc3QtMSJIMEYCIQDLoGQh9ekojxRBolLfRWMDPXx%2Btll7GXMZ7D92L4acewIhAM1jSHBnjlQwzVE%2Bf1dEvgYfQ8yKxVP%2BOM6XqZva69PHKpQFCCgQARoMMjY0MzA4NTM5MDQxIgwO%2FXbvHZqqUBO4jNAq8QSt8jaloHC%2BxG7s1bvL9%2FVlr5hc%2Bs%2FrPVatpM7xHc%2Fq1j2fPGjjRo47ZN7jtobzsHnOyI%2BBQwZIVy68%2FDPKYBVx1LRvVCj3LjT2k8J9e78O3GBCDSqkJuQMBBG%2BhZu2f%2FcmRJhALWqd9t3CaltApD%2FodiqDXQCJvK%2BRm%2FpAvyDoSBtBiindwQOjAc2IO8LpXRv6LbXsEtMOCRqtgWK2PI9TyWqaQmfOSzwEBNhM5Urzz8UPOSAmT4RtePvpnw4j2vLtOJ1XgBH%2Brl7UYbxa578SY9qwSd1UPvoeRYYY%2FFILT6DmMcPlLfP8e2GM1ox4KiujkQl60GilQlTAkboC%2BeD7z3pqTSXSvWsvhskVyujMZ%2FVotUIM5ODjPooBTwPNOFdE66KyUIrDqyOcMVa5JXDuzvTWcFzhPbZpuHbg4USOF%2B5pq0AGOiEMug4lxVa03WyaWc7vfMo6LCigAkoP7%2BTG3RlwEzSSRKD77ioYXuCaF1HqILufnWBU5fzlkVIz3YpSrIcqqkR1NSLtfrcDkFF7mIQFAnWqco6AzZ1pwDta3DGva9Zf7E52OM4Ufe9NntysN%2FMvNcwkZmCktkezG9nSWvfhZ7ePQR4cr2Twep5aIG8EhQsYUBqfj9s7tUujBIiTaf71tF4WQg2uDgNlU3Yk5fYP%2FL%2FwkRaDifve7ORWrEy0kCH%2Fa32kRfOGaf%2BdwONXXWFEkBjzB%2B0wUpvukFJM4%2FSppTeSRMD1tLDRa0SRe0jzlWBY%2FLI3124LrRvqFMW1S7i5qKgnwqS47yvQhtackjF%2B81J0VxKO625SamABcwPs25%2F2h%2BBB9e3pDz2xyGy8MKKblsEGOpoBS4j4oVsi%2F60ZG0pnqK5uGYeJ%2BiDxLpwF1dijX3dthEcbiobYgY0azE30B%2BeKwl3XUkpk8U18iYNAmfH7ysRYlUQ433kXeznFGVYkGQElnPH84Fv1AcZiFaX%2FS5Q3EJZH1iwbtqa%2Bds0JLr2TQHYA%2BliC2A94Q%2FOE1QdirzYbwd6ZSDxSqP9iNnouJvBx6IrEdnuIs9rwZYTxgQ%3D%3D&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20250515T065012Z&X-Amz-SignedHeaders=host&X-Amz-Credential=ASIAT3CQEH2Q3YJOEI7K%2F20250515%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Expires=60&X-Amz-Signature=75251d913ba2511e26c82b6ee35e3813196fdc2c46f5056623a5154782b42e50",
+        "integrationPrincipalUserIdentifier": "systemIntegrationPrincipal@563ac53b-6fa5-4e11-ade1-3b0b9a92f3aa",
+        "transformSetName": "AUTOADMIN_TS",
+        "linkedB2bTransactionIdentifier": "TFX46SB7PD06H4DJ",
+        "payloadS3FileIdentifier": "transactions/date=20250515/transactionType=MPC_ADVANCE_SHIP_NOTICE/TFX46SB7PD06H4DJ/karateAutomationASN.xml",
+        "b2bResponseOption": "RESPONSEFROMBUSINESSAPPLICATION",
+        "transformName": "B2B_IDoc_DELVRY07_ASN_IB_V3",
+        "originatingApplicationName": "xtt-aws",
+        "transformVersionIdentifier": "8c261e01-0e2a-4c8d-95f2-af188c3e0827"
+      },
+      "canonicalPayloadPresignedURL": "https://qualkubvir-plattest02-dnp-static.s3.amazonaws.com/mpf-system/63/dataspace%3Ddefault/ownerid%3D00000000-0000-0000-0000-000000000000/multienterprise-process-connect%3Ampc-base-mpcBusinessTransactionObject-message-service-PROCESS-63935c2c-3158-11f0-b13d-f9e014eee3f2-data-b2bTransaction-canonicalPayloadPresignedURL?X-Amz-Security-Token=IQoJb3JpZ2luX2VjEG8aCXVzLWVhc3QtMSJIMEYCIQDLoGQh9ekojxRBolLfRWMDPXx%2Btll7GXMZ7D92L4acewIhAM1jSHBnjlQwzVE%2Bf1dEvgYfQ8yKxVP%2BOM6XqZva69PHKpQFCCgQARoMMjY0MzA4NTM5MDQxIgwO%2FXbvHZqqUBO4jNAq8QSt8jaloHC%2BxG7s1bvL9%2FVlr5hc%2Bs%2FrPVatpM7xHc%2Fq1j2fPGjjRo47ZN7jtobzsHnOyI%2BBQwZIVy68%2FDPKYBVx1LRvVCj3LjT2k8J9e78O3GBCDSqkJuQMBBG%2BhZu2f%2FcmRJhALWqd9t3CaltApD%2FodiqDXQCJvK%2BRm%2FpAvyDoSBtBiindwQOjAc2IO8LpXRv6LbXsEtMOCRqtgWK2PI9TyWqaQmfOSzwEBNhM5Urzz8UPOSAmT4RtePvpnw4j2vLtOJ1XgBH%2Brl7UYbxa578SY9qwSd1UPvoeRYYY%2FFILT6DmMcPlLfP8e2GM1ox4KiujkQl60GilQlTAkboC%2BeD7z3pqTSXSvWsvhskVyujMZ%2FVotUIM5ODjPooBTwPNOFdE66KyUIrDqyOcMVa5JXDuzvTWcFzhPbZpuHbg4USOF%2B5pq0AGOiEMug4lxVa03WyaWc7vfMo6LCigAkoP7%2BTG3RlwEzSSRKD77ioYXuCaF1HqILufnWBU5fzlkVIz3YpSrIcqqkR1NSLtfrcDkFF7mIQFAnWqco6AzZ1pwDta3DGva9Zf7E52OM4Ufe9NntysN%2FMvNcwkZmCktkezG9nSWvfhZ7ePQR4cr2Twep5aIG8EhQsYUBqfj9s7tUujBIiTaf71tF4WQg2uDgNlU3Yk5fYP%2FL%2FwkRaDifve7ORWrEy0kCH%2Fa32kRfOGaf%2BdwONXXWFEkBjzB%2B0wUpvukFJM4%2FSppTeSRMD1tLDRa0SRe0jzlWBY%2FLI3124LrRvqFMW1S7i5qKgnwqS47yvQhtackjF%2B81J0VxKO625SamABcwPs25%2F2h%2BBB9e3pDz2xyGy8MKKblsEGOpoBS4j4oVsi%2F60ZG0pnqK5uGYeJ%2BiDxLpwF1dijX3dthEcbiobYgY0azE30B%2BeKwl3XUkpk8U18iYNAmfH7ysRYlUQ433kXeznFGVYkGQElnPH84Fv1AcZiFaX%2FS5Q3EJZH1iwbtqa%2Bds0JLr2TQHYA%2BliC2A94Q%2FOE1QdirzYbwd6ZSDxSqP9iNnouJvBx6IrEdnuIs9rwZYTxgQ%3D%3D&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20250515T065012Z&X-Amz-SignedHeaders=host&X-Amz-Credential=ASIAT3CQEH2Q3YJOEI7K%2F20250515%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Expires=60&X-Amz-Signature=0c08d9df00ed68dfd36ebbe56ba87265a03f9cb310c008e75d2c162540357c02",
+      "ownerServiceId": "5f059c50-eded-11ef-8b5b-0242ac11001e",
+      "processNetworkId": "d8a2a258-3bd1-4cd9-be12-d558011a4734",
+      "ownerNetworkNodeId": "563ac53b-6fa5-4e11-ade1-3b0b9a92f3aa",
+      "senderNetworkNodeId": "563ac53b-6fa5-4e11-ade1-3b0b9a92f3aa",
+      "appData": "quarantine/default/xtt-aws/ownerid=563ac53b-6fa5-4e11-ade1-3b0b9a92f3aa/SFTP/AUTOADMIN-SFTP/INBOX/MPC_ADVANCE_SHIP_NOTICE/karateAutomationASN.xml",
+      "b2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE",
+      "ownerTLRegion": "tl-us-region",
+      "recipientNetworkNodeId": "cd3b78b9-98ea-480f-9529-43bc4e904a93",
+      "b2bTransactionIdentifier": "TFX46SB7PD06H4DJ:INBOUND",
+      "b2bTransactionResponse": {
+        "b2bResultCode": "SUCCESS"
+      }
+    },
+    "transitionPostActionStatus": "PENDING",
+    "ext_TRACELINK_btoFromCanonicalMapNameSubtype": "externalManufacturingSentAdvanceShipNoticeFromCanonical",
+    "ext_TRACELINK_b2bTransactionTypeNameSubtype": "MPC_ADVANCE_SHIP_NOTICE",
+    "ext_TRACELINK_btoToCanonicalMapNameSubtype": "externalManufacturingSentAdvanceShipNoticeToCanonical",
+    "ext_TRACELINK_btoToCanonicalMapVersionSubtype": "6",
+    "ext_TRACELINK_btoFromCanonicalMapVersionSubtype": "6",
+    "ext_TRACELINK_b2bTransactionIdentifierTypeNameSubtype": "ADVANCESHIPNOTICE",
+    "fkProcessNetworkId": "d8a2a258-3bd1-4cd9-be12-d558011a4734",
+    "currentState": "CONCLUDE_OUTBOUND",
+    "b2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE",
+    "externalTransactionNumber": "ASN5247750",
+    "mpfId": "multienterprise-process-connect:mpc-base-bto-prepare-inbound-message-service-PROCESS-6e22c21a-3158-11f0-b13d-f9e014eee3f2_6e22c21a-3158-11f0-b13d-f9e014eee3f2",
+    "inboundTransactionDetail": [
+      {
+        "inboundCustomerFormattedDataS3FilePath": "processNetworkId=d8a2a258-3bd1-4cd9-be12-d558011a4734/objectName=multienterprise-process-connect:mpcBusinessTransactionObject/transactionObjectId=9345ba46-ed95-5034-959a-b8e632b5ab01/inboundpretransformedfile",
+        "inboundCustomerFormattedDataFileName": "inboundpretransformedfile",
+        "inboundCanonicalS3FilePath": "processNetworkId=d8a2a258-3bd1-4cd9-be12-d558011a4734/objectName=multienterprise-process-connect:mpcBusinessTransactionObject/transactionObjectId=9345ba46-ed95-5034-959a-b8e632b5ab01/inboundCanonical.json",
+        "inboundCanonicalFileName": "inboundCanonical.json",
+        "inboundTransformName": "B2B_IDoc_DELVRY07_ASN_IB_V3",
+        "inboundTransformVersion": "1",
+        "inboundB2bTransactionIdentifier": "TFX46SB7PD06H4DJ:INBOUND",
+        "transactionState": "DELIVERED",
+        "inboundHasError": false,
+        "inboundCanonicalFileAttachment": "{\"fileName\":\"inboundCanonical.json\",\"fileExtension\":\"\",\"mimeType\":\"application/json\",\"s3FileReference\":\"processNetworkId=d8a2a258-3bd1-4cd9-be12-d558011a4734/objectName=multienterprise-process-connect:mpcBusinessTransactionObject/transactionObjectId=9345ba46-ed95-5034-959a-b8e632b5ab01/inboundCanonical.json\",\"fileSize\":13505,\"fileStatus\":\"ATTACHED\"}",
+        "inboundCustomerFormattedDataFileAttachment": "{\"fileName\":\"karateAutomationASN.xml\",\"fileExtension\":\"\",\"mimeType\":\"text/plain\",\"s3FileReference\":\"processNetworkId=d8a2a258-3bd1-4cd9-be12-d558011a4734/objectName=multienterprise-process-connect:mpcBusinessTransactionObject/transactionObjectId=9345ba46-ed95-5034-959a-b8e632b5ab01/inboundpretransformedfile\",\"fileSize\":12037,\"fileStatus\":\"ATTACHED\"}",
+        "responseTimestamp": 1747291672695
+      }
+    ],
+    "inboundCustomerFormattedDataFileName": "inboundpretransformedfile",
+    "inboundCustomerFormattedDataFileAttachment": "{\"fileName\":\"karateAutomationASN.xml\",\"fileExtension\":\"\",\"mimeType\":\"text/plain\",\"s3FileReference\":\"processNetworkId=d8a2a258-3bd1-4cd9-be12-d558011a4734/objectName=multienterprise-process-connect:mpcBusinessTransactionObject/transactionObjectId=9345ba46-ed95-5034-959a-b8e632b5ab01/inboundpretransformedfile\",\"fileSize\":12037,\"fileStatus\":\"ATTACHED\"}",
+    "fkPartnerNetworkNodeId": "cd3b78b9-98ea-480f-9529-43bc4e904a93",
+    "partnerBusinessName": "ZZAUTOPARTNER1X202406181519330301",
+    "senderCompanyNetworkNodeId": "563ac53b-6fa5-4e11-ade1-3b0b9a92f3aa",
+    "receiverCompanyNetworkNodeId": "cd3b78b9-98ea-480f-9529-43bc4e904a93",
+    "senderNetworkNodeId": "563ac53b-6fa5-4e11-ade1-3b0b9a92f3aa",
+    "receiverNetworkNodeId": "cd3b78b9-98ea-480f-9529-43bc4e904a93",
+    "senderName": "ZZAUTOADMIN1X202406181519381101",
+    "receiverName": "ZZAUTOPARTNER1X202406181519330301",
+    "senderCompanyIdentifierType": "GLN",
+    "receiverCompanyIdentifierType": "GLN",
+    "senderCompanyIdentifierValue": "5070362904679",
+    "receiverCompanyIdentifierValue": "9530105783467",
+    "senderCompanyPrimaryIdentifierType": "COMPANYID",
+    "receiverCompanyPrimaryIdentifierType": "COMPANYID",
+    "senderCompanyPrimaryIdentifierValue": "5196",
+    "receiverCompanyPrimaryIdentifierValue": "8823",
+    "senderBusinessName": "ZZAUTOADMIN1X202406181519381101",
+    "receiverBusinessName": "ZZAUTOPARTNER1X202406181519330301",
+    "recipientNetworkNodeIdentifier": [
+      "cd3b78b9-98ea-480f-9529-43bc4e904a93"
+    ],
+    "resultTimestamp": 1747291638823,
+    "resultDetails": "SUCCESS",
+    "submittedByUser": "c7f1c4b0-edec-11ef-8179-0242ac110018",
+    "submittedTimestamp": 1747291638823,
+    "lastStep": "CONCLUDE_OUTBOUND",
+    "btoFromCanonicalMapName": "externalManufacturingSentAdvanceShipNoticeFromCanonical",
+    "btoFromCanonicalMapVersion": "6",
+    "btoToCanonicalMapName": "externalManufacturingSentAdvanceShipNoticeToCanonical",
+    "btoToCanonicalMapVersion": "6",
+    "b2bTransactionIdentifierTypeName": "DELIVERY",
+    "subtypeCategory": "SENT",
+    "distinguishingDisplayText": "ASN5247750",
+    "transactionDisplayDescription": "ASN5247750",
+    "ext_TRACELINK_CanonicalAdvanceShipNoticeHeader": {
+      "transportationGroup": "0001",
+      "shippingConditionsDescription": "Standard",
+      "deliveryRouting": {
+        "shippingRoute": "YRPH01",
+        "deliveryDistance": 0,
+        "routingStages": [
+          {
+            "routingDescription": "Northern Route"
+          }
+        ]
+      },
+      "processingFunctionTypeCode": "CREATE",
+      "supplierBusinessInformation": {
+        "mpcCompanyLocationIdentifierList": [
+          {
+            "companyIdentifierType": "COMPANYID",
+            "companyIdentifierValue": "0123456926034"
+          }
+        ],
+        "address": {
+          "country": "US",
+          "address2": "Main Floor",
+          "city": "South Miami",
+          "address1": "2522 Bellisarios Drive",
+          "postalCode": "33563",
+          "telephone": "+1.786.432.3621",
+          "state": "FL",
+          "fax": "+1.786.432.3622"
+        },
+        "businessName": "Pharma Wholesale Supplier"
+      },
+      "deliveryRoute": "YRPH01",
+      "salesOrganization": "1000",
+      "deliveryPriorityDescription": "Standard",
+      "shipFromLocationInformation": {
+        "mpcCompanyLocationIdentifierList": [
+          {
+            "companyIdentifierType": "COMPANYID",
+            "companyIdentifierValue": "0123456926034"
+          }
+        ],
+        "address": {
+          "country": "US",
+          "address2": "Main Floor",
+          "city": "South Miami",
+          "address1": "2522 Bellisarios Drive",
+          "postalCode": "33563",
+          "telephone": "+1.786.432.3621",
+          "state": "FL",
+          "fax": "+1.786.432.3622"
+        },
+        "businessName": "Pharma Wholesale Supplier"
+      },
+      "shippingReceivingPoint": "1000",
+      "customerBusinessInformation": {
+        "mpcCompanyLocationIdentifierList": [
+          {
+            "companyIdentifierType": "COMPANYID",
+            "companyIdentifierValue": "CH20"
+          }
+        ],
+        "address": {
+          "country": "CH",
+          "city": "AUBONNE",
+          "address1": "CASE POSTALE 199",
+          "postalCode": "1170",
+          "telephone": "6144096700",
+          "fax": "6144096751"
+        },
+        "businessName": "ARES TRADING SA"
+      },
+      "shippingConditions": "01",
+      "freeTextNote": [
+        {
+          "freeFormText": "49000 BETACH RIKVA",
+          "textReferenceCode": "0003",
+          "language": "EN",
+          "textFunctionCode": "XXX",
+          "textFormatCode": "/:"
+        },
+        {
+          "freeFormText": "KT2 TDLINE 2",
+          "textReferenceCode": "0003",
+          "language": "EN",
+          "textFunctionCode": "XXX",
+          "textFormatCode": "00"
+        }
+      ],
+      "inco1Code": "FCA",
+      "salesOrganizationInformation": {
+        "mpcCompanyLocationIdentifierList": [
+          {
+            "companyIdentifierType": "COMPANYID",
+            "companyIdentifierValue": "0123456926034"
+          }
+        ],
+        "address": {
+          "country": "US",
+          "address2": "Main Floor",
+          "city": "South Miami",
+          "address1": "2522 Bellisarios Drive",
+          "postalCode": "33563",
+          "telephone": "+1.786.432.3621",
+          "state": "FL",
+          "fax": "+1.786.432.3622"
+        },
+        "businessName": "Pharma Wholesale Supplier"
+      },
+      "transactionReferenceIdentifierList": [
+        {
+          "b2bTransactionIdentifierValue": "ASN5247750",
+          "b2bTransactionIdentifierType": "DELIVERY"
+        },
+        {
+          "b2bTransactionIdentifierValue": "UL-3433050",
+          "b2bTransactionIdentifierType": "BOL"
+        },
+        {
+          "b2bTransactionIdentifierValue": "43125",
+          "b2bTransactionIdentifierType": "EXTERNALDELIVERY"
+        },
+        {
+          "b2bTransactionIdentifierValue": "1Z6R18V12048992414",
+          "b2bTransactionIdentifierType": "TRACKINGNUMBER"
+        }
+      ],
+      "totalNumberOfPackages": "00001",
+      "deliveryTypeDescription": "Delivery",
+      "deliveryPriority": "00",
+      "shippingReceivingPointDescription": "Shipping Point 1000",
+      "warehouseDescription": "Central whse (full WM)",
+      "carrierInformation": [
+        {
+          "mpcCompanyLocationIdentifierList": [
+            {
+              "companyIdentifierType": "COMPANYID",
+              "companyIdentifierValue": "898924357"
+            }
+          ],
+          "address": {
+            "country": "US",
+            "address2": "Main Floor",
+            "city": "North Miami Beach",
+            "address1": "15601 W Dixie Hwy",
+            "postalCode": "33162",
+            "telephone": "+1.800.463.3339",
+            "state": "FL",
+            "fax": "+1.786.463.3390"
+          },
+          "businessName": "FEDEX"
+        }
+      ],
+      "deliveryType": "LF",
+      "inco2Code": "Illertissen, Germany",
+      "salesOrganizationDescription": "Dom. Sales Org",
+      "mpcASNDateRanges": [
+        {
+          "actualEndDate": "0000-00-00T00:00:00.000",
+          "plannedStartDate": "2019-06-12T00:00:00.000",
+          "actualStartDate": "0000-00-00T00:00:00.000",
+          "timeZone": "PST",
+          "mpcAsnDateRangeType": "DELIVERY",
+          "plannedEndDate": "2019-06-12T00:00:00.000"
+        },
+        {
+          "actualEndDate": "0000-00-00T00:00:00.000",
+          "plannedStartDate": "2018-06-12",
+          "actualStartDate": "0000-00-00T00:00:00.000",
+          "timeZone": "PST",
+          "mpcAsnDateRangeType": "DOCUMENT",
+          "plannedEndDate": "2018-06-12"
+        },
+        {
+          "actualEndDate": "2018-06-12T00:00:00.000",
+          "plannedStartDate": "2019-06-12",
+          "actualStartDate": "2018-06-12T00:00:00.000",
+          "timeZone": "CET",
+          "mpcAsnDateRangeType": "GOODSISSUE",
+          "plannedEndDate": "2019-06-12"
+        },
+        {
+          "actualEndDate": "0000-00-00T00:00:00.000",
+          "plannedStartDate": "2019-06-12T00:00:00.000",
+          "actualStartDate": "0000-00-00T00:00:00.000",
+          "timeZone": "CET",
+          "mpcAsnDateRangeType": "GOODSRECEIPT",
+          "plannedEndDate": "2019-06-12T00:00:00.000"
+        },
+        {
+          "actualEndDate": "0000-00-00T00:00:00.000",
+          "plannedStartDate": "2019-06-11T00:00:00.000",
+          "actualStartDate": "0000-00-00T00:00:00.000",
+          "timeZone": "CET",
+          "mpcAsnDateRangeType": "LOADING",
+          "plannedEndDate": "2019-06-11T00:00:00.000"
+        },
+        {
+          "actualEndDate": "0000-00-00T00:00:00.000",
+          "plannedStartDate": "2019-06-11T00:00:00.000",
+          "actualStartDate": "0000-00-00T00:00:00.000",
+          "timeZone": "CET",
+          "mpcAsnDateRangeType": "PICKING",
+          "plannedEndDate": "2019-06-11T00:00:00.000"
+        },
+        {
+          "actualEndDate": "0000-00-00T00:00:00.000",
+          "plannedStartDate": "2019-06-12T00:00:00.000",
+          "actualStartDate": "0000-00-00T00:00:00.000",
+          "timeZone": "PST",
+          "mpcAsnDateRangeType": "SUPPLIERDELIVERY",
+          "plannedEndDate": "2019-06-12T00:00:00.000"
+        },
+        {
+          "actualEndDate": "0000-00-00T00:00:00.000",
+          "plannedStartDate": "2019-06-11T00:00:00.000",
+          "actualStartDate": "0000-00-00T00:00:00.000",
+          "timeZone": "CET",
+          "mpcAsnDateRangeType": "TRANSPORTATIONPLANNING",
+          "plannedEndDate": "2019-06-11T00:00:00.000"
+        }
+      ],
+      "warehouseIdentifier": "IL1",
+      "deliveryRouteDescription": "Northern Route",
+      "deliveryWeight": [
+        {
+          "weightType": "GROSSWEIGHT",
+          "unitOfMeasure": "KG",
+          "weightValue": "21.100"
+        },
+        {
+          "weightType": "NETWEIGHT",
+          "unitOfMeasure": "KG",
+          "weightValue": "21.100"
+        }
+      ],
+      "transportationGroupDescription": "On pallets",
+      "exportIndicator": true,
+      "deliveryVolume": [
+        {
+          "volumeType": "TOTAL",
+          "volumeValue": 0.096,
+          "unitOfMeasure": "CR"
+        }
+      ],
+      "proofOfDeliveryDate": "2018-06-12T16:08:04.000",
+      "inco1TermDescription": "Free Carrier",
+      "shipToLocationInformation": {
+        "mpcCompanyLocationIdentifierList": [
+          {
+            "companyIdentifierType": "COMPANYSITEID",
+            "companyIdentifierValue": "51031277"
+          }
+        ],
+        "address": {
+          "country": "GB",
+          "city": "OXON",
+          "address1": "3 CHERWELL",
+          "postalCode": "OX16 3ED",
+          "telephone": "6144096700",
+          "fax": "6144096751"
+        },
+        "businessName": "MERCK SERONO LTD."
+      }
+    },
+    "ext_TRACELINK_CanonicalAdvanceShipNoticeItemDetails": [
+      {
+        "underDeliveryTolerance": "0.0",
+        "productCodesIdentifiers": [
+          {
+            "productCodeValue": "000000000000586267",
+            "productCodeType": "SUPPLIER"
+          }
+        ],
+        "storageLocation": "1000",
+        "deliveryGroup": "000",
+        "division": "10",
+        "materialGroupDescription": "Prescription",
+        "transactionReferenceIdentifierList": [
+          {
+            "b2bTransactionIdentifierValue": "4500021250",
+            "transactionDate": "2018-06-12",
+            "lineItemNumber": "000010",
+            "b2bTransactionIdentifierType": "PURCHASEORDER"
+          },
+          {
+            "b2bTransactionIdentifierValue": "0000006872",
+            "transactionDate": "20180612",
+            "lineItemNumber": "000010",
+            "b2bTransactionIdentifierType": "SUPPLIERORDER"
+          },
+          {
+            "b2bTransactionIdentifierValue": "0000006872",
+            "transactionDate": "20180612",
+            "lineItemNumber": "000010",
+            "b2bTransactionIdentifierType": "RETURNAUTHORIZATION"
+          },
+          {
+            "b2bTransactionIdentifierValue": "0000006872",
+            "transactionDate": "20180612",
+            "lineItemNumber": "000010",
+            "b2bTransactionIdentifierType": "DELIVERY"
+          }
+        ],
+        "lotValuationType": "1",
+        "materialGroupPackaging": "EW",
+        "distributionChannel": "10",
+        "secondMaterialGroupDescription": "Non-innovator",
+        "customerGroup": "CAH",
+        "originalDeliveryQuantity": 100,
+        "distributionChannelDescription": "Direct Sales",
+        "referenceDocumentLineItem": "000010",
+        "productHierarchyDescription": "60",
+        "pricingUnitNumerator": "1",
+        "salesOrderItemCategory": "ORD",
+        "ean11Identifier": "0228308706",
+        "materialGroup": "P6000",
+        "lineItemNumber": "000010",
+        "transportationGroup": "0001",
+        "secondMaterialGroup": "N",
+        "storageLocationDescription": "WM Illertissen",
+        "plantDescription": "Actavis Pharma, Inc - Gurnee",
+        "firstMaterialGroupDescription": "Generic",
+        "productHierarchy": "00014",
+        "externalLineItem": "000000",
+        "referenceDocumentIdentifier": "0000006872",
+        "loadingGroupDescription": "Pallet",
+        "firstMaterialGroup": "GEN",
+        "overDeliveryTolerance": "0.0",
+        "itemWeight": [
+          {
+            "weightType": "NETWEIGHT",
+            "unitOfMeasure": "KG",
+            "weightValue": "8.600"
+          },
+          {
+            "weightType": "GROSSWEIGHT",
+            "unitOfMeasure": "KG",
+            "weightValue": "8.600"
+          }
+        ],
+        "productItemInformation": [
+          {
+            "productName": "MAV 10MG 4T GBR/IRL 400 TTS",
+            "productCode": "000000000000586267"
+          }
+        ],
+        "expirationDate": "2020-02-09",
+        "divisionDescription": "Product Division 10",
+        "pricingUnitDenominator": "1",
+        "salesOrderItemCategoryDescription": "Standard Item",
+        "batchCharacteristics": [
+          {
+            "batchName": "LOBM_HSDAT",
+            "characteristicToleranceValue": "0.0000000000000000E+00",
+            "batchDescription": "Date when Batch Was Produced",
+            "characteristicValue": "09.02.2017",
+            "batchIdentifierType": "9999999422",
+            "characteristicValueDescription": "09.02.2017"
+          },
+          {
+            "batchName": "LOBM_ZUSTD",
+            "characteristicToleranceValue": "0.0000000000000000E+00",
+            "batchDescription": "Status of Batch",
+            "batchIdentifierType": "9999999405",
+            "characteristicValueDescription": "Released"
+          },
+          {
+            "batchName": "LOBM_LWEDT",
+            "characteristicToleranceValue": "0.0000000000000000E+00",
+            "batchDescription": "Date of Last Goods Receipt",
+            "characteristicValue": "25.03.2018",
+            "batchIdentifierType": "9999999437",
+            "characteristicValueDescription": "25.03.2018"
+          },
+          {
+            "batchName": "LOBM_VFDAT",
+            "characteristicToleranceValue": "0.0000000000000000E+00",
+            "batchDescription": "Expiration date, shelf life",
+            "characteristicValue": "09.02.2020",
+            "batchIdentifierType": "9999999400",
+            "characteristicValueDescription": "09.02.2020"
+          },
+          {
+            "batchName": "ZRP_VFDAT_AUFD",
+            "characteristicToleranceValue": "0.0000000000000000E+00",
+            "batchDescription": "ZRP_VFDAT_AUFD",
+            "characteristicValue": "01/2020",
+            "batchIdentifierType": "0000000093",
+            "characteristicValueDescription": "01/2020"
+          },
+          {
+            "batchName": "LOBM_QNDAT",
+            "characteristicToleranceValue": "0.0000000000000000E+00",
+            "batchDescription": "Next Insp. Date for Batch",
+            "characteristicValue": "00.00.0000",
+            "batchIdentifierType": "9999999409",
+            "characteristicValueDescription": "00.00.0000"
+          },
+          {
+            "batchName": "LOBM_UDCODE",
+            "characteristicToleranceValue": "0.0000000000000000E+00",
+            "batchDescription": "Usage Decision",
+            "characteristicValue": "ZQM-VE   AF",
+            "batchIdentifierType": "9999999414",
+            "characteristicValueDescription": "ZQM-VE   AF"
+          },
+          {
+            "batchName": "ZRP_EXTLOT",
+            "characteristicToleranceValue": "0.0000000000000000E+00",
+            "batchDescription": "ZRP_EXTLOT",
+            "characteristicValue": "00012935",
+            "batchIdentifierType": "0000000026",
+            "characteristicValueDescription": "00012935"
+          },
+          {
+            "batchName": "ZRP_DEVIATIONS",
+            "characteristicToleranceValue": "0.0000000000000000E+00",
+            "batchDescription": "ZRP_DEVIATIONS",
+            "characteristicValue": "J",
+            "batchIdentifierType": "0000000020",
+            "characteristicValueDescription": "J"
+          }
+        ],
+        "itemQuantity": [
+          {
+            "quantityType": "DELIVERED",
+            "unitOfMeasure": "PC",
+            "quantityValue": "100.000"
+          },
+          {
+            "quantityType": "STOCKKEEPING",
+            "unitOfMeasure": "PC",
+            "quantityValue": "100.000"
+          }
+        ],
+        "customerGroupDescription": "Cardinal",
+        "lotNumber": "0000012935",
+        "plantIdentifier": "1000",
+        "packingControl": "A",
+        "loadingGroup": "0004",
+        "transportationGroupDescription": "On pallets",
+        "externalItemIdentifier": "FCB102B4"
+      }
+    ],
+    "ext_TRACELINK_deliveryNumber": "ASN5247750",
+    "ext_TRACELINK_grossWeightNumber": 21.1,
+    "ext_TRACELINK_grossWeightUom": "KG",
+    "ext_TRACELINK_netWeightNumber": 21.1,
+    "ext_TRACELINK_netWeightUom": "KG",
+    "ext_TRACELINK_carrierName": "FEDEX",
+    "ext_TRACELINK_processingFunctionTypeCode": "CREATE",
+    "ext_TRACELINK_deliveryType": "LF",
+    "ext_TRACELINK_deliveryTypeDescription": "Delivery",
+    "referenceTransactionsIdentifierList": [
+      {
+        "referenceTransactionIdentifierType": "DELIVERY",
+        "referenceTransactionIdentifierValue": "ASN5247750",
+        "referenceB2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE"
+      },
+      {
+        "referenceTransactionIdentifierType": "BOL",
+        "referenceTransactionIdentifierValue": "UL-3433050",
+        "referenceB2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE"
+      },
+      {
+        "referenceTransactionIdentifierType": "EXTERNALDELIVERY",
+        "referenceTransactionIdentifierValue": "43125",
+        "referenceB2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE"
+      },
+      {
+        "referenceTransactionIdentifierType": "TRACKINGNUMBER",
+        "referenceTransactionIdentifierValue": "1Z6R18V12048992414",
+        "referenceB2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE"
+      },
+      {
+        "referenceTransactionIdentifierType": "PURCHASEORDER",
+        "referenceTransactionIdentifierValue": "4500021250",
+        "referenceLineItemNumber": "000010",
+        "referenceB2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE",
+        "referenceTransactionDate": "2018-06-12"
+      },
+      {
+        "referenceTransactionIdentifierType": "SUPPLIERORDER",
+        "referenceTransactionIdentifierValue": "0000006872",
+        "referenceLineItemNumber": "000010",
+        "referenceB2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE",
+        "referenceTransactionDate": "20180612"
+      },
+      {
+        "referenceTransactionIdentifierType": "RETURNAUTHORIZATION",
+        "referenceTransactionIdentifierValue": "0000006872",
+        "referenceLineItemNumber": "000010",
+        "referenceB2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE",
+        "referenceTransactionDate": "20180612"
+      },
+      {
+        "referenceTransactionIdentifierType": "DELIVERY",
+        "referenceTransactionIdentifierValue": "0000006872",
+        "referenceLineItemNumber": "000010",
+        "referenceB2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE",
+        "referenceTransactionDate": "20180612"
+      }
+    ],
+    "ext_TRACELINK_referenceTransactionsIdentifierList": [
+      {
+        "referenceTransactionIdentifierType": "DELIVERY",
+        "referenceTransactionIdentifierValue": "ASN5247750",
+        "referenceB2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE"
+      },
+      {
+        "referenceTransactionIdentifierType": "BOL",
+        "referenceTransactionIdentifierValue": "UL-3433050",
+        "referenceB2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE"
+      },
+      {
+        "referenceTransactionIdentifierType": "EXTERNALDELIVERY",
+        "referenceTransactionIdentifierValue": "43125",
+        "referenceB2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE"
+      },
+      {
+        "referenceTransactionIdentifierType": "TRACKINGNUMBER",
+        "referenceTransactionIdentifierValue": "1Z6R18V12048992414",
+        "referenceB2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE"
+      },
+      {
+        "referenceTransactionIdentifierType": "PURCHASEORDER",
+        "referenceTransactionIdentifierValue": "4500021250",
+        "referenceLineItemNumber": "000010",
+        "referenceB2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE",
+        "referenceTransactionDate": "2018-06-12"
+      },
+      {
+        "referenceTransactionIdentifierType": "SUPPLIERORDER",
+        "referenceTransactionIdentifierValue": "0000006872",
+        "referenceLineItemNumber": "000010",
+        "referenceB2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE",
+        "referenceTransactionDate": "20180612"
+      },
+      {
+        "referenceTransactionIdentifierType": "RETURNAUTHORIZATION",
+        "referenceTransactionIdentifierValue": "0000006872",
+        "referenceLineItemNumber": "000010",
+        "referenceB2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE",
+        "referenceTransactionDate": "20180612"
+      },
+      {
+        "referenceTransactionIdentifierType": "DELIVERY",
+        "referenceTransactionIdentifierValue": "0000006872",
+        "referenceLineItemNumber": "000010",
+        "referenceB2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE",
+        "referenceTransactionDate": "20180612"
+      }
+    ],
+    "ext_TRACELINK_deliveryPriority": "00",
+    "ext_TRACELINK_shippingConditions": "01",
+    "ext_TRACELINK_shippingConditionsDescription": "Standard",
+    "ext_TRACELINK_shippingReceivingPoint": "1000",
+    "ext_TRACELINK_shippingReceivingPointDescription": "Shipping Point 1000",
+    "ext_TRACELINK_salesOrganization": "1000",
+    "ext_TRACELINK_salesOrganizationDescription": "Dom. Sales Org",
+    "ext_TRACELINK_warehouseIdentifier": "IL1",
+    "ext_TRACELINK_warehouseDescription": "Central whse (full WM)",
+    "ext_TRACELINK_deliveryRoute": "YRPH01",
+    "ext_TRACELINK_proofOfDeliveryDate": 1528819684000,
+    "ext_TRACELINK_inco1Code": "FCA",
+    "ext_TRACELINK_inco2Code": "Illertissen, Germany",
+    "ext_TRACELINK_inco1TermDescription": "Free Carrier",
+    "ext_TRACELINK_deliveryRouteDescription": "Northern Route",
+    "ext_TRACELINK_transportationGroup": "0001",
+    "ext_TRACELINK_deliveryPriorityDescription": "Standard",
+    "ext_TRACELINK_transportationGroupDescription": "On pallets",
+    "ext_TRACELINK_totalNumberOfPackages": "00001",
+    "ext_TRACELINK_isExportIndicator": true,
+    "ext_TRACELINK_mpcASNDateRanges": [
+      {
+        "actualEndDate": "0000-00-00T00:00:00.000",
+        "plannedStartDate": "2019-06-12T00:00:00.000",
+        "actualStartDate": "0000-00-00T00:00:00.000",
+        "timeZone": "PST",
+        "mpcAsnDateRangeType": "DELIVERY",
+        "plannedEndDate": "2019-06-12T00:00:00.000"
+      },
+      {
+        "actualEndDate": "0000-00-00T00:00:00.000",
+        "plannedStartDate": "2018-06-12",
+        "actualStartDate": "0000-00-00T00:00:00.000",
+        "timeZone": "PST",
+        "mpcAsnDateRangeType": "DOCUMENT",
+        "plannedEndDate": "2018-06-12"
+      },
+      {
+        "actualEndDate": "2018-06-12T00:00:00.000",
+        "plannedStartDate": "2019-06-12",
+        "actualStartDate": "2018-06-12T00:00:00.000",
+        "timeZone": "CET",
+        "mpcAsnDateRangeType": "GOODSISSUE",
+        "plannedEndDate": "2019-06-12"
+      },
+      {
+        "actualEndDate": "0000-00-00T00:00:00.000",
+        "plannedStartDate": "2019-06-12T00:00:00.000",
+        "actualStartDate": "0000-00-00T00:00:00.000",
+        "timeZone": "CET",
+        "mpcAsnDateRangeType": "GOODSRECEIPT",
+        "plannedEndDate": "2019-06-12T00:00:00.000"
+      },
+      {
+        "actualEndDate": "0000-00-00T00:00:00.000",
+        "plannedStartDate": "2019-06-11T00:00:00.000",
+        "actualStartDate": "0000-00-00T00:00:00.000",
+        "timeZone": "CET",
+        "mpcAsnDateRangeType": "LOADING",
+        "plannedEndDate": "2019-06-11T00:00:00.000"
+      },
+      {
+        "actualEndDate": "0000-00-00T00:00:00.000",
+        "plannedStartDate": "2019-06-11T00:00:00.000",
+        "actualStartDate": "0000-00-00T00:00:00.000",
+        "timeZone": "CET",
+        "mpcAsnDateRangeType": "PICKING",
+        "plannedEndDate": "2019-06-11T00:00:00.000"
+      },
+      {
+        "actualEndDate": "0000-00-00T00:00:00.000",
+        "plannedStartDate": "2019-06-12T00:00:00.000",
+        "actualStartDate": "0000-00-00T00:00:00.000",
+        "timeZone": "PST",
+        "mpcAsnDateRangeType": "SUPPLIERDELIVERY",
+        "plannedEndDate": "2019-06-12T00:00:00.000"
+      },
+      {
+        "actualEndDate": "0000-00-00T00:00:00.000",
+        "plannedStartDate": "2019-06-11T00:00:00.000",
+        "actualStartDate": "0000-00-00T00:00:00.000",
+        "timeZone": "CET",
+        "mpcAsnDateRangeType": "TRANSPORTATIONPLANNING",
+        "plannedEndDate": "2019-06-11T00:00:00.000"
+      }
+    ],
+    "ext_TRACELINK_customerEntityInformation": {
+      "businessName": "ARES TRADING SA",
+      "address1": "CASE POSTALE 199",
+      "country": "CH",
+      "city": "AUBONNE",
+      "postalCode": "1170",
+      "contactPhone": "6144096700",
+      "telephone": "6144096700",
+      "fax": "6144096751",
+      "companyIdentifierType": "COMPANYID",
+      "companyIdentifierValue": "CH20",
+      "canonicalEntityInformation": {
+        "mpcCompanyLocationIdentifierList": [
+          {
+            "companyIdentifierType": "COMPANYID",
+            "companyIdentifierValue": "CH20"
+          }
+        ],
+        "address": {
+          "country": "CH",
+          "city": "AUBONNE",
+          "address1": "CASE POSTALE 199",
+          "postalCode": "1170",
+          "telephone": "6144096700",
+          "fax": "6144096751"
+        },
+        "businessName": "ARES TRADING SA"
+      }
+    },
+    "ext_TRACELINK_supplierEntityInformation": {
+      "businessName": "Pharma Wholesale Supplier",
+      "address1": "2522 Bellisarios Drive",
+      "address2": "Main Floor",
+      "country": "US",
+      "state": "FL",
+      "city": "South Miami",
+      "postalCode": "33563",
+      "contactPhone": "+1.786.432.3621",
+      "telephone": "+1.786.432.3621",
+      "fax": "+1.786.432.3622",
+      "companyIdentifierType": "COMPANYID",
+      "companyIdentifierValue": "0123456926034",
+      "canonicalEntityInformation": {
+        "mpcCompanyLocationIdentifierList": [
+          {
+            "companyIdentifierType": "COMPANYID",
+            "companyIdentifierValue": "0123456926034"
+          }
+        ],
+        "address": {
+          "country": "US",
+          "address2": "Main Floor",
+          "city": "South Miami",
+          "address1": "2522 Bellisarios Drive",
+          "postalCode": "33563",
+          "telephone": "+1.786.432.3621",
+          "state": "FL",
+          "fax": "+1.786.432.3622"
+        },
+        "businessName": "Pharma Wholesale Supplier"
+      }
+    },
+    "ext_TRACELINK_shipFromLocationEntityInformation": {
+      "businessName": "Pharma Wholesale Supplier",
+      "address1": "2522 Bellisarios Drive",
+      "address2": "Main Floor",
+      "country": "US",
+      "state": "FL",
+      "city": "South Miami",
+      "postalCode": "33563",
+      "contactPhone": "+1.786.432.3621",
+      "telephone": "+1.786.432.3621",
+      "fax": "+1.786.432.3622",
+      "companyIdentifierType": "COMPANYID",
+      "companyIdentifierValue": "0123456926034",
+      "canonicalEntityInformation": {
+        "mpcCompanyLocationIdentifierList": [
+          {
+            "companyIdentifierType": "COMPANYID",
+            "companyIdentifierValue": "0123456926034"
+          }
+        ],
+        "address": {
+          "country": "US",
+          "address2": "Main Floor",
+          "city": "South Miami",
+          "address1": "2522 Bellisarios Drive",
+          "postalCode": "33563",
+          "telephone": "+1.786.432.3621",
+          "state": "FL",
+          "fax": "+1.786.432.3622"
+        },
+        "businessName": "Pharma Wholesale Supplier"
+      }
+    },
+    "ext_TRACELINK_shipToLocationEntityInformation": {
+      "businessName": "MERCK SERONO LTD.",
+      "address1": "3 CHERWELL",
+      "country": "GB",
+      "city": "OXON",
+      "postalCode": "OX16 3ED",
+      "contactPhone": "6144096700",
+      "telephone": "6144096700",
+      "fax": "6144096751",
+      "companyIdentifierType": "COMPANYSITEID",
+      "companyIdentifierValue": "51031277",
+      "canonicalEntityInformation": {
+        "mpcCompanyLocationIdentifierList": [
+          {
+            "companyIdentifierType": "COMPANYSITEID",
+            "companyIdentifierValue": "51031277"
+          }
+        ],
+        "address": {
+          "country": "GB",
+          "city": "OXON",
+          "address1": "3 CHERWELL",
+          "postalCode": "OX16 3ED",
+          "telephone": "6144096700",
+          "fax": "6144096751"
+        },
+        "businessName": "MERCK SERONO LTD."
+      }
+    },
+    "ext_TRACELINK_salesOrganizationInformation": {
+      "businessName": "Pharma Wholesale Supplier",
+      "address1": "2522 Bellisarios Drive",
+      "address2": "Main Floor",
+      "country": "US",
+      "state": "FL",
+      "city": "South Miami",
+      "postalCode": "33563",
+      "contactPhone": "+1.786.432.3621",
+      "telephone": "+1.786.432.3621",
+      "fax": "+1.786.432.3622",
+      "companyIdentifierType": "COMPANYID",
+      "companyIdentifierValue": "0123456926034",
+      "canonicalEntityInformation": {
+        "mpcCompanyLocationIdentifierList": [
+          {
+            "companyIdentifierType": "COMPANYID",
+            "companyIdentifierValue": "0123456926034"
+          }
+        ],
+        "address": {
+          "country": "US",
+          "address2": "Main Floor",
+          "city": "South Miami",
+          "address1": "2522 Bellisarios Drive",
+          "postalCode": "33563",
+          "telephone": "+1.786.432.3621",
+          "state": "FL",
+          "fax": "+1.786.432.3622"
+        },
+        "businessName": "Pharma Wholesale Supplier"
+      }
+    },
+    "ext_TRACELINK_carrierInformation": [
+      {
+        "businessName": "FEDEX",
+        "address1": "15601 W Dixie Hwy",
+        "address2": "Main Floor",
+        "country": "US",
+        "state": "FL",
+        "city": "North Miami Beach",
+        "postalCode": "33162",
+        "contactPhone": "+1.800.463.3339",
+        "telephone": "+1.800.463.3339",
+        "fax": "+1.786.463.3390",
+        "companyIdentifierType": "COMPANYID",
+        "companyIdentifierValue": "898924357",
+        "canonicalEntityInformation": {
+          "mpcCompanyLocationIdentifierList": [
+            {
+              "companyIdentifierType": "COMPANYID",
+              "companyIdentifierValue": "898924357"
+            }
+          ],
+          "address": {
+            "country": "US",
+            "address2": "Main Floor",
+            "city": "North Miami Beach",
+            "address1": "15601 W Dixie Hwy",
+            "postalCode": "33162",
+            "telephone": "+1.800.463.3339",
+            "state": "FL",
+            "fax": "+1.786.463.3390"
+          },
+          "businessName": "FEDEX"
+        }
+      }
+    ],
+    "ext_TRACELINK_deliveryWeight": [
+      {
+        "weightType": "GROSSWEIGHT",
+        "unitOfMeasure": "KG",
+        "weightValue": "21.100"
+      },
+      {
+        "weightType": "NETWEIGHT",
+        "unitOfMeasure": "KG",
+        "weightValue": "21.100"
+      }
+    ],
+    "ext_TRACELINK_deliveryVolume": [
+      {
+        "volumeType": "TOTAL",
+        "volumeValue": 0.096,
+        "unitOfMeasure": "CR"
+      }
+    ],
+    "ext_TRACELINK_deliveryRouting": {
+      "shippingRoute": "YRPH01",
+      "deliveryDistance": 0,
+      "routingStages": [
+        {
+          "routingDescription": "Northern Route"
+        }
+      ]
+    },
+    "ext_TRACELINK_notes": [
+      {
+        "freeFormText": "49000 BETACH RIKVA",
+        "textReferenceCode": "0003",
+        "language": "EN",
+        "textFunctionCode": "XXX",
+        "textFormatCode": "/:"
+      },
+      {
+        "freeFormText": "KT2 TDLINE 2",
+        "textReferenceCode": "0003",
+        "language": "EN",
+        "textFunctionCode": "XXX",
+        "textFormatCode": "00"
+      }
+    ],
+    "ext_TRACELINK_asnItemDetails": [
+      {
+        "deliveredQuantity": 100,
+        "deliveredQuantityUnitOfMeasure": "PC",
+        "netWeightValue": 8.6,
+        "netWeightValueUnitOfMeasure": "KG",
+        "grossWeightValue": 8.6,
+        "grossWeightValueUnitOfMeasure": "KG",
+        "productCodeIdentifiers": [
+          {
+            "productCodeValue": "000000000000586267",
+            "productCodeType": "SUPPLIER"
+          }
+        ],
+        "productCodeType": "SUPPLIER",
+        "productCodeValue": "000000000000586267",
+        "purchaseOrderIdentifier": "4500021250",
+        "purchaseOrderLineItem": "000010",
+        "lotNumber": "0000012935",
+        "productName": "MAV 10MG 4T GBR/IRL 400 TTS",
+        "underDeliveryTolerance": "0.0",
+        "lineItemQuantityValue": 100,
+        "unitOfMeasure": "PC",
+        "batchCharacteristics": [
+          {
+            "batchName": "LOBM_HSDAT",
+            "characteristicToleranceValue": "0.0000000000000000E+00",
+            "batchDescription": "Date when Batch Was Produced",
+            "characteristicValue": "09.02.2017",
+            "batchIdentifierType": "9999999422",
+            "characteristicValueDescription": "09.02.2017"
+          },
+          {
+            "batchName": "LOBM_ZUSTD",
+            "characteristicToleranceValue": "0.0000000000000000E+00",
+            "batchDescription": "Status of Batch",
+            "batchIdentifierType": "9999999405",
+            "characteristicValueDescription": "Released"
+          },
+          {
+            "batchName": "LOBM_LWEDT",
+            "characteristicToleranceValue": "0.0000000000000000E+00",
+            "batchDescription": "Date of Last Goods Receipt",
+            "characteristicValue": "25.03.2018",
+            "batchIdentifierType": "9999999437",
+            "characteristicValueDescription": "25.03.2018"
+          },
+          {
+            "batchName": "LOBM_VFDAT",
+            "characteristicToleranceValue": "0.0000000000000000E+00",
+            "batchDescription": "Expiration date, shelf life",
+            "characteristicValue": "09.02.2020",
+            "batchIdentifierType": "9999999400",
+            "characteristicValueDescription": "09.02.2020"
+          },
+          {
+            "batchName": "ZRP_VFDAT_AUFD",
+            "characteristicToleranceValue": "0.0000000000000000E+00",
+            "batchDescription": "ZRP_VFDAT_AUFD",
+            "characteristicValue": "01/2020",
+            "batchIdentifierType": "0000000093",
+            "characteristicValueDescription": "01/2020"
+          },
+          {
+            "batchName": "LOBM_QNDAT",
+            "characteristicToleranceValue": "0.0000000000000000E+00",
+            "batchDescription": "Next Insp. Date for Batch",
+            "characteristicValue": "00.00.0000",
+            "batchIdentifierType": "9999999409",
+            "characteristicValueDescription": "00.00.0000"
+          },
+          {
+            "batchName": "LOBM_UDCODE",
+            "characteristicToleranceValue": "0.0000000000000000E+00",
+            "batchDescription": "Usage Decision",
+            "characteristicValue": "ZQM-VE   AF",
+            "batchIdentifierType": "9999999414",
+            "characteristicValueDescription": "ZQM-VE   AF"
+          },
+          {
+            "batchName": "ZRP_EXTLOT",
+            "characteristicToleranceValue": "0.0000000000000000E+00",
+            "batchDescription": "ZRP_EXTLOT",
+            "characteristicValue": "00012935",
+            "batchIdentifierType": "0000000026",
+            "characteristicValueDescription": "00012935"
+          },
+          {
+            "batchName": "ZRP_DEVIATIONS",
+            "characteristicToleranceValue": "0.0000000000000000E+00",
+            "batchDescription": "ZRP_DEVIATIONS",
+            "characteristicValue": "J",
+            "batchIdentifierType": "0000000020",
+            "characteristicValueDescription": "J"
+          }
+        ],
+        "customerGroup": "CAH",
+        "customerGroupDescription": "Cardinal",
+        "deliveryGroup": "000",
+        "distributionChannel": "10",
+        "distributionChannelDescription": "Direct Sales",
+        "division": "10",
+        "divisionDescription": "Product Division 10",
+        "ean11Identifier": "0228308706",
+        "expirationDate": "2020-02-09",
+        "externalItemIdentifier": "FCB102B4",
+        "externalLineItem": "000000",
+        "firstMaterialGroup": "GEN",
+        "firstMaterialGroupDescription": "Generic",
+        "itemQuantity": [
+          {
+            "quantityType": "DELIVERED",
+            "unitOfMeasure": "PC",
+            "quantityValue": "100.000"
+          },
+          {
+            "quantityType": "STOCKKEEPING",
+            "unitOfMeasure": "PC",
+            "quantityValue": "100.000"
+          }
+        ],
+        "itemWeight": [
+          {
+            "weightType": "NETWEIGHT",
+            "unitOfMeasure": "KG",
+            "weightValue": "8.600"
+          },
+          {
+            "weightType": "GROSSWEIGHT",
+            "unitOfMeasure": "KG",
+            "weightValue": "8.600"
+          }
+        ],
+        "lineItemNumber": "000010",
+        "loadingGroup": "0004",
+        "loadingGroupDescription": "Pallet",
+        "lotValuationType": "1",
+        "materialGroup": "P6000",
+        "materialGroupDescription": "Prescription",
+        "materialGroupPackaging": "EW",
+        "originalDeliveryQuantity": 100,
+        "overDeliveryTolerance": "0.0",
+        "packingControl": "A",
+        "plantDescription": "Actavis Pharma, Inc - Gurnee",
+        "plantIdentifier": "1000",
+        "pricingUnitDenominator": "1",
+        "pricingUnitNumerator": "1",
+        "productHierarchy": "00014",
+        "productHierarchyDescription": "60",
+        "referenceDocumentIdentifier": "0000006872",
+        "referenceDocumentLineItem": "000010",
+        "salesOrderItemCategory": "ORD",
+        "salesOrderItemCategoryDescription": "Standard Item",
+        "secondMaterialGroup": "N",
+        "secondMaterialGroupDescription": "Non-innovator",
+        "storageLocation": "1000",
+        "storageLocationDescription": "WM Illertissen",
+        "transportationGroup": "0001",
+        "transportationGroupDescription": "On pallets",
+        "referenceTransactionsIdentifierList": [
+          {
+            "referenceTransactionIdentifierType": "PURCHASEORDER",
+            "referenceTransactionIdentifierValue": "4500021250",
+            "referenceLineItemNumber": "000010",
+            "referenceB2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE",
+            "referenceTransactionDate": "2018-06-12"
+          },
+          {
+            "referenceTransactionIdentifierType": "SUPPLIERORDER",
+            "referenceTransactionIdentifierValue": "0000006872",
+            "referenceLineItemNumber": "000010",
+            "referenceB2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE",
+            "referenceTransactionDate": "20180612"
+          },
+          {
+            "referenceTransactionIdentifierType": "RETURNAUTHORIZATION",
+            "referenceTransactionIdentifierValue": "0000006872",
+            "referenceLineItemNumber": "000010",
+            "referenceB2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE",
+            "referenceTransactionDate": "20180612"
+          },
+          {
+            "referenceTransactionIdentifierType": "DELIVERY",
+            "referenceTransactionIdentifierValue": "0000006872",
+            "referenceLineItemNumber": "000010",
+            "referenceB2bTransactionTypeName": "MPC_ADVANCE_SHIP_NOTICE",
+            "referenceTransactionDate": "20180612"
+          }
+        ]
+      }
+    ],
+    "ext_TRACELINK_packagingAggregation": [
+      {
+        "parentPackagingLevel": [
+          {
+            "grossWeight": 120,
+            "grossWeightUnitOfMeasure": "LB",
+            "packagingIdentifierType": "E",
+            "packagingMaterialCode": "RFID_PALLET1",
+            "packagingMaterialDescription": "PALLET FOR PACKING",
+            "packagingIdentifier": "00010305912002745650",
+            "packagingMaterialStatus": "0050",
+            "itemDimensions": [
+              {
+                "dimensionType": "LENGTH",
+                "dimensionValue": "10",
+                "unitOfMeasure": "IN"
+              },
+              {
+                "dimensionType": "WIDTH",
+                "dimensionValue": "10",
+                "unitOfMeasure": "IN"
+              },
+              {
+                "dimensionType": "HEIGHT",
+                "dimensionValue": "10",
+                "unitOfMeasure": "IN"
+              }
+            ],
+            "itemWeight": [
+              {
+                "weightType": "TARE",
+                "unitOfMeasure": "LB",
+                "weightValue": "100"
+              },
+              {
+                "weightType": "GROSSWEIGHT",
+                "unitOfMeasure": "LB",
+                "weightValue": "120"
+              },
+              {
+                "weightType": "LOADING",
+                "unitOfMeasure": "LB",
+                "weightValue": "100"
+              },
+              {
+                "weightType": "ALLOWED",
+                "unitOfMeasure": "LB",
+                "weightValue": "100"
+              }
+            ],
+            "packagingLevel": "PL",
+            "packagingMaterialTypeDescription": "Pallets"
+          }
+        ]
+      }
+    ],
+    "outboundTransactionDetail": [
+      {
+        "receiverNetworkNodeId": "cd3b78b9-98ea-480f-9529-43bc4e904a93",
+        "transactionState": "DELIVERED",
+        "outboundHasError": false,
+        "outboundCanonicalS3FilePath": "processNetworkId=d8a2a258-3bd1-4cd9-be12-d558011a4734/objectName=multienterprise-process-connect:mpcBusinessTransactionObject/transactionObjectId=9345ba46-ed95-5034-959a-b8e632b5ab01/outboundCanonical_1.json",
+        "outboundCanonicalFileName": "outboundCanonical_1.json",
+        "outboundPastDeliveryDetails": [],
+        "outboundCustomerFormattedDataS3FilePath": "processNetworkId=d8a2a258-3bd1-4cd9-be12-d558011a4734/objectName=multienterprise-process-connect:mpcBusinessTransactionObject/transactionObjectId=9345ba46-ed95-5034-959a-b8e632b5ab01/outboundposttransformedfile_1",
+        "outboundCustomerFormattedDataFileName": "outboundposttransformedfile_1",
+        "outboundCustomerFormattedDataFileAttachment": "{\"fileName\":\"MPC_ADVANCE_SHIP_NOTICE-20250515T064914Z_HBuA0.xml\",\"fileExtension\":\"\",\"mimeType\":\"text/plain\",\"s3FileReference\":\"processNetworkId=d8a2a258-3bd1-4cd9-be12-d558011a4734/objectName=multienterprise-process-connect:mpcBusinessTransactionObject/transactionObjectId=9345ba46-ed95-5034-959a-b8e632b5ab01/outboundposttransformedfile_1\",\"fileSize\":10002,\"fileStatus\":\"ATTACHED\"}",
+        "b2bResultCode": "SUCCESS",
+        "outboundTransformName": "B2B_IDoc_DELVRY07_ASN_OB_V3",
+        "outboundTransformVersion": "1",
+        "outboundB2bTransactionIdentifier": "6df80144-bc33-4d05-b711-49d5a231beb1",
+        "responseTimestamp": 1747291768617,
+        "outboundCanonicalFileAttachment": "{\"fileName\":\"outboundCanonical_1.json\",\"fileExtension\":\"\",\"mimeType\":\"application/json\",\"s3FileReference\":\"processNetworkId=d8a2a258-3bd1-4cd9-be12-d558011a4734/objectName=multienterprise-process-connect:mpcBusinessTransactionObject/transactionObjectId=9345ba46-ed95-5034-959a-b8e632b5ab01/outboundCanonical_1.json\",\"fileSize\":14335,\"fileStatus\":\"ATTACHED\"}"
+      }
+    ],
+    "originalOutboundCanonicalS3FilePath": "processNetworkId=d8a2a258-3bd1-4cd9-be12-d558011a4734/objectName=multienterprise-process-connect:mpcBusinessTransactionObject/transactionObjectId=9345ba46-ed95-5034-959a-b8e632b5ab01/originalOutboundCanonical_1.json",
+    "selectedIndex": [
+      0
+    ],
+    "currentOutboundIndex": 0,
+    "outboundCustomerFormattedDataFileName": "outboundposttransformedfile_1",
+    "outboundCustomerFormattedDataFileAttachment": "{\"fileName\":\"MPC_ADVANCE_SHIP_NOTICE-20250515T064914Z_HBuA0.xml\",\"fileExtension\":\"\",\"mimeType\":\"text/plain\",\"s3FileReference\":\"processNetworkId=d8a2a258-3bd1-4cd9-be12-d558011a4734/objectName=multienterprise-process-connect:mpcBusinessTransactionObject/transactionObjectId=9345ba46-ed95-5034-959a-b8e632b5ab01/outboundposttransformedfile_1\",\"fileSize\":10002,\"fileStatus\":\"ATTACHED\"}",
+    "resultCode": "DELIVERED"
+  }
+}

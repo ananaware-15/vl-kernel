@@ -1,0 +1,79 @@
+{
+  "id": "12345",
+  "baseObjectTypeName": "tlqeTLDBProfilePBO",
+  "businessObjectTypeName": "ext_rotTLDBSubTypeTest",
+  "createdByUser": {
+    "givenName": "John",
+    "surname": "Doe"
+  },
+  "creationDateTime": "2023-06-15T10:30:00Z",
+  "lastUpdatedByUser": {
+    "givenName": "Jane",
+    "surname": "Smith"
+  },
+  "lastUpdatedDateTime": "2023-06-15T14:45:00Z",
+  "currentBaseState": "Active",
+  "currentSubState": "InProgress",
+  "data": {
+    "profileURL": "https://example.com/profile/johndoe",
+    "highestLevelEducation": "Bachelor's Degree",
+    "ext_designation": "Software Engineer",
+    "dateOfBirth": "1990-05-20",
+    "emailId": "johndoe@example.com",
+    "salary": 75000.50,
+    "ext_hobbies": ["READING", "TREKING"],
+    "isDeveloper": true,
+    "name": "johndoe",
+    "isBackendDeveloper": true,
+    "ext_dept": "Engineering",
+    "salaryHike": 7.5,
+    "yearsOfExperience": 5.5,
+    "rateYourself": "8",
+    "homeAddress": "123 Main St, Anytown, USA",
+    "qualification": {
+      "qualificationName": "BTech",
+      "CGPA": 8.5,
+      "isCertified": true,
+      "ext_certifiedFrom": "BOSTON",
+      "ext_certificationDetails": "Certified in Software Engineering",
+      "completionPercentage": 100,
+      "graduationDate": "2012-06-15",
+      "grade": "DISTINCTION",
+      "qualificationDescription": "Bachelor of Technology in Computer Science",
+      "ext_courses": ["AI", "ML"],
+      "institutionWebsite": "https://www.example-university.edu"
+    },
+    "certifications": [
+      {
+        "certificationName": "AWS Certified Developer",
+        "credentialId": 123456,
+        "trainingDetails": {
+          "courseDurationHours": 40,
+          "courseContent": ["EC2", "S3", "Lambda", "DynamoDB"],
+          "instructors": [
+            {
+              "instructorsName": "Alice",
+              "instructorsEmail": "alice@example.com",
+              "expertiseAreas": ["Cloud Computing", "DevOps"]
+            }
+          ],
+          "feedback": {
+            "feedbackComments": "Great course, very informative",
+            "courseRating": "9",
+            "suggestions": ["More hands-on labs", "Additional case studies"]
+          }
+        },
+        "projects": [
+          {
+            "projectName": "Serverless API",
+            "ext_projectStatus": "Completed",
+            "teamSize": 5,
+            "technologiesUsed": ["AWS Lambda", "API Gateway", "DynamoDB"],
+            "ext_typeDefTextArea": "serverlessapiproject",
+            "ext_projectOutcome": ["Successfully deployed scalable API"]
+          }
+        ]
+      }
+    ]
+  }
+}

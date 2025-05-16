@@ -1,0 +1,3393 @@
+{
+  "schema": {
+    "id": "tlqe-page-manager-test:rot-tlqeOsdTestActiveRentals",
+    "businessObjectTypeName": "tlqeOsdTestActiveRentals",
+    "businessObjectTypeDisplayName": "TLQE OSD Test Active Rentals",
+    "businessObjectTypeKind": "Base",
+    "businessObjectTypeScope": "Standard",
+    "objectTypeSchemaVersion": 1,
+    "objectTypeSchemaSubversion": 1747226712125,
+    "objectTypePersisterEngine": "TLDB",
+    "type": "object",
+    "schemaType": "ROT",
+    "objectType": "tlqe-page-manager-test:tlqeOsdTestActiveRentals",
+    "objectTypeSchemaId": "tlqe-page-manager-test:tlqeOsdTestActiveRentals",
+    "fields": {
+      "id": {
+        "tl_fieldType": {
+          "fieldType": "rftText",
+          "ftProperties": {
+            "displayName": "ID"
+          }
+        },
+        "tl_fieldRules": {
+          "isNotEditable": true
+        },
+        "tl_search": {
+          "searchIndexName": "",
+          "sortIndexName": "",
+          "indexes": []
+        },
+        "tl_isSystemField": true
+      },
+      "subType": {
+        "tl_fieldType": {
+          "fieldType": "rftText",
+          "ftProperties": {
+            "displayName": "Subtype"
+          }
+        },
+        "tl_fieldRules": {
+          "isNotEditable": true
+        },
+        "tl_search": {
+          "searchIndexName": "indexLuceneSubType",
+          "sortIndexName": "indexLuceneSubType",
+          "indexes": [
+            {
+              "indexName": "indexLuceneSubType",
+              "indexType": "LUCENE_FTS"
+            }
+          ]
+        },
+        "tl_isSystemField": true
+      },
+      "createdByUserId": {
+        "tl_fieldType": {
+          "fieldType": "rftLookupByReference",
+          "ftProperties": {
+            "displayName": "Created By User (Deprecated)",
+            "formattedFieldName": "createdByUserIdFormatted",
+            "relatedBusinessObjectType": "naaNetworkUser",
+            "shortDisplayExpression": "{{data.givenName}} {{data.surname}}",
+            "longDisplayExpression": "{{data.givenName}} {{data.surname}}",
+            "typeaheadSearchByFields": [
+              "data.givenName",
+              "data.surname",
+              "data.email"
+            ],
+            "indexMap": [
+              {
+                "fieldName": "data.givenName",
+                "indexName": "index-facade-givenName"
+              },
+              {
+                "fieldName": "data.surname",
+                "indexName": "index-facade-surname"
+              },
+              {
+                "fieldName": "data.email",
+                "indexName": "index-facade-email"
+              }
+            ]
+          }
+        },
+        "tl_fieldRules": {
+          "isNotEditable": true
+        },
+        "tl_search": {
+          "searchIndexName": "",
+          "sortIndexName": "",
+          "indexes": []
+        },
+        "tl_isSystemField": true
+      },
+      "createdByUserIdentifier": {
+        "tl_fieldType": {
+          "fieldType": "rftLookupByReference",
+          "ftProperties": {
+            "displayName": "Created By User",
+            "formattedFieldName": "createdByUserIdentifierFormatted",
+            "relatedBusinessObjectType": "naaNetworkUser",
+            "shortDisplayExpression": "{{data.givenName}} {{data.surname}}",
+            "longDisplayExpression": "{{data.givenName}} {{data.surname}}",
+            "typeaheadSearchByFields": [
+              "data.givenName",
+              "data.surname",
+              "data.email"
+            ],
+            "indexMap": [
+              {
+                "fieldName": "data.givenName",
+                "indexName": "index-facade-givenName"
+              },
+              {
+                "fieldName": "data.surname",
+                "indexName": "index-facade-surname"
+              },
+              {
+                "fieldName": "data.email",
+                "indexName": "index-facade-email"
+              }
+            ]
+          }
+        },
+        "tl_fieldRules": {
+          "isNotEditable": true
+        },
+        "tl_search": {
+          "searchIndexName": "",
+          "sortIndexName": "",
+          "indexes": []
+        },
+        "tl_isSystemField": true
+      },
+      "creationDateTime": {
+        "tl_fieldType": {
+          "fieldType": "rftDateTime",
+          "ftProperties": {
+            "displayName": "Creation Date/Time",
+            "formattedFieldName": "creationDateTimeFormatted",
+            "dateTimeFormat": "SHORT_FORMAT"
+          }
+        },
+        "tl_fieldRules": {
+          "isNotEditable": true
+        },
+        "tl_search": {
+          "searchIndexName": "",
+          "sortIndexName": "",
+          "indexes": []
+        },
+        "tl_isSystemField": true
+      },
+      "lastUpdatedByUserId": {
+        "tl_fieldType": {
+          "fieldType": "rftLookupByReference",
+          "ftProperties": {
+            "displayName": "Last Updated By User (Deprecated)",
+            "formattedFieldName": "lastUpdatedByUserIdFormatted",
+            "relatedBusinessObjectType": "naaNetworkUser",
+            "shortDisplayExpression": "{{data.givenName}} {{data.surname}}",
+            "longDisplayExpression": "{{data.givenName}} {{data.surname}}",
+            "typeaheadSearchByFields": [
+              "data.givenName",
+              "data.surname",
+              "data.email"
+            ],
+            "indexMap": [
+              {
+                "fieldName": "data.givenName",
+                "indexName": "index-facade-givenName"
+              },
+              {
+                "fieldName": "data.surname",
+                "indexName": "index-facade-surname"
+              },
+              {
+                "fieldName": "data.email",
+                "indexName": "index-facade-email"
+              }
+            ]
+          }
+        },
+        "tl_fieldRules": {
+          "isNotEditable": true
+        },
+        "tl_search": {
+          "searchIndexName": "",
+          "sortIndexName": "",
+          "indexes": []
+        },
+        "tl_isSystemField": true
+      },
+      "lastUpdatedByUserIdentifier": {
+        "tl_fieldType": {
+          "fieldType": "rftLookupByReference",
+          "ftProperties": {
+            "displayName": "Last Updated By User",
+            "formattedFieldName": "lastUpdatedByUserIdentifierFormatted",
+            "relatedBusinessObjectType": "naaNetworkUser",
+            "shortDisplayExpression": "{{data.givenName}} {{data.surname}}",
+            "longDisplayExpression": "{{data.givenName}} {{data.surname}}",
+            "typeaheadSearchByFields": [
+              "data.givenName",
+              "data.surname",
+              "data.email"
+            ],
+            "indexMap": [
+              {
+                "fieldName": "data.givenName",
+                "indexName": "index-facade-givenName"
+              },
+              {
+                "fieldName": "data.surname",
+                "indexName": "index-facade-surname"
+              },
+              {
+                "fieldName": "data.email",
+                "indexName": "index-facade-email"
+              }
+            ]
+          }
+        },
+        "tl_fieldRules": {
+          "isNotEditable": true
+        },
+        "tl_search": {
+          "searchIndexName": "",
+          "sortIndexName": "",
+          "indexes": []
+        },
+        "tl_isSystemField": true
+      },
+      "lastUpdatedDateTime": {
+        "tl_fieldType": {
+          "fieldType": "rftDateTime",
+          "ftProperties": {
+            "displayName": "Last Updated Date/Time",
+            "formattedFieldName": "lastUpdatedDateTimeFormatted",
+            "dateTimeFormat": "SHORT_FORMAT"
+          }
+        },
+        "tl_fieldRules": {
+          "isNotEditable": true
+        },
+        "tl_search": {
+          "searchIndexName": "",
+          "sortIndexName": "",
+          "indexes": []
+        },
+        "tl_isSystemField": true
+      },
+      "currentBaseState": {
+        "tl_fieldType": {
+          "fieldType": "rftText",
+          "ftProperties": {
+            "displayName": "Current Base State"
+          }
+        },
+        "tl_search": {
+          "searchIndexName": "",
+          "sortIndexName": "",
+          "indexes": []
+        },
+        "tl_isSystemField": true
+      },
+      "currentSubState": {
+        "tl_fieldType": {
+          "fieldType": "rftText",
+          "ftProperties": {
+            "displayName": "Current Sub State"
+          }
+        },
+        "tl_search": {
+          "searchIndexName": "",
+          "sortIndexName": "",
+          "indexes": []
+        },
+        "tl_isSystemField": true
+      },
+      "data": {
+        "osdTestRentStartDate": {
+          "tl_fieldType": {
+            "fieldType": "rftDate",
+            "ftProperties": {
+              "dateFormat": "MEDIUM_FORMAT",
+              "defaultValue": "{{TODAY}}",
+              "displayName": "Start Date",
+              "cloneAction": "CLONE",
+              "minSelectableDate": "{{TODAY}}",
+              "name": "osdTestRentStartDate",
+              "maxSelectableDate": "{{TODAY + 2 MONTHS}}",
+              "formattedFieldName": "osdTestRentStartDateFormatted"
+            }
+          },
+          "tl_search": {
+            "searchIndexName": "index-lucene-osdTestRentStartDate",
+            "sortIndexName": "index-lucene-osdTestRentStartDate",
+            "indexes": [
+              {
+                "indexName": "index-lucene-osdTestRentStartDate",
+                "indexType": "LUCENE_FTS"
+              }
+            ]
+          }
+        },
+        "osdTestDeployedLocations": {
+          "tl_fieldType": {
+            "fieldType": "rftCollection",
+            "ftProperties": {
+              "visualization": "LIST",
+              "minOccurrence": 2,
+              "maxOccurrence": 10,
+              "displayName": "osdTestDeployedLocations"
+            }
+          },
+          "osdTestDeployedLocations[]": {
+            "tl_fieldType": {
+              "fieldType": "rftGroup",
+              "ftProperties": {
+                "name": "osdTestDeployedLocations",
+                "typeDef": "osdTestSiteInformationTypeDefinition",
+                "displayName": "Deployed Locations",
+                "cloneAction": "CLONE"
+              }
+            },
+            "osdTestEmailList": {
+              "tl_fieldType": {
+                "fieldType": "rftEmail",
+                "ftProperties": {
+                  "name": "osdTestEmailList",
+                  "displayName": "Email",
+                  "cloneAction": "DO_NOT_CLONE"
+                }
+              },
+              "tl_search": {
+                "searchIndexName": "index-lucene-osdTestDeployedLocations-osdTestEmailList",
+                "sortIndexName": "index-lucene-osdTestDeployedLocations-osdTestEmailList",
+                "indexes": [
+                  {
+                    "indexName": "index-lucene-osdTestDeployedLocations-osdTestEmailList",
+                    "indexType": "LUCENE_FTS"
+                  }
+                ]
+              }
+            },
+            "osdTestSiteAddressColl": {
+              "tl_fieldType": {
+                "fieldType": "rftCollection",
+                "ftProperties": {
+                  "visualization": "LIST",
+                  "minOccurrence": 2,
+                  "maxOccurrence": 10,
+                  "displayName": "osdTestSiteAddressColl"
+                }
+              },
+              "osdTestSiteAddressColl[]": {
+                "tl_fieldType": {
+                  "fieldType": "rftGroup",
+                  "ftProperties": {
+                    "name": "osdTestSiteAddressColl",
+                    "displayName": "Site Address Coll",
+                    "cloneAction": "DO_NOT_CLONE"
+                  }
+                },
+                "osdTestZipCode": {
+                  "tl_fieldType": {
+                    "fieldType": "rftText",
+                    "ftProperties": {
+                      "displayName": "Zip Code",
+                      "maxLength": 2000,
+                      "isAuthorOrConsumerInputToOperation": false
+                    }
+                  }
+                },
+                "osdTestStreet": {
+                  "tl_fieldType": {
+                    "fieldType": "rftText",
+                    "ftProperties": {
+                      "displayName": "Street",
+                      "maxLength": 2000,
+                      "isAuthorOrConsumerInputToOperation": false
+                    }
+                  }
+                },
+                "osdTestCity": {
+                  "tl_fieldType": {
+                    "fieldType": "rftText",
+                    "ftProperties": {
+                      "displayName": "City",
+                      "maxLength": 2000,
+                      "isAuthorOrConsumerInputToOperation": false
+                    }
+                  }
+                }
+              }
+            },
+            "osdTestCompanyStandardPickList": {
+              "tl_fieldType": {
+                "fieldType": "rftStandardPickList",
+                "ftProperties": {
+                  "name": "osdTestCompanyStandardPickList",
+                  "formattedFieldName": "osdTestCompanyStandardPickListFormatted",
+                  "standardPickListName": "customerTypesCSP",
+                  "displayName": "Customer Type CSP",
+                  "standardPickListScope": "COMPANY",
+                  "cloneAction": "DO_NOT_CLONE"
+                }
+              }
+            },
+            "osdTestSiteAddress": {
+              "tl_fieldType": {
+                "fieldType": "rftGroup",
+                "ftProperties": {
+                  "name": "osdTestSiteAddress",
+                  "displayName": "Site Address",
+                  "cloneAction": "DO_NOT_CLONE"
+                }
+              },
+              "osdTestZipCode": {
+                "tl_fieldType": {
+                  "fieldType": "rftText",
+                  "ftProperties": {
+                    "displayName": "Zip Code",
+                    "maxLength": 2000,
+                    "isAuthorOrConsumerInputToOperation": false
+                  }
+                }
+              },
+              "osdTestStreet": {
+                "tl_fieldType": {
+                  "fieldType": "rftText",
+                  "ftProperties": {
+                    "displayName": "Street",
+                    "maxLength": 2000,
+                    "isAuthorOrConsumerInputToOperation": false
+                  }
+                }
+              },
+              "osdTestCity": {
+                "tl_fieldType": {
+                  "fieldType": "rftText",
+                  "ftProperties": {
+                    "displayName": "City",
+                    "maxLength": 2000,
+                    "isAuthorOrConsumerInputToOperation": false
+                  }
+                }
+              }
+            },
+            "osdTestStandardPickList": {
+              "tl_fieldType": {
+                "fieldType": "rftStandardPickList",
+                "ftProperties": {
+                  "name": "osdTestStandardPickList",
+                  "formattedFieldName": "osdTestStandardPickListFormatted",
+                  "standardPickListName": "rentalStatusSP",
+                  "displayName": "Rental Status SP",
+                  "standardPickListScope": "STANDARD",
+                  "cloneAction": "DO_NOT_CLONE"
+                }
+              }
+            },
+            "osdTestUrlList": {
+              "tl_fieldType": {
+                "fieldType": "rftUrl",
+                "ftProperties": {
+                  "name": "osdTestUrlList",
+                  "displayName": "Url",
+                  "cloneAction": "DO_NOT_CLONE"
+                }
+              }
+            }
+          }
+        },
+        "osdTestStateSP": {
+          "tl_fieldType": {
+            "fieldType": "rftStandardPickList",
+            "ftProperties": {
+              "name": "osdTestStateSP",
+              "formattedFieldName": "osdTestStateSPFormatted",
+              "standardPickListName": "stateSP",
+              "displayName": "State SP",
+              "standardPickListScope": "STANDARD",
+              "cloneAction": "CLONE"
+            }
+          },
+          "tl_fieldRules": {
+            "notEditableOnConditionRules": [
+              {
+                "condition": "IS",
+                "attributeValue": "true",
+                "triggeringAttributeName": "data.osdTestBoolean01"
+              }
+            ],
+            "limitListItemOnConditionRules": [
+              {
+                "listItems": [
+                  "haryana",
+                  "tamil nadu",
+                  "maharashtra"
+                ],
+                "condition": "IS",
+                "attributeValue": "india",
+                "triggeringAttributeName": "data.osdTestCountrySP"
+              },
+              {
+                "listItems": [
+                  "florida",
+                  "new york",
+                  "texas"
+                ],
+                "condition": "IS",
+                "attributeValue": "united-states",
+                "triggeringAttributeName": "data.osdTestCountrySP"
+              }
+            ]
+          }
+        },
+        "osdTestInvisibleWithDefaultValue": {
+          "tl_fieldType": {
+            "fieldType": "rftTextArea",
+            "ftProperties": {
+              "name": "osdTestInvisibleWithDefaultValue",
+              "numberOfVisibleLine": 8,
+              "displayName": "TextArea field unconditionally invisible",
+              "maxLength": 255,
+              "defaultValue": "I am invisible",
+              "cloneAction": "CLONE"
+            }
+          },
+          "tl_fieldRules": {
+            "isInvisible": true
+          }
+        },
+        "osdTestPercent01": {
+          "tl_fieldType": {
+            "fieldType": "rftPercent",
+            "ftProperties": {
+              "isOverHundredAllowed": false,
+              "isNegativeAllowed": false,
+              "displayName": "Test percent 1",
+              "cloneAction": "DO_NOT_CLONE",
+              "name": "osdTestPercent01",
+              "formattedFieldName": "osdTestPercent01Formatted",
+              "defaultDecimalValue": 10,
+              "isDecimal": true
+            }
+          },
+          "tl_search": {
+            "searchIndexName": "index-lucene-osdTestPercent",
+            "sortIndexName": "index-lucene-osdTestPercent",
+            "indexes": [
+              {
+                "indexName": "index-lucene-osdTestPercent",
+                "indexType": "LUCENE_FTS"
+              }
+            ]
+          }
+        },
+        "osdTestRentalNumber": {
+          "tl_fieldType": {
+            "fieldType": "rftText",
+            "ftProperties": {
+              "name": "osdTestRentalNumber",
+              "maxLength": 30,
+              "displayName": "Rental Number",
+              "cloneAction": "CLONE"
+            }
+          },
+          "tl_search": {
+            "searchIndexName": "index-lucene-osdTestRentalNumber",
+            "sortIndexName": "index-lucene-osdTestRentalNumber",
+            "indexes": [
+              {
+                "indexName": "index-lucene-osdTestRentalNumber",
+                "indexType": "LUCENE_FTS"
+              }
+            ]
+          }
+        },
+        "osdTestProposedPeriod": {
+          "tl_fieldType": {
+            "fieldType": "rftGroup",
+            "ftProperties": {
+              "name": "osdTestProposedPeriod",
+              "displayName": "Proposed Period",
+              "cloneAction": "CLONE"
+            }
+          },
+          "osdTestPickUp": {
+            "tl_fieldType": {
+              "fieldType": "rftGroup",
+              "ftProperties": {
+                "displayName": "Pick Up",
+                "cloneAction": "CLONE"
+              }
+            },
+            "osdTestNotes": {
+              "tl_fieldType": {
+                "fieldType": "rftTextArea",
+                "ftProperties": {
+                  "numberOfVisibleLine": 5,
+                  "maxLength": 5000,
+                  "isAuthorOrConsumerInputToOperation": false,
+                  "cloneAction": "CLONE"
+                }
+              }
+            },
+            "osdTestEventTime": {
+              "tl_fieldType": {
+                "fieldType": "rftDateTime",
+                "ftProperties": {
+                  "dateTimeFormat": "shortFormat",
+                  "formattedFieldName": "osdTestEventTimeFormatted",
+                  "isAuthorOrConsumerInputToOperation": false,
+                  "cloneAction": "CLONE"
+                }
+              }
+            }
+          },
+          "osdTestStartDate": {
+            "tl_fieldType": {
+              "fieldType": "rftDate",
+              "ftProperties": {
+                "dateFormat": "shortFormat",
+                "displayName": "Start Date",
+                "formattedFieldName": "osdTestStartDateFormatted"
+              }
+            }
+          },
+          "osdTestEndDate": {
+            "tl_fieldType": {
+              "fieldType": "rftDate",
+              "ftProperties": {
+                "dateFormat": "shortFormat",
+                "displayName": "End Date",
+                "formattedFieldName": "osdTestEndDateFormatted"
+              }
+            }
+          }
+        },
+        "osdTestEmail": {
+          "tl_fieldType": {
+            "fieldType": "rftEmail",
+            "ftProperties": {
+              "name": "osdTestEmail",
+              "displayName": "Email",
+              "cloneAction": "CLONE"
+            }
+          },
+          "tl_fieldRules": {
+            "requiredOnConditionRules": [
+              {
+                "condition": "IS",
+                "attributeValue": "FALSE",
+                "triggeringAttributeName": "$.osdTestBoolean01"
+              }
+            ]
+          },
+          "tl_search": {
+            "searchIndexName": "index-lucene-osdTestEmail",
+            "sortIndexName": "index-lucene-osdTestEmail",
+            "indexes": [
+              {
+                "indexName": "index-lucene-osdTestEmail",
+                "indexType": "LUCENE_FTS"
+              }
+            ]
+          }
+        },
+        "osdTestMultipicklist": {
+          "tl_fieldType": {
+            "fieldType": "rftMultiPickList",
+            "ftProperties": {
+              "isColorDefinitionAllowed": true,
+              "displayName": "Multi Picklist",
+              "cloneAction": "CLONE",
+              "name": "osdTestMultipicklist",
+              "isIconDefinitionAllowed": true,
+              "itemList": [
+                {
+                  "itemIcon": "hugeicons:task-daily-01",
+                  "itemDisplayValue": "Day Rentals",
+                  "itemValue": "DAILY",
+                  "itemColour": "#8bd69f"
+                },
+                {
+                  "itemIcon": "carbon:thunderstorm",
+                  "itemDisplayValue": "Weekly",
+                  "itemValue": "WEEKLY",
+                  "itemColour": "#D0E2FF"
+                },
+                {
+                  "itemIcon": "grommet-icons:chat-option",
+                  "itemDisplayValue": "Monthly",
+                  "itemValue": "MONTHLY",
+                  "itemColour": "blue"
+                },
+                {
+                  "itemDisplayValue": "Yearly",
+                  "itemValue": "YEARLY",
+                  "itemColour": "#1DA1F2"
+                },
+                {
+                  "itemIcon": "align-center",
+                  "itemDisplayValue": "Decades",
+                  "itemValue": "DECADE",
+                  "itemColour": "#1DA1F2"
+                },
+                {
+                  "itemDisplayValue": "Century",
+                  "itemValue": "CENTURY",
+                  "itemColour": "#D0E2FF"
+                },
+                {
+                  "itemDisplayValue": "Light Year",
+                  "itemValue": "LIGHTYEAR",
+                  "itemColour": "#D0E2FF"
+                }
+              ],
+              "formattedFieldName": "osdTestMultipicklistFormatted"
+            }
+          },
+          "tl_search": {
+            "searchIndexName": "index-lucene-osdTestMultipicklist",
+            "sortIndexName": "index-lucene-osdTestMultipicklist",
+            "indexes": [
+              {
+                "indexName": "index-lucene-osdTestMultipicklist",
+                "indexType": "LUCENE_FTS"
+              }
+            ]
+          }
+        },
+        "osdTestValidationRuleForText": {
+          "tl_fieldType": {
+            "fieldType": "rftText",
+            "ftProperties": {
+              "name": "osdTestValidationRuleForText",
+              "displayName": "Text field with validation rule",
+              "validationRule": "^([a-zA-Z]+$|[a-zA-Z0-9]+[a-zA-Z0-9_\\.\\-]*[a-zA-Z0-9]$)",
+              "maxLength": 2000,
+              "cloneAction": "CLONE"
+            }
+          }
+        },
+        "osdTestRentPlannedEndDate": {
+          "tl_fieldType": {
+            "fieldType": "rftDate",
+            "ftProperties": {
+              "dateFormat": "SHORT_FORMAT",
+              "displayName": "Planned End Date",
+              "cloneAction": "CLONE",
+              "name": "osdTestRentPlannedEndDate",
+              "minSelectableDate": "{{TODAY + 1 DAYS}}",
+              "maxSelectableDate": "{{TODAY + 2 YEARS }}",
+              "formattedFieldName": "osdTestRentPlannedEndDateFormatted"
+            }
+          },
+          "tl_search": {
+            "searchIndexName": "index-lucene-osdTestRentPlannedEndDate",
+            "sortIndexName": "index-lucene-osdTestRentPlannedEndDate",
+            "indexes": [
+              {
+                "indexName": "index-lucene-osdTestRentPlannedEndDate",
+                "indexType": "LUCENE_FTS"
+              }
+            ]
+          }
+        },
+        "tlqeOsdTestRentalContractId": {
+          "tl_fieldType": {
+            "fieldType": "rftLookupByReference",
+            "ftProperties": {
+              "relationshipName": "tlqeOsdTestActiveRentalsContractsTlqeOsdTestRentalContract",
+              "displayName": "Contract",
+              "cloneAction": "CLONE",
+              "relatedBusinessObjectType": "tlqeOsdTestRentalContract",
+              "name": "tlqeOsdTestRentalContractId",
+              "shortDisplayExpression": "{{data.osdTestContractNumber}} - {{data.osdTestContrator}}",
+              "formattedFieldName": "tlqeOsdTestRentalContractIdFormatted",
+              "typeaheadSearchByFields": [
+                "data.osdTestContractNumber",
+                "data.osdTestContrator"
+              ],
+              "longDisplayExpression": "{{data.osdTestContractNumber}}\n{{data.osdTestContrator}}\n{{data.osdTestContrator}}",
+              "indexMap": [
+                {
+                  "fieldName": "data.osdTestContractNumber",
+                  "indexName": "index-lucene-osdTestContractNumber"
+                },
+                {
+                  "fieldName": "data.osdTestContrator",
+                  "indexName": "index-lucene-osdTestContrator"
+                }
+              ],
+              "additionalInformationFieldList": []
+            }
+          },
+          "tl_fieldRules": {
+            "invisibleOnConditionRules": [
+              {
+                "condition": "IS",
+                "attributeValue": "true",
+                "triggeringAttributeName": "$.osdTestBoolean01"
+              }
+            ]
+          },
+          "tl_search": {
+            "searchIndexName": "index-lucene-tlqeOsdTestRentalContractId",
+            "sortIndexName": "",
+            "indexes": [
+              {
+                "indexName": "index-lucene-tlqeOsdTestRentalContractId",
+                "indexType": "LUCENE_FTS"
+              }
+            ]
+          }
+        },
+        "osdTestCompanyStandardPickList": {
+          "tl_fieldType": {
+            "fieldType": "rftStandardPickList",
+            "ftProperties": {
+              "name": "osdTestCompanyStandardPickList",
+              "formattedFieldName": "osdTestCompanyStandardPickListFormatted",
+              "standardPickListName": "customerTypesCSP",
+              "displayName": "Customer Type CSP",
+              "standardPickListScope": "COMPANY",
+              "cloneAction": "CLONE"
+            }
+          }
+        },
+        "osdTestUrl": {
+          "tl_fieldType": {
+            "fieldType": "rftUrl",
+            "ftProperties": {
+              "name": "osdTestUrl",
+              "displayName": "Url",
+              "cloneAction": "CLONE"
+            }
+          },
+          "tl_fieldRules": {
+            "notEditableOnConditionRules": [
+              {
+                "condition": "IS",
+                "attributeValue": "true",
+                "triggeringAttributeName": "data.osdTestDeployedLocations.*.osdTestSiteAddress.osdTestBoolean03"
+              }
+            ]
+          },
+          "tl_search": {
+            "searchIndexName": "index-lucene-osdTestUrl",
+            "sortIndexName": "index-lucene-osdTestUrl",
+            "indexes": [
+              {
+                "indexName": "index-lucene-osdTestUrl",
+                "indexType": "LUCENE_FTS"
+              }
+            ]
+          }
+        },
+        "osdTestColl02": {
+          "tl_fieldType": {
+            "fieldType": "rftCollection",
+            "ftProperties": {
+              "maxOccurrence": 3,
+              "visualization": "LIST",
+              "displayName": "osdTestColl02"
+            }
+          },
+          "osdTestColl02[]": {
+            "tl_fieldType": {
+              "fieldType": "rftTextArea",
+              "ftProperties": {
+                "numberOfVisibleLine": 5,
+                "name": "osdTestColl02",
+                "displayName": "Remarks",
+                "maxLength": 255,
+                "cloneAction": "CLONE"
+              }
+            }
+          }
+        },
+        "osdTestComments": {
+          "tl_fieldType": {
+            "fieldType": "rftTextArea",
+            "ftProperties": {
+              "numberOfVisibleLine": 8,
+              "name": "osdTestComments",
+              "displayName": "Comments",
+              "maxLength": 255,
+              "cloneAction": "CLONE"
+            }
+          },
+          "tl_fieldRules": {
+            "notEditableOnConditionRules": [
+              {
+                "condition": "IS",
+                "attributeValue": "false",
+                "triggeringAttributeName": "data.osdTestBoolean01"
+              }
+            ]
+          },
+          "tl_search": {
+            "searchIndexName": "index-lucene-osdTestComments",
+            "sortIndexName": "index-lucene-osdTestComments",
+            "indexes": [
+              {
+                "indexName": "index-lucene-osdTestComments",
+                "indexType": "LUCENE_FTS"
+              }
+            ]
+          }
+        },
+        "osdTestReciept": {
+          "tl_fieldType": {
+            "fieldType": "rftFileAttachment",
+            "ftProperties": {
+              "name": "osdTestReciept",
+              "formattedFieldName": "osdTestRecieptFormatted",
+              "fileControl": "NONE",
+              "displayName": "Receipt",
+              "cloneAction": "CLONE"
+            }
+          },
+          "tl_search": {
+            "searchIndexName": "index-lucene-osdTestReciept",
+            "sortIndexName": "index-lucene-osdTestReciept",
+            "indexes": [
+              {
+                "indexName": "index-lucene-osdTestReciept",
+                "indexType": "LUCENE_FTS"
+              }
+            ]
+          }
+        },
+        "osdTestRecieptList": {
+          "tl_fieldType": {
+            "fieldType": "rftCollection",
+            "ftProperties": {
+              "visualization": "LIST",
+              "displayName": "Fileattachement List"
+            }
+          },
+          "osdTestRecieptList[]": {
+            "tl_fieldType": {
+              "fieldType": "rftFileAttachment",
+              "ftProperties": {
+                "name": "osdTestRecieptList",
+                "formattedFieldName": "osdTestRecieptListFormatted",
+                "fileControl": "NONE",
+                "displayName": "osdTestRecieptList",
+                "cloneAction": "CLONE"
+              }
+            }
+          }
+        },
+        "osdTestRentReturnedDate": {
+          "tl_fieldType": {
+            "fieldType": "rftDateTime",
+            "ftProperties": {
+              "dateTimeFormat": "MEDIUM_FORMAT",
+              "displayName": "Returned Date",
+              "cloneAction": "CLONE",
+              "timeFormat": "24_HOUR",
+              "minSelectableDate": "{{NOW}}",
+              "name": "osdTestRentReturnedDate",
+              "maxSelectableDate": "{{NOW + 1 WEEKS }}",
+              "formattedFieldName": "osdTestRentReturnedDateFormatted"
+            }
+          },
+          "tl_search": {
+            "searchIndexName": "index-lucene-osdTestRentReturnedDate",
+            "sortIndexName": "index-lucene-osdTestRentReturnedDate",
+            "indexes": [
+              {
+                "indexName": "index-lucene-osdTestRentReturnedDate",
+                "indexType": "LUCENE_FTS"
+              }
+            ]
+          }
+        },
+        "osdRentedEquipments": {
+          "tl_fieldType": {
+            "fieldType": "rftCollection",
+            "ftProperties": {
+              "visualization": "TABLE",
+              "minOccurrence": 2,
+              "maxOccurrence": 10,
+              "displayName": "Rented Equipments",
+              "cloneAction": "CLONE"
+            }
+          },
+          "osdRentedEquipments[]": {
+            "tl_fieldType": {
+              "fieldType": "rftGroup",
+              "ftProperties": {
+                "name": "osdRentedEquipments",
+                "typeDef": "osdTestRentalEquipmentRecordTypeDefinition",
+                "displayName": "Rented Equipments",
+                "cloneAction": "CLONE"
+              }
+            },
+            "osdTestPercent": {
+              "tl_fieldType": {
+                "fieldType": "rftPercent",
+                "ftProperties": {
+                  "isOverHundredAllowed": false,
+                  "isNegativeAllowed": false,
+                  "displayName": "Test percent SF not editable",
+                  "cloneAction": "DO_NOT_CLONE",
+                  "name": "osdTestPercent",
+                  "formattedFieldName": "osdTestPercentFormatted",
+                  "defaultDecimalValue": 50,
+                  "isDecimal": true
+                }
+              },
+              "tl_fieldRules": {
+                "isNotEditable": true
+              }
+            },
+            "tlqeOsdTestRentalEquipmentId": {
+              "tl_fieldType": {
+                "fieldType": "rftLookupByReference",
+                "ftProperties": {
+                  "relationshipName": "osdTestRentalEquipmentRecordTypeDefinitionUsesTlqeOsdTestRentalEquipments",
+                  "displayName": "Equipment SF",
+                  "relatedBusinessObjectType": "tlqeOsdTestRentalEquipments",
+                  "name": "tlqeOsdTestRentalEquipmentId",
+                  "formattedFieldName": "tlqeOsdTestRentalEquipmentIdFormatted",
+                  "shortDisplayExpression": "{{data.osdTestName}}",
+                  "cloneAction": "CLONE",
+                  "typeaheadSearchByFields": [
+                    "data.osdTestName"
+                  ],
+                  "restrictionFilterExpression": "data.osdtestEquipmentType:{{data.osdRentedEquipments.*.osdtestEquipmentType}}",
+                  "longDisplayExpression": "{{data.osdtestEquipmentType}} -{{data.osdTestName}}",
+                  "indexMap": [
+                    {
+                      "fieldName": "data.osdtestEquipmentType",
+                      "indexName": "index-lucene-osdtestEquipmentType"
+                    },
+                    {
+                      "fieldName": "data.osdTestName",
+                      "indexName": "index-lucene-osdTestName"
+                    }
+                  ],
+                  "additionalInformationFieldList": []
+                }
+              }
+            },
+            "osdTestDateTimeNew1": {
+              "tl_fieldType": {
+                "fieldType": "rftDateTime",
+                "ftProperties": {
+                  "dateTimeFormat": "SHORT_FORMAT",
+                  "defaultValue": "{{NOW}}",
+                  "displayName": "Test DateTime SHORT_FORMAT SF",
+                  "timeFormat": "24_HOUR",
+                  "minSelectableDate": "{{NOW - 1 MONTHS}}",
+                  "name": "osdTestDateTimeNew1",
+                  "maxSelectableDate": "{{NOW + 2 MONTHS}}",
+                  "formattedFieldName": "osdTestDateTimeNew1Formatted",
+                  "cloneAction": "CLONE"
+                }
+              }
+            },
+            "osdTestPossibleRichFieldTypeDefinition": {
+              "tl_fieldType": {
+                "fieldType": "rftCollection",
+                "ftProperties": {
+                  "visualization": "LIST",
+                  "minOccurrence": 2,
+                  "maxOccurrence": 10,
+                  "displayName": "osdTestPossibleRichFieldTypeDefinition",
+                  "cloneAction": "CLONE"
+                }
+              },
+              "osdTestPossibleRichFieldTypeDefinition[]": {
+                "tl_fieldType": {
+                  "fieldType": "rftGroup",
+                  "ftProperties": {
+                    "name": "osdTestPossibleRichFieldTypeDefinition",
+                    "displayName": "osdTestCollectionListOfTypeDef",
+                    "cloneAction": "CLONE"
+                  }
+                },
+                "osdTestText01": {
+                  "tl_fieldType": {
+                    "fieldType": "rftText",
+                    "ftProperties": {
+                      "name": "osdTestText01",
+                      "isAuthorOrConsumerInputToOperation": false,
+                      "defaultValue": "Great",
+                      "displayName": "Text less max length Grp",
+                      "maxLength": 5,
+                      "cloneAction": "CLONE"
+                    }
+                  }
+                },
+                "tlqeOsdTestRentalEquipment3Id": {
+                  "tl_fieldType": {
+                    "fieldType": "rftLookupByReference",
+                    "ftProperties": {
+                      "relationshipName": "osdTestRentalEquipmentRecordTypeDefinitionUsesTlqeOsdTestRentalEquipments2",
+                      "displayName": "Equipment",
+                      "relatedBusinessObjectType": "tlqeOsdTestRentalEquipments",
+                      "name": "tlqeOsdTestRentalEquipment3Id",
+                      "formattedFieldName": "tlqeOsdTestRentalEquipment3IdFormatted",
+                      "shortDisplayExpression": "{{data.osdTestName}}",
+                      "isAuthorOrConsumerInputToOperation": false,
+                      "typeaheadSearchByFields": [
+                        "data.osdTestName"
+                      ],
+                      "restrictionFilterExpression": "data.osdtestEquipmentType:{{frameContext.transient.solutionShortDisplayName}}",
+                      "longDisplayExpression": "{{data.osdtestEquipmentType}} - {{data.osdTestName}}",
+                      "indexMap": [
+                        {
+                          "fieldName": "data.osdtestEquipmentType",
+                          "indexName": "index-lucene-osdtestEquipmentType"
+                        },
+                        {
+                          "fieldName": "data.osdTestName",
+                          "indexName": "index-lucene-osdTestName"
+                        }
+                      ],
+                      "additionalInformationFieldList": []
+                    }
+                  }
+                },
+                "osdTestPercent01": {
+                  "tl_fieldType": {
+                    "fieldType": "rftPercent",
+                    "ftProperties": {
+                      "name": "osdTestPercent01",
+                      "isAuthorOrConsumerInputToOperation": false,
+                      "formattedFieldName": "osdTestPercent01Formatted",
+                      "isOverHundredAllowed": false,
+                      "isNegativeAllowed": false,
+                      "displayName": "Test percent 1 Grp",
+                      "isDecimal": true
+                    }
+                  }
+                },
+                "osdTestEventTime": {
+                  "tl_fieldType": {
+                    "fieldType": "rftDateTime",
+                    "ftProperties": {
+                      "dateTimeFormat": "SHORT_FORMAT",
+                      "displayName": "Test Event Time Grp Is Invisible",
+                      "timeFormat": "24_HOUR",
+                      "minSelectableDate": "{{TODAY}}",
+                      "name": "osdTestEventTime",
+                      "maxSelectableDate": "{{TODAY + 30 DAYS}}",
+                      "isAuthorOrConsumerInputToOperation": false,
+                      "formattedFieldName": "osdTestEventTimeFormatted",
+                      "cloneAction": "CLONE"
+                    }
+                  },
+                  "tl_fieldRules": {
+                    "isInvisible": true
+                  }
+                },
+                "osdTestFavEquipments": {
+                  "tl_fieldType": {
+                    "fieldType": "rftLookupByValue",
+                    "ftProperties": {
+                      "lookupOnField": "data.osdTestName",
+                      "displayName": "LBV RestrictFilter MainPage",
+                      "lookupOnFields": [],
+                      "relatedBusinessObjectType": "tlqeOsdTestRentalEquipments",
+                      "name": "osdTestFavEquipments",
+                      "isAuthorOrConsumerInputToOperation": false,
+                      "typeaheadSearchByFields": [],
+                      "restrictionFilterExpression": "data.osdtestEquipmentType:\\\"{{frameContext.transient.solutionShortDisplayName}}\\\"",
+                      "longDisplayExpression": "{{data.osdTestName}} {{data.osdtestEquipmentType}}",
+                      "indexMap": [
+                        {
+                          "fieldName": "data.osdTestName",
+                          "indexName": "index-lucene-osdTestName"
+                        },
+                        {
+                          "fieldName": "data.osdtestEquipmentType",
+                          "indexName": "index-lucene-osdtestEquipmentType"
+                        }
+                      ],
+                      "additionalInformationFieldList": [],
+                      "objectTypeInstanceType": "ALL"
+                    }
+                  }
+                },
+                "osdTestForPeriods": {
+                  "tl_fieldType": {
+                    "fieldType": "rftPickList",
+                    "ftProperties": {
+                      "name": "osdTestForPeriods",
+                      "isAuthorOrConsumerInputToOperation": false,
+                      "itemList": [
+                        {
+                          "itemDisplayValue": "Day Rentals",
+                          "itemValue": "DAILY"
+                        },
+                        {
+                          "itemDisplayValue": "Weekly",
+                          "itemValue": "WEEKLY"
+                        },
+                        {
+                          "itemDisplayValue": "Monthly",
+                          "itemValue": "MONTHLY"
+                        }
+                      ],
+                      "formattedFieldName": "osdTestForPeriodsFormatted",
+                      "displayName": "Supported Periods Grp",
+                      "defaultSelection": "DAILY"
+                    }
+                  }
+                },
+                "osdTestPossibleRichFieldTypeDefinitionL1": {
+                  "tl_fieldType": {
+                    "fieldType": "rftCollection",
+                    "ftProperties": {
+                      "maxOccurrence": 5,
+                      "visualization": "LIST",
+                      "displayName": "Possible RichFields Type L1",
+                      "cloneAction": "CLONE"
+                    }
+                  },
+                  "osdTestPossibleRichFieldTypeDefinitionL1[]": {
+                    "tl_fieldType": {
+                      "fieldType": "rftGroup",
+                      "ftProperties": {
+                        "name": "osdTestPossibleRichFieldTypeDefinitionL1",
+                        "displayName": "Possible RichFields Type L1",
+                        "isAuthorOrConsumerInputToOperation": false,
+                        "cloneAction": "CLONE"
+                      }
+                    },
+                    "osdTestSiteInformation": {
+                      "tl_fieldType": {
+                        "fieldType": "rftCollection",
+                        "ftProperties": {
+                          "maxOccurrence": 5,
+                          "visualization": "LIST",
+                          "displayName": "Osd Site Info",
+                          "cloneAction": "CLONE"
+                        }
+                      },
+                      "osdTestSiteInformation[]": {
+                        "tl_fieldType": {
+                          "fieldType": "rftGroup",
+                          "ftProperties": {
+                            "name": "osdTestSiteInformation",
+                            "displayName": "Osd Site Info",
+                            "isAuthorOrConsumerInputToOperation": false,
+                            "cloneAction": "CLONE"
+                          }
+                        },
+                        "osdTestEmailList": {
+                          "tl_fieldType": {
+                            "fieldType": "rftEmail",
+                            "ftProperties": {
+                              "name": "osdTestEmailList",
+                              "isAuthorOrConsumerInputToOperation": false,
+                              "displayName": "Email",
+                              "cloneAction": "DO_NOT_CLONE"
+                            }
+                          }
+                        },
+                        "osdTestSiteAddressColl": {
+                          "tl_fieldType": {
+                            "fieldType": "rftCollection",
+                            "ftProperties": {
+                              "visualization": "LIST",
+                              "minOccurrence": 2,
+                              "maxOccurrence": 10,
+                              "displayName": "osdTestSiteAddressColl",
+                              "cloneAction": "CLONE"
+                            }
+                          },
+                          "osdTestSiteAddressColl[]": {
+                            "tl_fieldType": {
+                              "fieldType": "rftGroup",
+                              "ftProperties": {
+                                "name": "osdTestSiteAddressColl",
+                                "isAuthorOrConsumerInputToOperation": false,
+                                "displayName": "Site Address Coll",
+                                "cloneAction": "DO_NOT_CLONE"
+                              }
+                            },
+                            "osdTestZipCode": {
+                              "tl_fieldType": {
+                                "fieldType": "rftText",
+                                "ftProperties": {
+                                  "displayName": "Zip Code",
+                                  "maxLength": 2000,
+                                  "isAuthorOrConsumerInputToOperation": false,
+                                  "cloneAction": "CLONE"
+                                }
+                              }
+                            },
+                            "osdTestStreet": {
+                              "tl_fieldType": {
+                                "fieldType": "rftText",
+                                "ftProperties": {
+                                  "displayName": "Street",
+                                  "maxLength": 2000,
+                                  "isAuthorOrConsumerInputToOperation": false,
+                                  "cloneAction": "CLONE"
+                                }
+                              }
+                            },
+                            "osdTestCity": {
+                              "tl_fieldType": {
+                                "fieldType": "rftText",
+                                "ftProperties": {
+                                  "displayName": "City",
+                                  "maxLength": 2000,
+                                  "isAuthorOrConsumerInputToOperation": false,
+                                  "cloneAction": "CLONE"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "osdTestCompanyStandardPickList": {
+                          "tl_fieldType": {
+                            "fieldType": "rftStandardPickList",
+                            "ftProperties": {
+                              "displayName": "Customer Type CSP",
+                              "standardPickListScope": "COMPANY",
+                              "cloneAction": "DO_NOT_CLONE",
+                              "name": "osdTestCompanyStandardPickList",
+                              "formattedFieldName": "osdTestCompanyStandardPickListFormatted",
+                              "isAuthorOrConsumerInputToOperation": false,
+                              "standardPickListName": "customerTypesCSP"
+                            }
+                          }
+                        },
+                        "osdTestSiteAddress": {
+                          "tl_fieldType": {
+                            "fieldType": "rftGroup",
+                            "ftProperties": {
+                              "name": "osdTestSiteAddress",
+                              "isAuthorOrConsumerInputToOperation": false,
+                              "displayName": "Site Address",
+                              "cloneAction": "DO_NOT_CLONE"
+                            }
+                          },
+                          "osdTestZipCode": {
+                            "tl_fieldType": {
+                              "fieldType": "rftText",
+                              "ftProperties": {
+                                "displayName": "Zip Code",
+                                "maxLength": 2000,
+                                "isAuthorOrConsumerInputToOperation": false
+                              }
+                            }
+                          },
+                          "osdTestStreet": {
+                            "tl_fieldType": {
+                              "fieldType": "rftText",
+                              "ftProperties": {
+                                "displayName": "Street",
+                                "maxLength": 2000,
+                                "isAuthorOrConsumerInputToOperation": false
+                              }
+                            }
+                          },
+                          "osdTestCity": {
+                            "tl_fieldType": {
+                              "fieldType": "rftText",
+                              "ftProperties": {
+                                "displayName": "City",
+                                "maxLength": 2000,
+                                "isAuthorOrConsumerInputToOperation": false,
+                                "cloneAction": "CLONE"
+                              }
+                            }
+                          }
+                        },
+                        "osdTestStandardPickList": {
+                          "tl_fieldType": {
+                            "fieldType": "rftStandardPickList",
+                            "ftProperties": {
+                              "displayName": "Rental Status SP",
+                              "standardPickListScope": "STANDARD",
+                              "cloneAction": "DO_NOT_CLONE",
+                              "name": "osdTestStandardPickList",
+                              "formattedFieldName": "osdTestStandardPickListFormatted",
+                              "isAuthorOrConsumerInputToOperation": false,
+                              "standardPickListName": "rentalStatusSP"
+                            }
+                          }
+                        },
+                        "osdTestUrlList": {
+                          "tl_fieldType": {
+                            "fieldType": "rftUrl",
+                            "ftProperties": {
+                              "name": "osdTestUrlList",
+                              "isAuthorOrConsumerInputToOperation": false,
+                              "displayName": "Url",
+                              "cloneAction": "DO_NOT_CLONE"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "osdTestText01": {
+                      "tl_fieldType": {
+                        "fieldType": "rftText",
+                        "ftProperties": {
+                          "name": "osdTestText01",
+                          "isAuthorOrConsumerInputToOperation": false,
+                          "defaultValue": "Great",
+                          "displayName": "Text less max length Grp",
+                          "maxLength": 5
+                        }
+                      },
+                      "tl_fieldRules": {
+                        "isNotEditable": true
+                      }
+                    },
+                    "osdTestPercent01": {
+                      "tl_fieldType": {
+                        "fieldType": "rftPercent",
+                        "ftProperties": {
+                          "name": "osdTestPercent01",
+                          "isAuthorOrConsumerInputToOperation": false,
+                          "formattedFieldName": "osdTestPercent01Formatted",
+                          "isOverHundredAllowed": false,
+                          "isNegativeAllowed": false,
+                          "displayName": "Test percent 1 Grp",
+                          "cloneAction": "CLONE",
+                          "isDecimal": true
+                        }
+                      }
+                    },
+                    "osdTestEventTime": {
+                      "tl_fieldType": {
+                        "fieldType": "rftDateTime",
+                        "ftProperties": {
+                          "dateTimeFormat": "SHORT_FORMAT",
+                          "displayName": "Test Event Time Grp",
+                          "timeFormat": "24_HOUR",
+                          "minSelectableDate": "{{TODAY}}",
+                          "name": "osdTestEventTime",
+                          "maxSelectableDate": "{{TODAY + 30 DAYS}}",
+                          "isAuthorOrConsumerInputToOperation": false,
+                          "formattedFieldName": "osdTestEventTimeFormatted"
+                        }
+                      }
+                    },
+                    "osdTestPossibleRichFieldTypeDefinitionL2": {
+                      "tl_fieldType": {
+                        "fieldType": "rftCollection",
+                        "ftProperties": {
+                          "visualization": "LIST",
+                          "displayName": "Possible RichFields Type L2"
+                        }
+                      },
+                      "osdTestPossibleRichFieldTypeDefinitionL2[]": {
+                        "tl_fieldType": {
+                          "fieldType": "rftGroup",
+                          "ftProperties": {
+                            "name": "osdTestPossibleRichFieldTypeDefinitionL2",
+                            "displayName": "Possible RichFields Type L2",
+                            "isAuthorOrConsumerInputToOperation": false,
+                            "cloneAction": "CLONE"
+                          }
+                        },
+                        "osdTestText01": {
+                          "tl_fieldType": {
+                            "fieldType": "rftText",
+                            "ftProperties": {
+                              "name": "osdTestText01",
+                              "isAuthorOrConsumerInputToOperation": false,
+                              "defaultValue": "Great",
+                              "displayName": "Text less max length Grp",
+                              "maxLength": 5,
+                              "cloneAction": "CLONE"
+                            }
+                          },
+                          "tl_fieldRules": {
+                            "isNotEditable": true
+                          }
+                        },
+                        "osdTestPercent01": {
+                          "tl_fieldType": {
+                            "fieldType": "rftPercent",
+                            "ftProperties": {
+                              "name": "osdTestPercent01",
+                              "isAuthorOrConsumerInputToOperation": false,
+                              "formattedFieldName": "osdTestPercent01Formatted",
+                              "isOverHundredAllowed": false,
+                              "isNegativeAllowed": false,
+                              "displayName": "Test percent 1 Grp"
+                            }
+                          }
+                        },
+                        "osdTestEventTime": {
+                          "tl_fieldType": {
+                            "fieldType": "rftDateTime",
+                            "ftProperties": {
+                              "dateTimeFormat": "SHORT_FORMAT",
+                              "displayName": "Test Event Time Grp",
+                              "timeFormat": "24_HOUR",
+                              "minSelectableDate": "{{TODAY}}",
+                              "name": "osdTestEventTime",
+                              "maxSelectableDate": "{{TODAY + 30 DAYS}}",
+                              "isAuthorOrConsumerInputToOperation": false,
+                              "formattedFieldName": "osdTestEventTimeFormatted",
+                              "cloneAction": "CLONE"
+                            }
+                          }
+                        },
+                        "osdTestFavEquipments": {
+                          "tl_fieldType": {
+                            "fieldType": "rftLookupByValue",
+                            "ftProperties": {
+                              "lookupOnField": "data.osdTestName",
+                              "displayName": "LBV RestrictFilter MainPage",
+                              "lookupOnFields": [],
+                              "relatedBusinessObjectType": "tlqeOsdTestRentalEquipments",
+                              "name": "osdTestFavEquipments",
+                              "isAuthorOrConsumerInputToOperation": false,
+                              "typeaheadSearchByFields": [],
+                              "restrictionFilterExpression": "data.osdtestEquipmentType:\\\"{{frameContext.transient.solutionShortDisplayName}}\\\"",
+                              "longDisplayExpression": "{{data.osdTestName}} {{data.osdtestEquipmentType}}",
+                              "indexMap": [
+                                {
+                                  "fieldName": "data.osdTestName",
+                                  "indexName": "index-lucene-osdTestName"
+                                },
+                                {
+                                  "fieldName": "data.osdtestEquipmentType",
+                                  "indexName": "index-lucene-osdtestEquipmentType"
+                                }
+                              ],
+                              "additionalInformationFieldList": [],
+                              "objectTypeInstanceType": "ALL"
+                            }
+                          }
+                        },
+                        "osdTestForPeriods": {
+                          "tl_fieldType": {
+                            "fieldType": "rftPickList",
+                            "ftProperties": {
+                              "name": "osdTestForPeriods",
+                              "itemList": [
+                                {
+                                  "itemDisplayValue": "Day Rentals",
+                                  "itemValue": "DAILY"
+                                },
+                                {
+                                  "itemDisplayValue": "Weekly",
+                                  "itemValue": "WEEKLY"
+                                },
+                                {
+                                  "itemDisplayValue": "Monthly",
+                                  "itemValue": "MONTHLY"
+                                }
+                              ],
+                              "formattedFieldName": "osdTestForPeriodsFormatted",
+                              "isAuthorOrConsumerInputToOperation": false,
+                              "displayName": "Supported Periods Grp",
+                              "cloneAction": "CLONE"
+                            }
+                          }
+                        },
+                        "osdTestNotes": {
+                          "tl_fieldType": {
+                            "fieldType": "rftTextArea",
+                            "ftProperties": {
+                              "numberOfVisibleLine": 5,
+                              "name": "osdTestNotes",
+                              "isAuthorOrConsumerInputToOperation": false,
+                              "displayName": "Test Notes Grp",
+                              "maxLength": 2000
+                            }
+                          }
+                        },
+                        "tlqeOsdTestRentalEquipmentIdL2": {
+                          "tl_fieldType": {
+                            "fieldType": "rftLookupByReference",
+                            "ftProperties": {
+                              "relationshipName": "osdTestRentalEquipmentRecordTypeDefinitionL2UsesTlqeOsdTestRentalEquipments2",
+                              "displayName": "Equipment",
+                              "relatedBusinessObjectType": "tlqeOsdTestRentalEquipments",
+                              "name": "tlqeOsdTestRentalEquipmentIdL2",
+                              "formattedFieldName": "tlqeOsdTestRentalEquipmentIdL2Formatted",
+                              "shortDisplayExpression": "{{data.osdTestName}}",
+                              "isAuthorOrConsumerInputToOperation": false,
+                              "typeaheadSearchByFields": [
+                                "data.osdTestName"
+                              ],
+                              "restrictionFilterExpression": "data.osdtestEquipmentType:{{frameContext.transient.solutionShortDisplayName}}",
+                              "longDisplayExpression": "{{data.osdtestEquipmentType}} - {{data.osdTestName}}",
+                              "indexMap": [
+                                {
+                                  "fieldName": "data.osdtestEquipmentType",
+                                  "indexName": "index-lucene-osdtestEquipmentType"
+                                },
+                                {
+                                  "fieldName": "data.osdTestName",
+                                  "indexName": "index-lucene-osdTestName"
+                                }
+                              ],
+                              "additionalInformationFieldList": []
+                            }
+                          }
+                        },
+                        "osdTestMultipicklist": {
+                          "tl_fieldType": {
+                            "fieldType": "rftMultiPickList",
+                            "ftProperties": {
+                              "name": "osdTestMultipicklist",
+                              "isAuthorOrConsumerInputToOperation": false,
+                              "itemList": [
+                                {
+                                  "itemDisplayValue": "Day Rentals",
+                                  "itemValue": "DAILY"
+                                },
+                                {
+                                  "itemDisplayValue": "Weekly",
+                                  "itemValue": "WEEKLY"
+                                },
+                                {
+                                  "itemDisplayValue": "Monthly",
+                                  "itemValue": "MONTHLY"
+                                },
+                                {
+                                  "itemDisplayValue": "Yearly",
+                                  "itemValue": "YEARLY"
+                                },
+                                {
+                                  "itemDisplayValue": "Decades",
+                                  "itemValue": "DECADE"
+                                },
+                                {
+                                  "itemDisplayValue": "Century",
+                                  "itemValue": "CENTURY"
+                                },
+                                {
+                                  "itemDisplayValue": "Light Year",
+                                  "itemValue": "LIGHTYEAR"
+                                }
+                              ],
+                              "formattedFieldName": "osdTestMultipicklistFormatted",
+                              "displayName": "Multi Picklist",
+                              "cloneAction": "CLONE"
+                            }
+                          }
+                        },
+                        "osdTestBoolean01": {
+                          "tl_fieldType": {
+                            "fieldType": "rftBoolean",
+                            "ftProperties": {
+                              "defaultSelectionState": "NOT_SELECTED",
+                              "name": "osdTestBoolean01",
+                              "formattedFieldName": "osdTestBoolean01Formatted",
+                              "isAuthorOrConsumerInputToOperation": false,
+                              "displayName": "Test boolean 1 Grp"
+                            }
+                          }
+                        },
+                        "osdtestEquipmentType": {
+                          "tl_fieldType": {
+                            "fieldType": "rftPickList",
+                            "ftProperties": {
+                              "name": "osdtestEquipmentType",
+                              "isAuthorOrConsumerInputToOperation": false,
+                              "itemList": [
+                                {
+                                  "itemDisplayValue": "Truck",
+                                  "itemValue": "TRUCK"
+                                },
+                                {
+                                  "itemDisplayValue": "Drills",
+                                  "itemValue": "DRILL"
+                                },
+                                {
+                                  "itemDisplayValue": "Air Dryer",
+                                  "itemValue": "AIRDRYER"
+                                },
+                                {
+                                  "itemDisplayValue": "Vacuum Cleaner",
+                                  "itemValue": "VACUUM"
+                                },
+                                {
+                                  "itemDisplayValue": "Fork Lifts",
+                                  "itemValue": "FORKLIFT"
+                                }
+                              ],
+                              "formattedFieldName": "osdtestEquipmentTypeFormatted",
+                              "displayName": "Equipment Type",
+                              "defaultSelection": "TRUCK"
+                            }
+                          }
+                        },
+                        "osdTestDate01": {
+                          "tl_fieldType": {
+                            "fieldType": "rftDate",
+                            "ftProperties": {
+                              "dateFormat": "SHORT_FORMAT",
+                              "displayName": "Test Date SHORT_FORMAT Grp",
+                              "name": "osdTestDate01",
+                              "minSelectableDate": "{{TODAY}}",
+                              "maxSelectableDate": "{{TODAY + 2 MONTHS}}",
+                              "formattedFieldName": "osdTestDate01Formatted",
+                              "isAuthorOrConsumerInputToOperation": false
+                            }
+                          }
+                        },
+                        "osdTestNumber01": {
+                          "tl_fieldType": {
+                            "fieldType": "rftNumber",
+                            "ftProperties": {
+                              "name": "osdTestNumber01",
+                              "isDecimal": true,
+                              "isAuthorOrConsumerInputToOperation": false,
+                              "formattedFieldName": "osdTestNumber01Formatted",
+                              "displayName": "Test number 1 Grp",
+                              "numberOfDecimalPlace": 2
+                            }
+                          },
+                          "tl_fieldRules": {
+                            "invisibleOnConditionRules": [
+                              {
+                                "condition": "IS",
+                                "attributeValue": "DAILY",
+                                "triggeringAttributeName": "data.osdRentedEquipments.*.osdTestPossibleRichFieldTypeDefinition.*.osdTestForPeriods"
+                              }
+                            ]
+                          }
+                        },
+                        "osdTestDate02": {
+                          "tl_fieldType": {
+                            "fieldType": "rftDate",
+                            "ftProperties": {
+                              "dateFormat": "SHORT_FORMAT",
+                              "defaultValue": "{{TODAY}}",
+                              "displayName": "Test Date SHORT_FORMAT Grp",
+                              "minSelectableDate": "{{TODAY - 1 MONTHS}}",
+                              "name": "osdTestDate02",
+                              "maxSelectableDate": "{{TODAY + 2 MONTHS}}",
+                              "isAuthorOrConsumerInputToOperation": false,
+                              "formattedFieldName": "osdTestDate02Formatted"
+                            }
+                          },
+                          "tl_fieldRules": {
+                            "isInvisible": true
+                          }
+                        }
+                      }
+                    },
+                    "osdTestFavEquipments": {
+                      "tl_fieldType": {
+                        "fieldType": "rftLookupByValue",
+                        "ftProperties": {
+                          "lookupOnField": "data.osdTestName",
+                          "displayName": "LBV RestrictFilter MainPage",
+                          "lookupOnFields": [],
+                          "relatedBusinessObjectType": "tlqeOsdTestRentalEquipments",
+                          "name": "osdTestFavEquipments",
+                          "isAuthorOrConsumerInputToOperation": false,
+                          "typeaheadSearchByFields": [],
+                          "restrictionFilterExpression": "data.osdtestEquipmentType:\\\"{{frameContext.transient.solutionShortDisplayName}}\\\"",
+                          "longDisplayExpression": "{{data.osdTestName}} {{data.osdtestEquipmentType}}",
+                          "indexMap": [
+                            {
+                              "fieldName": "data.osdTestName",
+                              "indexName": "index-lucene-osdTestName"
+                            },
+                            {
+                              "fieldName": "data.osdtestEquipmentType",
+                              "indexName": "index-lucene-osdtestEquipmentType"
+                            }
+                          ],
+                          "additionalInformationFieldList": [],
+                          "objectTypeInstanceType": "ALL"
+                        }
+                      }
+                    },
+                    "osdTestForPeriods": {
+                      "tl_fieldType": {
+                        "fieldType": "rftPickList",
+                        "ftProperties": {
+                          "name": "osdTestForPeriods",
+                          "itemList": [
+                            {
+                              "itemDisplayValue": "Day Rentals",
+                              "itemValue": "DAILY"
+                            },
+                            {
+                              "itemDisplayValue": "Weekly",
+                              "itemValue": "WEEKLY"
+                            },
+                            {
+                              "itemDisplayValue": "Monthly",
+                              "itemValue": "MONTHLY"
+                            }
+                          ],
+                          "formattedFieldName": "osdTestForPeriodsFormatted",
+                          "isAuthorOrConsumerInputToOperation": false,
+                          "displayName": "Supported Periods Grp"
+                        }
+                      }
+                    },
+                    "osdTestNotes": {
+                      "tl_fieldType": {
+                        "fieldType": "rftTextArea",
+                        "ftProperties": {
+                          "numberOfVisibleLine": 5,
+                          "name": "osdTestNotes",
+                          "isAuthorOrConsumerInputToOperation": false,
+                          "displayName": "Test Notes Grp",
+                          "maxLength": 2000
+                        }
+                      }
+                    },
+                    "tlqeOsdTestRentalEquipmentIdL1": {
+                      "tl_fieldType": {
+                        "fieldType": "rftLookupByReference",
+                        "ftProperties": {
+                          "relationshipName": "osdTestRentalEquipmentRecordTypeDefinitionL1UsesTlqeOsdTestRentalEquipments2",
+                          "displayName": "Equipment",
+                          "relatedBusinessObjectType": "tlqeOsdTestRentalEquipments",
+                          "name": "tlqeOsdTestRentalEquipmentIdL1",
+                          "formattedFieldName": "tlqeOsdTestRentalEquipmentIdL1Formatted",
+                          "shortDisplayExpression": "{{data.osdTestName}}",
+                          "isAuthorOrConsumerInputToOperation": false,
+                          "typeaheadSearchByFields": [
+                            "data.osdTestName"
+                          ],
+                          "restrictionFilterExpression": "data.osdtestEquipmentType:{{frameContext.transient.solutionShortDisplayName}}",
+                          "longDisplayExpression": "{{data.osdtestEquipmentType}} - {{data.osdTestName}}",
+                          "indexMap": [
+                            {
+                              "fieldName": "data.osdtestEquipmentType",
+                              "indexName": "index-lucene-osdtestEquipmentType"
+                            },
+                            {
+                              "fieldName": "data.osdTestName",
+                              "indexName": "index-lucene-osdTestName"
+                            }
+                          ],
+                          "additionalInformationFieldList": []
+                        }
+                      }
+                    },
+                    "osdTestBoolean01": {
+                      "tl_fieldType": {
+                        "fieldType": "rftBoolean",
+                        "ftProperties": {
+                          "defaultSelectionState": "NOT_SELECTED",
+                          "name": "osdTestBoolean01",
+                          "formattedFieldName": "osdTestBoolean01Formatted",
+                          "isAuthorOrConsumerInputToOperation": false,
+                          "displayName": "Test boolean 1 Grp"
+                        }
+                      }
+                    },
+                    "osdtestEquipmentType": {
+                      "tl_fieldType": {
+                        "fieldType": "rftPickList",
+                        "ftProperties": {
+                          "name": "osdtestEquipmentType",
+                          "isAuthorOrConsumerInputToOperation": false,
+                          "itemList": [
+                            {
+                              "itemDisplayValue": "Truck",
+                              "itemValue": "TRUCK"
+                            },
+                            {
+                              "itemDisplayValue": "Drills",
+                              "itemValue": "DRILL"
+                            },
+                            {
+                              "itemDisplayValue": "Air Dryer",
+                              "itemValue": "AIRDRYER"
+                            },
+                            {
+                              "itemDisplayValue": "Vacuum Cleaner",
+                              "itemValue": "VACUUM"
+                            },
+                            {
+                              "itemDisplayValue": "Fork Lifts",
+                              "itemValue": "FORKLIFT"
+                            }
+                          ],
+                          "formattedFieldName": "osdtestEquipmentTypeFormatted",
+                          "displayName": "Equipment Type",
+                          "defaultSelection": "TRUCK"
+                        }
+                      }
+                    },
+                    "osdTestDate01": {
+                      "tl_fieldType": {
+                        "fieldType": "rftDate",
+                        "ftProperties": {
+                          "dateFormat": "SHORT_FORMAT",
+                          "displayName": "Test Date SHORT_FORMAT Grp",
+                          "name": "osdTestDate01",
+                          "minSelectableDate": "{{TODAY}}",
+                          "maxSelectableDate": "{{TODAY + 2 MONTHS}}",
+                          "formattedFieldName": "osdTestDate01Formatted",
+                          "isAuthorOrConsumerInputToOperation": false
+                        }
+                      }
+                    },
+                    "osdTestNumber01": {
+                      "tl_fieldType": {
+                        "fieldType": "rftNumber",
+                        "ftProperties": {
+                          "name": "osdTestNumber01",
+                          "isDecimal": true,
+                          "isAuthorOrConsumerInputToOperation": false,
+                          "formattedFieldName": "osdTestNumber01Formatted",
+                          "displayName": "Test number 1 Grp",
+                          "numberOfDecimalPlace": 2
+                        }
+                      },
+                      "tl_fieldRules": {
+                        "invisibleOnConditionRules": [
+                          {
+                            "condition": "IS",
+                            "attributeValue": "DAILY",
+                            "triggeringAttributeName": "data.osdRentedEquipments.*.osdTestPossibleRichFieldTypeDefinition.*.osdTestForPeriods"
+                          }
+                        ]
+                      }
+                    },
+                    "osdTestRentalEvent": {
+                      "tl_fieldType": {
+                        "fieldType": "rftCollection",
+                        "ftProperties": {
+                          "visualization": "LIST",
+                          "displayName": "Osd Rental Event"
+                        }
+                      },
+                      "osdTestRentalEvent[]": {
+                        "tl_fieldType": {
+                          "fieldType": "rftGroup",
+                          "ftProperties": {
+                            "name": "osdTestRentalEvent",
+                            "displayName": "Osd Rental Event",
+                            "isAuthorOrConsumerInputToOperation": false
+                          }
+                        },
+                        "osdTestNotes": {
+                          "tl_fieldType": {
+                            "fieldType": "rftTextArea",
+                            "ftProperties": {
+                              "numberOfVisibleLine": 5,
+                              "maxLength": 5000,
+                              "isAuthorOrConsumerInputToOperation": false
+                            }
+                          }
+                        },
+                        "osdTestEventTime": {
+                          "tl_fieldType": {
+                            "fieldType": "rftDateTime",
+                            "ftProperties": {
+                              "dateTimeFormat": "shortFormat",
+                              "formattedFieldName": "osdTestEventTimeFormatted",
+                              "isAuthorOrConsumerInputToOperation": false
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "osdTestDate02": {
+                      "tl_fieldType": {
+                        "fieldType": "rftDate",
+                        "ftProperties": {
+                          "dateFormat": "SHORT_FORMAT",
+                          "defaultValue": "{{TODAY}}",
+                          "displayName": "Test Date SHORT_FORMAT Grp",
+                          "minSelectableDate": "{{TODAY - 1 MONTHS}}",
+                          "name": "osdTestDate02",
+                          "maxSelectableDate": "{{TODAY + 2 MONTHS}}",
+                          "isAuthorOrConsumerInputToOperation": false,
+                          "formattedFieldName": "osdTestDate02Formatted"
+                        }
+                      },
+                      "tl_fieldRules": {
+                        "isInvisible": true
+                      }
+                    },
+                    "osdTestSpan": {
+                      "tl_fieldType": {
+                        "fieldType": "rftCollection",
+                        "ftProperties": {
+                          "visualization": "LIST",
+                          "displayName": "Osd TestSpan"
+                        }
+                      },
+                      "osdTestSpan[]": {
+                        "tl_fieldType": {
+                          "fieldType": "rftGroup",
+                          "ftProperties": {
+                            "name": "osdTestSpan",
+                            "displayName": "Osd TestSpan",
+                            "isAuthorOrConsumerInputToOperation": false
+                          }
+                        },
+                        "osdTestSpanType": {
+                          "tl_fieldType": {
+                            "fieldType": "rftPickList",
+                            "ftProperties": {
+                              "isAuthorOrConsumerInputToOperation": false,
+                              "itemList": [
+                                {
+                                  "itemValue": "DAYS"
+                                },
+                                {
+                                  "itemValue": "WEEKS"
+                                },
+                                {
+                                  "itemValue": "MONTHS"
+                                }
+                              ],
+                              "formattedFieldName": "osdTestSpanTypeFormatted",
+                              "displayName": "Span Type"
+                            }
+                          }
+                        },
+                        "osdTestSpan": {
+                          "tl_fieldType": {
+                            "fieldType": "rftNumber",
+                            "ftProperties": {
+                              "isDecimal": true,
+                              "formattedFieldName": "osdTestSpanFormatted",
+                              "isAuthorOrConsumerInputToOperation": false,
+                              "displayName": "Span",
+                              "numberOfDecimalPlace": 10
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "osdTestColl002": {
+                  "tl_fieldType": {
+                    "fieldType": "rftCollection",
+                    "ftProperties": {
+                      "visualization": "LIST",
+                      "displayName": "osdTestColl002"
+                    }
+                  },
+                  "osdTestColl002[]": {
+                    "tl_fieldType": {
+                      "fieldType": "rftTextArea",
+                      "ftProperties": {
+                        "numberOfVisibleLine": 5,
+                        "name": "osdTestColl002",
+                        "isAuthorOrConsumerInputToOperation": false,
+                        "displayName": "Remarks",
+                        "maxLength": 255
+                      }
+                    }
+                  }
+                },
+                "osdTestColl003": {
+                  "tl_fieldType": {
+                    "fieldType": "rftCollection",
+                    "ftProperties": {
+                      "visualization": "LIST",
+                      "displayName": "osdTestColl003"
+                    }
+                  },
+                  "osdTestColl003[]": {
+                    "tl_fieldType": {
+                      "fieldType": "rftBoolean",
+                      "ftProperties": {
+                        "defaultSelectionState": "NOT_SELECTED",
+                        "textWhenNotSelected": "Cancel",
+                        "displayName": "Flags",
+                        "name": "osdTestColl003",
+                        "isOptionalTextEnabled": true,
+                        "isAuthorOrConsumerInputToOperation": false,
+                        "textWhenSelected": "Subscribe",
+                        "formattedFieldName": "osdTestColl003Formatted"
+                      }
+                    }
+                  }
+                },
+                "osdTestColl004": {
+                  "tl_fieldType": {
+                    "fieldType": "rftCollection",
+                    "ftProperties": {
+                      "visualization": "LIST",
+                      "displayName": "osdTestColl004"
+                    }
+                  },
+                  "osdTestColl004[]": {
+                    "tl_fieldType": {
+                      "fieldType": "rftNumber",
+                      "ftProperties": {
+                        "minValue": 10,
+                        "displayName": "Marks",
+                        "maxValue": 100,
+                        "name": "osdTestColl004",
+                        "isDecimal": true,
+                        "isAuthorOrConsumerInputToOperation": false,
+                        "formattedFieldName": "osdTestColl004Formatted",
+                        "numberOfDecimalPlace": 2
+                      }
+                    }
+                  }
+                },
+                "osdTestNotes": {
+                  "tl_fieldType": {
+                    "fieldType": "rftTextArea",
+                    "ftProperties": {
+                      "numberOfVisibleLine": 5,
+                      "name": "osdTestNotes",
+                      "isAuthorOrConsumerInputToOperation": false,
+                      "displayName": "Test Notes Grp",
+                      "maxLength": 2000
+                    }
+                  }
+                },
+                "osdTestColl005": {
+                  "tl_fieldType": {
+                    "fieldType": "rftCollection",
+                    "ftProperties": {
+                      "visualization": "LIST",
+                      "displayName": "osdTestColl005"
+                    }
+                  },
+                  "osdTestColl005[]": {
+                    "tl_fieldType": {
+                      "fieldType": "rftPercent",
+                      "ftProperties": {
+                        "name": "osdTestColl005",
+                        "formattedFieldName": "osdTestColl005Formatted",
+                        "isAuthorOrConsumerInputToOperation": false,
+                        "isNegativeAllowed": true,
+                        "displayName": "Discounts"
+                      }
+                    }
+                  }
+                },
+                "osdTestColl001": {
+                  "tl_fieldType": {
+                    "fieldType": "rftCollection",
+                    "ftProperties": {
+                      "visualization": "LIST",
+                      "displayName": "osdTestColl001"
+                    }
+                  },
+                  "osdTestColl001[]": {
+                    "tl_fieldType": {
+                      "fieldType": "rftText",
+                      "ftProperties": {
+                        "name": "osdTestColl001",
+                        "isAuthorOrConsumerInputToOperation": false,
+                        "maxLength": 100,
+                        "displayName": "Phone Number(s)"
+                      }
+                    }
+                  }
+                },
+                "osdTestFavEquipmentsBase": {
+                  "tl_fieldType": {
+                    "fieldType": "rftLookupByValue",
+                    "ftProperties": {
+                      "lookupOnField": "data.osdTestName",
+                      "displayName": "LBV RestrictFilter MainPage type:BASE",
+                      "lookupOnFields": [],
+                      "relatedBusinessObjectType": "tlqeOsdTestRentalEquipments",
+                      "name": "osdTestFavEquipmentsBase",
+                      "isAuthorOrConsumerInputToOperation": false,
+                      "typeaheadSearchByFields": [],
+                      "restrictionFilterExpression": "data.osdtestEquipmentType:\\\"{{frameContext.transient.solutionShortDisplayName}}\\\"",
+                      "longDisplayExpression": "{{data.osdTestName}} {{data.osdtestEquipmentType}}",
+                      "indexMap": [
+                        {
+                          "fieldName": "data.osdTestName",
+                          "indexName": "index-lucene-osdTestName"
+                        },
+                        {
+                          "fieldName": "data.osdtestEquipmentType",
+                          "indexName": "index-lucene-osdtestEquipmentType"
+                        }
+                      ],
+                      "additionalInformationFieldList": [],
+                      "objectTypeInstanceType": "BASE"
+                    }
+                  }
+                },
+                "osdTestBoolean01": {
+                  "tl_fieldType": {
+                    "fieldType": "rftBoolean",
+                    "ftProperties": {
+                      "defaultSelectionState": "NOT_SELECTED",
+                      "name": "osdTestBoolean01",
+                      "formattedFieldName": "osdTestBoolean01Formatted",
+                      "isAuthorOrConsumerInputToOperation": false,
+                      "displayName": "Test boolean 1 Grp"
+                    }
+                  }
+                },
+                "osdtestEquipmentType": {
+                  "tl_fieldType": {
+                    "fieldType": "rftPickList",
+                    "ftProperties": {
+                      "name": "osdtestEquipmentType",
+                      "isAuthorOrConsumerInputToOperation": false,
+                      "itemList": [
+                        {
+                          "itemDisplayValue": "Truck",
+                          "itemValue": "TRUCK"
+                        },
+                        {
+                          "itemDisplayValue": "Drills",
+                          "itemValue": "DRILL"
+                        },
+                        {
+                          "itemDisplayValue": "Air Dryer",
+                          "itemValue": "AIRDRYER"
+                        },
+                        {
+                          "itemDisplayValue": "Vacuum Cleaner",
+                          "itemValue": "VACUUM"
+                        },
+                        {
+                          "itemDisplayValue": "Fork Lifts",
+                          "itemValue": "FORKLIFT"
+                        }
+                      ],
+                      "formattedFieldName": "osdtestEquipmentTypeFormatted",
+                      "displayName": "Equipment Type",
+                      "defaultSelection": "TRUCK"
+                    }
+                  }
+                },
+                "osdTestColl006": {
+                  "tl_fieldType": {
+                    "fieldType": "rftCollection",
+                    "ftProperties": {
+                      "visualization": "LIST",
+                      "displayName": "osdTestColl006"
+                    }
+                  },
+                  "osdTestColl006[]": {
+                    "tl_fieldType": {
+                      "fieldType": "rftDate",
+                      "ftProperties": {
+                        "dateFormat": "SHORT_FORMAT",
+                        "displayName": "Meeting",
+                        "name": "osdTestColl006",
+                        "minSelectableDate": "{{TODAY}}",
+                        "maxSelectableDate": "{{TODAY + 2 MONTHS}}",
+                        "formattedFieldName": "osdTestColl006Formatted",
+                        "isAuthorOrConsumerInputToOperation": false
+                      }
+                    }
+                  }
+                },
+                "osdTestDate01": {
+                  "tl_fieldType": {
+                    "fieldType": "rftDate",
+                    "ftProperties": {
+                      "dateFormat": "SHORT_FORMAT",
+                      "displayName": "Test Date SHORT_FORMAT Grp Required",
+                      "name": "osdTestDate01",
+                      "minSelectableDate": "{{TODAY}}",
+                      "maxSelectableDate": "{{TODAY + 2 MONTHS}}",
+                      "formattedFieldName": "osdTestDate01Formatted",
+                      "isAuthorOrConsumerInputToOperation": false
+                    }
+                  }
+                },
+                "osdTestNumber01": {
+                  "tl_fieldType": {
+                    "fieldType": "rftNumber",
+                    "ftProperties": {
+                      "name": "osdTestNumber01",
+                      "isDecimal": true,
+                      "isAuthorOrConsumerInputToOperation": false,
+                      "formattedFieldName": "osdTestNumber01Formatted",
+                      "displayName": "Test number 1 Grp",
+                      "numberOfDecimalPlace": 2
+                    }
+                  },
+                  "tl_fieldRules": {
+                    "invisibleOnConditionRules": [
+                      {
+                        "condition": "IS",
+                        "attributeValue": "DAILY",
+                        "triggeringAttributeName": "data.osdRentedEquipments.*.osdTestPossibleRichFieldTypeDefinition.*.osdTestForPeriods"
+                      }
+                    ]
+                  }
+                },
+                "osdTestColl007": {
+                  "tl_fieldType": {
+                    "fieldType": "rftCollection",
+                    "ftProperties": {
+                      "visualization": "LIST",
+                      "displayName": "osdTestColl007"
+                    }
+                  },
+                  "osdTestColl007[]": {
+                    "tl_fieldType": {
+                      "fieldType": "rftDateTime",
+                      "ftProperties": {
+                        "name": "osdTestColl007",
+                        "isAuthorOrConsumerInputToOperation": false,
+                        "formattedFieldName": "osdTestColl007Formatted",
+                        "dateTimeFormat": "MEDIUM_FORMAT",
+                        "displayName": "Call Record",
+                        "timeFormat": "24_HOUR"
+                      }
+                    }
+                  }
+                },
+                "osdTestDate02": {
+                  "tl_fieldType": {
+                    "fieldType": "rftDate",
+                    "ftProperties": {
+                      "dateFormat": "SHORT_FORMAT",
+                      "defaultValue": "{{TODAY}}",
+                      "displayName": "Test Date SHORT_FORMAT Grp",
+                      "minSelectableDate": "{{TODAY - 1 MONTHS}}",
+                      "name": "osdTestDate02",
+                      "maxSelectableDate": "{{TODAY + 2 MONTHS}}",
+                      "isAuthorOrConsumerInputToOperation": false,
+                      "formattedFieldName": "osdTestDate02Formatted"
+                    }
+                  },
+                  "tl_fieldRules": {
+                    "isInvisible": true
+                  }
+                },
+                "osdPickListColl001": {
+                  "tl_fieldType": {
+                    "fieldType": "rftCollection",
+                    "ftProperties": {
+                      "maxOccurrence": 5,
+                      "visualization": "LIST",
+                      "displayName": "osdPickListColl001"
+                    }
+                  },
+                  "osdPickListColl001[]": {
+                    "tl_fieldType": {
+                      "fieldType": "rftPickList",
+                      "ftProperties": {
+                        "name": "osdPickListColl001",
+                        "isAuthorOrConsumerInputToOperation": false,
+                        "itemList": [
+                          {
+                            "itemDisplayValue": "Day Rentals",
+                            "itemValue": "DAILY"
+                          },
+                          {
+                            "itemDisplayValue": "Weekly",
+                            "itemValue": "WEEKLY"
+                          },
+                          {
+                            "itemDisplayValue": "Monthly",
+                            "itemValue": "MONTHLY"
+                          }
+                        ],
+                        "formattedFieldName": "osdPickListColl001Formatted",
+                        "displayName": "PickList(s)",
+                        "defaultSelection": "DAILY"
+                      }
+                    }
+                  }
+                },
+                "osdTestInvoice": {
+                  "tl_fieldType": {
+                    "fieldType": "rftFileAttachment",
+                    "ftProperties": {
+                      "name": "osdTestInvoice",
+                      "formattedFieldName": "osdTestInvoiceFormatted",
+                      "isAuthorOrConsumerInputToOperation": false,
+                      "fileControl": "NONE",
+                      "displayName": "Invoice"
+                    }
+                  }
+                }
+              }
+            },
+            "osdTestPercent2": {
+              "tl_fieldType": {
+                "fieldType": "rftPercent",
+                "ftProperties": {
+                  "name": "osdTestPercent2",
+                  "formattedFieldName": "osdTestPercent2Formatted",
+                  "isOverHundredAllowed": false,
+                  "isNegativeAllowed": false,
+                  "displayName": "Test percent2 SF",
+                  "cloneAction": "DO_NOT_CLONE"
+                }
+              }
+            },
+            "osdTestNotesNew1": {
+              "tl_fieldType": {
+                "fieldType": "rftTextArea",
+                "ftProperties": {
+                  "numberOfVisibleLine": 5,
+                  "name": "osdTestNotesNew1",
+                  "displayName": "Test Notes SF",
+                  "maxLength": 2000,
+                  "cloneAction": "DO_NOT_CLONE"
+                }
+              }
+            },
+            "osdTestTextNew1": {
+              "tl_fieldType": {
+                "fieldType": "rftText",
+                "ftProperties": {
+                  "name": "osdTestTextNew1",
+                  "maxLength": 255,
+                  "displayName": "Rental Quote Text SF",
+                  "cloneAction": "CLONE"
+                }
+              },
+              "tl_fieldRules": {
+                "isRequired": false
+              }
+            },
+            "osdTestFavEquipments": {
+              "tl_fieldType": {
+                "fieldType": "rftLookupByValue",
+                "ftProperties": {
+                  "lookupOnField": "data.osdTestName",
+                  "displayName": "LBV RestrictFilter MainPage SF",
+                  "cloneAction": "DO_NOT_CLONE",
+                  "relatedBusinessObjectType": "tlqeOsdTestRentalEquipments",
+                  "name": "osdTestFavEquipments",
+                  "restrictionFilterExpression": "data.osdtestEquipmentType:\\\"{{frameContext.transient.solutionShortDisplayName}}\\\"",
+                  "typeaheadSearchByFields": [],
+                  "longDisplayExpression": "{{data.osdTestName}}{{data.osdtestEquipmentType}}",
+                  "indexMap": [
+                    {
+                      "fieldName": "data.osdTestName",
+                      "indexName": "index-lucene-osdTestName"
+                    },
+                    {
+                      "fieldName": "data.osdtestEquipmentType",
+                      "indexName": "index-lucene-osdtestEquipmentType"
+                    }
+                  ],
+                  "objectTypeInstanceType": "ALL",
+                  "additionalInformationFieldList": []
+                }
+              }
+            },
+            "osdTestNeedsService": {
+              "tl_fieldType": {
+                "fieldType": "rftBoolean",
+                "ftProperties": {
+                  "textWhenNotSelected": "N/A",
+                  "displayName": "Need Service SF",
+                  "cloneAction": "DO_NOT_CLONE",
+                  "name": "osdTestNeedsService",
+                  "isOptionalTextEnabled": true,
+                  "formattedFieldName": "osdTestNeedsServiceFormatted",
+                  "textWhenSelected": "On Return"
+                }
+              }
+            },
+            "osdTestPickUp": {
+              "tl_fieldType": {
+                "fieldType": "rftGroup",
+                "ftProperties": {
+                  "name": "osdTestPickUp",
+                  "displayName": "Pick Up",
+                  "cloneAction": "DO_NOT_CLONE"
+                }
+              },
+              "osdTestNotes": {
+                "tl_fieldType": {
+                  "fieldType": "rftTextArea",
+                  "ftProperties": {
+                    "numberOfVisibleLine": 5,
+                    "maxLength": 5000,
+                    "isAuthorOrConsumerInputToOperation": false
+                  }
+                }
+              },
+              "osdTestEventTime": {
+                "tl_fieldType": {
+                  "fieldType": "rftDateTime",
+                  "ftProperties": {
+                    "dateTimeFormat": "shortFormat",
+                    "formattedFieldName": "osdTestEventTimeFormatted",
+                    "isAuthorOrConsumerInputToOperation": false
+                  }
+                }
+              }
+            },
+            "osdTestContratorLBVL1": {
+              "tl_fieldType": {
+                "fieldType": "rftLookupByValue",
+                "ftProperties": {
+                  "lookupOnField": "data.osdTestBusinessName",
+                  "displayName": "Contractor LBV L1 SF",
+                  "relatedBusinessObjectType": "tlqeOsdTestContractor",
+                  "cloneAction": "DO_NOT_CLONE",
+                  "name": "osdTestContratorLBVL1",
+                  "typeaheadSearchByFields": [
+                    "data.osdTestBusinessName",
+                    "data.osdTestBusinessAddress.osdTestStreet"
+                  ],
+                  "longDisplayExpression": "{{data.osdTestBusinessName}} ,{{data.osdTestPrimaryContact}}",
+                  "indexMap": [
+                    {
+                      "fieldName": "data.osdTestBusinessName",
+                      "indexName": "index-lucene-osdTestBusinessName"
+                    }
+                  ],
+                  "objectTypeInstanceType": "ALL",
+                  "additionalInformationFieldList": []
+                }
+              }
+            },
+            "tlqeOsdTestRentalEquipmentL1Id": {
+              "tl_fieldType": {
+                "fieldType": "rftLookupByReference",
+                "ftProperties": {
+                  "relationshipName": "osdTestRentalEquipmentRecordTypeDefinitionUsesTlqeOsdTestRentalEquipmentsL1",
+                  "displayName": "Equipment L1",
+                  "cloneAction": "DO_NOT_CLONE",
+                  "relatedBusinessObjectType": "tlqeOsdTestRentalEquipments",
+                  "name": "tlqeOsdTestRentalEquipmentL1Id",
+                  "formattedFieldName": "tlqeOsdTestRentalEquipmentL1IdFormatted",
+                  "shortDisplayExpression": "{{data.osdTestName}}",
+                  "typeaheadSearchByFields": [
+                    "data.osdTestName"
+                  ],
+                  "restrictionFilterExpression": "data.osdtestEquipmentType:{{frameContext.transient.solutionShortDisplayName}}",
+                  "longDisplayExpression": "{{data.osdtestEquipmentType}} -{{data.osdTestName}}",
+                  "indexMap": [
+                    {
+                      "fieldName": "data.osdtestEquipmentType",
+                      "indexName": "index-lucene-osdtestEquipmentType"
+                    },
+                    {
+                      "fieldName": "data.osdTestName",
+                      "indexName": "index-lucene-osdTestName"
+                    }
+                  ],
+                  "additionalInformationFieldList": []
+                }
+              }
+            },
+            "osdTestRowId": {
+              "tl_fieldType": {
+                "fieldType": "rftText",
+                "ftProperties": {
+                  "name": "osdTestRowId",
+                  "maxLength": 254,
+                  "displayName": "Rental Equipment Row Id",
+                  "cloneAction": "DO_NOT_CLONE"
+                }
+              },
+              "tl_fieldRules": {
+                "isInvisible": true
+              }
+            },
+            "osdTestDateNew1": {
+              "tl_fieldType": {
+                "fieldType": "rftDate",
+                "ftProperties": {
+                  "dateFormat": "SHORT_FORMAT",
+                  "defaultValue": "{{TODAY}}",
+                  "displayName": "Test Date SHORT_FORMAT SF",
+                  "cloneAction": "DO_NOT_CLONE",
+                  "minSelectableDate": "{{TODAY - 1 MONTHS}}",
+                  "name": "osdTestDateNew1",
+                  "maxSelectableDate": "{{TODAY + 2 MONTHS}}",
+                  "formattedFieldName": "osdTestDateNew1Formatted"
+                }
+              }
+            },
+            "osdTestPeriod": {
+              "tl_fieldType": {
+                "fieldType": "rftGroup",
+                "ftProperties": {
+                  "name": "osdTestPeriod",
+                  "displayName": "Period",
+                  "cloneAction": "DO_NOT_CLONE"
+                }
+              },
+              "osdTestPickUp": {
+                "tl_fieldType": {
+                  "fieldType": "rftGroup",
+                  "ftProperties": {
+                    "isAuthorOrConsumerInputToOperation": false,
+                    "displayName": "Pick Up"
+                  }
+                },
+                "osdTestNotes": {
+                  "tl_fieldType": {
+                    "fieldType": "rftTextArea",
+                    "ftProperties": {
+                      "numberOfVisibleLine": 5,
+                      "maxLength": 5000,
+                      "isAuthorOrConsumerInputToOperation": false
+                    }
+                  }
+                },
+                "osdTestEventTime": {
+                  "tl_fieldType": {
+                    "fieldType": "rftDateTime",
+                    "ftProperties": {
+                      "dateTimeFormat": "shortFormat",
+                      "formattedFieldName": "osdTestEventTimeFormatted",
+                      "isAuthorOrConsumerInputToOperation": false
+                    }
+                  }
+                }
+              },
+              "osdTestStartDate": {
+                "tl_fieldType": {
+                  "fieldType": "rftDate",
+                  "ftProperties": {
+                    "isAuthorOrConsumerInputToOperation": false,
+                    "formattedFieldName": "osdTestStartDateFormatted",
+                    "dateFormat": "shortFormat",
+                    "displayName": "Start Date"
+                  }
+                }
+              },
+              "osdTestEndDate": {
+                "tl_fieldType": {
+                  "fieldType": "rftDate",
+                  "ftProperties": {
+                    "isAuthorOrConsumerInputToOperation": false,
+                    "formattedFieldName": "osdTestEndDateFormatted",
+                    "dateFormat": "shortFormat",
+                    "displayName": "End Date"
+                  }
+                }
+              }
+            },
+            "osdTestInvoice": {
+              "tl_fieldType": {
+                "fieldType": "rftFileAttachment",
+                "ftProperties": {
+                  "name": "osdTestInvoice",
+                  "formattedFieldName": "osdTestInvoiceFormatted",
+                  "fileControl": "NONE",
+                  "displayName": "Invoice",
+                  "cloneAction": "CLONE"
+                }
+              },
+              "tl_fieldRules": {
+                "notEditableOnConditionRules": [
+                  {
+                    "condition": "IS",
+                    "attributeValue": "100",
+                    "triggeringAttributeName": "$..osdTestNumber01"
+                  }
+                ],
+                "requiredOnConditionRules": [
+                  {
+                    "condition": "IS",
+                    "attributeValue": "#R123",
+                    "triggeringAttributeName": "$.osdTestTextNew1"
+                  }
+                ]
+              }
+            },
+            "osdTestGracePeriod": {
+              "tl_fieldType": {
+                "fieldType": "rftNumber",
+                "ftProperties": {
+                  "name": "osdTestGracePeriod",
+                  "isDecimal": false,
+                  "defaultDecimalValue": 10,
+                  "formattedFieldName": "osdTestGracePeriodFormatted",
+                  "displayName": "Grace Period Days SF",
+                  "cloneAction": "CLONE"
+                }
+              },
+              "tl_fieldRules": {
+                "requiredOnConditionRules": [
+                  {
+                    "condition": "IS",
+                    "attributeValue": "true",
+                    "triggeringAttributeName": "$.osdTestNeedsService"
+                  }
+                ]
+              }
+            },
+            "osdTestContratorLBV": {
+              "tl_fieldType": {
+                "fieldType": "rftLookupByValue",
+                "ftProperties": {
+                  "lookupOnField": "data.osdTestBusinessName",
+                  "displayName": "Contractor LBV SF",
+                  "relatedBusinessObjectType": "tlqeOsdTestContractor",
+                  "cloneAction": "DO_NOT_CLONE",
+                  "name": "osdTestContratorLBV",
+                  "typeaheadSearchByFields": [
+                    "data.osdTestBusinessName",
+                    "data.osdTestBusinessAddress.osdTestStreet"
+                  ],
+                  "longDisplayExpression": "{{data.osdTestBusinessName}} ,{{data.osdTestPrimaryContact}}",
+                  "indexMap": [
+                    {
+                      "fieldName": "data.osdTestBusinessName",
+                      "indexName": "index-lucene-osdTestBusinessName"
+                    }
+                  ],
+                  "objectTypeInstanceType": "ALL",
+                  "additionalInformationFieldList": []
+                }
+              }
+            },
+            "osdTestRowState": {
+              "tl_fieldType": {
+                "fieldType": "rftText",
+                "ftProperties": {
+                  "name": "osdTestRowState",
+                  "maxLength": 255,
+                  "displayName": "Rental equipment row state not editable",
+                  "cloneAction": "DO_NOT_CLONE"
+                }
+              },
+              "tl_fieldRules": {
+                "isNotEditable": true
+              }
+            },
+            "osdTestContrator": {
+              "tl_fieldType": {
+                "fieldType": "rftCollection",
+                "ftProperties": {
+                  "maxOccurrence": 3,
+                  "visualization": "LIST",
+                  "displayName": "Contractor LBV List"
+                }
+              },
+              "osdTestContrator[]": {
+                "tl_fieldType": {
+                  "fieldType": "rftLookupByValue",
+                  "ftProperties": {
+                    "lookupOnField": "data.osdTestBusinessName",
+                    "displayName": "Contractor LBV",
+                    "relatedBusinessObjectType": "tlqeOsdTestContractor",
+                    "cloneAction": "DO_NOT_CLONE",
+                    "name": "osdTestContrator",
+                    "typeaheadSearchByFields": [
+                      "data.osdTestBusinessName",
+                      "data.osdTestBusinessAddress.osdTestStreet"
+                    ],
+                    "longDisplayExpression": "{{data.osdTestBusinessName}} ,{{data.osdTestPrimaryContact}}",
+                    "indexMap": [
+                      {
+                        "fieldName": "data.osdTestBusinessName",
+                        "indexName": "index-lucene-osdTestBusinessName"
+                      }
+                    ],
+                    "objectTypeInstanceType": "ALL",
+                    "additionalInformationFieldList": []
+                  }
+                }
+              }
+            },
+            "osdTestFavEquipmentsLBV": {
+              "tl_fieldType": {
+                "fieldType": "rftLookupByValue",
+                "ftProperties": {
+                  "lookupOnField": "data.osdTestName",
+                  "displayName": "LBV RestrictFilter L1 SF",
+                  "cloneAction": "DO_NOT_CLONE",
+                  "relatedBusinessObjectType": "tlqeOsdTestRentalEquipments",
+                  "name": "osdTestFavEquipmentsLBV",
+                  "restrictionFilterExpression": "data.osdtestEquipmentType:\\\"{{frameContext.transient.solutionShortDisplayName}}\\\"",
+                  "typeaheadSearchByFields": [],
+                  "longDisplayExpression": "{{data.osdTestName}}{{data.osdtestEquipmentType}}",
+                  "indexMap": [
+                    {
+                      "fieldName": "data.osdTestName",
+                      "indexName": "index-lucene-osdTestName"
+                    },
+                    {
+                      "fieldName": "data.osdtestEquipmentType",
+                      "indexName": "index-lucene-osdtestEquipmentType"
+                    }
+                  ],
+                  "objectTypeInstanceType": "ALL",
+                  "additionalInformationFieldList": []
+                }
+              }
+            },
+            "osdTestNotes": {
+              "tl_fieldType": {
+                "fieldType": "rftGroup",
+                "ftProperties": {
+                  "name": "osdTestNotes",
+                  "displayName": "Equipment Notes",
+                  "cloneAction": "DO_NOT_CLONE"
+                }
+              },
+              "osdTestNotes": {
+                "tl_fieldType": {
+                  "fieldType": "rftTextArea",
+                  "ftProperties": {
+                    "numberOfVisibleLine": 5,
+                    "maxLength": 5000,
+                    "isAuthorOrConsumerInputToOperation": false
+                  }
+                }
+              },
+              "osdTestEventTime": {
+                "tl_fieldType": {
+                  "fieldType": "rftDateTime",
+                  "ftProperties": {
+                    "dateTimeFormat": "shortFormat",
+                    "formattedFieldName": "osdTestEventTimeFormatted",
+                    "isAuthorOrConsumerInputToOperation": false
+                  }
+                }
+              }
+            },
+            "osdTestGracePeriod2": {
+              "tl_fieldType": {
+                "fieldType": "rftNumber",
+                "ftProperties": {
+                  "name": "osdTestGracePeriod2",
+                  "isDecimal": false,
+                  "defaultDecimalValue": 20,
+                  "formattedFieldName": "osdTestGracePeriod2Formatted",
+                  "displayName": "Grace Period Days2 SF Invisible",
+                  "cloneAction": "DO_NOT_CLONE"
+                }
+              },
+              "tl_fieldRules": {
+                "isInvisible": true
+              }
+            },
+            "osdTestRqpTransactions": {
+              "tl_fieldType": {
+                "fieldType": "rftCollection",
+                "ftProperties": {
+                  "visualization": "TABLE",
+                  "displayName": "Transaction Records",
+                  "minOccurrence": 2
+                }
+              },
+              "osdTestRqpTransactions[]": {
+                "tl_fieldType": {
+                  "fieldType": "rftGroup",
+                  "ftProperties": {
+                    "name": "osdTestRqpTransactions",
+                    "displayName": "Transaction Records",
+                    "cloneAction": "DO_NOT_CLONE"
+                  }
+                },
+                "osdTestPickUp": {
+                  "tl_fieldType": {
+                    "fieldType": "rftGroup",
+                    "ftProperties": {
+                      "isAuthorOrConsumerInputToOperation": false,
+                      "displayName": "Pick Up"
+                    }
+                  },
+                  "osdTestNotes": {
+                    "tl_fieldType": {
+                      "fieldType": "rftTextArea",
+                      "ftProperties": {
+                        "numberOfVisibleLine": 5,
+                        "maxLength": 5000,
+                        "isAuthorOrConsumerInputToOperation": false
+                      }
+                    }
+                  },
+                  "osdTestEventTime": {
+                    "tl_fieldType": {
+                      "fieldType": "rftDateTime",
+                      "ftProperties": {
+                        "dateTimeFormat": "shortFormat",
+                        "formattedFieldName": "osdTestEventTimeFormatted",
+                        "isAuthorOrConsumerInputToOperation": false
+                      }
+                    }
+                  }
+                },
+                "osdTestStartDate": {
+                  "tl_fieldType": {
+                    "fieldType": "rftDate",
+                    "ftProperties": {
+                      "isAuthorOrConsumerInputToOperation": false,
+                      "formattedFieldName": "osdTestStartDateFormatted",
+                      "dateFormat": "shortFormat",
+                      "displayName": "Start Date"
+                    }
+                  }
+                },
+                "osdTestEndDate": {
+                  "tl_fieldType": {
+                    "fieldType": "rftDate",
+                    "ftProperties": {
+                      "isAuthorOrConsumerInputToOperation": false,
+                      "formattedFieldName": "osdTestEndDateFormatted",
+                      "dateFormat": "shortFormat",
+                      "displayName": "End Date"
+                    }
+                  }
+                }
+              }
+            },
+            "osdTestRentRenewalPeriod": {
+              "tl_fieldType": {
+                "fieldType": "rftPickList",
+                "ftProperties": {
+                  "name": "osdTestRentRenewalPeriod",
+                  "itemList": [
+                    {
+                      "itemDisplayValue": "Day Rentals",
+                      "itemValue": "DAILY"
+                    },
+                    {
+                      "itemDisplayValue": "Weekly",
+                      "itemValue": "WEEKLY"
+                    },
+                    {
+                      "itemDisplayValue": "Monthly",
+                      "itemValue": "MONTHLY"
+                    }
+                  ],
+                  "formattedFieldName": "osdTestRentRenewalPeriodFormatted",
+                  "displayName": "Renewal Period Picklist SF",
+                  "cloneAction": "DO_NOT_CLONE"
+                }
+              }
+            },
+            "osdtestEquipmentType": {
+              "tl_fieldType": {
+                "fieldType": "rftPickList",
+                "ftProperties": {
+                  "name": "osdtestEquipmentType",
+                  "itemList": [
+                    {
+                      "itemDisplayValue": "Truck",
+                      "itemValue": "TRUCK"
+                    },
+                    {
+                      "itemDisplayValue": "Drills",
+                      "itemValue": "DRILL"
+                    },
+                    {
+                      "itemDisplayValue": "Air Dryer",
+                      "itemValue": "AIRDRYER"
+                    },
+                    {
+                      "itemDisplayValue": "Vacuum Cleaner",
+                      "itemValue": "VACUUM"
+                    },
+                    {
+                      "itemDisplayValue": "Fork Lifts",
+                      "itemValue": "FORKLIFT"
+                    }
+                  ],
+                  "formattedFieldName": "osdtestEquipmentTypeFormatted",
+                  "displayName": "Equipment Type SF",
+                  "cloneAction": "DO_NOT_CLONE"
+                }
+              }
+            }
+          }
+        },
+        "osdTestRentRenewalPeriod": {
+          "tl_fieldType": {
+            "fieldType": "rftPickList",
+            "ftProperties": {
+              "name": "osdTestRentRenewalPeriod",
+              "itemList": [
+                {
+                  "itemDisplayValue": "Day Rentals",
+                  "itemValue": "DAILY"
+                },
+                {
+                  "itemDisplayValue": "Weekly",
+                  "itemValue": "WEEKLY"
+                },
+                {
+                  "itemDisplayValue": "Monthly",
+                  "itemValue": "MONTHLY"
+                }
+              ],
+              "formattedFieldName": "osdTestRentRenewalPeriodFormatted",
+              "displayName": "Renewal Period",
+              "cloneAction": "CLONE"
+            }
+          },
+          "tl_search": {
+            "searchIndexName": "index-lucene-osdTestRentRenewalPeriod",
+            "sortIndexName": "index-lucene-osdTestRentRenewalPeriod",
+            "indexes": [
+              {
+                "indexName": "index-lucene-osdTestRentRenewalPeriod",
+                "indexType": "LUCENE_FTS"
+              }
+            ]
+          }
+        },
+        "osdTestBoolean01": {
+          "tl_fieldType": {
+            "fieldType": "rftBoolean",
+            "ftProperties": {
+              "defaultSelectionState": "NOT_SELECTED",
+              "name": "osdTestBoolean01",
+              "formattedFieldName": "osdTestBoolean01Formatted",
+              "displayName": "Test boolean 1",
+              "cloneAction": "CLONE"
+            }
+          },
+          "tl_search": {
+            "searchIndexName": "index-lucene-osdTestBoolean",
+            "sortIndexName": "index-lucene-osdTestBoolean",
+            "indexes": [
+              {
+                "indexName": "index-lucene-osdTestBoolean",
+                "indexType": "LUCENE_FTS"
+              }
+            ]
+          }
+        },
+        "osdtestEquipmentType": {
+          "tl_fieldType": {
+            "fieldType": "rftPickList",
+            "ftProperties": {
+              "name": "osdtestEquipmentType",
+              "itemList": [
+                {
+                  "itemDisplayValue": "Truck",
+                  "itemValue": "TRUCK"
+                },
+                {
+                  "itemDisplayValue": "Drills",
+                  "itemValue": "DRILL"
+                },
+                {
+                  "itemDisplayValue": "Air Dryer",
+                  "itemValue": "AIRDRYER"
+                },
+                {
+                  "itemDisplayValue": "Vacuum Cleaner",
+                  "itemValue": "VACUUM"
+                },
+                {
+                  "itemDisplayValue": "Fork Lifts",
+                  "itemValue": "FORKLIFT"
+                }
+              ],
+              "formattedFieldName": "osdtestEquipmentTypeFormatted",
+              "displayName": "Equipment Type",
+              "cloneAction": "CLONE"
+            }
+          }
+        },
+        "osdTestStandardPickList": {
+          "tl_fieldType": {
+            "fieldType": "rftStandardPickList",
+            "ftProperties": {
+              "name": "osdTestStandardPickList",
+              "formattedFieldName": "osdTestStandardPickListFormatted",
+              "standardPickListName": "rentalStatusSP",
+              "displayName": "Rental Status SP",
+              "standardPickListScope": "STANDARD",
+              "cloneAction": "CLONE"
+            }
+          },
+          "tl_fieldRules": {
+            "requiredOnConditionRules": [
+              {
+                "condition": "IS",
+                "attributeValue": "true",
+                "triggeringAttributeName": "$.osdTestBoolean01"
+              }
+            ]
+          },
+          "tl_search": {
+            "searchIndexName": "index-lucene-osdTestStandardPickList",
+            "sortIndexName": "index-lucene-osdTestStandardPickList",
+            "indexes": [
+              {
+                "indexName": "index-lucene-osdTestStandardPickList",
+                "indexType": "LUCENE_FTS"
+              }
+            ]
+          }
+        },
+        "osdTestNumber02": {
+          "tl_fieldType": {
+            "fieldType": "rftNumber",
+            "ftProperties": {
+              "name": "osdTestNumber02",
+              "isDecimal": false,
+              "formattedFieldName": "osdTestNumber02Formatted",
+              "displayName": "Test number 2",
+              "cloneAction": "CLONE"
+            }
+          },
+          "tl_fieldRules": {
+            "invisibleOnConditionRules": [
+              {}
+            ]
+          },
+          "tl_search": {
+            "searchIndexName": "index-lucene-osdTestNumber02",
+            "sortIndexName": "index-lucene-osdTestNumber02",
+            "indexes": [
+              {
+                "indexName": "index-lucene-osdTestNumber02",
+                "indexType": "LUCENE_FTS"
+              }
+            ]
+          }
+        },
+        "osdTestNumber01": {
+          "tl_fieldType": {
+            "fieldType": "rftNumber",
+            "ftProperties": {
+              "displayName": "Test number 1",
+              "cloneAction": "CLONE",
+              "name": "osdTestNumber01",
+              "isDecimal": true,
+              "formattedFieldName": "osdTestNumber01Formatted",
+              "defaultDecimalValue": 2.222,
+              "numberOfDecimalPlace": 2
+            }
+          },
+          "tl_fieldRules": {
+            "invisibleOnConditionRules": [
+              {}
+            ]
+          },
+          "tl_search": {
+            "searchIndexName": "index-lucene-osdTestNumber",
+            "sortIndexName": "index-lucene-osdTestNumber",
+            "indexes": [
+              {
+                "indexName": "index-lucene-osdTestNumber",
+                "indexType": "LUCENE_FTS"
+              }
+            ]
+          }
+        },
+        "osdTestCountrySP": {
+          "tl_fieldType": {
+            "fieldType": "rftStandardPickList",
+            "ftProperties": {
+              "name": "osdTestCountrySP",
+              "formattedFieldName": "osdTestCountrySPFormatted",
+              "standardPickListName": "countrySP",
+              "displayName": "Country SP",
+              "standardPickListScope": "STANDARD",
+              "cloneAction": "CLONE"
+            }
+          }
+        },
+        "tlqeOsdTestRentalPlanId": {
+          "tl_fieldType": {
+            "fieldType": "rftLookupByReference",
+            "ftProperties": {
+              "relationshipName": "tlqeOsdTestActiveRentalsHasTlqeOsdTestRentalPlan",
+              "displayName": "Plan",
+              "cloneAction": "CLONE",
+              "relatedBusinessObjectType": "tlqeOsdTestRentalPlan",
+              "name": "tlqeOsdTestRentalPlanId",
+              "formattedFieldName": "tlqeOsdTestRentalPlanIdFormatted",
+              "shortDisplayExpression": "{{data.osdTestName}} - {{data.osdTestForPeriods}}",
+              "typeaheadSearchByFields": [
+                "data.osdTestName",
+                "data.osdTestForPeriods"
+              ],
+              "restrictionFilterExpression": "data.osdTestAllowPartialPayment:{{data.osdTestBoolean01}}",
+              "longDisplayExpression": "{{data.osdTestName}} {{data.osdTestForPeriods}} {{data.osdTestAllowPartialPayment}}",
+              "indexMap": [
+                {
+                  "fieldName": "data.osdTestAllowPartialPayment",
+                  "indexName": "index-lucene-osdTestAllowPartialPayment"
+                },
+                {
+                  "fieldName": "data.osdTestName",
+                  "indexName": "index-lucene-osdTestName"
+                },
+                {
+                  "fieldName": "data.osdTestForPeriods",
+                  "indexName": "index-lucene-osdTestForPeriods"
+                }
+              ],
+              "additionalInformationFieldList": []
+            }
+          },
+          "tl_fieldRules": {
+            "requiredOnConditionRules": [
+              {
+                "condition": "IS",
+                "attributeValue": "[\"MONTHLY\"]",
+                "triggeringAttributeName": "data.osdTestDeployedLocations.*.osdTestSiteAddress.osdTestMultipicklist"
+              }
+            ]
+          },
+          "tl_search": {
+            "searchIndexName": "index-lucene-tlqeOsdTestRentalPlanId",
+            "sortIndexName": "",
+            "indexes": [
+              {
+                "indexName": "index-lucene-tlqeOsdTestRentalPlanId",
+                "indexType": "LUCENE_FTS"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "operationTypes": {
+      "NEW_OBJECT": {
+        "copy": {
+          "displayName": "copy",
+          "defaultIcon": "TBD",
+          "requestType": "APPLICATION",
+          "description": "TBD",
+          "isStandard": false,
+          "permissionName": "tlqeOsdTestActiveRentals-copy"
+        },
+        "clone": {
+          "displayName": "Clone",
+          "defaultIcon": "TBD",
+          "requestType": "CLONE",
+          "description": "TBD",
+          "isStandard": true,
+          "permissionName": "tlqeOsdTestActiveRentals-clone"
+        },
+        "new": {
+          "displayName": "New",
+          "defaultIcon": "ic:round-plus",
+          "requestType": "MUTATION",
+          "description": "TBD",
+          "isStandard": true,
+          "permissionName": "tlqeOsdTestActiveRentals-new"
+        },
+        "copyInto": {
+          "displayName": "copyInto",
+          "defaultIcon": "TBD",
+          "requestType": "APPLICATION",
+          "description": "TBD",
+          "isStandard": false,
+          "permissionName": "tlqeOsdTestActiveRentals-copyInto"
+        }
+      },
+      "SEARCH_OBJECT": {
+        "search": {
+          "displayName": "Search",
+          "defaultIcon": "TBD",
+          "requestType": "QUERY",
+          "description": "TBD",
+          "isStandard": true,
+          "permissionName": "tlqeOsdTestActiveRentals-search"
+        }
+      },
+      "EDIT_OBJECT": {
+        "edit": {
+          "displayName": "Edit",
+          "defaultIcon": "carbon:edit",
+          "requestType": "MUTATION",
+          "description": "TBD",
+          "isStandard": true,
+          "permissionName": "tlqeOsdTestActiveRentals-edit"
+        }
+      },
+      "VIEW_OBJECT": {
+        "view": {
+          "displayName": "View",
+          "defaultIcon": "solar:eye-linear",
+          "requestType": "READ",
+          "description": "TBD",
+          "isStandard": true,
+          "permissionName": "tlqeOsdTestActiveRentals-view"
+        }
+      },
+      "DELETE_OBJECT": {
+        "delete": {
+          "displayName": "Delete",
+          "defaultIcon": "carbon:trash-can",
+          "requestType": "DELETE",
+          "description": "TBD",
+          "isStandard": true,
+          "permissionName": "tlqeOsdTestActiveRentals-delete"
+        }
+      },
+      "EXPORT_OBJECTS": {
+        "export": {
+          "displayName": "Export",
+          "defaultIcon": "TBD",
+          "requestType": "EXPORT",
+          "description": "TBD",
+          "isStandard": true,
+          "permissionName": "tlqeOsdTestActiveRentals-export"
+        }
+      },
+      "IMPORT_OBJECTS": {
+        "import": {
+          "displayName": "Import",
+          "defaultIcon": "TBD",
+          "requestType": "IMPORT",
+          "description": "TBD",
+          "isStandard": true,
+          "permissionName": "tlqeOsdTestActiveRentals-import"
+        }
+      }
+    },
+    "uiComponents": {
+      "rftPercent": {
+        "uiAnthemComponent": "anthem-percent",
+        "uiComponent": "opus-percent"
+      },
+      "rftTextArea": {
+        "uiAnthemComponent": "anthem-textarea",
+        "uiComponent": "opus-textarea"
+      },
+      "rftNumber": {
+        "uiAnthemComponent": "anthem-number",
+        "uiComponent": "opus-number"
+      },
+      "rftDateTime": {
+        "uiAnthemComponent": "anthem-date-time-picker",
+        "uiComponent": "opus-date-time-picker"
+      },
+      "rftMultiPickList": {
+        "uiAnthemComponent": "anthem-multipicklist",
+        "uiComponent": "opus-multipicklist"
+      },
+      "rftGroup": {
+        "uiAnthemComponent": "anthem-group-layout",
+        "uiComponent": "opus-group-layout"
+      },
+      "rftEmail": {
+        "uiAnthemComponent": "anthem-email",
+        "uiComponent": "opus-email"
+      },
+      "rftText": {
+        "uiAnthemComponent": "anthem-textbox",
+        "uiComponent": "opus-textbox"
+      },
+      "rftLookupByValue": {
+        "uiAnthemComponent": "anthem-lookup-by-value",
+        "uiComponent": "opus-lookup-by-value"
+      },
+      "rftUrl": {
+        "uiAnthemComponent": "anthem-url",
+        "uiComponent": "opus-url"
+      },
+      "rftCollection": {
+        "LIST": {
+          "uiAnthemComponent": "anthem-list-layout",
+          "uiComponent": "opus-list-layout"
+        },
+        "TABLE": {
+          "uiAnthemComponent": "anthem-collection-table",
+          "uiComponent": "opus-collection-table"
+        }
+      },
+      "rftFileAttachment": {
+        "uiAnthemComponent": "anthem-file-attachment",
+        "uiComponent": "opus-file-attachment"
+      },
+      "rftDate": {
+        "uiAnthemComponent": "anthem-datepicker",
+        "uiComponent": "opus-datepicker"
+      },
+      "rftStandardPickList": {
+        "uiAnthemComponent": "anthem-standard-picklist",
+        "uiComponent": "opus-standard-picklist"
+      },
+      "rftLookupByReference": {
+        "uiAnthemComponent": "anthem-lookup-by-reference",
+        "uiComponent": "opus-lookup-by-reference"
+      },
+      "rftBoolean": {
+        "uiAnthemComponent": "anthem-boolean",
+        "uiComponent": "opus-toggle"
+      },
+      "rftPickList": {
+        "uiAnthemComponent": "anthem-picklist",
+        "uiComponent": "opus-picklist"
+      }
+    }
+  }
+}

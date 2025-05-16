@@ -97,6 +97,7 @@ import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED
 
 public class DnpContextRxImpl implements DnpContextRx {
 
+    private final Vertx vertx;
     private final ConfigurationClient configurationClient;
     private Headers headers;
     private final ContextLogger logger;
@@ -122,6 +123,7 @@ public class DnpContextRxImpl implements DnpContextRx {
      * @param builder - Builder to use for construction
      */
     public DnpContextRxImpl(DnpContextBuilder builder) {
+        this.vertx = builder.getVertx();
         this.moduleContext = builder.getModuleContext();
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
         this.logger = builder.getLogger();
@@ -140,13 +142,14 @@ public class DnpContextRxImpl implements DnpContextRx {
      * @param logger  - Logger
      */
     public DnpContextRxImpl(DnpContextRxImpl context, ContextLogger logger) {
+        this.vertx = context.vertx;
         this.moduleContext = context.moduleContext;
         this.configurationClient = context.configurationClient;
         this.headers = new HeadersImpl(context.headers, logger);
         this.logger = logger;
         this.policyClient = context.policyClient;
         this.tokenClient = context.tokenClient;
-        this.timerClient = context.timerClient;
+        this.timerClient = new TimerClientRxImpl(this.vertx, this);
         this.secretClient = context.secretClient;
         this.transportClient = new TransportClientRxImpl(context.transportClient, this.headers, logger);
         this.instanceCacheClient = context.instanceCacheClient;

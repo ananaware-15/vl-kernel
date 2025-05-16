@@ -392,6 +392,7 @@ public class ProcessChainUtils {
                 List<String> modifiedJsonSaveCreate = Collections.synchronizedList(new ArrayList<>());
                 for (JsonNode jsonNode : jsonNodes) {
                     ObjectNode objectNode = (ObjectNode) jsonNode;
+                    contextLogger.info("UnmodifiedJsonSave Create : {}", JsonUtils.toJsonString(objectNode));
                     if (ownerId != null) {
                         objectNode.put(JsonAttributes.OWNER_ID, ownerId);
                     } else {
@@ -419,6 +420,8 @@ public class ProcessChainUtils {
                                             modifiedJsonSaveUpdate.add(JsonUtils.toJsonString(objectNode));
                                         } else {
                                             modifiedJsonSaveCreate.add(JsonUtils.toJsonString(objectNode));
+                                            contextLogger.info("modifiedJsonSave Create : {}",
+                                                    JsonUtils.toJsonString(objectNode));
                                         }
                                     }).ignoreElement();
                         }

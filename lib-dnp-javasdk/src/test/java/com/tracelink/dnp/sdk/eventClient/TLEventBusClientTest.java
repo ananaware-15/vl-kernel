@@ -210,11 +210,11 @@ public class TLEventBusClientTest {
         when(secretClientRx.getGlobalSecret(anyString(), anyString()))
                 .thenReturn(Single.just("good"));
 
-        /**
+        /*
          * Sets up mocked MPFConfigRetriever instance for testing by replacing the static singleton,
          * and mocks its relevant methods to return controlled test data.
          */
-        MPFConfigRetriever spyRetriever = Mockito.spy(new MPFConfigRetriever());
+        MPFConfigRetriever spyRetriever = Mockito.spy(MPFConfigRetriever.getInstance());
 
         // Mock only the target method
         Mockito.doReturn(Single.just(new ActionFetchMessageServiceMessageServiceTypeDef()))

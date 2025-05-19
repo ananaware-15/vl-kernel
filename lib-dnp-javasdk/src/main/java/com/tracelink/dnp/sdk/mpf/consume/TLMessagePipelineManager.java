@@ -657,9 +657,13 @@ public class TLMessagePipelineManager {
                         .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.SQS_POLL))
                         .collect(Collectors.toList()))
                 .doOnComplete(() -> {
+                    contextLogger.info("Kafka polling paused for all consumers");
+                }).doOnEvent(err -> {
                     sqsBackoffInProgress.set(true);
                     consecutiveEmptyPollResponses.set(0);
-                    contextLogger.info("Kafka polling paused for all consumers");
+                    if (Objects.nonNull(err)) {
+                        contextLogger.warn("Error pausing pipelines for SQS processing", err);
+                    }
                 });
     }
 

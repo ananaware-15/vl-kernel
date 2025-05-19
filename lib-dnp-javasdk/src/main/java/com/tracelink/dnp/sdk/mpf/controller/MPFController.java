@@ -163,6 +163,8 @@ public class MPFController {
      * Does not retrieve the payload if stored in S3
      *
      * @param consumerRecord The consumer record pulled from kafka
+     * @param consumerClientId  Consumer client id for logging
+     * @param consumerBatchId   Consumer batch id for logging
      * @return Single of MessageAdapter
      */
     private Single<MessageAdapter> decodeMessageAndCreateAdapter(KafkaConsumerRecord<String, String> consumerRecord,

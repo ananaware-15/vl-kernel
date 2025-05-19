@@ -302,13 +302,23 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         try {
             ObjectNode objectNode = (ObjectNode) JsonUtils.fromString(modifiedJson.get());
             JsonNode idNode = objectNode.get(JsonAttributes.ID);
+            String schemaId = JsonUtils.toJsonString(objectNode
+                            .get(com.tracelink.wv.utils.common.util.json.JsonAttributes.SCHEMA_ID));
+
+            String pk = schemaId + "#" + JsonUtils.toJsonString(idNode);
+
             if (idNode != null) {
-                dbRx.getMany(List.of(JsonUtils.toJsonString(idNode)),
+                dbRx.getMany(List.of(JsonUtils.toJsonString(pk)),
                                 genNewReadContextPack()).map(ReadResult::documents)
                         .doOnSuccess(entryList -> {
-                            if (!entryList.isEmpty()) {
-                                action.set(FactGenerator.Action.UPDATE);
+                            for (ReadResultEntry readResultEntry : entryList) {
+                                Optional<String> optionalPk = readResultEntry.primaryKey();
+                                if (optionalPk.isPresent()) {
+                                    TimedCache.put(pk, readResultEntry);
+                                    action.set(FactGenerator.Action.UPDATE);
+                                }
                             }
+
                         });
             }
         } catch (Exception e) {

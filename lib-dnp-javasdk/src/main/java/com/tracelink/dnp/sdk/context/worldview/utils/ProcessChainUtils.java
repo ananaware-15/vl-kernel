@@ -8,10 +8,12 @@ import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBOperations;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.TimedCache;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.Guid;
@@ -28,6 +30,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Optional;
 
 public class ProcessChainUtils {
     public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType:v2";
@@ -379,6 +383,9 @@ public class ProcessChainUtils {
             Map<FactGenerator.Action, List<String>> jsonMap = tldbWriteBatch.getJsonMap();
             boolean isCreateFirst = true;
             boolean isUpdateFirst = true;
+            List<String> pks = new ArrayList<>();
+            Map<String, String> mapPkToRequestedDoc = new HashMap<>();
+            Map<String, Boolean> mapPkToIsExists = new HashMap<>();
             for (TLDBOperations action : map.keySet()) {
                 if (action.equals(TLDBOperations.DELETE)) {
                     continue;
@@ -408,16 +415,16 @@ public class ProcessChainUtils {
                             objectNode.put(JsonAttributes.ID, id);
                             modifiedJsonSaveCreate.add(JsonUtils.toJsonString(objectNode));
                         } else {
-                            dbRx.getMany(List.of(JsonUtils.toJsonString(idNode)),
-                                            readContextPack).map(ReadResult::documents)
-                                    .doOnSuccess(entryList -> {
-                                        if (!entryList.isEmpty()) {
-                                            idExists.add(JsonUtils.toJsonString(idNode));
-                                            modifiedJsonSaveUpdate.add(JsonUtils.toJsonString(objectNode));
-                                        } else {
-                                            modifiedJsonSaveCreate.add(JsonUtils.toJsonString(objectNode));
-                                        }
-                                    }).ignoreElement();
+                            String schemaId = JsonUtils
+                                    .toJsonString(jsonNode
+                                            .get(com.tracelink.wv.utils.common.util.json.JsonAttributes.SCHEMA_ID));
+                            String id = JsonUtils.toJsonString(idNode);
+                            if (id != null) {
+                                String pk = schemaId + "#" + id;
+                                mapPkToRequestedDoc.put(pk, JsonUtils.toJsonString(jsonNode));
+                                mapPkToIsExists.put(pk, false);
+                                pks.add(pk);
+                            }
                         }
 
                     } else if (idNode == null) {
@@ -426,6 +433,26 @@ public class ProcessChainUtils {
                         modifiedJson.add(JsonUtils.toJsonString(objectNode));
                     }
 
+                }
+
+                dbRx.getMany(List.of(JsonUtils.toJsonString(pks)),
+                                readContextPack).map(ReadResult::documents)
+                        .doOnSuccess(entryList -> {
+                            for (ReadResultEntry readResultEntry : entryList) {
+                                Optional<String> optionalPk = readResultEntry.primaryKey();
+                                optionalPk.ifPresent(s -> {
+                                    TimedCache.put(s, readResultEntry);
+                                    mapPkToIsExists.put(s, true);
+                                });
+
+                            }
+                        });
+                for (Map.Entry<String, Boolean> entry : mapPkToIsExists.entrySet()) {
+                    if (entry.getValue() == true) {
+                        modifiedJsonSaveUpdate.add(mapPkToRequestedDoc.get(entry.getKey()));
+                    } else {
+                        modifiedJsonSaveCreate.add(mapPkToRequestedDoc.get(entry.getKey()));
+                    }
                 }
 
                 if (action.equals(TLDBOperations.UPDATE)) {

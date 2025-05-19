@@ -50,6 +50,7 @@ import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
+import com.tracelink.dnp.sdk.context.worldview.rx.TimedCache;
 
 import com.tracelink.wv.utils.util.json.JsonAttributes;
 import com.tracelink.wv.utils.util.json.JsonUtils;
@@ -520,26 +521,50 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 packContext.getContextLogger());
         List<String> modifiedSaveCreateJsons = new ArrayList<>();
         List<String> modifiedSaveUpdateJsons = new ArrayList<>();
+        Map<String, String> mapPkToRequestedDoc = new HashMap<>();
+        Map<String, Boolean> mapPkToIsExists = new HashMap<>();
+
+        List<String> pks = new ArrayList<>();
         try {
             for (JsonNode jsonNode : convertToJsonNode(modifiedJsons)) {
                 String id = JsonUtils
                         .toJsonString(jsonNode.get(com.tracelink.wv.utils.common.util.json.JsonAttributes.ID));
+                String schemaId =
+                        JsonUtils.toJsonString(jsonNode
+                                .get(com.tracelink.wv.utils.common.util.json.JsonAttributes.SCHEMA_ID));
                 if (id != null) {
-                    dbRx.getMany(List.of(JsonUtils.toJsonString(id)),
-                                    genNewReadContextPack()).map(ReadResult::documents)
-                            .doOnSuccess(entryList -> {
-                                if (!entryList.isEmpty()) {
-                                    modifiedSaveUpdateJsons.add(JsonUtils.toJsonString(jsonNode));
-                                } else {
-                                    modifiedSaveCreateJsons.add(JsonUtils.toJsonString(jsonNode));
-                                }
-                            });
+                    String pk = schemaId + "#" + id;
+                    mapPkToRequestedDoc.put(pk, JsonUtils.toJsonString(jsonNode));
+                    mapPkToIsExists.put(pk, false);
+                    pks.add(pk);
                 }
+                modifiedSaveCreateJsons.add(JsonUtils.toJsonString(jsonNode));
             }
+            dbRx.getMany(List.of(JsonUtils.toJsonString(pks)),
+                            genNewReadContextPack()).map(ReadResult::documents)
+                    .doOnSuccess(entryList -> {
+                        for (ReadResultEntry readResultEntry : entryList) {
+                            Optional<String> optionalPk = readResultEntry.primaryKey();
+                            optionalPk.ifPresent(s -> {
+                                TimedCache.put(s, readResultEntry);
+                                mapPkToIsExists.put(s, true);
+                            });
+
+                        }
+                    });
 
         } catch (Exception e) {
             getContextLogger().info("saveMany:Exception while parsing {}", e.getMessage());
         }
+
+        for (Map.Entry<String, Boolean> entry : mapPkToIsExists.entrySet()) {
+            if (entry.getValue() == true) {
+                modifiedSaveUpdateJsons.add(mapPkToRequestedDoc.get(entry.getKey()));
+            } else {
+                modifiedSaveCreateJsons.add(mapPkToRequestedDoc.get(entry.getKey()));
+            }
+        }
+
         WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
                 new WorldviewWorkflowHelper.BulkOperationHelper(modifiedJsons, bypassWorkflow,
                         Collections.synchronizedList(new ArrayList<>()), redisClient, new HashMap<>())

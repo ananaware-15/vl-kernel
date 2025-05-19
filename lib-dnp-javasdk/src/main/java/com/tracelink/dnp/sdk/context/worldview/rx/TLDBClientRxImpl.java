@@ -308,7 +308,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             String pk = schemaId + "#" + JsonUtils.toJsonString(idNode);
 
             if (idNode != null) {
-                dbRx.getMany(List.of(JsonUtils.toJsonString(pk)),
+                dbRx.getMany(List.of(pk),
                                 genNewReadContextPack()).map(ReadResult::documents)
                         .doOnSuccess(entryList -> {
                             for (ReadResultEntry readResultEntry : entryList) {

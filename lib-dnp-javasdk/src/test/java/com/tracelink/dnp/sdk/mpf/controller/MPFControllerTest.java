@@ -116,6 +116,8 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEA
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.QUEUE_URL_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_GROUP_NAME;
@@ -179,6 +181,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
+import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 
 /**
  * Test class for MPFController.
@@ -572,7 +575,11 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     public void processConsumerRecordSuccess_v2() {
         when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
-        spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(),"consumerClientId", "consumerBatchId")
+        String ccId = "ccId";
+        String cbId = "cbId";
+        String ccIdFromMock = "consumerClientId";
+        String cbIdFromMock = "consumerBatchId";
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(),ccId, cbId)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
@@ -583,6 +590,10 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).setMessageStateInRedis();
         verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
+        verifyStatic(MessageAdapterV2Impl.class, times(1));
+        MessageAdapterV2Impl.createAdapter(any(), any(), eq(ccId), eq(cbId));
+        assertEquals(ccIdFromMock, adapterV2.getMessageLogger().getBusinessContext().get(CONSUMER_CLIENT_ID_KEY));
+        assertEquals(cbIdFromMock, adapterV2.getMessageLogger().getBusinessContext().get(CONSUMER_BATCH_ID_KEY));
     }
 
     @Test

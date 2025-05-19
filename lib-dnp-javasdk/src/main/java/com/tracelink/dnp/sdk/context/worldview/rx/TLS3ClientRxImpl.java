@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
@@ -11,8 +11,8 @@ import com.tracelink.dnp.api.context.worldview.s3.rftFileAttachment.FileStatus;
 import com.tracelink.dnp.api.context.worldview.s3.rftFileAttachment.RftVersionedFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResult;
-import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResultEntry;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.context.worldview.result.TLS3WriteResultEntryImpl;
+import com.tracelink.dnp.sdk.context.worldview.result.TLS3WriteResultImp;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
@@ -55,12 +55,13 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
                                       S3Options s3Options) {
         S3Utils.generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
         String id = jsonObject.getString(ID);
-        contextLogger.debug("Upsert request paylaod: {}", jsonObject.toString());
+        contextLogger.debug("Upsert request payload: {}", jsonObject.toString());
         S3ClientRxImpl s3ClientRxImpl = getS3ClientRxImplInstance(s3ClientRx);
         return s3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, s3Options,
                         elasticsearchClientRx, esIndexTypeEnum)
-                .map(putObjectResponse -> new WriteResult(List.of(new WriteResultEntry(id, putObjectResponse.eTag(),
-                        putObjectResponse.versionId()))));
+                .map(putObjectResponse -> new TLS3WriteResultEntryImpl(
+                        id, putObjectResponse.eTag(), putObjectResponse.versionId()))
+                .map(entry -> new TLS3WriteResultImp(Lists.newArrayList(entry)));
     }
 
     static S3ClientRxImpl getS3ClientRxImplInstance(S3ClientRx s3ClientRx) {

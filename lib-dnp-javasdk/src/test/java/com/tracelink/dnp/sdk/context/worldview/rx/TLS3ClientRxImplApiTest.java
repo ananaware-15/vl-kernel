@@ -32,11 +32,11 @@ import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.RequestCharged;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
 
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -131,9 +131,9 @@ public class TLS3ClientRxImplApiTest {
         Mockito.when(s3ClientRxImpl.upsertModeledObjectTLS3(any(), anyString(), any(), any(), any(), any())).thenReturn(Single.just(createPutObjectResponse()));
         tls3ClientRx.upsert(s3TypeEnum, esIndexTypeEnum, keyRelative, jsonObject, s3Options)
                 .doOnSuccess(writeResult1 -> {
-                    Assert.assertEquals(expectedId, writeResult1.documents.get(0).getId());
-                    Assert.assertEquals(expectedTag, writeResult1.documents.get(0).getS3ETag());
-                    Assert.assertEquals(expectedVersionId, writeResult1.documents.get(0).getS3VersionId());
+                    Assert.assertEquals(expectedId, writeResult1.documents().get(0).id());
+                    Assert.assertEquals(expectedTag, writeResult1.documents().get(0).s3ETag());
+                    Assert.assertEquals(expectedVersionId, writeResult1.documents().get(0).s3VersionId());
                 }).test()
                 .assertNoErrors();
     }
@@ -170,9 +170,9 @@ public class TLS3ClientRxImplApiTest {
         Mockito.when(s3ClientRxImpl.upsertModeledObjectTLS3(any(), anyString(), any(), any(), any(), any())).thenReturn(Single.error(new Throwable("Error")));
         tls3ClientRx.upsert(s3TypeEnum, esIndexTypeEnum, keyRelative, jsonObject, s3Options)
                 .doOnSuccess(writeResult1 -> {
-                    Assert.assertEquals(expectedId, writeResult1.documents.get(0).getId());
-                    Assert.assertEquals(expectedTag, writeResult1.documents.get(0).getS3ETag());
-                    Assert.assertEquals(expectedVersionId, writeResult1.documents.get(0).getS3VersionId());
+                    Assert.assertEquals(expectedId, writeResult1.documents().get(0).id());
+                    Assert.assertEquals(expectedTag, writeResult1.documents().get(0).s3ETag());
+                    Assert.assertEquals(expectedVersionId, writeResult1.documents().get(0).s3VersionId());
                 }).test()
                 .assertErrorMessage("Error");
     }

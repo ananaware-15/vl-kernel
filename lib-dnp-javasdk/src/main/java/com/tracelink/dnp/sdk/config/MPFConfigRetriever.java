@@ -36,6 +36,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
 import io.vertx.reactivex.core.Vertx;
+import org.jetbrains.annotations.TestOnly;
 
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
@@ -71,6 +72,8 @@ public class MPFConfigRetriever implements TLCache {
     private volatile boolean initialized = false;
     private TLContext tlContext;
 
+    private MPFConfigRetriever() {
+    }
 
     /**
      * Get config retriever instance.
@@ -79,6 +82,16 @@ public class MPFConfigRetriever implements TLCache {
      */
     public static MPFConfigRetriever getInstance() {
         return INSTANCE;
+    }
+
+    /**
+     * Set the config retriever instance.  Only for use during tests.
+     *
+     * @param instance - Global config retriever instance override
+     */
+    @TestOnly
+    public static void setInstance(MPFConfigRetriever instance) {
+        INSTANCE = instance;
     }
 
     /**

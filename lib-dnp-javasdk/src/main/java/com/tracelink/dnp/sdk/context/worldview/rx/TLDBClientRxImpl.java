@@ -680,8 +680,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         List<String> modifiedSaveUpdateJsons = new ArrayList<>();
                         for (JsonNode jsonNode : jsonNodes) {
                             JsonNode idNode = jsonNode.get(com.tracelink.wv.utils.common.util.json.JsonAttributes.ID);
+                            String schemaId = JsonUtils.toJsonString(jsonNode
+                                            .get(com.tracelink.wv.utils.common.util.json.JsonAttributes.SCHEMA_ID));
                             String id = JsonUtils.toJsonString(idNode);
-                            if (idExists.contains(id)) {
+                            String pk = schemaId + "#" + id;
+                            if (TimedCache.contains(pk)) {
                                 modifiedSaveUpdateJsons.add(JsonUtils.toJsonString(jsonNode));
                             } else {
                                 modifiedSaveCreateJsons.add(JsonUtils.toJsonString(jsonNode));

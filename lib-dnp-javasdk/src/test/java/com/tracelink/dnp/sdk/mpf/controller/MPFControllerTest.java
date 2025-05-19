@@ -159,8 +159,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
+import static junit.framework.TestCase.assertFalse;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -569,6 +571,57 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     private List<KafkaOutboundMessageWrapper> getMockKafkaOutboundMessageWrappers() {
         return List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
                 0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB"));
+    }
+
+    @Test
+    public void allowPrometheusFallbackTest() {
+        MPFKafkaConfig consumerConfig = new MPFKafkaConfig()
+                .withConsumerGroupName(CONSUMER_GROUP_NAME)
+                .withConsumerMaxPollRecords(CONSUMER_MAX_POLL_RECORDS)
+                .withConsumerPollIntervalMs(CONSUMER_POLL_INTERVAL_MS)
+                .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
+                .withTopicsToPoll(Set.of("topic"))
+                .withDeadletterQueueTopicName(DEAD_LETTER_QUEUE);
+
+        when(pipelineManager.getApplicationType())
+                .thenReturn(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.SYSTEM);
+        MPFController controller = new MPFController(pipeline, consumerConfig);
+        assertTrue(Whitebox.getInternalState(controller, "allowPrometheusFallback", MPFController.class));
+
+        when(pipelineManager.getApplicationType())
+                .thenReturn(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.USER_APPLICATION);
+        controller = new MPFController(pipeline, consumerConfig);
+        assertTrue(Whitebox.getInternalState(controller, "allowPrometheusFallback", MPFController.class));
+
+        when(pipelineManager.getApplicationType())
+                .thenReturn(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.OTHER);
+        controller = new MPFController(pipeline, consumerConfig);
+        assertTrue(Whitebox.getInternalState(controller, "allowPrometheusFallback", MPFController.class));
+
+        when(pipelineManager.getApplicationType())
+                .thenReturn(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.LICENSED);
+        controller = new MPFController(pipeline, consumerConfig);
+        assertFalse(Whitebox.getInternalState(controller, "allowPrometheusFallback", MPFController.class));
+
+        when(pipelineManager.getApplicationType())
+                .thenReturn(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.PLATFORM);
+        controller = new MPFController(pipeline, consumerConfig);
+        assertFalse(Whitebox.getInternalState(controller, "allowPrometheusFallback", MPFController.class));
+
+        when(pipelineManager.getApplicationType())
+                .thenReturn(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.APPLICATION_SERVICE);
+        controller = new MPFController(pipeline, consumerConfig);
+        assertFalse(Whitebox.getInternalState(controller, "allowPrometheusFallback", MPFController.class));
+
+        when(pipelineManager.getApplicationType())
+                .thenReturn(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.ENTERPRISE);
+        controller = new MPFController(pipeline, consumerConfig);
+        assertFalse(Whitebox.getInternalState(controller, "allowPrometheusFallback", MPFController.class));
+
+        when(pipelineManager.getApplicationType())
+                .thenReturn(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.MULTIENTERPRISE);
+        controller = new MPFController(pipeline, consumerConfig);
+        assertFalse(Whitebox.getInternalState(controller, "allowPrometheusFallback", MPFController.class));
     }
 
     @Test

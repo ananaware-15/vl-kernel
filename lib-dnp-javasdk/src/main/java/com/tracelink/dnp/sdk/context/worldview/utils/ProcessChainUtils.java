@@ -486,27 +486,26 @@ public class ProcessChainUtils {
                     }
 
                 } else if (action.equals(TLDBOperations.SAVE)) {
+                    List<String> combinedJsons = new ArrayList<>();
+                    combinedJsons.addAll(modifiedJsonSaveCreate);
+                    combinedJsons.addAll(modifiedJsonSaveUpdate);
+                    map.put(action, combinedJsons);
+
                     if (isCreateFirst) {
-                        map.put(action, modifiedJsonSaveCreate);
                         contextLogger.debug("injectIdAndOwnerIdToBatch : modifiedJsonSaveCreate {}",
                                 modifiedJsonSaveCreate);
                         jsonMap.put(FactGenerator.Action.CREATE, modifiedJsonSaveCreate);
                         isCreateFirst = false;
                     } else {
-                        map.computeIfAbsent(action, k -> new ArrayList<>())
-                                .addAll(modifiedJsonSaveCreate);
                         jsonMap.computeIfAbsent(FactGenerator.Action.CREATE, k -> new ArrayList<>())
                                 .addAll(modifiedJsonSaveCreate);
                     }
 
                     if (isUpdateFirst) {
-                        map.put(action, modifiedJsonSaveUpdate);
                         jsonMap.put(FactGenerator.Action.UPDATE, modifiedJsonSaveUpdate);
                         isUpdateFirst = false;
 
                     } else {
-                        map.computeIfAbsent(action, k -> new ArrayList<>())
-                                .addAll(modifiedJsonSaveUpdate);
                         jsonMap.computeIfAbsent(FactGenerator.Action.UPDATE, k -> new ArrayList<>())
                                 .addAll(modifiedJsonSaveUpdate);
                     }

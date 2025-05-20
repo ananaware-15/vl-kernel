@@ -443,7 +443,6 @@ public abstract class TLDBClientBase {
                                 .flatMap(entryList -> {
                                     contextLogger.debug("TLDBDelegator getStoredDataProcessor: received {} "
                                             + "records from TLDB.", entryList.size());
-
                                     for (ReadResultEntry readResultEntry : entryList) {
                                         updateMaps(contextLogger,
                                                 readResultEntry,
@@ -451,7 +450,6 @@ public abstract class TLDBClientBase {
                                                 idToOperationMap,
                                                 primaryKeyContextualOwnerIdMap);
                                     }
-
                                     return Single.just(pipelineRequestContextPack);
                                 });
                     }

@@ -6,13 +6,10 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 
 import java.util.concurrent.TimeUnit;
 
-/**
- * A thread-safe, time-based cache using Guava that automatically evicts entries
- * after a specified duration.
- */
+
 public class TimedCache {
 
-    // Guava cache with 10-minute expiration policy after write
+    // Guava cache with 30-second expiration policy after write
     private static final Cache<String, ReadResultEntry> CACHE = CacheBuilder.newBuilder()
             .expireAfterWrite(30, TimeUnit.SECONDS)
             .build();

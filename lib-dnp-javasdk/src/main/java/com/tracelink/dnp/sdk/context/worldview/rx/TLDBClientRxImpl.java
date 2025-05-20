@@ -50,7 +50,6 @@ import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
-import com.tracelink.dnp.sdk.context.worldview.rx.TimedCache;
 
 import com.tracelink.wv.utils.util.json.JsonAttributes;
 import com.tracelink.wv.utils.util.json.JsonUtils;
@@ -97,8 +96,6 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     private Set<String> linkingOff;
     private RedisClient redisClient;
     private WvFactGenerationConfig wvFactGenerationConfig;
-
-    public Set<String> idExists = new HashSet<>();
 
     public TLDBClientRxImpl(TLDBDelegator dbRx) {
         this.dbRx = dbRx;
@@ -322,7 +319,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         });
             }
         } catch (Exception e) {
-            getContextLogger().info("saveOne:Exception");
+            throw new RuntimeException(e);
         }
 
         S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
@@ -618,7 +615,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext, boolean bypassWorkflow) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
-                packContext.getContextLogger(),dbRx,genNewReadContextPack(), idExists);
+                packContext.getContextLogger(), dbRx, genNewReadContextPack());
 
         TLDBWriteBatchImpl tldbWriteBatchImpl = (TLDBWriteBatchImpl) tldbWriteBatch.toTLDBWriteBatch();
         TLDBWriteOptions existingWriteOptions = tldbWriteBatchImpl.getTldbWriteOptions();
@@ -650,6 +647,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                     }).map(fileAttachmentsPair -> createJsonAtomic.get());
                 }).toList();
+
         Single<List<String>> updatedUpdateJsonsListSingle = Observable.fromIterable(updateJsonsList)
                 .flatMapSingle(updateJson -> {
                     AtomicReference<String> updateJsonAtomic = new AtomicReference<>(updateJson);
@@ -660,6 +658,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                     }).map(fileAttachmentsPair -> updateJsonAtomic.get());
                 }).toList();
+
         Single<List<String>> updatedSaveJsonsListSingle = Observable.fromIterable(saveJsonsList)
                 .flatMapSingle(saveJson -> {
                     AtomicReference<String> saveJsonAtomic = new AtomicReference<>(saveJson);
@@ -703,7 +702,6 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         updatedTldbWriteBatch.save(modifiedSaveUpdateJsons, newWriteOptions);
                         updatedTldbWriteBatch.saveCreate(modifiedSaveCreateJsons,newWriteOptions);
                     }
-
                     if (tldbWriteBatch.getJsonMap().containsKey(FactGenerator.Action.DELETE)
                             && !tldbWriteBatch.getJsonMap().get(FactGenerator.Action.DELETE).isEmpty()) {
                         updatedTldbWriteBatch.delete(tldbWriteBatch.getJsonMap()

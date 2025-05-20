@@ -457,7 +457,7 @@ public abstract class TLDBClientBase {
                 });
     }
 
-    private void updateMaps(ContextLogger contextLogger,
+    protected void updateMaps(ContextLogger contextLogger,
                             ReadResultEntry readResultEntry,
                             Map<String, PipelineRequestContext> primaryKeyMap,
                             Map<String, String> idToOperationMap,

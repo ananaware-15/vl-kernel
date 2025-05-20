@@ -413,10 +413,9 @@ public class ProcessChainUtils {
                             objectNode.put(JsonAttributes.ID, id);
                             modifiedJsonSaveCreate.add(JsonUtils.toJsonString(objectNode));
                         } else {
-                            String schemaId = JsonUtils
-                                    .toJsonString(jsonNode
-                                            .get(com.tracelink.wv.utils.common.util.json.JsonAttributes.SCHEMA_ID));
-                            String id = JsonUtils.toJsonString(idNode);
+                            String schemaId = jsonNode
+                                    .get(com.tracelink.wv.utils.common.util.json.JsonAttributes.SCHEMA_ID).asText();
+                            String id = idNode.asText();
                             if (id != null) {
                                 String pk = schemaId + "#" + id;
                                 mapPkToRequestedDoc.put(pk, JsonUtils.toJsonString(objectNode));

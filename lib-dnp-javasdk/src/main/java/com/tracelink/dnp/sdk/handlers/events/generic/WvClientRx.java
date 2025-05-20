@@ -119,7 +119,9 @@ class WvClientRx {
 
         return Json.convertValueRelaxed(event, Query.class)
                 .flatMap(query -> validateQuerySchemaId(query, expectedSchemaId))
-                .mapException(ex -> new BadRequestException("schemaId and the event do not match"))
+                .mapException(ex -> ex instanceof NoSuchElementException
+                        ? new BadRequestException("schemaId and the event do not match")
+                        : new BadRequestException(ex.getMessage(), ex))
                 .toSingle()
                 .flatMap(query -> context.worldview().tldb().query(query, ReadContext.builder().build()))
                 .onErrorResumeNext(ex -> Single.error(handleError(ex, schemaId)));

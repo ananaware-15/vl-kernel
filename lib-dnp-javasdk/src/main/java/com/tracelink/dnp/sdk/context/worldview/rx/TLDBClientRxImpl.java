@@ -539,8 +539,9 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     mapPkToRequestedDoc.put(pk, JsonUtils.toJsonString(jsonNode));
                     mapPkToIsExists.put(pk, false);
                     pks.add(pk);
+                } else {
+                    modifiedSaveCreateJsons.add(JsonUtils.toJsonString(jsonNode));
                 }
-                modifiedSaveCreateJsons.add(JsonUtils.toJsonString(jsonNode));
             }
             dbRx.getMany(List.of(JsonUtils.toJsonString(pks)),
                             genNewReadContextPack()).map(ReadResult::documents)

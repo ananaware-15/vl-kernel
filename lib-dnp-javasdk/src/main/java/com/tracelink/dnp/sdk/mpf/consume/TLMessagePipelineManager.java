@@ -13,6 +13,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
@@ -561,6 +562,15 @@ public class TLMessagePipelineManager {
     }
 
     /**
+     * Determine if the pod is in the process of shutting down.
+     *
+     * @return True if the pod is shutting down. False if it is not shutting down.
+     */
+    public static boolean isPodShuttingDown() {
+        return TLLauncher.isShutdownInProgress() || !LivenessManager.getInstance().getLivenessStatus().getIsAlive();
+    }
+
+    /**
      * Indicate whether the pipeline managers module context is stale or not.
      *
      * @return true if ModuleContext is stale, else false
@@ -645,9 +655,13 @@ public class TLMessagePipelineManager {
                         .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.SQS_POLL))
                         .collect(Collectors.toList()))
                 .doOnComplete(() -> {
+                    contextLogger.info("Kafka polling paused for all consumers");
+                }).doOnEvent(err -> {
                     sqsBackoffInProgress.set(true);
                     consecutiveEmptyPollResponses.set(0);
-                    contextLogger.info("Kafka polling paused for all consumers");
+                    if (Objects.nonNull(err)) {
+                        contextLogger.warn("Error pausing pipelines for SQS processing", err);
+                    }
                 });
     }
 

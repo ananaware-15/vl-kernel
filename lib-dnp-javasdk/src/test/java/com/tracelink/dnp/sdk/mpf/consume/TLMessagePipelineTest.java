@@ -524,6 +524,19 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testStartPipelinePcEnabledButNoConfig() {
+        mockStatic(MPFKafkaConsumer.class);
+        when(MPFKafkaConsumer.createConsumer(any(TLMessagePipeline.class), any(MPFKafkaConfig.class),
+                any(MPFController.class), anyInt())).thenReturn(mpfKafkaConsumer);
+
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
+        messagePipelineConfig.setIsParallelConsumerEnabled(true);
+        messagePipelineConfig.setParallelConsumer(null);
+
+        assertPipelineConfig(messagePipelineConfig, CONSUMER_MAX_POLL_RECORDS, CONSUMER_MAX_POLL_RECORDS * BATCH_MAX_SIZE);
+    }
+
+    @Test
     public void testStartPipelineSeparateConsumerConfig() {
         ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
         messagePipelineConfig.getAdditionalProperties().put(SEPARATE_CONSUMERS_PER_TOPIC, true);

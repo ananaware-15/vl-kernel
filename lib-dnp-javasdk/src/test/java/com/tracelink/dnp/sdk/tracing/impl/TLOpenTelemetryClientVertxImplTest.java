@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.tracing.impl;
 
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
@@ -17,7 +18,6 @@ import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.core.tracing.TracingPolicy;
 import io.vertx.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.tracing.opentelemetry.TLOperation;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;

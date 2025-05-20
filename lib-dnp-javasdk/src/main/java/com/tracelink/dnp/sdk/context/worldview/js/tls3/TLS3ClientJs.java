@@ -4,18 +4,17 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResult;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.polyglot.PolyglotInterop;
 import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
 import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
 import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
+import com.tracelink.dnp.polyglot.js.Promise;
 import com.tracelink.dnp.sdk.context.worldview.js.elasticsearch.JsESIndexType;
-import com.tracelink.dnp.sdk.context.worldview.js.s3.JsPutObjectResponse;
 import com.tracelink.dnp.sdk.context.worldview.js.s3.JsS3Options;
 import com.tracelink.dnp.sdk.context.worldview.js.s3.JsS3Type;
+import com.tracelink.dnp.sdk.context.worldview.result.TLS3WriteResultImp;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.polyglot.PolyglotInterop;
-import com.tracelink.dnp.polyglot.js.Promise;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -72,7 +71,7 @@ public class TLS3ClientJs {
                             description = "Specific S3Options about the object to be uploaded")
             },
             returnType = @JsReturnType(type = Promise.class,
-                    genericType = WriteResult.class,
+                    genericType = TLS3WriteResultImp.class,
                     description = "An object containing the information returned by upsert api"))
     @HostAccess.Export
     public Value upsert(String s3Type, String indexType,
@@ -119,12 +118,11 @@ public class TLS3ClientJs {
                             description = "Data to upload")
             },
             returnType = @JsReturnType(type = Promise.class,
-                    genericType = WriteResult.class,
+                    genericType = TLS3WriteResultImp.class,
                     description = "An object containing the information returned by upsert api"))
     @HostAccess.Export
     public Value upsert(String s3Type, String indexType,
                         String keyRelative, JsonObject data) {
         return upsert(s3Type, indexType, keyRelative, data, null);
     }
-
 }

@@ -1,21 +1,19 @@
 package com.tracelink.dnp.sdk.tracing.impl;
 
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.tracing.TLOpenTelemetryClient;
 import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessEventOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.SendEventOperationInformation;
 import com.tracelink.dnp.utils.functional.Try;
-import io.vertx.core.impl.VertxImpl;
 import io.vertx.core.impl.VertxInternal;
-import io.vertx.core.impl.VertxThread;
 import io.vertx.core.spi.tracing.SpanKind;
 import io.vertx.core.spi.tracing.TagExtractor;
 import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.core.tracing.TracingPolicy;
 import io.vertx.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.tracing.opentelemetry.TLOperation;
 
 public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 

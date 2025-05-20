@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -9,7 +9,6 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
-import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
@@ -46,9 +45,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager.isPodShuttingDown;
+
 /**
  * Responsible for Kafka Consumer creation and polling Kafka for messages.
- *
+ * <p>
  * Created by Alex Stucki on 20DEC2024
  */
 public class ParallelKafkaConsumer implements TLKafkaConsumer {
@@ -141,7 +142,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
      * Set the state after initialization.
      */
     private void setInitializedState() {
-        setMultipleStates(ConsumerState.PAUSED, ConsumerState.NEEDS_SEEK);
+        setMultipleStates(ConsumerState.PAUSED);
         clearMultipleStates(ConsumerState.INITIALIZING, ConsumerState.RESTARTING, ConsumerState.CLOSED);
     }
 
@@ -202,9 +203,8 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                 logger.info(() -> "Resuming message consumption. Consumer is null and will be recreated");
                 return init().andThen(Completable.defer(() -> startPoll(true)));
             } else if (isInState(ConsumerState.PAUSED)) {
-                logger.info(() -> "Resuming message consumption. Consumer will seek to the latest offset and "
-                        + "resume");
-                return seekAndResume().ignoreElement().andThen(Completable.defer(() -> startPoll(true)));
+                logger.info(() -> "Resuming message consumption from the current offset.");
+                return startPoll(true);
             } else {
                 logger.debug(() -> "The consumer has already resumed");
                 return Completable.complete();
@@ -254,25 +254,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                                 lastPollTimeEpochMs.set(MessageUtils.getTimeNow());
                                 logger.debug(() -> "Polled " + records.size() + " records from Kafka");
                             })
-                            .flatMapCompletable(records -> {
-                                if (isInState(ConsumerState.NEEDS_SEEK)) {
-                                    if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
-                                        logger.info("Kafka consumer is polling but a seek is required");
-                                        return seekAndResume()
-                                                .doOnSuccess(seekComplete -> {
-                                                    if (seekComplete) {
-                                                        poll();
-                                                    } else {
-                                                        pollWithDelay();
-                                                    }
-                                                }).ignoreElement();
-                                    } else {
-                                        clearState(ConsumerState.NEEDS_SEEK);
-                                        return processPolledRecords(records);
-                                    }
-                                }
-                                return processPolledRecords(records);
-                            });
+                            .flatMapCompletable(this::processPolledRecords);
                 })
                 .onErrorComplete(err -> {
                     logger.error("Error polling Kafka records", err);
@@ -311,20 +293,6 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                         return Completable.fromAction(this::poll);
                     }
                 }));
-    }
-
-    /**
-     * Call Kafka client to perform seek and resume. Clear the NEEDS_SEEK state if the seek was successful.
-     *
-     * @return Single of Boolean. True if seek was successful else false.
-     */
-    private Single<Boolean> seekAndResume() {
-        return mpfKafkaClient.seekOffsetsAndResume()
-                .doOnSuccess(seekComplete -> {
-                    if (seekComplete) {
-                        clearState(ConsumerState.NEEDS_SEEK);
-                    }
-                });
     }
 
     /**
@@ -517,15 +485,6 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
     }
 
     /**
-     * Determine if the pod is in the process of shutting down.
-     *
-     * @return True if the pod is shutting down. False if it is not shutting down.
-     */
-    private boolean isPodShuttingDown() {
-        return TLLauncher.isShutdownInProgress() || !LivenessManager.getInstance().getLivenessStatus().getIsAlive();
-    }
-
-    /**
      * Indicate if the consumer is in the given state.
      *
      * @param state State to compare
@@ -656,8 +615,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
         CLOSED(1 << 2),
         NEEDS_RESTART(1 << 3),
         RESTARTING(1 << 4),
-        INITIALIZING(1 << 5),
-        NEEDS_SEEK(1 << 6);
+        INITIALIZING(1 << 5);
 
         private final int bit;
 

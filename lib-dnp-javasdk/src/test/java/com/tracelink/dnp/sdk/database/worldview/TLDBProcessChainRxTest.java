@@ -669,9 +669,8 @@ public class TLDBProcessChainRxTest {
 
         assertEquals(1, pipelineRequestContextList.size());
         assertEquals(businessRuleValidatorManager, pipelineRequestContext.getRuleValidatorManager());
-        assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.UPDATE);
-        assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)),
-                pipelineRequestContext.getPayloadFromStore());
+        assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.CREATE);
+        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromStore());
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
                 pipelineRequestContext.getPayloadFromRequest());
         assertEquals(pipelineRequestContext.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
@@ -680,7 +679,7 @@ public class TLDBProcessChainRxTest {
         assertEquals(pipelineRequestContext.getObjectId(), id);
         assertEquals(pipelineRequestContext.getReasonForChange(), "");
         assertEquals(pipelineRequestContext.getOnBehalfOfApplication(), "");
-        assertEquals(dataNode, pipelineRequestContext.getObjectFromStore());
+        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getObjectFromStore());
     }
 
     /**
@@ -832,7 +831,7 @@ public class TLDBProcessChainRxTest {
 
         assertEquals(1, pipelineRequestContextList.size());
         assertEquals(businessRuleValidatorManager, pipelineRequestContext.getRuleValidatorManager());
-        assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.UPDATE);
+        assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.CREATE);
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)),
                 pipelineRequestContext.getPayloadFromStore());
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),

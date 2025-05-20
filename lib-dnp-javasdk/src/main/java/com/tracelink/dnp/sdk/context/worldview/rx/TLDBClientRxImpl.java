@@ -561,14 +561,14 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     });
 
         } catch (Exception e) {
-            getContextLogger().info("saveMany:Exception while parsing {}", e.getMessage());
+            throw new RuntimeException(e);
         }
 
-        for (Map.Entry<String, Boolean> entry : mapPkToIsExists.entrySet()) {
-            if (entry.getValue() == true) {
-                modifiedSaveUpdateJsons.add(mapPkToRequestedDoc.get(entry.getKey()));
+        for (String pk : pks) {
+            if (mapPkToIsExists.get(pk) == true) {
+                modifiedSaveUpdateJsons.add(mapPkToRequestedDoc.get(pk));
             } else {
-                modifiedSaveCreateJsons.add(mapPkToRequestedDoc.get(entry.getKey()));
+                modifiedSaveCreateJsons.add(mapPkToRequestedDoc.get(pk));
             }
         }
 

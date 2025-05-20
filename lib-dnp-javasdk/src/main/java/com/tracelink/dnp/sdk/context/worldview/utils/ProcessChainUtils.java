@@ -414,6 +414,8 @@ public class ProcessChainUtils {
                             String id = Guid.type1();
                             objectNode.put(JsonAttributes.ID, id);
                             modifiedJsonSaveCreate.add(JsonUtils.toJsonString(objectNode));
+                            contextLogger.debug("injectIdAndOwnerIdToBatch : TLDBOperations (SAVE) {}",
+                                    JsonUtils.toJsonString(objectNode));
                         } else {
                             String schemaId = JsonUtils
                                     .toJsonString(jsonNode
@@ -421,7 +423,7 @@ public class ProcessChainUtils {
                             String id = JsonUtils.toJsonString(idNode);
                             if (id != null) {
                                 String pk = schemaId + "#" + id;
-                                mapPkToRequestedDoc.put(pk, JsonUtils.toJsonString(jsonNode));
+                                mapPkToRequestedDoc.put(pk, JsonUtils.toJsonString(objectNode));
                                 mapPkToIsExists.put(pk, false);
                                 pks.add(pk);
                             }
@@ -486,6 +488,8 @@ public class ProcessChainUtils {
                 } else if (action.equals(TLDBOperations.SAVE)) {
                     if (isCreateFirst) {
                         map.put(action, modifiedJsonSaveCreate);
+                        contextLogger.debug("injectIdAndOwnerIdToBatch : modifiedJsonSaveCreate {}",
+                                modifiedJsonSaveCreate);
                         jsonMap.put(FactGenerator.Action.CREATE, modifiedJsonSaveCreate);
                         isCreateFirst = false;
                     } else {

@@ -32,11 +32,15 @@ import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.RequestCharged;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Matchers.eq;
+import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -83,7 +87,7 @@ public class TLS3ClientRxImplApiTest {
         moduleContext = Mockito.mock(ModuleContext.class);
         contextLogger = Utils.createStartUpLogger(TLS3ClientRxImpl.class, moduleContext);
         PowerMockito.mockStatic(TLS3ClientRxImpl.class);
-        PowerMockito.when(TLS3ClientRxImpl.getS3ClientRxImplInstance(any(S3ClientRx.class)))
+        when(TLS3ClientRxImpl.getS3ClientRxImplInstance(any(S3ClientRx.class)))
                 .thenAnswer(invocation -> {
                     System.out.println("Static method mocked successfully");
                     return s3ClientRxImpl;
@@ -177,6 +181,9 @@ public class TLS3ClientRxImplApiTest {
                 .assertErrorMessage("Error");
     }
 
+    /**
+     * Tests successful JSON creation with valid headObject response.
+     */
     @Test
     public void testCreateVersionedFileAttachmentJson_success() {
         // Arrange
@@ -203,6 +210,9 @@ public class TLS3ClientRxImplApiTest {
         testObserver.assertValue("{\"fileName\":\"test.pdf\",\"fileExtension\":\"pdf\",\"mimeType\":null,\"s3FileReference\":\"s3\",\"fileSize\":0,\"fileStatus\":\"UPLOADED\",\"version\":1,\"uploadedDateTime\":1745514807113,\"uploadedByUser\":\"user@test.com\",\"priorVersions\":[]}");
     }
 
+    /**
+     * Tests error case when file is not found in S3.
+     */
     @Test
     public void testCreateVersionedFileAttachmentJson_fileNotFound() {
         String s3FileReference = "s3://bucket/missing";

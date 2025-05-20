@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.context.worldview.js.tls3;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
-import com.tracelink.dnp.api.context.worldview.s3.rftFileAttachment.RftVersionedFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.polyglot.PolyglotInterop;
@@ -139,7 +138,7 @@ public class TLS3ClientJs {
      * @param version           The version number of the file.
      * @param uploadedDateTime  The timestamp (in milliseconds since epoch) when the file was uploaded.
      * @param uploadedByUser    The identifier (e.g., user email) of the user who uploaded the file.
-     * @return                  A {@link Single} emitting the JSON string representation of the created
+     * @return                  emitting the JSON string representation of the created
      *                          {@code RftVersionedFileAttachment} object.
      */
     @JsFunction(

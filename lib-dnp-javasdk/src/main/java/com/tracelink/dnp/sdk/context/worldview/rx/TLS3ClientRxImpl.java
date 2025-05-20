@@ -3,24 +3,22 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.context.worldview.rft.fileAttachment.RftFileAttachment;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
-import com.tracelink.dnp.api.context.worldview.s3.rftFileAttachment.FileStatus;
-import com.tracelink.dnp.api.context.worldview.s3.rftFileAttachment.RftVersionedFileAttachment;
+import com.tracelink.dnp.api.context.worldview.rft.fileAttachment.RftVersionedFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResult;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.worldview.result.TLS3WriteResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.TLS3WriteResultImp;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
-import org.elasticsearch.action.DocWriteRequest;
 
 import java.util.ArrayList;
-import java.util.List;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.ID;
 import static java.util.Objects.isNull;
@@ -32,6 +30,7 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
     ElasticsearchClientRx elasticsearchClientRx;
     S3ClientRx s3ClientRx;
     ContextLogger contextLogger;
+    private final S3ClientRxImplHelper s3ClientRxImplHelper;
 
     /**
      * Construct object for TLS3ClientRxImpl
@@ -45,6 +44,7 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
         this.elasticsearchClientRx = elasticsearchClientRx;
         this.s3ClientRx = s3ClientRx;
         this.contextLogger = contextLogger;
+        s3ClientRxImplHelper = new S3ClientRxImplHelper(s3ClientRx);
     }
 
     @Override
@@ -83,56 +83,8 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
                                                             int version,
                                                             long uploadedDateTime,
                                                             String uploadedByUser) {
-        return buildVersionedFileAttachment(fileName, fileExtension, mimeType, s3FileReference,
-                version, uploadedDateTime, uploadedByUser, S3TypeEnum.STATIC);
+        return s3ClientRxImplHelper.buildFileAttachmentJson(fileName, fileExtension, mimeType, s3FileReference, version,
+                uploadedDateTime, uploadedByUser, S3TypeEnum.STATIC, true);
 
-    }
-
-    private Single<String> buildVersionedFileAttachment(String fileName,
-                                                        String fileExtension,
-                                                        String mimeType,
-                                                        String s3FileReference,
-                                                        int version,
-                                                        long uploadedDateTime,
-                                                        String uploadedByUser,
-                                                        S3TypeEnum s3TypeEnum) {
-        return s3ClientRx.headObject(s3TypeEnum, s3FileReference)
-                .switchIfEmpty(Maybe.error(new BadRequestException("File Attachment not found for: "
-                        + s3FileReference)))
-                .flatMapSingle(headObjectResponse -> {
-                    RftVersionedFileAttachment fileAttachment = new RftVersionedFileAttachment();
-                    fileAttachment.setFileName(fileName);
-
-                    String resolvedExtension = "";
-                    if (fileExtension != null) {
-                        resolvedExtension = fileExtension;
-                    } else if (fileName != null) {
-                        int lastDotIndex = fileName.lastIndexOf('.');
-                        resolvedExtension = (lastDotIndex != -1 && lastDotIndex < fileName.length() - 1)
-                                ? fileName.substring(lastDotIndex + 1)
-                                : "";
-                    }
-                    fileAttachment.setFileExtension(resolvedExtension);
-
-                    fileAttachment.setS3FileReference(s3FileReference);
-                    fileAttachment.setFileStatus(FileStatus.UPLOADED);
-                    fileAttachment.setFileSize(headObjectResponse.contentLength());
-
-                    String resolvedMimeType = (mimeType == null || mimeType.trim().isEmpty())
-                            ? headObjectResponse.contentType()
-                            : mimeType;
-                    fileAttachment.setMimeType(resolvedMimeType);
-                    fileAttachment.setPriorVersions(new ArrayList<>());
-
-                    fileAttachment.setVersion(version);
-                    fileAttachment.setUploadedDateTime(uploadedDateTime);
-                    if (isNull(uploadedByUser)) {
-                        return Single.error(new BadRequestException("uploadedByUser cannot be null"));
-                    }
-                    fileAttachment.setUploadedByUser(uploadedByUser);
-                    fileAttachment.setPriorVersions(new ArrayList<>());
-
-                    return Single.just(S3Utils.getStringifiedJson(fileAttachment));
-                });
     }
 }

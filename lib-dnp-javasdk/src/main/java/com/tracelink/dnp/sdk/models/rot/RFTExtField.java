@@ -43,6 +43,10 @@ public class RFTExtField extends Field {
                 field.setTlFieldRules(mapper.treeToValue(node.get("tl_fieldRules"), FieldRule.class));
             }
 
+            if (node.has("tl_isSystemField")) {
+                field.setTlIsSystemField(mapper.treeToValue(node.get("tl_isSystemField"), Boolean.class));
+            }
+
             Map<String, RFTExtField> groupFields = new HashMap<>();
             Iterator<Map.Entry<String, JsonNode>> fields = node.fields();
             while (fields.hasNext()) {

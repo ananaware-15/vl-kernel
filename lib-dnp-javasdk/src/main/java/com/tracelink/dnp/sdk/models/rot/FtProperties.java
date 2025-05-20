@@ -1,6 +1,14 @@
 package com.tracelink.dnp.sdk.models.rot;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.DeserializationContext;
+import com.fasterxml.jackson.databind.JsonDeserializer;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+
+import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 public class FtProperties {
@@ -56,6 +64,7 @@ public class FtProperties {
     private String defaultValue;
 
     @JsonProperty("defaultSelection")
+    //@JsonDeserialize(using = DefaultSelectionDeserializer.class)
     private String defaultSelection;
 
     @JsonProperty("cloneAction")
@@ -211,5 +220,23 @@ public class FtProperties {
 
     public void setCloneAction(String cloneAction) {
         this.cloneAction = cloneAction;
+    }
+
+    static class DefaultSelectionDeserializer extends JsonDeserializer<List<String>> {
+        @Override
+        public List<String> deserialize(JsonParser jp, DeserializationContext ctxt) throws IOException {
+            JsonNode node = jp.getCodec().readTree(jp);
+            List<String> result = new ArrayList<>();
+
+            if (node.isArray()) {
+                for (JsonNode elementNode : node) {
+                    result.add(elementNode.asText());
+                }
+            } else if (node.isTextual()) {
+                result.add(node.asText());
+            }
+
+            return result;
+        }
     }
 }

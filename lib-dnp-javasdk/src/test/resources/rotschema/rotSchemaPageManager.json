@@ -279,6 +279,78 @@
         "tl_isSystemField": true
       },
       "data": {
+        "osdRentedEquipmentsRohan": {
+            "tl_fieldType": {
+              "fieldType": "rftGroup",
+              "ftProperties": {
+                "name": "osdRentedEquipments",
+                "typeDef": "osdTestRentalEquipmentRecordTypeDefinition",
+                "displayName": "Rented Equipments",
+                "cloneAction": "CLONE"
+              }
+            },
+            "osdTestPercentRohan": {
+              "tl_fieldType": {
+                "fieldType": "rftPercent",
+                "ftProperties": {
+                  "isOverHundredAllowed": false,
+                  "isNegativeAllowed": false,
+                  "displayName": "Test percent SF not editable",
+                  "name": "osdTestPercent",
+                  "formattedFieldName": "osdTestPercentFormatted",
+                  "defaultDecimalValue": 50,
+                  "isDecimal": true,
+                  "cloneAction": "USER_INPUT"
+                }
+              }
+            },
+            "tlqeOsdTestRentalEquipmentIdRohan": {
+              "tl_fieldType": {
+                "fieldType": "rftLookupByReference",
+                "ftProperties": {
+                  "relationshipName": "osdTestRentalEquipmentRecordTypeDefinitionUsesTlqeOsdTestRentalEquipments",
+                  "displayName": "Equipment SF",
+                  "relatedBusinessObjectType": "tlqeOsdTestRentalEquipments",
+                  "name": "tlqeOsdTestRentalEquipmentId",
+                  "formattedFieldName": "tlqeOsdTestRentalEquipmentIdFormatted",
+                  "shortDisplayExpression": "{{data.osdTestName}}",
+                  "typeaheadSearchByFields": [
+                    "data.osdTestName"
+                  ],
+                  "restrictionFilterExpression": "data.osdtestEquipmentType:{{data.osdRentedEquipments.*.osdtestEquipmentType}}",
+                  "longDisplayExpression": "{{data.osdtestEquipmentType}} -{{data.osdTestName}}",
+                  "indexMap": [
+                    {
+                      "fieldName": "data.osdtestEquipmentType",
+                      "indexName": "index-lucene-osdtestEquipmentType"
+                    },
+                    {
+                      "fieldName": "data.osdTestName",
+                      "indexName": "index-lucene-osdTestName"
+                    }
+                  ],
+                  "additionalInformationFieldList": [],
+                  "cloneAction": "USER_CLONABLE"
+                }
+              }
+            },
+            "osdTestDateTimeNew1": {
+              "tl_fieldType": {
+                "fieldType": "rftDateTime",
+                "ftProperties": {
+                  "dateTimeFormat": "SHORT_FORMAT",
+                  "defaultValue": "{{NOW}}",
+                  "displayName": "Test DateTime SHORT_FORMAT SF",
+                  "timeFormat": "24_HOUR",
+                  "minSelectableDate": "{{NOW - 1 MONTHS}}",
+                  "name": "osdTestDateTimeNew1",
+                  "maxSelectableDate": "{{NOW + 2 MONTHS}}",
+                  "formattedFieldName": "osdTestDateTimeNew1Formatted",
+                  "cloneAction": "CLONE"
+                }
+              }
+            }
+        },
         "osdTestRentStartDate": {
           "tl_fieldType": {
             "fieldType": "rftDate",
@@ -286,7 +358,7 @@
               "dateFormat": "MEDIUM_FORMAT",
               "defaultValue": "{{TODAY}}",
               "displayName": "Start Date",
-              "cloneAction": "CLONE",
+              "cloneAction": "USER_INPUT",
               "minSelectableDate": "{{TODAY}}",
               "name": "osdTestRentStartDate",
               "maxSelectableDate": "{{TODAY + 2 MONTHS}}",
@@ -414,7 +486,7 @@
                 "ftProperties": {
                   "name": "osdTestSiteAddress",
                   "displayName": "Site Address",
-                  "cloneAction": "DO_NOT_CLONE"
+                  "cloneAction": "USER_INPUT"
                 }
               },
               "osdTestZipCode": {
@@ -423,7 +495,8 @@
                   "ftProperties": {
                     "displayName": "Zip Code",
                     "maxLength": 2000,
-                    "isAuthorOrConsumerInputToOperation": false
+                    "isAuthorOrConsumerInputToOperation": false,
+                    "cloneAction": "USER_INPUT"
                   }
                 }
               },
@@ -433,7 +506,8 @@
                   "ftProperties": {
                     "displayName": "Street",
                     "maxLength": 2000,
-                    "isAuthorOrConsumerInputToOperation": false
+                    "isAuthorOrConsumerInputToOperation": false,
+                    "cloneAction": "USER_INPUT"
                   }
                 }
               },
@@ -443,7 +517,8 @@
                   "ftProperties": {
                     "displayName": "City",
                     "maxLength": 2000,
-                    "isAuthorOrConsumerInputToOperation": false
+                    "isAuthorOrConsumerInputToOperation": false,
+                    "cloneAction": "USER_INPUT"
                   }
                 }
               }
@@ -482,7 +557,7 @@
               "standardPickListName": "stateSP",
               "displayName": "State SP",
               "standardPickListScope": "STANDARD",
-              "cloneAction": "CLONE"
+              "cloneAction": "USER_INPUT"
             }
           },
           "tl_fieldRules": {
@@ -526,7 +601,7 @@
               "displayName": "TextArea field unconditionally invisible",
               "maxLength": 255,
               "defaultValue": "I am invisible",
-              "cloneAction": "CLONE"
+              "cloneAction": "USER_INPUT"
             }
           },
           "tl_fieldRules": {
@@ -540,11 +615,11 @@
               "isOverHundredAllowed": false,
               "isNegativeAllowed": false,
               "displayName": "Test percent 1",
-              "cloneAction": "DO_NOT_CLONE",
               "name": "osdTestPercent01",
               "formattedFieldName": "osdTestPercent01Formatted",
               "defaultDecimalValue": 10,
-              "isDecimal": true
+              "isDecimal": true,
+              "cloneAction": "USER_INPUT"
             }
           },
           "tl_search": {
@@ -837,7 +912,7 @@
             "ftProperties": {
               "name": "osdTestUrl",
               "displayName": "Url",
-              "cloneAction": "CLONE"
+              "cloneAction": "USER_INPUT"
             }
           },
           "tl_fieldRules": {

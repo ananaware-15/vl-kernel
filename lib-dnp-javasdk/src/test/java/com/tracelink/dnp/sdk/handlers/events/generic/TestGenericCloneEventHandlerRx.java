@@ -5,6 +5,9 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonArray;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Before;
@@ -26,8 +29,10 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.powermock.api.mockito.PowerMockito.*;
@@ -90,9 +95,10 @@ public class TestGenericCloneEventHandlerRx {
                 .forEach(schemaAndSourceObject -> {
                     System.out.println("Processing schema for: " + schemaAndSourceObject.getKey());
                     GenericTLObject event = new GenericTLObject()
-                            .with("id", "sourceId");
+                            .with("id", "sourceId")
+                            .with("additionalInput", getAdditionalInput());
                     String subTypeROTSchema = ResourceUtils.loadResource(schemaAndSourceObject.getKey());
-                    var sourceObjectJson = loadJsonFromFile(schemaAndSourceObject.getValue());
+                    var sourceObjectJson = ResourceUtils.loadResource(schemaAndSourceObject.getValue());
 
                     when(redisClient.rxGetMultiHashFieldValue(anyString(), anyList(), any()))
                             .thenReturn(Single.just(Collections.singletonMap("test:foo", subTypeROTSchema)));
@@ -122,8 +128,18 @@ public class TestGenericCloneEventHandlerRx {
                 });
     }
 
-    private String loadJsonFromFile(String filePath) {
-        //Json.
-        return ResourceUtils.loadResource(filePath);
+    private String getAdditionalInput() {
+        JsonObject fieldInput = new JsonObject();
+        fieldInput.put("osdTestPercent01", "22");
+        fieldInput.put("osdTestInvisibleWithDefaultValue", "something fancy");
+        fieldInput.put("osdTestRentStartDate", "1234");
+        fieldInput.put("osdTestUrl", "something@gmail.com");
+        fieldInput.put("osdRentedEquipmentsRohan.osdTestPercentRohan", 23);
+
+        JsonArray fieldsToClone = new JsonArray().add("osdTestStateSP")
+                .add("osdRentedEquipmentsRohan.tlqeOsdTestRentalEquipmentIdRohan");
+
+
+        return Json.encode(Map.of("fieldInput", fieldInput, "fieldsToClone", fieldsToClone)).get();
     }
 }

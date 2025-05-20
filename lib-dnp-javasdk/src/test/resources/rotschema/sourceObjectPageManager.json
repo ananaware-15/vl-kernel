@@ -3,7 +3,9 @@
           "schemaId": "tlqe-page-manager-test:tlqeOsdTestActiveRentals",
           "schemaVersion": 1,
           "data": {
-
+            "osdRentedEquipmentsRohan": {
+              "tlqeOsdTestRentalEquipmentIdRohan" : "somethingRentalEquipment"
+            },
             "osdTestEmail": "123@gmail.com",
             "osdTestMultipicklist": "[\"DAILY\",\"WEEKLY\",\"MONTHLY\",\"YEARLY\",\"DECADE\",\"CENTURY\",\"LIGHTYEAR\"]",
             "osdTestPercent01": 0.55,

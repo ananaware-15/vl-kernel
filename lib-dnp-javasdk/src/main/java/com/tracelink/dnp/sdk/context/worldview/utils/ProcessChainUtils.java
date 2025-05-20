@@ -435,23 +435,26 @@ public class ProcessChainUtils {
 
                 }
 
-                dbRx.getMany(List.of(JsonUtils.toJsonString(pks)),
-                                readContextPack).map(ReadResult::documents)
-                        .doOnSuccess(entryList -> {
-                            for (ReadResultEntry readResultEntry : entryList) {
-                                Optional<String> optionalPk = readResultEntry.primaryKey();
-                                optionalPk.ifPresent(s -> {
-                                    TimedCache.put(s, readResultEntry);
-                                    mapPkToIsExists.put(s, true);
-                                });
+                if (action.equals(TLDBOperations.SAVE)) {
+                    dbRx.getMany(List.of(JsonUtils.toJsonString(pks)),
+                                    readContextPack).map(ReadResult::documents)
+                            .doOnSuccess(entryList -> {
+                                for (ReadResultEntry readResultEntry : entryList) {
+                                    Optional<String> optionalPk = readResultEntry.primaryKey();
+                                    optionalPk.ifPresent(pk -> {
+                                        TimedCache.put(pk, readResultEntry);
+                                        mapPkToIsExists.put(pk, true);
+                                    });
 
-                            }
-                        });
-                for (Map.Entry<String, Boolean> entry : mapPkToIsExists.entrySet()) {
-                    if (entry.getValue() == true) {
-                        modifiedJsonSaveUpdate.add(mapPkToRequestedDoc.get(entry.getKey()));
+                                }
+                            });
+                }
+
+                for (String pk : pks) {
+                    if (mapPkToIsExists.get(pk) == true) {
+                        modifiedJsonSaveUpdate.add(mapPkToRequestedDoc.get(pk));
                     } else {
-                        modifiedJsonSaveCreate.add(mapPkToRequestedDoc.get(entry.getKey()));
+                        modifiedJsonSaveCreate.add(mapPkToRequestedDoc.get(pk));
                     }
                 }
 

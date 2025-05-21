@@ -106,6 +106,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                                                        AdditionalInput additionalInput,
                                                        WvClientRx wvClient) {
         String id = DnpUtils.uuid();
+
         var newObj = new GenericTLObject().with("id", id)
                 .with("objectType", schemaId)
                 .with("schemaId", schemaId)
@@ -113,7 +114,10 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                 .with("data", clonedObject);
         var objToSave = EventUtils.appendSchemaVersionToEvent(newObj, schemaVersion);
 
-        Optional.ofNullable(sourceObject.getValue("subWorkflowName"))
+        Optional.ofNullable(sourceObject.getString("subType"))
+                .ifPresent(subType -> objToSave.put("subType", subType));
+
+        Optional.ofNullable(sourceObject.getString("subWorkflowName"))
                 .ifPresent(subWorkflowName -> objToSave.put("subWorkflowName", subWorkflowName));
 
         var fieldInputs = additionalInput.getFieldInput();

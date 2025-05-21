@@ -454,24 +454,20 @@ public class ProcessChainUtils {
                 }
 
                 if (action.equals(TLDBOperations.UPDATE)) {
+                    map.put(action, modifiedJson);
                     if (isUpdateFirst) {
-                        map.put(action, modifiedJson);
                         jsonMap.put(FactGenerator.Action.UPDATE, modifiedJson);
                         isUpdateFirst = false;
                     } else {
-                        map.computeIfAbsent(action, k -> new ArrayList<>())
-                                .addAll(modifiedJson);
                         jsonMap.computeIfAbsent(FactGenerator.Action.UPDATE, k -> new ArrayList<>())
                                 .addAll(modifiedJson);
                     }
                 } else if (action.equals(TLDBOperations.CREATE)) {
+                    map.put(action, modifiedJson);
                     if (isCreateFirst) {
-                        map.put(action, modifiedJson);
                         jsonMap.put(FactGenerator.Action.CREATE, modifiedJson);
                         isCreateFirst = false;
                     } else {
-                        map.computeIfAbsent(action, k -> new ArrayList<>())
-                                .addAll(modifiedJson);
                         jsonMap.computeIfAbsent(FactGenerator.Action.CREATE, k -> new ArrayList<>())
                                 .addAll(modifiedJson);
                     }

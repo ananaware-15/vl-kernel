@@ -70,7 +70,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.HashSet;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -696,7 +695,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                             }
                         }
                         updatedTldbWriteBatch.save(modifiedSaveUpdateJsons, newWriteOptions);
-                        updatedTldbWriteBatch.saveCreate(modifiedSaveCreateJsons,newWriteOptions);
+                        updatedTldbWriteBatch.saveCreate(modifiedSaveCreateJsons, newWriteOptions);
                     }
                     if (tldbWriteBatch.getJsonMap().containsKey(FactGenerator.Action.DELETE)
                             && !tldbWriteBatch.getJsonMap().get(FactGenerator.Action.DELETE).isEmpty()) {

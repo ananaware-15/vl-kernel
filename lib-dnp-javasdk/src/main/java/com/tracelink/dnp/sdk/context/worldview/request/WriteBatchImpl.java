@@ -154,7 +154,7 @@ public class WriteBatchImpl implements WriteBatch {
      * @param writeOptions - write Options
      * @return Try WriteBatch - returns writeBatch
      */
-    public Try<WriteBatch> saveCreate(List<String> list,WriteOptions writeOptions) {
+    public Try<WriteBatch> saveCreate(List<String> list, WriteOptions writeOptions) {
         addToBatchJsonMap(FactGenerator.Action.CREATE, list);
         addToBatchTLDBOperationsJsonMap(TLDBOperations.SAVE, list);
         return batch.save(list, toTLDBWriteOptions(writeOptions))

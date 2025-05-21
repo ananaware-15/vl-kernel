@@ -154,13 +154,13 @@ public abstract class TLDBClientBase {
                 });
     }
 
-    protected Single<Map<FactGenerator.Action, List<String>>> getDataMapWithActionType(List<String> jsons1,
-                                                                                       List<String> jsons2) {
+    protected Single<Map<FactGenerator.Action, List<String>>> getDataMapWithActionType(List<String> updateDocJsons,
+                                                                                       List<String> createDocJsons) {
         Map<FactGenerator.Action, List<String>> dataMap = new HashedMap<>();
         return Single.just(dataMap)
                 .map(m -> {
-                    m.put(FactGenerator.Action.UPDATE, jsons1);
-                    m.put(FactGenerator.Action.CREATE, jsons2);
+                    m.put(FactGenerator.Action.UPDATE, updateDocJsons);
+                    m.put(FactGenerator.Action.CREATE, createDocJsons);
                     return dataMap;
                 });
     }

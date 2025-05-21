@@ -753,6 +753,7 @@
               "cloneAction": "CLONE",
               "name": "osdTestMultipicklist",
               "isIconDefinitionAllowed": true,
+              "defaultSelection": ["DAILY", "MONTHLY"],
               "itemList": [
                 {
                   "itemIcon": "hugeicons:task-daily-01",

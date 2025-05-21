@@ -64,7 +64,7 @@ public class FtProperties {
     private String defaultValue;
 
     @JsonProperty("defaultSelection")
-    //@JsonDeserialize(using = DefaultSelectionDeserializer.class)
+    @JsonDeserialize(using = DefaultSelectionDeserializer.class)
     private String defaultSelection;
 
     @JsonProperty("cloneAction")
@@ -222,9 +222,9 @@ public class FtProperties {
         this.cloneAction = cloneAction;
     }
 
-    static class DefaultSelectionDeserializer extends JsonDeserializer<List<String>> {
+    static class DefaultSelectionDeserializer extends JsonDeserializer<String> {
         @Override
-        public List<String> deserialize(JsonParser jp, DeserializationContext ctxt) throws IOException {
+        public String deserialize(JsonParser jp, DeserializationContext ctxt) throws IOException {
             JsonNode node = jp.getCodec().readTree(jp);
             List<String> result = new ArrayList<>();
 
@@ -236,7 +236,7 @@ public class FtProperties {
                 result.add(node.asText());
             }
 
-            return result;
+            return result.toString();
         }
     }
 }

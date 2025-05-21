@@ -150,7 +150,8 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                 var localFieldInput = Optional.ofNullable(fieldInput)
                         .map(input -> input.getJsonObject(fieldName))
                         .orElse(new JsonObject());
-                copyUserInputToTargetObject(context, childFieldName, childFieldSchema, localFieldInput, localClonedObject);
+                copyUserInputToTargetObject(context, childFieldName,
+                        childFieldSchema, localFieldInput, localClonedObject);
             });
         } else if (StringUtils.equals(fieldType, "rftCollection")) {
             context.log().info("rftCollection for copy user_input: {}", fieldName);
@@ -185,7 +186,8 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                         .ifPresent(grp -> targetCloneObject.put(fieldName, grp));
                 break;
             case "rftCollection":
-                // TODO disabling user_ for collections as we cant correlate the index in list
+                // TODO Open question for collections user_clonable in HLD.
+                //  Need to implement after the resolution.
                 Object currentSourceObj = parentSourceObj.getValue(fieldName);
                 cloneCollection(context, cloneAction, fieldSchema, fieldsToClone, (JsonArray) currentSourceObj)
                         .ifPresent(collection -> targetCloneObject.put(fieldName, collection));
@@ -210,6 +212,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                 }
                 break;
             case "USER_INPUT":
+                // This is handled post cloning operation.
                 break;
             case "USER_CLONABLE":
                 if (Objects.nonNull(fieldsToClone) && fieldsToClone.containsKey(fieldName)) {
@@ -320,7 +323,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         // TODO currentBaseState & currentSubState -> use default start state if not provided in user input
 
         String additionalInputStr = (String) event.get("additionalInput");
-        if (StringUtils.isNotBlank(additionalInputStr)) {
+        if (StringUtils.isNotEmpty(additionalInputStr)) {
             return JsonObject.fromJson(additionalInputStr)
                     .map(additionalInput -> {
                         // Parse fieldInput
@@ -341,7 +344,8 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                         var clonableFields = convertDotNotationToJson(clonableDotNotatedFields);
 
                         return new AdditionalInput(fieldInput, clonableFields);
-                    }).orElse(new AdditionalInput(new JsonObject(), new JsonObject()));
+                    })
+                    .orElse(new AdditionalInput(new JsonObject(), new JsonObject()));
         }
         return new AdditionalInput(new JsonObject(), new JsonObject());
     }

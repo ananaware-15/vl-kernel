@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.models.rot.ROTFields;
 import com.tracelink.dnp.sdk.models.rot.RFTExtField;
 import com.tracelink.dnp.sdk.models.rot.ROTSchema;
 
+import javax.swing.text.html.Option;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -70,13 +71,15 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                                             .map(schema -> Pair.of(sourceObj, schema)));
                         }));
 
+        AdditionalInput additionalInput = parseAdditionalInput(event);
+
         return pairSourceObjAndSchema
-                .flatMap(pair -> {
-                    AdditionalInput additionalInput = parseAdditionalInput(event);
-                    return cloneObject(context, pair.getKey(), pair.getValue(), additionalInput)
-                            .toSingle();
-                })
-                .flatMap(clonedObject -> createClonedObject(clonedObject, wvClient))
+                .flatMap(pair ->
+                        cloneObject(context, pair.getKey(), pair.getValue(), additionalInput)
+                                .map(clonedObj -> Pair.of(pair.getKey(), clonedObj))
+                                .toSingle()
+                )
+                .flatMap(pair -> createClonedObject(pair.getKey(), pair.getValue(), additionalInput, wvClient))
                 .doOnError(ex -> logError(context, ex));
     }
 
@@ -98,7 +101,10 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
     }
 
 
-    private Single<GenericTLObject> createClonedObject(GenericTLObject clonedObject, WvClientRx wvClient) {
+    private Single<GenericTLObject> createClonedObject(JsonObject sourceObject,
+                                                       GenericTLObject clonedObject,
+                                                       AdditionalInput additionalInput,
+                                                       WvClientRx wvClient) {
         String id = DnpUtils.uuid();
         var newObj = new GenericTLObject().with("id", id)
                 .with("objectType", schemaId)
@@ -106,6 +112,17 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                 .with("schemaVersion", schemaVersion)
                 .with("data", clonedObject);
         var objToSave =  EventUtils.appendSchemaVersionToEvent(newObj, schemaVersion);
+
+        Optional.ofNullable(sourceObject.getValue("subWorkflowName"))
+                .ifPresent(subWorkflowName -> clonedObject.put("subWorkflowName", subWorkflowName));
+
+        var fieldInputs = additionalInput.getFieldInput();
+        Optional.ofNullable(fieldInputs.getString("currentBaseState"))
+                .ifPresent(currentBaseState -> clonedObject.put("currentBaseState", currentBaseState));
+
+        Optional.ofNullable(fieldInputs.getString("currentSubState"))
+                .ifPresent(currentSubState -> clonedObject.put("currentSubState", currentSubState));
+
         return Json.encode(objToSave)
                 .toSingle()
                 .flatMap(objString -> wvClient.create(id, objString))
@@ -115,6 +132,15 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
     private Try<GenericTLObject> cloneObject(
             DnpContextRx context, JsonObject sourceObject,
             ROTSchemaWrapper rotSchemaWrapper, AdditionalInput additionalInput) {
+
+        var fieldsToClone = additionalInput.getFieldsToClone().containsKey("data")
+                ? additionalInput.getFieldsToClone().getJsonObject("data")
+                : additionalInput.getFieldsToClone();
+
+        var fieldInputs = additionalInput.getFieldInput().containsKey("data")
+                ? additionalInput.getFieldInput().getJsonObject("data")
+                : additionalInput.getFieldInput();
+
         ROTSchema rotSchema = rotSchemaWrapper.getSchema();
         if (sourceObject.containsKey("data")) {
             var sourceData = sourceObject.getJsonObject("data");
@@ -123,9 +149,9 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
             schemaFields.getData()
                     .forEach((fieldName, fieldSchema) -> {
                         cloneForFieldType(context, sourceData, fieldName,
-                                fieldSchema, additionalInput.getFieldsToClone(), clonedObject);
+                                fieldSchema, fieldsToClone, clonedObject);
                         copyUserInputToTargetObject(context, fieldName,
-                                fieldSchema, additionalInput.getFieldInput(), clonedObject);
+                                fieldSchema, fieldInputs, clonedObject);
                     });
 
             return Json.convertValue(clonedObject, GenericTLObject.class);
@@ -140,6 +166,8 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         var fieldMeta = fieldSchema.getTlFieldType();
         var fieldType = fieldMeta.getFieldType();
         var cloneAction = fieldMeta.getFtProperties().getCloneAction();
+
+        // TODO even if group is set to be NOT cloned, if child fields are set & passed in USER_INPUT, we are storing it
         if (StringUtils.equals(fieldType, "rftGroup")) {
             var localClonedObject = Try.ofNullable(clonedObject.getJsonObject(fieldName))
                     .orElse(new JsonObject());

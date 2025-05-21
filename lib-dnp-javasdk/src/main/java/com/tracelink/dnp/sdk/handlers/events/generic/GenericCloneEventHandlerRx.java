@@ -111,17 +111,17 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                 .with("schemaId", schemaId)
                 .with("schemaVersion", schemaVersion)
                 .with("data", clonedObject);
-        var objToSave =  EventUtils.appendSchemaVersionToEvent(newObj, schemaVersion);
+        var objToSave = EventUtils.appendSchemaVersionToEvent(newObj, schemaVersion);
 
         Optional.ofNullable(sourceObject.getValue("subWorkflowName"))
-                .ifPresent(subWorkflowName -> clonedObject.put("subWorkflowName", subWorkflowName));
+                .ifPresent(subWorkflowName -> objToSave.put("subWorkflowName", subWorkflowName));
 
         var fieldInputs = additionalInput.getFieldInput();
         Optional.ofNullable(fieldInputs.getString("currentBaseState"))
-                .ifPresent(currentBaseState -> clonedObject.put("currentBaseState", currentBaseState));
+                .ifPresent(currentBaseState -> objToSave.put("currentBaseState", currentBaseState));
 
         Optional.ofNullable(fieldInputs.getString("currentSubState"))
-                .ifPresent(currentSubState -> clonedObject.put("currentSubState", currentSubState));
+                .ifPresent(currentSubState -> objToSave.put("currentSubState", currentSubState));
 
         return Json.encode(objToSave)
                 .toSingle()

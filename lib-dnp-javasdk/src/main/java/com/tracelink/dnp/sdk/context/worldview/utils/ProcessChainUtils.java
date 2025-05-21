@@ -13,7 +13,7 @@ import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBOperations;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.TimedCache;
+import com.tracelink.dnp.sdk.context.worldview.rx.ReadResultEntryCache;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.Guid;
@@ -437,7 +437,7 @@ public class ProcessChainUtils {
                                 for (ReadResultEntry readResultEntry : entryList) {
                                     Optional<String> optionalPk = readResultEntry.primaryKey();
                                     optionalPk.ifPresent(pk -> {
-                                        TimedCache.put(pk, readResultEntry);
+                                        ReadResultEntryCache.put(pk, readResultEntry);
                                         mapPkToIsExists.put(pk, true);
                                     });
 

@@ -7,7 +7,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import java.util.concurrent.TimeUnit;
 
 
-public class TimedCache {
+public class ReadResultEntryCache {
 
     // Guava cache with 30-second expiration policy after write
     private static final Cache<String, ReadResultEntry> CACHE = CacheBuilder.newBuilder()

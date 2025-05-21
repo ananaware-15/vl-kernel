@@ -307,7 +307,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                             for (ReadResultEntry readResultEntry : entryList) {
                                 Optional<String> optionalPk = readResultEntry.primaryKey();
                                 if (optionalPk.isPresent()) {
-                                    TimedCache.put(pk, readResultEntry);
+                                    ReadResultEntryCache.put(pk, readResultEntry);
                                     action.set(FactGenerator.Action.UPDATE);
                                 }
                             }
@@ -548,7 +548,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         for (ReadResultEntry readResultEntry : entryList) {
                             Optional<String> optionalPk = readResultEntry.primaryKey();
                             optionalPk.ifPresent(s -> {
-                                TimedCache.put(s, readResultEntry);
+                                ReadResultEntryCache.put(s, readResultEntry);
                                 mapPkToIsExists.put(s, true);
                             });
 
@@ -688,7 +688,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                             .get(com.tracelink.wv.utils.common.util.json.JsonAttributes.SCHEMA_ID));
                             String id = JsonUtils.toJsonString(idNode);
                             String pk = schemaId + "#" + id;
-                            if (TimedCache.contains(pk)) {
+                            if (ReadResultEntryCache.contains(pk)) {
                                 modifiedSaveUpdateJsons.add(JsonUtils.toJsonString(jsonNode));
                             } else {
                                 modifiedSaveCreateJsons.add(JsonUtils.toJsonString(jsonNode));

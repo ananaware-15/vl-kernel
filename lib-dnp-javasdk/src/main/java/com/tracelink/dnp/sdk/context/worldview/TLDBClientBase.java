@@ -19,7 +19,7 @@ import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.pojos.networkadministration.gettracelinkidbycompanyresponsev1.NetworkAdministrationGetTracelinkIdByCompanyResponseV1;
 import com.tracelink.dnp.pojos.networkadministration.gettracelinkidbycompanyv1.NetworkAdministrationGetTracelinkIdByCompanyV1;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.rx.TimedCache;
+import com.tracelink.dnp.sdk.context.worldview.rx.ReadResultEntryCache;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -419,10 +419,10 @@ public abstract class TLDBClientBase {
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_STORED_DATA_FROM_DB_TIME)
                 .record(() -> {
                     List<String> primaryKeysToSearch = primaryKeyMap.keySet().stream()
-                            .filter(key -> TimedCache.getIfPresent(key) == null)
+                            .filter(key -> ReadResultEntryCache.getIfPresent(key) == null)
                             .collect(Collectors.toList());
                     primaryKeyMap.keySet().forEach(key -> {
-                        ReadResultEntry readResultEntry = TimedCache.getIfPresent(key);
+                        ReadResultEntry readResultEntry = ReadResultEntryCache.getIfPresent(key);
                         if (readResultEntry != null) {
                             try {
                                 updateMaps(contextLogger,
@@ -435,7 +435,7 @@ public abstract class TLDBClientBase {
                             }
                         }
                     });
-                    TimedCache.clear();
+                    ReadResultEntryCache.clear();
                     // only when there are update and delete requests, need to get data from TLDB
                     if (primaryKeysToSearch.size() != 0) {
                         return dbRx.getMany(primaryKeysToSearch, readContextPack)

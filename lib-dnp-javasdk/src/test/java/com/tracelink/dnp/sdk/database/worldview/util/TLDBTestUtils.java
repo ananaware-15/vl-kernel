@@ -312,7 +312,6 @@ public class TLDBTestUtils {
         return "{\n"
                 + "\t\"id\": \"123\",\n"
                 + "\t\"dataVersion\": 1,\n"
-                + "\t\"schemaVersion\": 1,\n"
                 + "\t\"contextualOwnerId\": \"mockContextualOwnerId\",\n"
                 + "\t\"objectType\": \"owner:type:v1\",\n"
                 + "\t\"schemaId\": \"owner:type:v1\",\n"

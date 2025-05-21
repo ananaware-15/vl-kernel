@@ -227,6 +227,11 @@ public class TLDBClientRxNegativeTest {
                 .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
                         any(TLDBDelegator.class), anyMap(), anyMap());
 
+        doReturn(Single.just(new PipelineRequestContextPack()))
+                .when(clientRx)
+                .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
+                        any(TLDBDelegator.class), anyMap(), anyMap(), any());
+
         doReturn(headers).when(dnpContext).headers();
         doReturn(eventHeaders).when(headers).event();
         doReturn("mockContextualOwnerId").when(eventHeaders).contextualOwner();

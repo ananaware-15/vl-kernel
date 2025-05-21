@@ -369,11 +369,13 @@ public class ProcessChainUtils {
      * @param contextLogger - logger
      * @param dbRx - TLDBDelegator to interact with db
      * @param readContextPack - readContext
-     *@return WriteBatchImpl
+     * @param readResultEntryCache - cache stores pk to readResultEntry
+     * @return WriteBatchImpl
      */
     public static WriteBatchImpl injectIdAndOwnerIdToBatch(WriteBatch batch, String ownerId,
                                                            ContextLogger contextLogger, TLDBDelegator dbRx,
-                                                           TLDBDelegator.ReadContextPack readContextPack) {
+                                                           TLDBDelegator.ReadContextPack readContextPack,
+                                                           ReadResultEntryCache readResultEntryCache) {
         return Try.of(() -> {
             WriteBatchImpl tldbWriteBatch = (WriteBatchImpl) batch;
             Map<TLDBOperations, List<String>> map = tldbWriteBatch.getTLDBOperationsJsonMap();
@@ -399,7 +401,6 @@ public class ProcessChainUtils {
                     } else {
                         objectNode.remove(JsonAttributes.OWNER_ID);
                     }
-
                     if (objectNode.has(JsonAttributes.WORKFLOW_SUB_STATE)
                             && StringUtils.isEmpty(objectNode.get(JsonAttributes.WORKFLOW_SUB_STATE).textValue())) {
                         objectNode.remove(JsonAttributes.WORKFLOW_SUB_STATE);
@@ -428,7 +429,6 @@ public class ProcessChainUtils {
                         objectNode.put(JsonAttributes.ID, id);
                         modifiedJson.add(JsonUtils.toJsonString(objectNode));
                     }
-
                 }
                 if (action.equals(TLDBOperations.SAVE)) {
                     dbRx.getMany(List.of(JsonUtils.toJsonString(pks)),
@@ -437,7 +437,7 @@ public class ProcessChainUtils {
                                 for (ReadResultEntry readResultEntry : entryList) {
                                     Optional<String> optionalPk = readResultEntry.primaryKey();
                                     optionalPk.ifPresent(pk -> {
-                                        ReadResultEntryCache.put(pk, readResultEntry);
+                                        readResultEntryCache.put(pk, readResultEntry);
                                         mapPkToIsExists.put(pk, true);
                                     });
 
@@ -458,7 +458,6 @@ public class ProcessChainUtils {
                         map.put(action, modifiedJson);
                         jsonMap.put(FactGenerator.Action.UPDATE, modifiedJson);
                         isUpdateFirst = false;
-
                     } else {
                         map.computeIfAbsent(action, k -> new ArrayList<>())
                                 .addAll(modifiedJson);
@@ -482,7 +481,6 @@ public class ProcessChainUtils {
                     combinedJsons.addAll(modifiedJsonSaveUpdate);
                     map.put(action, combinedJsons);
                     if (isCreateFirst) {
-
                         jsonMap.put(FactGenerator.Action.CREATE, modifiedJsonSaveCreate);
                         isCreateFirst = false;
                     } else {
@@ -492,7 +490,6 @@ public class ProcessChainUtils {
                     if (isUpdateFirst) {
                         jsonMap.put(FactGenerator.Action.UPDATE, modifiedJsonSaveUpdate);
                         isUpdateFirst = false;
-
                     } else {
                         jsonMap.computeIfAbsent(FactGenerator.Action.UPDATE, k -> new ArrayList<>())
                                 .addAll(modifiedJsonSaveUpdate);

@@ -194,7 +194,53 @@ public abstract class TLDBClientBase {
                         dataMap.getOrDefault(FactGenerator.Action.CREATE, null),
                         primaryKeyContextualOwnerIdMap, packContext))
                 .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx,
-                        primaryKeyContextualOwnerIdMap, idToOperationMap))
+                        primaryKeyContextualOwnerIdMap, idToOperationMap, null))
+                .flatMap(ctx -> dbRx.validateSubTypeField(ctx, contextMap, contextLogger))
+                .flatMap(ctx -> getAndProcessCustomizationAndROT(packContext.getSolutionId(), contextMap, packContext,
+                        ctx, dbRx))
+                .flatMap(ctx -> handleCustomizationThroughProcessorChain(contextLogger, ctx))
+                .flatMap(this::publishFactMessage)
+                .map(ctx -> {
+                    markPassToMetric(dataMap);
+                    return ctx;
+                })
+                .onErrorResumeNext(e -> {
+                    markFailureToMetric(dataMap);
+                    return TLDBDelegator.toSingleDnpException(e);
+                });
+    }
+
+    /**
+     * Rx implementation
+     * This function will do the following:
+     * 1. prepare PipelineRequestContext based on each request data
+     * 2. get saved data from TLDB and set to PipelineRequestContext if needed
+     * 3. get customization from Redis and set to PipelineRequestContext
+     * 4. use PipelineRequestContext to do business rule validation and fact message generation
+     * through writeRequestProcessorChain
+     * 5. publish fact message
+     * 6. mark metrics
+     *
+     * @param dataMap     - data map with Action type as key, and list of json data as value
+     * @param packContext - WriteContextPack
+     * @param dbRx        - TLDBDelegator
+     * @param readResultEntryCache - cache stores pk to readResultEntry
+     * @return - pipelineRequestContextPack
+     */
+    protected Single<PipelineRequestContextPack> requestProcessorChain(
+            Map<FactGenerator.Action, List<String>> dataMap, TLDBDelegator.WriteContextPack packContext,
+            TLDBDelegator dbRx, Map<String, String> primaryKeyContextualOwnerIdMap,
+            Map<String, String> idToOperationMap, ReadResultEntryCache readResultEntryCache) {
+        Map<String, List<PipelineRequestContext>> contextMap = new HashedMap<>();
+        Map<String, PipelineRequestContext> primaryKeyMap = new HashedMap<>();
+        ContextLogger contextLogger = packContext.getContextLogger();
+
+        return prepareToGetCustomization(dataMap, contextMap, primaryKeyMap, packContext)
+                .flatMap(ctx -> contextualOwnerIdForCreateActions(ctx,
+                        dataMap.getOrDefault(FactGenerator.Action.CREATE, null),
+                        primaryKeyContextualOwnerIdMap, packContext))
+                .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx,
+                        primaryKeyContextualOwnerIdMap, idToOperationMap, readResultEntryCache))
                 .flatMap(ctx -> dbRx.validateSubTypeField(ctx, contextMap, contextLogger))
                 .flatMap(ctx -> getAndProcessCustomizationAndROT(packContext.getSolutionId(), contextMap, packContext,
                         ctx, dbRx))
@@ -411,33 +457,36 @@ public abstract class TLDBClientBase {
             PipelineRequestContextPack pipelineRequestContextPack,
             TLDBDelegator dbRx,
             Map<String, String> primaryKeyContextualOwnerIdMap,
-            Map<String, String> idToOperationMap) {
+            Map<String, String> idToOperationMap, ReadResultEntryCache readResultEntryCache) {
 
         TLDBDelegator.ReadContextPack readContextPack = genNewReadContextPack();
         contextLogger.debug("TLDBDelegator getStoredDataProcessor: there are {} keys to find from TLDB.",
                 primaryKeyMap.size());
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_STORED_DATA_FROM_DB_TIME)
                 .record(() -> {
-                    List<String> primaryKeysToSearch = primaryKeyMap.keySet().stream()
-                            .filter(key -> ReadResultEntryCache.getIfPresent(key) == null)
-                            .collect(Collectors.toList());
-                    primaryKeyMap.keySet().forEach(key -> {
-                        ReadResultEntry readResultEntry = ReadResultEntryCache.getIfPresent(key);
-                        if (readResultEntry != null) {
-                            try {
-                                updateMaps(contextLogger,
-                                        readResultEntry,
-                                        primaryKeyMap,
-                                        idToOperationMap,
-                                        primaryKeyContextualOwnerIdMap);
-                            } catch (Exception e) {
-                                throw new RuntimeException(e);
+                    List<String> primaryKeysToSearch = new ArrayList<>(primaryKeyMap.keySet());
+                    if (readResultEntryCache != null) {
+                        primaryKeysToSearch = primaryKeyMap.keySet().stream()
+                                .filter(key -> readResultEntryCache.get(key) == null)
+                                .collect(Collectors.toList());
+                        primaryKeyMap.keySet().forEach(key -> {
+                            ReadResultEntry readResultEntry = readResultEntryCache.get(key);
+                            if (readResultEntry != null) {
+                                try {
+                                    updateMaps(contextLogger,
+                                            readResultEntry,
+                                            primaryKeyMap,
+                                            idToOperationMap,
+                                            primaryKeyContextualOwnerIdMap);
+                                } catch (Exception e) {
+                                    throw new RuntimeException(e);
+                                }
                             }
-                        }
-                    });
-                    ReadResultEntryCache.clear();
+                        });
+                    }
+
                     // only when there are update and delete requests, need to get data from TLDB
-                    if (primaryKeysToSearch.size() != 0) {
+                    if (!primaryKeysToSearch.isEmpty()) {
                         return dbRx.getMany(primaryKeysToSearch, readContextPack)
                                 .map(ReadResult::documents)
                                 .flatMap(entryList -> {

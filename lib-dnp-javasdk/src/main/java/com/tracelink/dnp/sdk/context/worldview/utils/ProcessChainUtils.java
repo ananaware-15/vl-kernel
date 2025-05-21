@@ -423,10 +423,11 @@ public class ProcessChainUtils {
                                 pks.add(pk);
                             }
                         }
-
                     } else if (idNode == null) {
                         String id = Guid.type1();
                         objectNode.put(JsonAttributes.ID, id);
+                        modifiedJson.add(JsonUtils.toJsonString(objectNode));
+                    } else {
                         modifiedJson.add(JsonUtils.toJsonString(objectNode));
                     }
                 }
@@ -440,7 +441,6 @@ public class ProcessChainUtils {
                                         readResultEntryCache.put(pk, readResultEntry);
                                         mapPkToIsExists.put(pk, true);
                                     });
-
                                 }
                             });
                 }

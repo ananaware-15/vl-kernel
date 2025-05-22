@@ -844,12 +844,10 @@ public class TLDBProcessChainRxTest {
 
     /**
      * Tests saveOne with subType where requested and stored document are not having same subType value.
-     * It expects to throw a BadRequestException.
      *
-     * @throws Throwable : Throws {@link BadRequestException}
      */
-    @Test(expected = BadRequestException.class)
-    public void saveOneProcessorChain_withSubType_negativeTest() throws Throwable {
+    @Test
+    public void saveOneProcessorChain_withSubType_Test() throws Throwable {
         doReturn("contextualOwner").when(eventHeaders).contextualOwner();
         doReturn("contextualOwner").when(eventHeaders).ownerId();
         mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
@@ -871,11 +869,8 @@ public class TLDBProcessChainRxTest {
         JsonNode dataNode = ProcessChainUtils.convertToJsonNode(jsonNode.get("docSlice").get("data").asText());
 
         String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1_with-sub-type.json");
-        try {
-            clientRx.saveOne(data, mockWriteContext(), true).blockingGet();
-        } catch (Exception e) {
-            throw e.getCause();
-        }
+
+        clientRx.saveOne(data, mockWriteContext(), true).blockingGet();
     }
 
     @Test

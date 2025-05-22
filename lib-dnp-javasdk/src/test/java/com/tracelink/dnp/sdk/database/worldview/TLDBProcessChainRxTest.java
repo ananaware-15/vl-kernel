@@ -1032,7 +1032,6 @@ public class TLDBProcessChainRxTest {
 
         List<PipelineRequestContext> pipelineRequestContextList = contextPack.get().getPipelineRequestContextList();
         assertEquals(3, pipelineRequestContextList.size());
-
         for (PipelineRequestContext pipelineRequestContext : pipelineRequestContextList) {
             if (pipelineRequestContext.getAction().equals(FactGenerator.Action.UPDATE)) {
                 assertEquals(businessRuleValidatorManager, pipelineRequestContext.getRuleValidatorManager());

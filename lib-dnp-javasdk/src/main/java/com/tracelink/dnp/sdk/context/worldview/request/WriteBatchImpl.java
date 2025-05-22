@@ -27,7 +27,7 @@ public class WriteBatchImpl implements WriteBatch {
     private static final TLDBWriteOptions DEFAULT_WV_OPTION = new TLDBWriteOptions();
     private Map<String, TLDBWriteOptions> deleteMap;
     private Map<FactGenerator.Action, List<String>> jsonMap;
-    private Map<TLDBOperations,List<String>> tldbOperationsJsonMap;
+    private Map<TLDBOperations, List<String>> tldbOperationsJsonMap;
     private TLDBWriteBatch batch;
     private ContextLogger contextLogger ;
 

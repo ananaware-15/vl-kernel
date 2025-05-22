@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
+import com.tracelink.dnp.api.context.worldview.tldb.request.WriteOptions;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.messages.MPFVersion;
@@ -16,6 +17,8 @@ import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ReadResultEntryCache;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.client.api.TLDBWriteOptions;
+import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
 import com.tracelink.wv.utils.common.util.Guid;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
@@ -28,7 +31,6 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Optional;
 
@@ -351,145 +353,6 @@ public class ProcessChainUtils {
                     jsonMap.put(FactGenerator.Action.UPDATE, modifiedJson);
                 } else if (action.equals(TLDBOperations.CREATE)) {
                     jsonMap.put(FactGenerator.Action.CREATE, modifiedJson);
-                }
-            }
-            return tldbWriteBatch;
-        }).getOrElseGet(e -> {
-            // exception will be trigger in rx chain
-            contextLogger.error("TLDBClientRxImpl: injectId and ownerId failed.", e);
-            return null;
-        });
-    }
-
-    /**
-     * inject id and ownerId to write batch
-     * removes sub state is empty string
-     * @param batch - write batch
-     * @param ownerId - ownerId from request
-     * @param contextLogger - logger
-     * @param dbRx - TLDBDelegator to interact with db
-     * @param readContextPack - readContext
-     * @param readResultEntryCache - cache stores pk to readResultEntry
-     * @return WriteBatchImpl
-     */
-    public static WriteBatchImpl injectIdAndOwnerIdToBatch(WriteBatch batch, String ownerId,
-                                                           ContextLogger contextLogger, TLDBDelegator dbRx,
-                                                           TLDBDelegator.ReadContextPack readContextPack,
-                                                           ReadResultEntryCache readResultEntryCache) {
-        return Try.of(() -> {
-            WriteBatchImpl tldbWriteBatch = (WriteBatchImpl) batch;
-            Map<TLDBOperations, List<String>> map = tldbWriteBatch.getTLDBOperationsJsonMap();
-            Map<FactGenerator.Action, List<String>> jsonMap = tldbWriteBatch.getJsonMap();
-            boolean isCreateFirst = true;
-            boolean isUpdateFirst = true;
-            List<String> pks = new ArrayList<>();
-            Map<String, String> mapPkToRequestedDoc = new HashMap<>();
-            Map<String, Boolean> mapPkToIsExists = new HashMap<>();
-            for (TLDBOperations action : map.keySet()) {
-                if (action.equals(TLDBOperations.DELETE)) {
-                    continue;
-                }
-                List<String> jsons = map.get(action);
-                List<JsonNode> jsonNodes = convertToJsonNode(jsons);
-                List<String> modifiedJson = new ArrayList<>();
-                List<String> modifiedJsonSaveUpdate = Collections.synchronizedList(new ArrayList<>());
-                List<String> modifiedJsonSaveCreate = Collections.synchronizedList(new ArrayList<>());
-                for (JsonNode jsonNode : jsonNodes) {
-                    ObjectNode objectNode = (ObjectNode) jsonNode;
-                    if (ownerId != null) {
-                        objectNode.put(JsonAttributes.OWNER_ID, ownerId);
-                    } else {
-                        objectNode.remove(JsonAttributes.OWNER_ID);
-                    }
-                    if (objectNode.has(JsonAttributes.WORKFLOW_SUB_STATE)
-                            && StringUtils.isEmpty(objectNode.get(JsonAttributes.WORKFLOW_SUB_STATE).textValue())) {
-                        objectNode.remove(JsonAttributes.WORKFLOW_SUB_STATE);
-                    }
-
-                    JsonNode idNode = jsonNode.get(JsonAttributes.ID);
-                    if (action == TLDBOperations.SAVE) {
-                        if (idNode == null) {
-                            String id = Guid.type1();
-                            objectNode.put(JsonAttributes.ID, id);
-                            modifiedJsonSaveCreate.add(JsonUtils.toJsonString(objectNode));
-                        } else {
-                            String schemaId = jsonNode
-                                    .get(com.tracelink.wv.utils.common.util.json.JsonAttributes.SCHEMA_ID).asText();
-                            String id = idNode.asText();
-                            if (id != null) {
-                                String pk = schemaId + "#" + id;
-                                mapPkToRequestedDoc.put(pk, JsonUtils.toJsonString(objectNode));
-                                mapPkToIsExists.put(pk, false);
-                                pks.add(pk);
-                            }
-                        }
-                    } else if (idNode == null) {
-                        String id = Guid.type1();
-                        objectNode.put(JsonAttributes.ID, id);
-                        modifiedJson.add(JsonUtils.toJsonString(objectNode));
-                    } else {
-                        modifiedJson.add(JsonUtils.toJsonString(objectNode));
-                    }
-                }
-                if (action.equals(TLDBOperations.SAVE)) {
-                    dbRx.getMany(List.of(JsonUtils.toJsonString(pks)),
-                                    readContextPack).map(ReadResult::documents)
-                            .doOnSuccess(entryList -> {
-                                for (ReadResultEntry readResultEntry : entryList) {
-                                    Optional<String> optionalPk = readResultEntry.primaryKey();
-                                    optionalPk.ifPresent(pk -> {
-                                        readResultEntryCache.put(pk, readResultEntry);
-                                        mapPkToIsExists.put(pk, true);
-                                    });
-                                }
-                            });
-                }
-
-                for (String pk : pks) {
-                    if (mapPkToIsExists.get(pk) == true) {
-                        modifiedJsonSaveUpdate.add(mapPkToRequestedDoc.get(pk));
-                    } else {
-                        modifiedJsonSaveCreate.add(mapPkToRequestedDoc.get(pk));
-                    }
-                }
-
-                if (action.equals(TLDBOperations.UPDATE)) {
-                    map.put(action, modifiedJson);
-                    if (isUpdateFirst) {
-                        jsonMap.put(FactGenerator.Action.UPDATE, modifiedJson);
-                        isUpdateFirst = false;
-                    } else {
-                        jsonMap.computeIfAbsent(FactGenerator.Action.UPDATE, k -> new ArrayList<>())
-                                .addAll(modifiedJson);
-                    }
-                } else if (action.equals(TLDBOperations.CREATE)) {
-                    map.put(action, modifiedJson);
-                    if (isCreateFirst) {
-                        jsonMap.put(FactGenerator.Action.CREATE, modifiedJson);
-                        isCreateFirst = false;
-                    } else {
-                        jsonMap.computeIfAbsent(FactGenerator.Action.CREATE, k -> new ArrayList<>())
-                                .addAll(modifiedJson);
-                    }
-                } else if (action.equals(TLDBOperations.SAVE)) {
-                    List<String> combinedJsons = new ArrayList<>();
-                    combinedJsons.addAll(modifiedJsonSaveCreate);
-                    combinedJsons.addAll(modifiedJsonSaveUpdate);
-                    map.put(action, combinedJsons);
-                    if (isCreateFirst) {
-                        jsonMap.put(FactGenerator.Action.CREATE, modifiedJsonSaveCreate);
-                        isCreateFirst = false;
-                    } else {
-                        jsonMap.computeIfAbsent(FactGenerator.Action.CREATE, k -> new ArrayList<>())
-                                .addAll(modifiedJsonSaveCreate);
-                    }
-                    if (isUpdateFirst) {
-                        jsonMap.put(FactGenerator.Action.UPDATE, modifiedJsonSaveUpdate);
-                        isUpdateFirst = false;
-                    } else {
-                        jsonMap.computeIfAbsent(FactGenerator.Action.UPDATE, k -> new ArrayList<>())
-                                .addAll(modifiedJsonSaveUpdate);
-                    }
                 }
             }
             return tldbWriteBatch;

@@ -613,7 +613,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         ReadResultEntryCache readResultEntryCache = new ReadResultEntryCache();
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
-                packContext.getContextLogger(), dbRx, genNewReadContextPack(), readResultEntryCache);
+                packContext.getContextLogger());
 
         TLDBWriteBatchImpl tldbWriteBatchImpl = (TLDBWriteBatchImpl) tldbWriteBatch.toTLDBWriteBatch();
         TLDBWriteOptions existingWriteOptions = tldbWriteBatchImpl.getTldbWriteOptions();
@@ -685,16 +685,35 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         List<JsonNode> jsonNodes = convertToJsonNode(saveJsonsList);
                         List<String> modifiedSaveCreateJsons = new ArrayList<>();
                         List<String> modifiedSaveUpdateJsons = new ArrayList<>();
+                        List<String> pks = new ArrayList<>();
+                        Map<String, Boolean> mapPkToIsExists = new HashMap<>();
+                        Map<String, String> mapPkToRequestedDoc = new HashMap<>();
                         for (JsonNode jsonNode : jsonNodes) {
                             JsonNode idNode = jsonNode.get(com.tracelink.wv.utils.common.util.json.JsonAttributes.ID);
-                            String schemaId = JsonUtils.toJsonString(jsonNode
-                                            .get(com.tracelink.wv.utils.common.util.json.JsonAttributes.SCHEMA_ID));
-                            String id = JsonUtils.toJsonString(idNode);
+                            String schemaId = jsonNode
+                                    .get(com.tracelink.wv.utils.common.util.json.JsonAttributes.SCHEMA_ID).asText();
+                            String id = idNode.asText();
                             String pk = schemaId + "#" + id;
-                            if (readResultEntryCache.contains(pk)) {
-                                modifiedSaveUpdateJsons.add(JsonUtils.toJsonString(jsonNode));
+                            mapPkToRequestedDoc.put(pk, JsonUtils.toJsonString(jsonNode));
+                            mapPkToIsExists.put(pk, false);
+                            pks.add(pk);
+                        }
+                        dbRx.getMany(List.of(JsonUtils.toJsonString(pks)),
+                                        genNewReadContextPack()).map(ReadResult::documents)
+                                .doOnSuccess(entryList -> {
+                                    for (ReadResultEntry readResultEntry : entryList) {
+                                        Optional<String> optionalPk = readResultEntry.primaryKey();
+                                        optionalPk.ifPresent(pk -> {
+                                            readResultEntryCache.put(pk, readResultEntry);
+                                            mapPkToIsExists.put(pk, true);
+                                        });
+                                    }
+                                });
+                        for (String pk : pks) {
+                            if (mapPkToIsExists.get(pk) == true) {
+                                modifiedSaveUpdateJsons.add(mapPkToRequestedDoc.get(pk));
                             } else {
-                                modifiedSaveCreateJsons.add(JsonUtils.toJsonString(jsonNode));
+                                modifiedSaveCreateJsons.add(mapPkToRequestedDoc.get(pk));
                             }
                         }
                         updatedTldbWriteBatch.save(modifiedSaveUpdateJsons, newWriteOptions);

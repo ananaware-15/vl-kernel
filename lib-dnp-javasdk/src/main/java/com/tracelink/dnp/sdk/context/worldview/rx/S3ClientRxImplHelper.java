@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
-import com.tracelink.dnp.api.context.worldview.rft.fileAttachment.FileStatus;
-import com.tracelink.dnp.api.context.worldview.rft.fileAttachment.RftFileAttachment;
-import com.tracelink.dnp.api.context.worldview.rft.fileAttachment.RftVersionedFileAttachment;
+import com.tracelink.dnp.api.context.worldview.rft.FileStatus;
+import com.tracelink.dnp.api.context.worldview.rft.RftFileAttachment;
+import com.tracelink.dnp.api.context.worldview.rft.RftVersionedFileAttachment;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -121,7 +121,7 @@ public class S3ClientRxImplHelper {
                             ? headObjectResponse.contentType()
                             : mimeType;
                     fileAttachment.setMimeType(resolvedMimeType);
-                    return Single.just(S3Utils.getStringifiedJson(fileAttachment));
+                    return Single.fromCallable(() -> S3Utils.getStringifiedJson(fileAttachment));
                 });
     }
 }

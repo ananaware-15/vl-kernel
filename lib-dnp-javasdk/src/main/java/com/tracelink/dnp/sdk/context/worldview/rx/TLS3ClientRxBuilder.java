@@ -111,7 +111,7 @@ public class TLS3ClientRxBuilder extends BaseS3ClientBuilder<TLS3ClientRxBuilder
      */
     @Override
     public TLS3ClientRx build() {
-        return null;
+        return TLS3ClientRxImpl.build(this);
     }
 
     /**

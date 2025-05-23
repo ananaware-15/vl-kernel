@@ -5,8 +5,8 @@ import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLS3ClientRxBuilder;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLS3ClientRxImpl;
 import com.tracelink.wv.utils.common.schema.SchemaType;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -44,7 +44,7 @@ public class TLS3ClientRxFactory extends ClientFactory implements S3CoreClientFa
     public TLS3ClientRx createClient() {
         // init s3 metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =
-                new WorldviewMetricRegistry(S3ClientRxImpl.class, tls3ClientRxBuilder.getModuleContext());
+                new WorldviewMetricRegistry(TLS3ClientRxImpl.class, tls3ClientRxBuilder.getModuleContext());
 
         S3Client awsS3Client = SYNC_CLIENT_MAP.computeIfAbsent(awsClientConfiguration,
                 this::createS3Client);

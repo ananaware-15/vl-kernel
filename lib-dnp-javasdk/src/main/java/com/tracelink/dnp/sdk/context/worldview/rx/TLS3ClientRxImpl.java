@@ -450,4 +450,40 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                 builder.getS3ClientOwnerRx(),
                 builder.getDnpContextRx());
     }
+
+    /**
+     * Build an instance of S3ClientRx based on populated builder object.
+     *
+     * @param builder the TLS3ClientRxBuilder
+     * @return TLS3ClientRx
+     * @throws IllegalStateException if builder is not ready
+     */
+    public static TLS3ClientRx build(TLS3ClientRxBuilder builder) {
+        if (!builder.isReady()) {
+            throw new IllegalStateException(
+                    "Cannot build S3ClientRxImpl, Builder incompletely populated:" + builder.toString());
+        }
+        return new TLS3ClientRxImpl(
+                elasticsearchClientRx,
+                s3ClientRx,
+                contextLogger,
+                builder.getVertx(),
+                builder.getDnpHeaderData(),
+                builder.getAwsClientConfiguration(),
+                builder.getS3Client(),
+                builder.getS3AsyncClient(),
+                builder.getWorldviewMetricRegistry(),
+                builder.getClientSchemaManager(),
+                builder.getPolicyClientRx(),
+                builder.getSolutionClient(),
+                builder.getRedisClient(),
+                builder.getEventClientRx(),
+                builder.getMessageClientRx(),
+                builder.getWvFactGenerationConfig(),
+                builder.getWvAccessControls(),
+                builder.getModuleContext(),
+                builder.getCacheAdapter(),
+                builder.getS3ClientOwnerRx(),
+                builder.getDnpContextRx());
+    }
 }

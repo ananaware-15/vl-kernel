@@ -6,6 +6,8 @@ import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3ClientBuilder;
@@ -26,6 +28,8 @@ public class TLS3ClientRxBuilder extends BaseS3ClientBuilder<TLS3ClientRxBuilder
     private S3ClientRxCacheAdapter cacheAdapter;
     private DnpContextRx dnpContextRx;
     private S3ClientOwner s3ClientOwner;
+    private S3ClientRx s3ClientRx;
+    private ElasticsearchClientRx elasticsearchClientRx;
 
     public TLS3ClientRxBuilder(Vertx vertx, ModuleContext moduleContext, DnpHeaderData dnpHeaderData,
                              ContextLogger contextLogger, WvAccessControls wvAccessControls) {
@@ -50,6 +54,16 @@ public class TLS3ClientRxBuilder extends BaseS3ClientBuilder<TLS3ClientRxBuilder
 
     public TLS3ClientRxBuilder withS3ClientOwner(S3ClientOwner s3ClientOwner) {
         this.s3ClientOwner = s3ClientOwner;
+        return this;
+    }
+
+    public TLS3ClientRxBuilder withS3ClientRx(S3ClientRx s3ClientRx) {
+        this.s3ClientRx = s3ClientRx;
+        return this;
+    }
+
+    public TLS3ClientRxBuilder withElasticsearchClientRx(ElasticsearchClientRx elasticsearchClientRx) {
+        this.elasticsearchClientRx = elasticsearchClientRx;
         return this;
     }
 
@@ -103,6 +117,10 @@ public class TLS3ClientRxBuilder extends BaseS3ClientBuilder<TLS3ClientRxBuilder
     public DnpContextRx getDnpContextRx() {
         return dnpContextRx;
     }
+
+    public S3ClientRx getS3ClientRx() {return s3ClientRx;}
+
+    public ElasticsearchClientRx getElasticsearchClientRx() {return elasticsearchClientRx;}
 
     /**
      *  * Builds an TLS3ClientRx instance by passing this builder object to the

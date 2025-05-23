@@ -324,7 +324,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                             this, isLinking, s3ClientOwner);
                     var esClient = getElasticsearch(vertx,
                             headers.event(),
-                            logger,
+                            this.log(),
                             moduleContext,
                             tokenClient,
                             redisClient,
@@ -332,7 +332,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                             isLinking);
                     var tlS3Client = new TLS3ClientRxFactory(esClient, s3Client, logger, getTLS3(vertx, moduleContext,
                             tokenClient, redisClient, getS3CacheAdapter(memcachedClientRx, moduleContext),
-                            this, isLinking, s3ClientOwner)).createClient();
+                            this, isLinking, s3ClientOwner, s3Client, esClient)).createClient();
                     var wvClientRx = WorldviewClientRxImpl.builder()
                             .withMemcached(memcachedClientRx)
                             .withS3(s3Client)
@@ -538,7 +538,9 @@ public class DnpContextRxImpl implements DnpContextRx {
                                     S3ClientRxCacheAdapter cacheAdapter,
                                     DnpContextRx dnpContextRx,
                                     boolean isLinking,
-                                    S3ClientOwner s3ClientOwner) {
+                                    S3ClientOwner s3ClientOwner,
+                                    S3ClientRx s3ClientRx,
+                                    ElasticsearchClientRx elasticsearchClientRx) {
         TLS3ClientRxBuilder bldr = new TLS3ClientRxBuilder();
         bldr.withVertx(vertx)
                 .withDnpContextRx(dnpContextRx)
@@ -553,6 +555,8 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .withEventClientRx(dnpContextRx.transport().events())
                 .withCacheAdapter(cacheAdapter)
                 .withS3ClientOwner(s3ClientOwner)
+                .withElasticsearchClientRx(elasticsearchClientRx)
+                .withS3ClientRx(s3ClientRx)
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         isLinking,
                         moduleContext.getLinkingOff(),

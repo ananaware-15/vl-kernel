@@ -466,7 +466,7 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
         return new TLS3ClientRxImpl(
                 elasticsearchClientRx,
                 s3ClientRx,
-                contextLogger,
+                builder.getContextLogger(),
                 builder.getVertx(),
                 builder.getDnpHeaderData(),
                 builder.getAwsClientConfiguration(),

@@ -464,8 +464,8 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                     "Cannot build S3ClientRxImpl, Builder incompletely populated:" + builder.toString());
         }
         return new TLS3ClientRxImpl(
-                elasticsearchClientRx,
-                s3ClientRx,
+                builder.getElasticsearchClientRx(),
+                builder.getS3ClientRx(),
                 builder.getContextLogger(),
                 builder.getVertx(),
                 builder.getDnpHeaderData(),

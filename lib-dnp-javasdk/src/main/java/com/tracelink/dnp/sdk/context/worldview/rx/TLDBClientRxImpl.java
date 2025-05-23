@@ -698,8 +698,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                             mapPkToIsExists.put(pk, false);
                             pks.add(pk);
                         }
-                        dbRx.getMany(List.of(JsonUtils.toJsonString(pks)),
-                                        genNewReadContextPack()).map(ReadResult::documents)
+                        dbRx.getMany(pks, genNewReadContextPack()).map(ReadResult::documents)
                                 .doOnSuccess(entryList -> {
                                     for (ReadResultEntry readResultEntry : entryList) {
                                         Optional<String> optionalPk = readResultEntry.primaryKey();
@@ -709,15 +708,22 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                         });
                                     }
                                 });
+                        int saveDocsInDbCounter = 0;
                         for (String pk : pks) {
                             if (mapPkToIsExists.get(pk) == true) {
+                                saveDocsInDbCounter++;
                                 modifiedSaveUpdateJsons.add(mapPkToRequestedDoc.get(pk));
                             } else {
                                 modifiedSaveCreateJsons.add(mapPkToRequestedDoc.get(pk));
                             }
                         }
-                        updatedTldbWriteBatch.save(modifiedSaveUpdateJsons, newWriteOptions);
-                        updatedTldbWriteBatch.saveCreate(modifiedSaveCreateJsons, newWriteOptions);
+                        getContextLogger().debug("batchWrite: saveDocsPresent in Db count: " + saveDocsInDbCounter);
+                        if (!modifiedSaveUpdateJsons.isEmpty()) {
+                            updatedTldbWriteBatch.save(modifiedSaveUpdateJsons, newWriteOptions);
+                        }
+                        if (!modifiedSaveCreateJsons.isEmpty()) {
+                            updatedTldbWriteBatch.saveCreate(modifiedSaveCreateJsons, newWriteOptions);
+                        }
                     }
                     if (tldbWriteBatch.getJsonMap().containsKey(FactGenerator.Action.DELETE)
                             && !tldbWriteBatch.getJsonMap().get(FactGenerator.Action.DELETE).isEmpty()) {

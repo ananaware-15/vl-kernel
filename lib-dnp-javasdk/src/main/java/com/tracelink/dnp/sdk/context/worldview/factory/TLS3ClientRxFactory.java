@@ -35,6 +35,7 @@ public class TLS3ClientRxFactory extends ClientFactory implements S3CoreClientFa
         this.elasticsearchClientRx = elasticsearchClientRx;
         this.s3ClientRx = s3ClientRx;
         this.contextLogger = contextLogger;
+        this.tls3ClientRxBuilder = tls3ClientRxBuilder;
     }
 
     /**

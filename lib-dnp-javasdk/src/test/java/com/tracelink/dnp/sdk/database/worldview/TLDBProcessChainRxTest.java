@@ -1016,8 +1016,9 @@ public class TLDBProcessChainRxTest {
         JsonNode dataNode = ProcessChainUtils.convertToJsonNode(jsonNode.get("docSlice").get("data").asText());
 
         String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1.json");
-        String data2 = data.replaceFirst("\"id\": \"xxx1\",", "");
-        String data3 = "wv:dnp-user-schema#xxx1";
+        String data2 = data.replaceFirst("wv:dnp-user-schema", "dnp-user-schema");
+        data2 = data2.replaceFirst("\"id\": \"xxx1\",", "");
+        String data3 = "dnp-user-schema-1#xxx1";
         WriteBatch writeBatch = new WriteBatchImpl(logger);
         writeBatch.save(data);
         writeBatch.create(data2);
@@ -1026,11 +1027,13 @@ public class TLDBProcessChainRxTest {
 
         List<PipelineRequestContext> pipelineRequestContextList = contextPack.get().getPipelineRequestContextList();
         assertEquals(3, pipelineRequestContextList.size());
+
         for (PipelineRequestContext pipelineRequestContext : pipelineRequestContextList) {
-            if (pipelineRequestContext.getAction().equals(FactGenerator.Action.CREATE) && pipelineRequestContext.getObjectId().equalsIgnoreCase("xxx1")) {
+            if (pipelineRequestContext.getAction().equals(FactGenerator.Action.UPDATE)) {
                 assertEquals(businessRuleValidatorManager, pipelineRequestContext.getRuleValidatorManager());
-                assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.CREATE);
-                assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromStore());
+                assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.UPDATE);
+                assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)),
+                        pipelineRequestContext.getPayloadFromStore());
                 assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
                         pipelineRequestContext.getPayloadFromRequest());
                 assertEquals(pipelineRequestContext.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
@@ -1039,7 +1042,7 @@ public class TLDBProcessChainRxTest {
                 assertEquals(pipelineRequestContext.getObjectId(), "xxx1");
                 assertEquals(pipelineRequestContext.getReasonForChange(), "");
                 assertEquals(pipelineRequestContext.getOnBehalfOfApplication(), APP_NAME);
-                assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getObjectFromStore());
+                assertEquals(dataNode, pipelineRequestContext.getObjectFromStore());
             } else if (pipelineRequestContext.getAction().equals(FactGenerator.Action.CREATE)) {
                 String id = pipelineRequestContext.getObjectFromRequest().get(JsonAttributes.ID).asText();
                 String ownerId = pipelineRequestContext.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();
@@ -1051,7 +1054,7 @@ public class TLDBProcessChainRxTest {
                 assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data2)),
                         pipelineRequestContext.getPayloadFromRequest());
                 assertEquals(pipelineRequestContext.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
-                assertEquals(pipelineRequestContext.getObjectSchemaName(), "wv:dnp-user-schema");
+                assertEquals(pipelineRequestContext.getObjectSchemaName(), "dnp-user-schema");
                 assertEquals(pipelineRequestContext.getObjectSchemaVersion(), 1);
                 assertEquals(pipelineRequestContext.getObjectId(), id);
                 assertEquals(pipelineRequestContext.getReasonForChange(), "");
@@ -1059,17 +1062,17 @@ public class TLDBProcessChainRxTest {
                 assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getObjectFromStore());
             } else {
                 assertEquals(businessRuleValidatorManager, pipelineRequestContext.getRuleValidatorManager());
-                assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)), pipelineRequestContext.getPayloadFromStore());
+                assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromStore());
                 assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.DELETE);
                 assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromRequest());
                 assertEquals(pipelineRequestContext.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
-                assertEquals(pipelineRequestContext.getObjectSchemaName(), "wv:dnp-user-schema");
-                assertEquals(pipelineRequestContext.getObjectSchemaVersion(), 1);
+                assertEquals(pipelineRequestContext.getObjectSchemaName(), "dnp-user-schema-1");
+                assertEquals(pipelineRequestContext.getObjectSchemaVersion(), 0);
                 assertEquals(pipelineRequestContext.getObjectId(), "xxx1");
                 assertEquals(pipelineRequestContext.getReasonForChange(), "");
                 assertEquals(pipelineRequestContext.getOnBehalfOfApplication(), APP_NAME);
                 assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getObjectFromRequest());
-                assertEquals(dataNode, pipelineRequestContext.getObjectFromStore());
+                assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getObjectFromStore());
             }
         }
     }

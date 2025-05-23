@@ -605,10 +605,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext, boolean bypassWorkflow) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        ReadResultEntryCache readResultEntryCache = new ReadResultEntryCache();
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
                 packContext.getContextLogger());
-
         TLDBWriteBatchImpl tldbWriteBatchImpl = (TLDBWriteBatchImpl) tldbWriteBatch.toTLDBWriteBatch();
         TLDBWriteOptions existingWriteOptions = tldbWriteBatchImpl.getTldbWriteOptions();
         WriteOptions newWriteOptions = toWriteOptions(existingWriteOptions);
@@ -661,9 +659,38 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                     }).map(fileAttachmentsPair -> saveJsonAtomic.get());
                 }).toList();
+        List<JsonNode> jsonNodes = null;
+        try {
+            jsonNodes = ProcessChainUtils.convertToJsonNode(saveJsonsList);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+        List<String> pks = new ArrayList<>();
+        Map<String, Boolean> mapPkToBoolean = new HashMap<>();
+        for (JsonNode jsonNode : jsonNodes) {
+            String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode));
+            String id = ProcessChainUtils.extractId(jsonNode);
+            String pk = DbUtils.generatePrimaryKey(schemaId, id);
+            mapPkToBoolean.put(pk, false);
+            pks.add(pk);
+        }
+        ReadResultEntryCache readResultEntryCache = new ReadResultEntryCache();
+        Single<Map<String, Boolean>> mapPkToIsExistsSingle = dbRx.getMany(pks, genNewReadContextPack())
+                .map(ReadResult::documents).map(readResultEntryList -> {
+                    for (ReadResultEntry readResultEntry : readResultEntryList) {
+                        Optional<String> optionalPk = readResultEntry.primaryKey();
+                        optionalPk.ifPresent(primaryKey -> {
+                            mapPkToBoolean.put(primaryKey, true);
+                            readResultEntryCache.put(primaryKey, readResultEntry);
+                        });
+                    }
+                    return mapPkToBoolean;
+                });
 
         return Single.zip(updatedCreateJsonsListSingle, updatedUpdateJsonsListSingle, updatedSaveJsonsListSingle,
-                (updatedCreateJsonsList, updatedUpdateJsonsList, updatedSaveJsonsList) -> {
+                        mapPkToIsExistsSingle,
+                (updatedCreateJsonsList, updatedUpdateJsonsList,
+                 updatedSaveJsonsList, mapPkToIsExists) -> {
                     getContextLogger().debug("batchWrite:combinedJsonsList:" + combinedJsonsList);
                     getContextLogger().debug("batchWrite:updatedCreateJsonsList:" + updatedCreateJsonsList);
                     getContextLogger().debug("batchWrite:updatedUpdateJsonsList:" + updatedUpdateJsonsList);
@@ -676,40 +703,19 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         updatedTldbWriteBatch.create(updatedCreateJsonsList, newWriteOptions);
                     }
                     if (!saveJsonsList.isEmpty()) {
-                        List<JsonNode> jsonNodes = ProcessChainUtils.convertToJsonNode(saveJsonsList);
+                        List<JsonNode> jsons = ProcessChainUtils.convertToJsonNode(updatedSaveJsonsList);
                         List<String> modifiedSaveCreateJsons = new ArrayList<>();
                         List<String> modifiedSaveUpdateJsons = new ArrayList<>();
-                        List<String> pks = new ArrayList<>();
-                        Map<String, Boolean> mapPkToIsExists = new HashMap<>();
-                        Map<String, String> mapPkToRequestedDoc = new HashMap<>();
-                        for (JsonNode jsonNode : jsonNodes) {
+                        for (JsonNode jsonNode : jsons) {
                             String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode));
                             String id = ProcessChainUtils.extractId(jsonNode);
                             String pk = DbUtils.generatePrimaryKey(schemaId, id);
-                            mapPkToRequestedDoc.put(pk, JsonUtils.toJsonString(jsonNode));
-                            mapPkToIsExists.put(pk, false);
-                            pks.add(pk);
-                        }
-                        dbRx.getMany(pks, genNewReadContextPack()).map(ReadResult::documents)
-                                .doOnSuccess(entryList -> {
-                                    for (ReadResultEntry readResultEntry : entryList) {
-                                        Optional<String> optionalPk = readResultEntry.primaryKey();
-                                        optionalPk.ifPresent(pk -> {
-                                            readResultEntryCache.put(pk, readResultEntry);
-                                            mapPkToIsExists.put(pk, true);
-                                        });
-                                    }
-                                });
-                        int saveDocsInDbCounter = 0;
-                        for (String pk : pks) {
                             if (mapPkToIsExists.get(pk) == true) {
-                                saveDocsInDbCounter++;
-                                modifiedSaveUpdateJsons.add(mapPkToRequestedDoc.get(pk));
+                                modifiedSaveUpdateJsons.add(JsonUtils.toJsonString(jsonNode));
                             } else {
-                                modifiedSaveCreateJsons.add(mapPkToRequestedDoc.get(pk));
+                                modifiedSaveCreateJsons.add(JsonUtils.toJsonString(jsonNode));
                             }
                         }
-                        getContextLogger().debug("batchWrite: saveDocsPresent in Db count: " + saveDocsInDbCounter);
                         if (!modifiedSaveUpdateJsons.isEmpty()) {
                             updatedTldbWriteBatch.save(modifiedSaveUpdateJsons, newWriteOptions);
                         }
@@ -723,7 +729,6 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                 .computeIfAbsent(FactGenerator.Action.DELETE,
                                         k -> new ArrayList<>()), newWriteOptions);
                     }
-
                     getContextLogger().debug("batchWrite:updatedTldbWriteBatch:" + updatedTldbWriteBatch
                             .getJsonMap());
                     S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview())

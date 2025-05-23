@@ -291,9 +291,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
      */
     public Single<WriteResult> saveOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        AtomicReference<String> modifiedJson = new AtomicReference<>(ProcessChainUtils
-                .injectIdAndOwnerId(json, packContext.getOwnerId(),
-                        packContext.getContextLogger()));
+        AtomicReference<String> modifiedJson = new AtomicReference<>(
+                ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(), packContext.getContextLogger()));
         AtomicReference<FactGenerator.Action> action = new AtomicReference<>(FactGenerator.Action.CREATE);
         ReadResultEntryCache readResultEntryCache = new ReadResultEntryCache();
         try {
@@ -302,50 +301,53 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode));
             String id = ProcessChainUtils.extractId(jsonNode);
             String pk = DbUtils.generatePrimaryKey(schemaId, id);
-            dbRx.getMany(List.of(pk), genNewReadContextPack()).map(ReadResult::documents)
-                    .doOnSuccess(entryList -> {
-                        for (ReadResultEntry readResultEntry : entryList) {
-                            Optional<String> optionalPk = readResultEntry.primaryKey();
-                            if (optionalPk.isPresent()) {
-                                readResultEntryCache.put(pk, readResultEntry);
+            return dbRx.getMany(List.of(pk), genNewReadContextPack())
+                    .map(ReadResult::documents)
+                    .flatMap(entryList -> {
+                        for (ReadResultEntry entry : entryList) {
+                            entry.primaryKey().ifPresent(primaryKey -> {
+                                readResultEntryCache.put(pk, entry);
                                 action.set(FactGenerator.Action.UPDATE);
-                            }
+                            });
                         }
+                        S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
+                        String jsonBeforeStatusUpdate = modifiedJson.get();
+                        getContextLogger().debug("saveOne:modified json: " + jsonBeforeStatusUpdate);
+                        return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJson, tlrotSchemaInfoCache,
+                                        getContextLogger(), tlCustomizationCache)
+                                .flatMap(attachmentsListWithId -> {
+                                    getContextLogger().debug("saveOne:attachmentsListWithId: "
+                                            + attachmentsListWithId);
+                                    JsonObject jsonObjectBeforeUpdate =
+                                            JsonObject.fromJson(jsonBeforeStatusUpdate).get();
+                                    try {
+                                        getContextLogger().debug(
+                                                "saveOne:jsonObjectBeforeUpdate: " + jsonObjectBeforeUpdate);
+                                        return updateTags(jsonObjectBeforeUpdate, s3ClientRx,
+                                                attachmentsListWithId.getRight(), getContextLogger())
+                                                .flatMap(putTagsResults -> {
+                                                    getContextLogger().debug("putTagsResults: " + putTagsResults);
+                                                    getContextLogger().debug("going for tldb persistence");
+                                                    return wrapInMetricsSingle(
+                                                            saveOneInternal(modifiedJson.get(), writeContext,
+                                                                    bypassWorkflow, action.get(), readResultEntryCache),
+                                                            TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_ONE_REQUEST);
+                                                }).onErrorResumeNext(err -> {
+                                                    getContextLogger().error("Error during TLDB persistence", err);
+                                                    return rollBackTags(s3ClientRx, attachmentsListWithId.getRight(),
+                                                            getContextLogger())
+                                                            .flatMap(rollbackResponse ->
+                                                                    Single.error(err));
+                                                });
+                                    } catch (Exception e) {
+                                        throw new RuntimeException(e);
+                                    }
+                                });
                     });
 
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
-
-        S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
-        String jsonBeforeStatusUpdate = modifiedJson.get();
-        getContextLogger().debug(" saveOne:modified json: " + jsonBeforeStatusUpdate);
-        return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJson, tlrotSchemaInfoCache, getContextLogger(),
-                tlCustomizationCache).flatMap(attachmentsListWithId -> {
-                    getContextLogger().debug(" saveOne:attachmentsListWithId: " + attachmentsListWithId);
-                    JsonObject jsonObjectBeforeUpdate = JsonObject.fromJson(jsonBeforeStatusUpdate).get();
-                    try {
-                        getContextLogger().debug(" saveOne:jsonObjectBeforeUpdate: " + jsonObjectBeforeUpdate);
-                        return updateTags(jsonObjectBeforeUpdate,
-                                s3ClientRx,attachmentsListWithId.getRight(),getContextLogger())
-                                .flatMap(putTagsResults -> {
-                                    getContextLogger().debug(" putTagsResults: " + putTagsResults);
-                                    getContextLogger().debug(" going for tldb persistence");
-                                    return  wrapInMetricsSingle(saveOneInternal(modifiedJson.get(),
-                                                    writeContext, bypassWorkflow, action.get(), readResultEntryCache),
-                                            TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_ONE_REQUEST);
-                                }).onErrorResumeNext(err -> {
-                                    getContextLogger().error("Something went wrong while persisting object to TLDB",
-                                            err);
-                                    return rollBackTags(s3ClientRx, attachmentsListWithId.getRight(),
-                                            getContextLogger())
-                                            .flatMap(rollbackResponse -> Single.error(err));
-                                });
-                    } catch (Exception e) {
-                        throw new RuntimeException(e);
-                    }
-                });
-
     }
 
     private Single<WriteResult> saveOneInternal(String modifiedJson, WriteContext writeContext,

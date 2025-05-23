@@ -669,8 +669,9 @@ public class TLDBProcessChainRxTest {
 
         assertEquals(1, pipelineRequestContextList.size());
         assertEquals(businessRuleValidatorManager, pipelineRequestContext.getRuleValidatorManager());
-        assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.CREATE);
-        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromStore());
+        assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.UPDATE);
+        assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)),
+                pipelineRequestContext.getPayloadFromStore());
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
                 pipelineRequestContext.getPayloadFromRequest());
         assertEquals(pipelineRequestContext.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
@@ -679,7 +680,7 @@ public class TLDBProcessChainRxTest {
         assertEquals(pipelineRequestContext.getObjectId(), id);
         assertEquals(pipelineRequestContext.getReasonForChange(), "");
         assertEquals(pipelineRequestContext.getOnBehalfOfApplication(), "");
-        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getObjectFromStore());
+        assertEquals(dataNode, pipelineRequestContext.getObjectFromStore());
     }
 
     /**
@@ -722,8 +723,9 @@ public class TLDBProcessChainRxTest {
 
         assertEquals(1, pipelineRequestContextList.size());
         assertEquals(businessRuleValidatorManager, pipelineRequestContext.getRuleValidatorManager());
-        assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.CREATE);
-        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromStore());
+        assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.UPDATE);
+        assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)),
+                pipelineRequestContext.getPayloadFromStore());
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
                 pipelineRequestContext.getPayloadFromRequest());
         assertEquals(pipelineRequestContext.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
@@ -732,7 +734,7 @@ public class TLDBProcessChainRxTest {
         assertEquals(pipelineRequestContext.getObjectId(), id);
         assertEquals(pipelineRequestContext.getReasonForChange(), "");
         assertEquals(pipelineRequestContext.getOnBehalfOfApplication(), "");
-        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getObjectFromStore());
+        assertEquals(dataNode, pipelineRequestContext.getObjectFromStore());
     }
 
     /**
@@ -775,8 +777,9 @@ public class TLDBProcessChainRxTest {
 
         assertEquals(1, pipelineRequestContextList.size());
         assertEquals(businessRuleValidatorManager, pipelineRequestContext.getRuleValidatorManager());
-        assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.CREATE);
-        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromStore());
+        assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.UPDATE);
+        assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)),
+                pipelineRequestContext.getPayloadFromStore());
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
                 pipelineRequestContext.getPayloadFromRequest());
         assertEquals(pipelineRequestContext.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
@@ -785,7 +788,7 @@ public class TLDBProcessChainRxTest {
         assertEquals(pipelineRequestContext.getObjectId(), id);
         assertEquals(pipelineRequestContext.getReasonForChange(), "");
         assertEquals(pipelineRequestContext.getOnBehalfOfApplication(), "");
-        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getObjectFromStore());
+        assertEquals(dataNode, pipelineRequestContext.getObjectFromStore());
     }
 
     /**
@@ -829,8 +832,9 @@ public class TLDBProcessChainRxTest {
 
         assertEquals(1, pipelineRequestContextList.size());
         assertEquals(businessRuleValidatorManager, pipelineRequestContext.getRuleValidatorManager());
-        assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.CREATE);
-        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromStore());
+        assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.UPDATE);
+        assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)),
+                pipelineRequestContext.getPayloadFromStore());
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
                 pipelineRequestContext.getPayloadFromRequest());
         assertEquals(pipelineRequestContext.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
@@ -839,15 +843,17 @@ public class TLDBProcessChainRxTest {
         assertEquals(pipelineRequestContext.getObjectId(), id);
         assertEquals(pipelineRequestContext.getReasonForChange(), "");
         assertEquals(pipelineRequestContext.getOnBehalfOfApplication(), "");
-        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getObjectFromStore());
+        assertEquals(dataNode, pipelineRequestContext.getObjectFromStore());
     }
 
     /**
      * Tests saveOne with subType where requested and stored document are not having same subType value.
+     * It expects to throw a BadRequestException.
      *
+     * @throws Throwable : Throws {@link BadRequestException}
      */
-    @Test
-    public void saveOneProcessorChain_withSubType_Test() throws Throwable {
+    @Test(expected = BadRequestException.class)
+    public void saveOneProcessorChain_withSubType_negativeTest() throws Throwable {
         doReturn("contextualOwner").when(eventHeaders).contextualOwner();
         doReturn("contextualOwner").when(eventHeaders).ownerId();
         mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
@@ -869,8 +875,11 @@ public class TLDBProcessChainRxTest {
         JsonNode dataNode = ProcessChainUtils.convertToJsonNode(jsonNode.get("docSlice").get("data").asText());
 
         String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1_with-sub-type.json");
-
-        clientRx.saveOne(data, mockWriteContext(), true).blockingGet();
+        try {
+            clientRx.saveOne(data, mockWriteContext(), true).blockingGet();
+        } catch (Exception e) {
+            throw e.getCause();
+        }
     }
 
     @Test

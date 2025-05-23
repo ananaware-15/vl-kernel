@@ -44,6 +44,7 @@ import com.tracelink.wv.client.api.TLDBWriteOptions;
 import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
+import com.tracelink.wv.utils.common.util.DbUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
@@ -77,7 +78,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
 import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.rollBackTags;
 import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.updateTags;
-import static com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils.convertToJsonNode;
+import static com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
 
 /**
  * TLDB rx client. This client will be created for each event.
@@ -297,23 +298,22 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         AtomicReference<FactGenerator.Action> action = new AtomicReference<>(FactGenerator.Action.CREATE);
         ReadResultEntryCache readResultEntryCache = new ReadResultEntryCache();
         try {
-            ObjectNode objectNode = (ObjectNode) JsonUtils.fromString(modifiedJson.get());
-            String id = objectNode.get(JsonAttributes.ID).asText();
-            String schemaId = objectNode
-                            .get(com.tracelink.wv.utils.common.util.json.JsonAttributes.SCHEMA_ID).asText();
-            String pk = schemaId + "#" + id;
-            if (id != null) {
-                dbRx.getMany(List.of(pk), genNewReadContextPack()).map(ReadResult::documents)
-                        .doOnSuccess(entryList -> {
-                            for (ReadResultEntry readResultEntry : entryList) {
-                                Optional<String> optionalPk = readResultEntry.primaryKey();
-                                if (optionalPk.isPresent()) {
-                                    readResultEntryCache.put(pk, readResultEntry);
-                                    action.set(FactGenerator.Action.UPDATE);
-                                }
+            List<JsonNode> jsonNodes = ProcessChainUtils.convertToJsonNode(List.of(modifiedJson.get()));
+            JsonNode jsonNode = jsonNodes.get(0);
+            String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode));
+            String id = ProcessChainUtils.extractId(jsonNode);
+            String pk = DbUtils.generatePrimaryKey(schemaId, id);
+            dbRx.getMany(List.of(pk), genNewReadContextPack()).map(ReadResult::documents)
+                    .doOnSuccess(entryList -> {
+                        for (ReadResultEntry readResultEntry : entryList) {
+                            Optional<String> optionalPk = readResultEntry.primaryKey();
+                            if (optionalPk.isPresent()) {
+                                readResultEntryCache.put(pk, readResultEntry);
+                                action.set(FactGenerator.Action.UPDATE);
                             }
-                        });
-            }
+                        }
+                    });
+
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
@@ -531,19 +531,13 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
         List<String> pks = new ArrayList<>();
         try {
-            for (JsonNode jsonNode : convertToJsonNode(modifiedJsons)) {
-                ObjectNode objectNode = (ObjectNode) jsonNode;
-                String id = objectNode.get(JsonAttributes.ID).asText();
-                String schemaId = objectNode
-                        .get(com.tracelink.wv.utils.common.util.json.JsonAttributes.SCHEMA_ID).asText();
-                String pk = schemaId + "#" + id;
-                if (id != null) {
-                    mapPkToRequestedDoc.put(pk, JsonUtils.toJsonString(jsonNode));
-                    mapPkToIsExists.put(pk, false);
-                    pks.add(pk);
-                } else {
-                    modifiedSaveCreateJsons.add(JsonUtils.toJsonString(jsonNode));
-                }
+            for (JsonNode jsonNode : ProcessChainUtils.convertToJsonNode(modifiedJsons)) {
+                String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode));
+                String id = ProcessChainUtils.extractId(jsonNode);
+                String pk = DbUtils.generatePrimaryKey(schemaId, id);
+                mapPkToRequestedDoc.put(pk, JsonUtils.toJsonString(jsonNode));
+                mapPkToIsExists.put(pk, false);
+                pks.add(pk);
             }
             dbRx.getMany(List.of(JsonUtils.toJsonString(pks)),
                             genNewReadContextPack()).map(ReadResult::documents)
@@ -682,18 +676,16 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         updatedTldbWriteBatch.create(updatedCreateJsonsList, newWriteOptions);
                     }
                     if (!saveJsonsList.isEmpty()) {
-                        List<JsonNode> jsonNodes = convertToJsonNode(saveJsonsList);
+                        List<JsonNode> jsonNodes = ProcessChainUtils.convertToJsonNode(saveJsonsList);
                         List<String> modifiedSaveCreateJsons = new ArrayList<>();
                         List<String> modifiedSaveUpdateJsons = new ArrayList<>();
                         List<String> pks = new ArrayList<>();
                         Map<String, Boolean> mapPkToIsExists = new HashMap<>();
                         Map<String, String> mapPkToRequestedDoc = new HashMap<>();
                         for (JsonNode jsonNode : jsonNodes) {
-                            JsonNode idNode = jsonNode.get(com.tracelink.wv.utils.common.util.json.JsonAttributes.ID);
-                            String schemaId = jsonNode
-                                    .get(com.tracelink.wv.utils.common.util.json.JsonAttributes.SCHEMA_ID).asText();
-                            String id = idNode.asText();
-                            String pk = schemaId + "#" + id;
+                            String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode));
+                            String id = ProcessChainUtils.extractId(jsonNode);
+                            String pk = DbUtils.generatePrimaryKey(schemaId, id);
                             mapPkToRequestedDoc.put(pk, JsonUtils.toJsonString(jsonNode));
                             mapPkToIsExists.put(pk, false);
                             pks.add(pk);

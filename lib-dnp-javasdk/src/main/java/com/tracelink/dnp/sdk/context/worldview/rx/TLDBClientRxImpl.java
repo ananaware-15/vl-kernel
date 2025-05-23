@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
@@ -539,50 +538,52 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 mapPkToIsExists.put(pk, false);
                 pks.add(pk);
             }
-            dbRx.getMany(List.of(JsonUtils.toJsonString(pks)),
-                            genNewReadContextPack()).map(ReadResult::documents)
-                    .doOnSuccess(entryList -> {
-                        for (ReadResultEntry readResultEntry : entryList) {
-                            Optional<String> optionalPk = readResultEntry.primaryKey();
-                            optionalPk.ifPresent(s -> {
-                                readResultEntryCache.put(s, readResultEntry);
-                                mapPkToIsExists.put(s, true);
+
+            return dbRx.getMany(pks, genNewReadContextPack())
+                    .map(ReadResult::documents)
+                    .flatMap(entryList -> {
+                        for (ReadResultEntry entry : entryList) {
+                            entry.primaryKey().ifPresent(pk -> {
+                                readResultEntryCache.put(pk, entry);
+                                mapPkToIsExists.put(pk, true);
                             });
                         }
+                        for (String pk : pks) {
+                            String doc = mapPkToRequestedDoc.get(pk);
+                            if (Boolean.TRUE.equals(mapPkToIsExists.get(pk))) {
+                                modifiedSaveUpdateJsons.add(doc);
+                            } else {
+                                modifiedSaveCreateJsons.add(doc);
+                            }
+                        }
+                        WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
+                                new WorldviewWorkflowHelper.BulkOperationHelper(modifiedJsons, bypassWorkflow,
+                                        Collections.synchronizedList(new ArrayList<>()),
+                                        redisClient, new HashMap<>()).withTldbClient(this);
+                        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
+                        Map<String, String> idToOperationMap = new HashMap<>();
+
+                        return WorldviewWorkflowHelper.bulkProcessWorkflow(dnpContext, bulkOperationHelper)
+                                .andThen(getDataMapWithActionType(modifiedSaveUpdateJsons, modifiedSaveCreateJsons))
+                                .flatMap(map -> requestProcessorChain(
+                                        map, packContext, dbRx,
+                                        primaryKeyContextualOwnerIdMap,
+                                        idToOperationMap,
+                                        readResultEntryCache))
+                                .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext,
+                                        primaryKeyContextualOwnerIdMap))
+                                .flatMap(result -> {
+                                    WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
+                                    workflowTLDBAdapter.setData(result.documents());
+                                    return WorldviewWorkflowHelper.processMultipleTransitions(
+                                                    dnpContext, workflowTLDBAdapter, bulkOperationHelper)
+                                            .map(ignore -> result);
+                                });
                     });
 
         } catch (Exception e) {
-            throw new RuntimeException(e);
+            return Single.error(e);
         }
-
-        for (String pk : pks) {
-            if (mapPkToIsExists.get(pk) == true) {
-                modifiedSaveUpdateJsons.add(mapPkToRequestedDoc.get(pk));
-            } else {
-                modifiedSaveCreateJsons.add(mapPkToRequestedDoc.get(pk));
-            }
-        }
-
-        WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
-                new WorldviewWorkflowHelper.BulkOperationHelper(modifiedJsons, bypassWorkflow,
-                        Collections.synchronizedList(new ArrayList<>()), redisClient, new HashMap<>())
-                        .withTldbClient(this);
-        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
-        Map<String,String> idToOperationMap = new HashMap<>();
-
-        return WorldviewWorkflowHelper.bulkProcessWorkflow(dnpContext, bulkOperationHelper)
-                .andThen(getDataMapWithActionType(
-                        modifiedSaveUpdateJsons, modifiedSaveCreateJsons))
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
-                        idToOperationMap, readResultEntryCache))
-                .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext, primaryKeyContextualOwnerIdMap))
-                .flatMap(result -> {
-                    WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
-                    workflowTLDBAdapter.setData(result.documents());
-                    return WorldviewWorkflowHelper.processMultipleTransitions(dnpContext, workflowTLDBAdapter,
-                                    bulkOperationHelper)
-                            .map(writeResultEntryList -> result);
-                });
     }
 
     @Override

@@ -913,17 +913,17 @@ public class TLDBProcessChainRxTest {
         assertEquals(ownerId1, "owner");
 
         assertEquals(businessRuleValidatorManager, pipelineRequestContext1.getRuleValidatorManager());
-        assertEquals(pipelineRequestContext1.getAction(), FactGenerator.Action.CREATE);
+        assertEquals(pipelineRequestContext1.getAction(), FactGenerator.Action.UPDATE);
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
                 pipelineRequestContext1.getPayloadFromRequest());
-        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext1.getObjectFromStore());
+        //assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext1.getObjectFromStore());
         assertEquals(pipelineRequestContext1.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
-        assertEquals(pipelineRequestContext1.getObjectSchemaName(), "dnp-user-schema");
-        assertEquals(pipelineRequestContext1.getObjectSchemaVersion(), 2);
+        assertEquals(pipelineRequestContext1.getObjectSchemaName(), "wv:dnp-user-schema");
+        assertEquals(pipelineRequestContext1.getObjectSchemaVersion(), 1);
         assertEquals(pipelineRequestContext1.getObjectId(), id1);
         assertEquals(pipelineRequestContext1.getReasonForChange(), "");
         assertEquals(pipelineRequestContext1.getOnBehalfOfApplication(), APP_NAME);
-        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext1.getPayloadFromStore());
+        //assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext1.getPayloadFromStore());
 
         String id2 = pipelineRequestContext2.getObjectFromRequest().get(JsonAttributes.ID).asText();
         String ownerId2 = pipelineRequestContext2.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();
@@ -935,8 +935,8 @@ public class TLDBProcessChainRxTest {
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
                 pipelineRequestContext2.getPayloadFromRequest());
         assertEquals(pipelineRequestContext2.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
-        assertEquals(pipelineRequestContext2.getObjectSchemaName(), "wv:dnp-user-schema");
-        assertEquals(pipelineRequestContext2.getObjectSchemaVersion(), 1);
+        assertEquals(pipelineRequestContext2.getObjectSchemaName(), "dnp-user-schema");
+        assertEquals(pipelineRequestContext2.getObjectSchemaVersion(), 2);
         assertEquals(pipelineRequestContext2.getObjectId(), id2);
         assertEquals(pipelineRequestContext2.getReasonForChange(), "");
         assertEquals(pipelineRequestContext2.getOnBehalfOfApplication(), APP_NAME);

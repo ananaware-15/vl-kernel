@@ -56,6 +56,7 @@ import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.TLDatabaseRx;
+import com.tracelink.wv.client.result.ReadResult;
 import com.tracelink.wv.utils.common.model.tcp.DbConfig;
 import com.tracelink.wv.utils.common.util.Guid;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
@@ -299,6 +300,12 @@ public class TLDBClientRxNegativeTest {
         vertx.close();
     }
 
+    private void mockTldbGetMany() {
+        ReadResult.Builder builder = ReadResult.builder();
+        ReadResult readResult = builder.build();
+        doReturn(Single.just(readResult)).when(internalTLDB).getMany(any(), any());
+    }
+
     public WriteContext mockWriteContext() {
         WriteContext writeContext = new WriteContext();
         Whitebox.setInternalState(writeContext, "skipVerChk", false);
@@ -340,6 +347,7 @@ public class TLDBClientRxNegativeTest {
 
     @Test
     public void saveOneNegativeTest() {
+        mockTldbGetMany();
         try {
             clientRx.saveOne(randomDnpUser(), mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -366,6 +374,7 @@ public class TLDBClientRxNegativeTest {
             eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
+        mockTldbGetMany();
         try {
             clientRx.saveOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -411,6 +420,7 @@ public class TLDBClientRxNegativeTest {
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
+        mockTldbGetMany();
         try {
             clientRx.saveOne(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"), mockContext).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -443,6 +453,7 @@ public class TLDBClientRxNegativeTest {
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
                 anyList())).thenReturn(Single.just(Map.of("mockSubWorkflowId", TLDBTestUtils.subWorkflowBlob_withConditionSnippets(),
                 WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        mockTldbGetMany();
         try {
             clientRx.saveOne(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"), mockContext).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -480,7 +491,7 @@ public class TLDBClientRxNegativeTest {
             eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
-
+        mockTldbGetMany();
         try {
             clientRx.saveOne(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"), mockContext).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -644,6 +655,7 @@ public class TLDBClientRxNegativeTest {
 
     @Test
     public void saveManyNegativeTest() {
+        mockTldbGetMany();
         try {
             clientRx.saveMany(generateRandomDnpUsers(3), mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -683,6 +695,7 @@ public class TLDBClientRxNegativeTest {
         List<String> jsons = new ArrayList<>();
         jsons.add(TLDBTestUtils.jsonWithState("BadTestSecondState", "badNewSub"));
         jsons.add(TLDBTestUtils.jsonWithState2("TestSecondState2", "newSub2"));
+        mockTldbGetMany();
         try {
             clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -722,6 +735,7 @@ public class TLDBClientRxNegativeTest {
         List<String> jsons = new ArrayList<>();
         jsons.add(TLDBTestUtils.jsonWithState("BadTestSecondState", "badNewSub"));
         jsons.add(TLDBTestUtils.jsonWithState2("BadTestSecondState2", "BadNewSub2"));
+        mockTldbGetMany();
         try {
             clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -767,6 +781,7 @@ public class TLDBClientRxNegativeTest {
         List<String> jsons = new ArrayList<>();
         jsons.add(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"));
         jsons.add(TLDBTestUtils.jsonWithState2("TestSecondState2", "newSub2"));
+        mockTldbGetMany();
         try {
             clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -810,6 +825,7 @@ public class TLDBClientRxNegativeTest {
         List<String> jsons = new ArrayList<>();
         jsons.add(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"));
         jsons.add(TLDBTestUtils.jsonWithState2("TestSecondState2", "newSub2"));
+        mockTldbGetMany();
         try {
             clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -861,6 +877,7 @@ public class TLDBClientRxNegativeTest {
         List<String> jsons = new ArrayList<>();
         jsons.add(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"));
         jsons.add(TLDBTestUtils.jsonWithState2("TestSecondState2", "newSub2"));
+        mockTldbGetMany();
         try {
             clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -906,6 +923,7 @@ public class TLDBClientRxNegativeTest {
         List<String> jsons = new ArrayList<>();
         jsons.add(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"));
         jsons.add(TLDBTestUtils.jsonWithState2("TestSecondState2", "newSub2"));
+        mockTldbGetMany();
         try {
             clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -991,6 +1009,7 @@ public class TLDBClientRxNegativeTest {
 
     @Test
     public void batchWriteNegativeTest() {
+        mockTldbGetMany();
         try {
             clientRx.batchWrite(clientRx.createWriteBatch(), mockWriteContext(), true).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -1062,6 +1081,7 @@ public class TLDBClientRxNegativeTest {
         batch.create(createJsons);
         batch.update(updateJsons);
         batch.delete(deleteJsons);
+        mockTldbGetMany();
         try {
             clientRx.batchWrite(batch, mockWriteContext(), false).blockingGet();
             fail(FAILURE_MESSAGE);

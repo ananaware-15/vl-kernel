@@ -118,9 +118,13 @@ public class TLS3ClientRxBuilder extends BaseS3ClientBuilder<TLS3ClientRxBuilder
         return dnpContextRx;
     }
 
-    public S3ClientRx getS3ClientRx() {return s3ClientRx;}
+    public S3ClientRx getS3ClientRx() {
+        return s3ClientRx;
+    }
 
-    public ElasticsearchClientRx getElasticsearchClientRx() {return elasticsearchClientRx;}
+    public ElasticsearchClientRx getElasticsearchClientRx() {
+        return elasticsearchClientRx;
+    }
 
     /**
      *  * Builds an TLS3ClientRx instance by passing this builder object to the

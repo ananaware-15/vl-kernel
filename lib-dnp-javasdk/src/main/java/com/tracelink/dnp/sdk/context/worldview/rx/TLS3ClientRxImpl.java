@@ -297,7 +297,7 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                                     .put("contentIndexStatus", "IN_PROGRESS");
                             //Point 5 save into s3
                             return putModeledObjectForTLS3(s3TypeEnum, keyRelative, jsonObject, s3Options,
-                                    objectFromStore, isUpdate)
+                                    Objects.isNull(objectFromStore) ? new JsonObject() : objectFromStore, isUpdate)
                                     .flatMap(res -> {
                                         jsonObject.put(schemaId.get(), jsonObject.getValue("data"));
                                         jsonObject.remove("data");
@@ -372,8 +372,8 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                                             + " into s3 for tls3upsert", err));
                         }
                     } else {
-                        return putModeledObjectForTLS3(s3TypeEnum, keyRelative, jsonObject, s3Options, objectFromStore,
-                                isUpdate)
+                        return putModeledObjectForTLS3(s3TypeEnum, keyRelative, jsonObject, s3Options,
+                                Objects.isNull(objectFromStore) ? new JsonObject() : objectFromStore, isUpdate)
                                 .flatMap(res -> {
                                     schemaId.set(jsonObject.getString("schemaId"));
                                     jsonObject.put(schemaId.get(), jsonObject.getValue("data"));

@@ -266,7 +266,7 @@ public class BaseS3ClientTest {
             super(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig,
                     contextLogger, clientSchemaManager, worldviewMetricRegistry,
                     messageClient, messageClientRx, redisClient, solutionClient,
-                    wvFactGenerationConfig, wvAccessControls, moduleContext, null, null);
+                    wvFactGenerationConfig, wvAccessControls, moduleContext, null);
         }
     }
 

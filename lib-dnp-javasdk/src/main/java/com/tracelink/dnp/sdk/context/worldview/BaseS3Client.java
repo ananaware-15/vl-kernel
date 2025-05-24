@@ -229,7 +229,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Boolean enableS3BackwardCompatibility;
     protected S3ClientRxCacheAdapter cacheAdapter;
     protected S3ClientOwner s3ClientOwner;
-    private final DnpContextRx dnpContextRx;
+    protected DnpContextRx dnpContextRx;
 
     // It acts as local cache to keep track of, whether s3 files should be checked on old path or not
     // while processing the request.
@@ -265,13 +265,107 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                            SolutionClient solutionClient,
                            WvFactGenerationConfig wvFactGenerationConfig,
                            WvAccessControls wvAccessControls,
+                           ModuleContext moduleContext) {
+        this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, clientSchemaManager,
+                worldviewMetricRegistry, messageClient, messageClientRx, redisClient, solutionClient,
+                wvFactGenerationConfig, wvAccessControls, moduleContext, null);
+    }
+
+    protected BaseS3Client(Vertx vertx,
+                           DnpHeaderData dnpHeaderData,
+                           S3Client s3Client,
+                           S3AsyncClient s3AsyncClient,
+                           AwsClientConfiguration clientConfig,
+                           ContextLogger contextLogger,
+                           ClientSchemaManager clientSchemaManager,
+                           WorldviewMetricRegistry worldviewMetricRegistry,
+                           MessageClient messageClient,
+                           MessageClientRx messageClientRx,
+                           RedisClient redisClient,
+                           SolutionClient solutionClient,
+                           WvFactGenerationConfig wvFactGenerationConfig,
+                           WvAccessControls wvAccessControls,
+                           ModuleContext moduleContext,
+                           EventClientRx eventClientRx) {
+        super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, redisClient,
+                solutionClient, eventClientRx);
+        this.vertx = vertx;
+        this.s3Configuration = clientConfig.getS3Configuration();
+        this.s3Client = s3Client;
+        this.s3AsyncClient = s3AsyncClient;
+        this.messageClient = messageClient;
+        this.messageClientRx = messageClientRx;
+        this.eventClientRx = eventClientRx;
+        this.redisClient = redisClient;
+        this.moduleContext = moduleContext;
+
+        this.isLinkingOn = wvAccessControls.isLinkingOn();
+        this.linkingOffObjectTypes = wvAccessControls.getLinkingOffObjectTypes();
+        this.isAccessControlsDisabled = wvAccessControls.isAccessControlsDisabled();
+        this.wvFactGenerationConfig = wvFactGenerationConfig;
+        this.tokenClient = wvAccessControls.getTokenClient();
+
+        this.writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
+
+        this.presigner = S3Presigner.builder()
+                .credentialsProvider(clientConfig.getCredentialsProvider())
+                .region(clientConfig.getRegion())
+                .build();
+
+        Try.run(this::initialize)
+                .onFailure(e -> contextLogger.error("Failed to initialize s3 instance", e))
+                .orElseThrow(e -> new RuntimeException("Failed to initialize S3", e));
+        enableS3BackwardCompatibility = MapUtils
+                .getBoolean(moduleContext.getConfigMap(), "enableS3BackwardCompatibility", true);
+        contextLogger.debug("EnableS3BackwardCompatibility: " + enableS3BackwardCompatibility);
+    }
+
+    protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
+                           AwsClientConfiguration clientConfig, ContextLogger contextLogger,
+                           ClientSchemaManager clientSchemaManager, WorldviewMetricRegistry worldviewMetricRegistry,
+                           MessageClient messageClient, RedisClient redisClient, SolutionClient solutionClient,
+                           WvFactGenerationConfig wvFactGenerationConfig, WvAccessControls wvAccessControls,
+                           ModuleContext moduleContext) {
+        this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, clientSchemaManager,
+                worldviewMetricRegistry, messageClient, null, redisClient, solutionClient,
+                wvFactGenerationConfig,
+                wvAccessControls, moduleContext);
+    }
+
+    protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
+                           AwsClientConfiguration clientConfig, ContextLogger contextLogger,
+                           ClientSchemaManager clientSchemaManager, WorldviewMetricRegistry worldviewMetricRegistry,
+                           MessageClientRx messageClientRx, RedisClient redisClient, SolutionClient solutionClient,
+                           WvFactGenerationConfig wvFactGenerationConfig, WvAccessControls wvAccessControls,
+                           ModuleContext moduleContext, EventClientRx eventClientRx) {
+        this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, clientSchemaManager,
+                worldviewMetricRegistry, null, messageClientRx, redisClient, solutionClient,
+                wvFactGenerationConfig,
+                wvAccessControls, moduleContext, eventClientRx);
+    }
+
+    protected BaseS3Client(Vertx vertx,
+                           DnpHeaderData dnpHeaderData,
+                           S3Client s3Client,
+                           S3AsyncClient s3AsyncClient,
+                           AwsClientConfiguration clientConfig,
+                           ContextLogger contextLogger,
+                           ClientSchemaManager clientSchemaManager,
+                           WorldviewMetricRegistry worldviewMetricRegistry,
+                           MessageClient messageClient,
+                           MessageClientRx messageClientRx,
+                           RedisClient redisClient,
+                           SolutionClient solutionClient,
+                           WvFactGenerationConfig wvFactGenerationConfig,
+                           WvAccessControls wvAccessControls,
                            ModuleContext moduleContext,
                            S3ClientRxCacheAdapter cacheAdapter,
-                           S3ClientOwner s3ClientOwner) {
+                           S3ClientOwner s3ClientOwner,
+                           DnpContextRx dnpContextRx) {
         this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, clientSchemaManager,
                 worldviewMetricRegistry, messageClient, messageClientRx, redisClient, solutionClient,
                 wvFactGenerationConfig, wvAccessControls, moduleContext, null, cacheAdapter,
-                s3ClientOwner, null);
+                s3ClientOwner, dnpContextRx);
     }
 
     protected BaseS3Client(Vertx vertx,
@@ -327,18 +421,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         enableS3BackwardCompatibility = MapUtils
                 .getBoolean(moduleContext.getConfigMap(), "enableS3BackwardCompatibility", true);
         contextLogger.debug("EnableS3BackwardCompatibility: " + enableS3BackwardCompatibility);
-    }
-
-    protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
-                           AwsClientConfiguration clientConfig, ContextLogger contextLogger,
-                           ClientSchemaManager clientSchemaManager, WorldviewMetricRegistry worldviewMetricRegistry,
-                           MessageClient messageClient, RedisClient redisClient, SolutionClient solutionClient,
-                           WvFactGenerationConfig wvFactGenerationConfig, WvAccessControls wvAccessControls,
-                           ModuleContext moduleContext) {
-        this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, clientSchemaManager,
-                worldviewMetricRegistry, messageClient, null, redisClient, solutionClient,
-                wvFactGenerationConfig,
-                wvAccessControls, moduleContext, null, null);
     }
 
     protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,

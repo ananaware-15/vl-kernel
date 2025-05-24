@@ -48,7 +48,7 @@ public class WorldviewDocumentObjectTypeHandlerV1 implements
                             + "execution completed"))
                     .doOnError(throwable -> dnpContextRx.log().error("WorldviewDocumentObjectTypeHandlerV1 "
                             + "Error", throwable))
-                    .andThen(Single.just(response));
+                    .toSingleDefault(response);
         });
     }
 }

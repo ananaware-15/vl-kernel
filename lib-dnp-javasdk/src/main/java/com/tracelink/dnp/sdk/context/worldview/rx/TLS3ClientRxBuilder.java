@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.google.common.collect.Sets;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -9,13 +8,8 @@ import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3ClientBuilder;
-import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
-import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
-import io.vertx.reactivex.core.Vertx;
-
 import java.util.Set;
 
 public class TLS3ClientRxBuilder extends BaseS3ClientBuilder<TLS3ClientRxBuilder> {
@@ -30,12 +24,6 @@ public class TLS3ClientRxBuilder extends BaseS3ClientBuilder<TLS3ClientRxBuilder
     private S3ClientOwner s3ClientOwner;
     private S3ClientRx s3ClientRx;
     private ElasticsearchClientRx elasticsearchClientRx;
-
-    public TLS3ClientRxBuilder(Vertx vertx, ModuleContext moduleContext, DnpHeaderData dnpHeaderData,
-                             ContextLogger contextLogger, WvAccessControls wvAccessControls) {
-        super(vertx, moduleContext, dnpHeaderData, contextLogger, wvAccessControls);
-        this.addRequiredFields(REQUIRED_FIELDS);
-    }
 
     public TLS3ClientRxBuilder() {
         this.addRequiredFields(REQUIRED_FIELDS);
@@ -136,36 +124,29 @@ public class TLS3ClientRxBuilder extends BaseS3ClientBuilder<TLS3ClientRxBuilder
         return TLS3ClientRxImpl.build(this);
     }
 
-    /**
-     * Builds an S3ClientRx instance by passing this builder object to the
-     * S3ClientRxImpl.build method.
-     *
-     * @return S3ClientRx
-     */
-    public TLS3ClientRx buildNoPolicyClient() {
-        return TLS3ClientRxImpl.buildNoPolicyClient(this);
-    }
-
     @Override
     public String toString() {
         return "TLS3ClientRxBuilder{"
-                + " contextLogger=" + this.getContextLogger()
-                + ", policyClientRx=" + this.getPolicyClientRx()
-                + ", solutionClient=" + this.getSolutionClient()
-                + ", redisClient=" + this.getRedisClient()
-                + ", eventClientRx=" + this.getEventClientRx()
-                + ", messageClientRx=" + this.getMessageClientRx()
+                + " elasticsearchClientRx=" + this.getElasticsearchClientRx()
+                + ", s3ClientRx=" + this.getS3ClientRx()
+                + ", contextLogger=" + this.getContextLogger()
                 + ", vertx=" + this.getVertx()
-                + ", clientSchemaManager=" + this.getClientSchemaManager()
-                + ", worldviewMetricRegistry=" + this.getWorldviewMetricRegistry()
+                + ", headers=" + this.getDnpHeaderData()
+                + ", awsClientConfiguration=" + this.getAwsClientConfiguration()
                 + ", s3Client=" + this.getS3Client()
                 + ", s3AsyncClient=" + this.getS3AsyncClient()
-                + ", awsClientConfiguration=" + this.getAwsClientConfiguration()
-                + ", moduleContext=" + this.getModuleContext()
-                + ", dnpHeaders=" + this.getDnpHeaderData()
-                + ", wvAccessControls=" + this.getWvAccessControls()
+                + ", worldviewMetricRegistry=" + this.getWorldviewMetricRegistry()
+                + ", clientSchemaManager=" + this.getClientSchemaManager()
+                + ", solutionClient=" + this.getSolutionClient()
+                + ", redisClient=" + this.getRedisClient()
+                + ", policyClientRx=" + this.getPolicyClientRx()
+                + ", eventClientRx=" + this.getEventClientRx()
+                + ", messageClientRx=" + this.getMessageClientRx()
                 + ", wvFactGenerationConfig=" + this.getWvFactGenerationConfig()
+                + ", wvAccessControls=" + this.getWvAccessControls()
+                + ", moduleContext=" + this.getModuleContext()
                 + ", cacheAdapter=" + this.getCacheAdapter()
+                + ", s3ClientOwner=" + this.getS3ClientOwnerRx()
                 + ", dnpContextRx=" + this.getDnpContextRx()
                 + '}';
     }

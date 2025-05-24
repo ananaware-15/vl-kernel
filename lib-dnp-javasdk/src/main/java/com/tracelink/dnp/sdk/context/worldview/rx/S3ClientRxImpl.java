@@ -1040,31 +1040,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     /**
-     * Descriptiopm
-     * @param s3TypeEnum s3TypeEnum
-     * @param keyRelative keyRelative
-     * @param jsonObject jsonObject
-     * @param s3Options s3Options
-     * @param objectFromStore objectFromStore
-     * @param isUpdate isUpdate
-     * @return PutObjectResponse
-     */
-    public Single<PutObjectResponse> putModeledObjectForTLS3(S3TypeEnum s3TypeEnum, String keyRelative,
-                                                             JsonObject jsonObject, S3Options s3Options,
-                                                             JsonObject objectFromStore,
-                                                             Boolean isUpdate) {
-        String s3ETag = s3Options != null ? s3Options.getETag() : null;
-        return Single.just(jsonObject)
-                .flatMap(obj -> authorizeByS3ClientOwner(jsonObject, obj,
-                        WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
-                        .flatMap(authorizedJsonObject -> {
-                            //#5 save data into s3
-                            return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
-                                    isUpdate, obj, s3ETag);
-                        }));
-    }
-
-    /**
      * {@inheritDoc}
      */
     @Override
@@ -2244,9 +2219,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                 });
     }
-
-
-
 
     /**
      * Creates a JSON string for a file attachment after verifying the file exists in S3.

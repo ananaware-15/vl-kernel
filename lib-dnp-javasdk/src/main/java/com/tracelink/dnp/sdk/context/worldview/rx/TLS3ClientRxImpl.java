@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -50,7 +49,6 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
     static ElasticsearchClientRx elasticsearchClientRx;
     static S3ClientRx s3ClientRx;
     static ContextLogger contextLogger;
-    S3ClientOwner s3ClientOwner;
 
     /**
      * Construct object for TLS3ClientRxImpl
@@ -65,7 +63,6 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
      * @param worldviewMetricRegistry S3 Metric Registry
      * @param clientSchemaManager         ClientSchemaManager instance to validate modeled objects against
      *                                the provided schema
-     * @param policyClientRx          The policyClient to use when checking authz policies
      * @param solutionClient          The solutionClientRx to get the solutionId
      * @param redisClient             The redisClient to fetch the schemas, modes and business rules from Redis
      * @param eventClientRx           The eventClientRx to fetch schemas, models and business rules from MDM
@@ -87,7 +84,6 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                             S3AsyncClient s3AsyncClient,
                             WorldviewMetricRegistry worldviewMetricRegistry,
                             ClientSchemaManager clientSchemaManager,
-                            PolicyClientRx policyClientRx,
                             SolutionClient solutionClient,
                             RedisClient redisClient,
                             EventClientRx eventClientRx,
@@ -126,17 +122,17 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
      * Creates or Replaces the modeled JSON object in Amazon S3 and opensearch under the specified s3Type/indexType
      * and keyRelative.
      *
-     * @param s3TypeEnum          S3 bucket type
-     * @param keyRelative         message specific suffix string to be appended to keyPrefix
-     * @param jsonObject          The input object containing both metadata and data to be uploaded to Amazon S3/OS.
-     * @param s3Options           The {@link S3Options} object built using the {@link S3Options.Builder}
-     *                             containing optional information
+     * @param s3TypeEnum            S3 bucket type
+     * @param keyRelative           message specific suffix string to be appended to keyPrefix
+     * @param jsonObject            The input object containing both metadata and data to be uploaded to Amazon S3/OS.
+     * @param s3Options             The {@link S3Options} object built using the {@link S3Options.Builder}
+     *                              containing optional information
      * @param elasticsearchClientRx elasticsearchClientRx
-     * @param esIndexTypeEnum esIndexTypeEnum
-     * @return A Single {@link PutObjectResponse} object containing the information returned by
-     *      Amazon S3 for the newly created object.
+     * @param esIndexTypeEnum       esIndexTypeEnum
+     * @return A Single {@link PutObjectResponse} object containing the information returned by Amazon S3 for the newly
+     *         created object.
      */
-    public Single<PutObjectResponse> upsertModeledObjectTLS3(S3TypeEnum s3TypeEnum,
+    private Single<PutObjectResponse> upsertModeledObjectTLS3(S3TypeEnum s3TypeEnum,
                                                              String keyRelative,
                                                              JsonObject jsonObject,
                                                              S3Options s3Options,
@@ -149,7 +145,6 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
             return Single.error(emptyKeyRelativeException());
         }
 
-        String versionId = getVersionId(s3TypeEnum, s3Options);
         AtomicReference<String> cacheKeyForOptimisticLocking = new AtomicReference<>("");
         /***
          * For S3_OPTIMISTIC_LOCKING:
@@ -171,10 +166,6 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                                 .subscribe();
                     }
                 });
-
-
-
-
         return wrapInMetricsSingle(action, S3MetricsEnum.UPSERT_MODELED_OBJECT);
     }
 
@@ -248,12 +239,16 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                     if (isDocument) {
                         String status = null;
                         String s3ObjectReferenceAlreadySaved = null;
-                        if (Objects.nonNull(objectFromStore) && Objects.nonNull(objectFromStore
-                                .getJsonObject("data")) && Objects.nonNull(objectFromStore
-                                .getJsonObject("data").getJsonObject("documentDetails")
-                                .getString("contentIndexStatus")) && Objects.nonNull(objectFromStore
-                                .getJsonObject("data").getJsonObject("documentDetails")
-                                .getString("document"))) {
+                        JsonObject data = objectFromStore.getJsonObject("data");
+                        JsonObject documentDetails = data != null ? data.getJsonObject("documentDetails") : null;
+                        String contentIndexStatus = documentDetails != null
+                                ? documentDetails.getString("contentIndexStatus") : null;
+                        String document = documentDetails != null ? documentDetails.getString("document") : null;
+
+                        if (Objects.nonNull(objectFromStore) && Objects.nonNull(data)
+                                && Objects.nonNull(documentDetails) && Objects.nonNull(contentIndexStatus)
+                                && Objects.nonNull(document)) {
+
                             status = objectFromStore.getJsonObject("data").getJsonObject("documentDetails")
                                     .getString("contentIndexStatus");
                             s3ObjectReferenceAlreadySaved = JsonObject.fromJson(objectFromStore.getJsonObject("data")
@@ -408,12 +403,12 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                                                              Boolean isUpdate) {
         String s3ETag = s3Options != null ? s3Options.getETag() : null;
         return Single.just(jsonObject)
-                .flatMap(obj -> authorizeByS3ClientOwner(jsonObject, obj,
+                .flatMap(obj -> authorizeByS3ClientOwner(jsonObject, objectFromStore,
                         WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
                         .flatMap(authorizedJsonObject -> {
                             //#5 save data into s3
                             return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
-                                    isUpdate, obj, s3ETag);
+                                    isUpdate, objectFromStore, s3ETag);
                         }));
     }
 
@@ -438,7 +433,6 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                 builder.getS3AsyncClient(),
                 builder.getWorldviewMetricRegistry(),
                 builder.getClientSchemaManager(),
-                builder.getPolicyClientRx(),
                 builder.getSolutionClient(),
                 builder.getRedisClient(),
                 builder.getEventClientRx(),
@@ -474,7 +468,6 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                 builder.getS3AsyncClient(),
                 builder.getWorldviewMetricRegistry(),
                 builder.getClientSchemaManager(),
-                builder.getPolicyClientRx(),
                 builder.getSolutionClient(),
                 builder.getRedisClient(),
                 builder.getEventClientRx(),

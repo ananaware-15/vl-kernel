@@ -239,11 +239,17 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                     if (isDocument) {
                         String status = null;
                         String s3ObjectReferenceAlreadySaved = null;
-                        JsonObject data = objectFromStore.getJsonObject("data");
-                        JsonObject documentDetails = data != null ? data.getJsonObject("documentDetails") : null;
-                        String contentIndexStatus = documentDetails != null
-                                ? documentDetails.getString("contentIndexStatus") : null;
-                        String document = documentDetails != null ? documentDetails.getString("document") : null;
+                        JsonObject data = null;
+                        JsonObject documentDetails = null;
+                        String contentIndexStatus = null;
+                        String document = null;
+                        if (Objects.nonNull(objectFromStore)) {
+                            data = objectFromStore.getJsonObject("data");
+                            documentDetails = data != null ? data.getJsonObject("documentDetails") : null;
+                            contentIndexStatus = documentDetails != null
+                                    ? documentDetails.getString("contentIndexStatus") : null;
+                            document = documentDetails != null ? documentDetails.getString("document") : null;
+                        }
 
                         if (Objects.nonNull(objectFromStore) && Objects.nonNull(data)
                                 && Objects.nonNull(documentDetails) && Objects.nonNull(contentIndexStatus)

@@ -132,12 +132,12 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
      * @return A Single {@link PutObjectResponse} object containing the information returned by Amazon S3 for the newly
      *         created object.
      */
-    private Single<PutObjectResponse> upsertModeledObjectTLS3(S3TypeEnum s3TypeEnum,
-                                                             String keyRelative,
-                                                             JsonObject jsonObject,
-                                                             S3Options s3Options,
-                                                             ElasticsearchClientRx elasticsearchClientRx,
-                                                             ESIndexTypeEnum esIndexTypeEnum) {
+    Single<PutObjectResponse> upsertModeledObjectTLS3(S3TypeEnum s3TypeEnum,
+                                                      String keyRelative,
+                                                      JsonObject jsonObject,
+                                                      S3Options s3Options,
+                                                      ElasticsearchClientRx elasticsearchClientRx,
+                                                      ESIndexTypeEnum esIndexTypeEnum) {
 
         contextLogger.debug("Invoked upsertModeledObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);

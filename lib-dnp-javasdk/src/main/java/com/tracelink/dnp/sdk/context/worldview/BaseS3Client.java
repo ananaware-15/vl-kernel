@@ -1174,7 +1174,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         Single.class));
     }
 
-    protected Single<Boolean> doesObjectExistInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+    public Single<Boolean> doesObjectExistInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
         return doesObjectExistInternal(s3TypeEnum, keyRelative, null);
     }
 

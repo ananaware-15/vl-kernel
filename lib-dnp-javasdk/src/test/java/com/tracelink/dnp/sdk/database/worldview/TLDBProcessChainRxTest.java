@@ -913,8 +913,15 @@ public class TLDBProcessChainRxTest {
         assertTargetWriteBatchResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_BATCH_WRITE_RESULT);
 
         List<PipelineRequestContext> pipelineRequestContextList = contextPack.get().getPipelineRequestContextList();
-        PipelineRequestContext pipelineRequestContext1 = pipelineRequestContextList.get(0);
-        PipelineRequestContext pipelineRequestContext2 = pipelineRequestContextList.get(1);
+        PipelineRequestContext pipelineRequestContext1 = null;
+        PipelineRequestContext pipelineRequestContext2 = null;
+        if(pipelineRequestContextList.get(0).getAction().equals(FactGenerator.Action.UPDATE)){
+            pipelineRequestContext1=pipelineRequestContextList.get(0);
+            pipelineRequestContext2=pipelineRequestContextList.get(1);
+        }else{
+            pipelineRequestContext1=pipelineRequestContextList.get(1);
+            pipelineRequestContext2=pipelineRequestContextList.get(0);
+        }
         assertEquals(2, pipelineRequestContextList.size());
 
         String id1 = pipelineRequestContext1.getObjectFromRequest().get(JsonAttributes.ID).asText();
@@ -925,14 +932,15 @@ public class TLDBProcessChainRxTest {
         assertEquals(pipelineRequestContext1.getAction(), FactGenerator.Action.UPDATE);
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
                 pipelineRequestContext1.getPayloadFromRequest());
-        //assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext1.getObjectFromStore());
+        assertEquals(dataNode, pipelineRequestContext1.getObjectFromStore());
         assertEquals(pipelineRequestContext1.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
         assertEquals(pipelineRequestContext1.getObjectSchemaName(), "wv:dnp-user-schema");
         assertEquals(pipelineRequestContext1.getObjectSchemaVersion(), 1);
         assertEquals(pipelineRequestContext1.getObjectId(), id1);
         assertEquals(pipelineRequestContext1.getReasonForChange(), "");
         assertEquals(pipelineRequestContext1.getOnBehalfOfApplication(), APP_NAME);
-        //assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext1.getPayloadFromStore());
+        assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)),
+                pipelineRequestContext1.getPayloadFromStore());
 
         String id2 = pipelineRequestContext2.getObjectFromRequest().get(JsonAttributes.ID).asText();
         String ownerId2 = pipelineRequestContext2.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();

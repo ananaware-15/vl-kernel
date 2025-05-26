@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.client.api.TLDatabaseRx;
+import com.tracelink.wv.client.result.ReadResult;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import com.tracelink.wv.utils.common.model.tcp.DbConfig;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
@@ -230,6 +231,7 @@ public class TLDBContextTest {
     @Test
     public void saveOneTest() {
         WriteContext mockContext = mockWriteContext();
+        mockTldbGetMany();
         assertTrue(mockContext.isSkipDerivedFieldWithRelationshipLookup());
 
         AtomicReference<com.tracelink.wv.utils.common.model.context.WriteContext> context = new AtomicReference<>();
@@ -248,6 +250,7 @@ public class TLDBContextTest {
     @Test
     public void saveManyTest() {
         WriteContext mockContext = mockWriteContext();
+        mockTldbGetMany();
         assertTrue(mockContext.isSkipDerivedFieldWithRelationshipLookup());
 
         AtomicReference<com.tracelink.wv.utils.common.model.context.WriteContext> context = new AtomicReference<>();
@@ -269,5 +272,11 @@ public class TLDBContextTest {
         Whitebox.setInternalState(writeContext, "contextLogger", logger);
         Whitebox.setInternalState(writeContext, "skipDerivedFieldWithRelationshipLookup", true);
         return writeContext;
+    }
+
+    private void mockTldbGetMany() {
+        ReadResult.Builder builder = ReadResult.builder();
+        ReadResult readResult = builder.build();
+        doReturn(Single.just(readResult)).when(tlDatabaseRx).getMany(any(), any());
     }
 }

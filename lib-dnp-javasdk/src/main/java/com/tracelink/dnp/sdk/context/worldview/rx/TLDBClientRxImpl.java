@@ -51,7 +51,6 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
 
-import com.tracelink.wv.utils.util.json.JsonAttributes;
 import com.tracelink.wv.utils.util.json.JsonUtils;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -610,6 +609,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
                 packContext.getContextLogger());
+
         TLDBWriteBatchImpl tldbWriteBatchImpl = (TLDBWriteBatchImpl) tldbWriteBatch.toTLDBWriteBatch();
         TLDBWriteOptions existingWriteOptions = tldbWriteBatchImpl.getTldbWriteOptions();
         WriteOptions newWriteOptions = toWriteOptions(existingWriteOptions);
@@ -691,8 +691,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 });
 
         return Single.zip(updatedCreateJsonsListSingle, updatedUpdateJsonsListSingle, updatedSaveJsonsListSingle,
-                        mapPkToIsExistsSingle,
-                (updatedCreateJsonsList, updatedUpdateJsonsList,
+                        mapPkToIsExistsSingle, (updatedCreateJsonsList, updatedUpdateJsonsList,
                  updatedSaveJsonsList, mapPkToIsExists) -> {
                     getContextLogger().debug("batchWrite:combinedJsonsList:" + combinedJsonsList);
                     getContextLogger().debug("batchWrite:updatedCreateJsonsList:" + updatedCreateJsonsList);
@@ -732,6 +731,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                 .computeIfAbsent(FactGenerator.Action.DELETE,
                                         k -> new ArrayList<>()), newWriteOptions);
                     }
+
                     getContextLogger().debug("batchWrite:updatedTldbWriteBatch:" + updatedTldbWriteBatch
                             .getJsonMap());
                     S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview())

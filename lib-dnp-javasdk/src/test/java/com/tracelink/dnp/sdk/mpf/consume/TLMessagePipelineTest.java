@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ApplicationManagerFetchAppMessageInfoResponseV6;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
@@ -335,6 +336,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         pipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry));
         pipelineManager.setContextReqs(contextReqs);
         pipelineManager.setTLContext(mock(TLContext.class));
+        when(pipelineManager.getApplicationType())
+                .thenReturn(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.ENTERPRISE);
 
         ReceiveMessageResponse response = getMockEmptyReceiveMessageResponse();
         mpfSqsClient = mock(MPFSqsClient.class);

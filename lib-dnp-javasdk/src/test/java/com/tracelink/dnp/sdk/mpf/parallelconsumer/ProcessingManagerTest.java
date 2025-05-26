@@ -107,6 +107,8 @@ public class ProcessingManagerTest {
     private TopicPartition tp0;
     private TopicPartition tp1;
     private TopicPartition tp2;
+    public final String CONSUMER_CLIENT_ID = "pc_no_consumer_id";
+    public final String CONSUMER_BATCH_ID = "pc_no_batch_id";
 
 
     @BeforeClass
@@ -130,7 +132,7 @@ public class ProcessingManagerTest {
 
         contextLogger = UnitTestUtils.createUnitTestLogger(ProcessingManagerTest.class);
         controller = mock(MPFController.class);
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class))).thenReturn(Completable.complete());
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID))).thenReturn(Completable.complete());
         Counter s3ThrottlingCounter = mock(Counter.class);
         processorIdleTimer = mock(Timer.class);
 
@@ -214,7 +216,7 @@ public class ProcessingManagerTest {
         TestUtils.sleep(100);
 
         verify(workQueueManager, atLeast(1)).takeRecord(simpleWorkClassification);
-        verify(controller, never()).processConsumerRecord(any(KafkaConsumerRecord.class));
+        verify(controller, never()).processConsumerRecord(any(KafkaConsumerRecord.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID));
     }
 
     @Test
@@ -592,7 +594,7 @@ public class ProcessingManagerTest {
 
     @Test
     public void testProcessing() {
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class)))
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID)))
                 .thenReturn(Completable.complete().delay(100, TimeUnit.MILLISECONDS));
         AtomicInteger count = new AtomicInteger(0);
         int numOfMessages = 500;
@@ -615,7 +617,7 @@ public class ProcessingManagerTest {
 
         TestUtils.sleep(1000);
 
-        verify(controller, times(numOfMessages)).processConsumerRecord(any(KafkaConsumerRecord.class));
+        verify(controller, times(numOfMessages)).processConsumerRecord(any(KafkaConsumerRecord.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID));
         verify(offsetManager, times(numOfMessages)).onCompletedProcessing(any(KafkaConsumerRecord.class));
         verify(workQueueManager, times(numOfMessages)).onCompletedProcessing(any(KafkaConsumerRecord.class));
         verify(processorIdleTimer, atLeastOnce()).record(anyLong(), any(TimeUnit.class));
@@ -623,7 +625,7 @@ public class ProcessingManagerTest {
 
     @Test
     public void testProcessingError() {
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class)))
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID)))
                 .thenReturn(Completable.error(S3Exception.builder().build()));
         when(workQueueManager.takeRecord(any(WorkClassification.class)))
                 .thenReturn(Optional.of(getConsumerRecord(TEST_TOPIC, 0)))
@@ -641,7 +643,7 @@ public class ProcessingManagerTest {
 
     @Test
     public void testProcessingErrorBackoffFunctionError() {
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class)))
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID)))
                 .thenReturn(Completable.error(S3Exception.builder().build()));
         KafkaConsumerRecord<String, String> record = getConsumerRecord(TEST_TOPIC, 0);
         when(workQueueManager.takeRecord(any(WorkClassification.class)))
@@ -663,7 +665,7 @@ public class ProcessingManagerTest {
 
     @Test
     public void testProcessingWaitCycleError() {
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class)))
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID)))
                 .thenReturn(Completable.error(new MPFWaitCycleException("Not enough memory")));
         KafkaConsumerRecord<String, String> record = getConsumerRecord(TEST_TOPIC, 0);
         when(workQueueManager.takeRecord(any(WorkClassification.class)))

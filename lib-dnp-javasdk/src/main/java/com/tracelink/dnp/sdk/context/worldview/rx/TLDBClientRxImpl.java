@@ -294,59 +294,60 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(), packContext.getContextLogger()));
         AtomicReference<FactGenerator.Action> action = new AtomicReference<>(FactGenerator.Action.CREATE);
         ReadResultEntryCache readResultEntryCache = new ReadResultEntryCache();
+        AtomicReference<String> pk = new AtomicReference<>("");
         try {
             List<JsonNode> jsonNodes = ProcessChainUtils.convertToJsonNode(List.of(modifiedJson.get()));
             JsonNode jsonNode = jsonNodes.get(0);
             String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode));
             String id = ProcessChainUtils.extractId(jsonNode);
-            String pk = DbUtils.generatePrimaryKey(schemaId, id);
-            return dbRx.getMany(List.of(pk), genNewReadContextPack())
-                    .map(ReadResult::documents)
-                    .flatMap(entryList -> {
-                        for (ReadResultEntry entry : entryList) {
-                            entry.primaryKey().ifPresent(primaryKey -> {
-                                readResultEntryCache.put(pk, entry);
-                                action.set(FactGenerator.Action.UPDATE);
-                            });
-                        }
-                        S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
-                        String jsonBeforeStatusUpdate = modifiedJson.get();
-                        getContextLogger().debug("saveOne:modified json: " + jsonBeforeStatusUpdate);
-                        return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJson, tlrotSchemaInfoCache,
-                                        getContextLogger(), tlCustomizationCache)
-                                .flatMap(attachmentsListWithId -> {
-                                    getContextLogger().debug("saveOne:attachmentsListWithId: "
-                                            + attachmentsListWithId);
-                                    JsonObject jsonObjectBeforeUpdate =
-                                            JsonObject.fromJson(jsonBeforeStatusUpdate).get();
-                                    try {
-                                        getContextLogger().debug(
-                                                "saveOne:jsonObjectBeforeUpdate: " + jsonObjectBeforeUpdate);
-                                        return updateTags(jsonObjectBeforeUpdate, s3ClientRx,
-                                                attachmentsListWithId.getRight(), getContextLogger())
-                                                .flatMap(putTagsResults -> {
-                                                    getContextLogger().debug("putTagsResults: " + putTagsResults);
-                                                    getContextLogger().debug("going for tldb persistence");
-                                                    return wrapInMetricsSingle(
-                                                            saveOneInternal(modifiedJson.get(), writeContext,
-                                                                    bypassWorkflow, action.get(), readResultEntryCache),
-                                                            TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_ONE_REQUEST);
-                                                }).onErrorResumeNext(err -> {
-                                                    getContextLogger().error("Error during TLDB persistence", err);
-                                                    return rollBackTags(s3ClientRx, attachmentsListWithId.getRight(),
-                                                            getContextLogger())
-                                                            .flatMap(rollbackResponse ->
-                                                                    Single.error(err));
-                                                });
-                                    } catch (Exception e) {
-                                        throw new RuntimeException(e);
-                                    }
-                                });
-                    });
-
+            pk.set(DbUtils.generatePrimaryKey(schemaId, id));
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+
+        return dbRx.getMany(List.of(pk.get()), genNewReadContextPack())
+                .map(ReadResult::documents)
+                .flatMap(entryList -> {
+                    for (ReadResultEntry entry : entryList) {
+                        entry.primaryKey().ifPresent(primaryKey -> {
+                            readResultEntryCache.put(pk.get(), entry);
+                            action.set(FactGenerator.Action.UPDATE);
+                        });
+                    }
+                    S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
+                    String jsonBeforeStatusUpdate = modifiedJson.get();
+                    getContextLogger().debug("saveOne:modified json: " + jsonBeforeStatusUpdate);
+                    return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJson, tlrotSchemaInfoCache,
+                                    getContextLogger(), tlCustomizationCache)
+                            .flatMap(attachmentsListWithId -> {
+                                getContextLogger().debug("saveOne:attachmentsListWithId: "
+                                        + attachmentsListWithId);
+                                JsonObject jsonObjectBeforeUpdate =
+                                        JsonObject.fromJson(jsonBeforeStatusUpdate).get();
+                                try {
+                                    getContextLogger().debug(
+                                            "saveOne:jsonObjectBeforeUpdate: " + jsonObjectBeforeUpdate);
+                                    return updateTags(jsonObjectBeforeUpdate, s3ClientRx,
+                                            attachmentsListWithId.getRight(), getContextLogger())
+                                            .flatMap(putTagsResults -> {
+                                                getContextLogger().debug("putTagsResults: " + putTagsResults);
+                                                getContextLogger().debug("going for tldb persistence");
+                                                return wrapInMetricsSingle(
+                                                        saveOneInternal(modifiedJson.get(), writeContext,
+                                                                bypassWorkflow, action.get(), readResultEntryCache),
+                                                        TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_ONE_REQUEST);
+                                            }).onErrorResumeNext(err -> {
+                                                getContextLogger().error("Error during TLDB persistence", err);
+                                                return rollBackTags(s3ClientRx, attachmentsListWithId.getRight(),
+                                                        getContextLogger())
+                                                        .flatMap(rollbackResponse ->
+                                                                Single.error(err));
+                                            });
+                                } catch (Exception e) {
+                                    throw new RuntimeException(e);
+                                }
+                            });
+                });
     }
 
     private Single<WriteResult> saveOneInternal(String modifiedJson, WriteContext writeContext,
@@ -539,52 +540,49 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 mapPkToIsExists.put(pk, false);
                 pks.add(pk);
             }
-
-            return dbRx.getMany(pks, genNewReadContextPack())
-                    .map(ReadResult::documents)
-                    .flatMap(entryList -> {
-                        for (ReadResultEntry entry : entryList) {
-                            entry.primaryKey().ifPresent(pk -> {
-                                readResultEntryCache.put(pk, entry);
-                                mapPkToIsExists.put(pk, true);
-                            });
-                        }
-                        for (String pk : pks) {
-                            String doc = mapPkToRequestedDoc.get(pk);
-                            if (Boolean.TRUE.equals(mapPkToIsExists.get(pk))) {
-                                modifiedSaveUpdateJsons.add(doc);
-                            } else {
-                                modifiedSaveCreateJsons.add(doc);
-                            }
-                        }
-                        WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
-                                new WorldviewWorkflowHelper.BulkOperationHelper(modifiedJsons, bypassWorkflow,
-                                        Collections.synchronizedList(new ArrayList<>()),
-                                        redisClient, new HashMap<>()).withTldbClient(this);
-                        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
-                        Map<String, String> idToOperationMap = new HashMap<>();
-
-                        return WorldviewWorkflowHelper.bulkProcessWorkflow(dnpContext, bulkOperationHelper)
-                                .andThen(getDataMapWithActionType(modifiedSaveUpdateJsons, modifiedSaveCreateJsons))
-                                .flatMap(map -> requestProcessorChain(
-                                        map, packContext, dbRx,
-                                        primaryKeyContextualOwnerIdMap,
-                                        idToOperationMap,
-                                        readResultEntryCache))
-                                .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext,
-                                        primaryKeyContextualOwnerIdMap))
-                                .flatMap(result -> {
-                                    WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
-                                    workflowTLDBAdapter.setData(result.documents());
-                                    return WorldviewWorkflowHelper.processMultipleTransitions(
-                                                    dnpContext, workflowTLDBAdapter, bulkOperationHelper)
-                                            .map(ignore -> result);
-                                });
-                    });
-
         } catch (Exception e) {
             return Single.error(e);
         }
+
+        return dbRx.getMany(pks, genNewReadContextPack())
+                .map(ReadResult::documents)
+                .flatMap(entryList -> {
+                    for (ReadResultEntry entry : entryList) {
+                        entry.primaryKey().ifPresent(pk -> {
+                            readResultEntryCache.put(pk, entry);
+                            mapPkToIsExists.put(pk, true);
+                        });
+                    }
+                    for (String pk : pks) {
+                        String doc = mapPkToRequestedDoc.get(pk);
+                        if (Boolean.TRUE.equals(mapPkToIsExists.get(pk))) {
+                            modifiedSaveUpdateJsons.add(doc);
+                        } else {
+                            modifiedSaveCreateJsons.add(doc);
+                        }
+                    }
+                    WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
+                            new WorldviewWorkflowHelper.BulkOperationHelper(modifiedJsons, bypassWorkflow,
+                                    Collections.synchronizedList(new ArrayList<>()),
+                                    redisClient, new HashMap<>()).withTldbClient(this);
+                    Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
+                    Map<String, String> idToOperationMap = new HashMap<>();
+
+                    return WorldviewWorkflowHelper.bulkProcessWorkflow(dnpContext, bulkOperationHelper)
+                            .andThen(getDataMapWithActionType(modifiedSaveUpdateJsons, modifiedSaveCreateJsons))
+                            .flatMap(map -> requestProcessorChain(
+                                    map, packContext, dbRx, primaryKeyContextualOwnerIdMap, idToOperationMap,
+                                    readResultEntryCache))
+                            .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext,
+                                    primaryKeyContextualOwnerIdMap))
+                            .flatMap(result -> {
+                                WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
+                                workflowTLDBAdapter.setData(result.documents());
+                                return WorldviewWorkflowHelper.processMultipleTransitions(
+                                                dnpContext, workflowTLDBAdapter, bulkOperationHelper)
+                                        .map(ignore -> result);
+                            });
+                });
     }
 
     @Override

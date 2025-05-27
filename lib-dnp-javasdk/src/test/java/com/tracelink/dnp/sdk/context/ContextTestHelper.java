@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.featureflags.FeatureFlags;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
@@ -330,13 +331,15 @@ public class ContextTestHelper {
         if (!manualAwsMocks) {
             mockAWSClientRx(PowerMockito.mock(S3ClientRx.class),
                     PowerMockito.mock(ElasticsearchClientRx.class),
-                    PowerMockito.mock(MemcachedClientRxImpl.class));
+                    PowerMockito.mock(MemcachedClientRxImpl.class),
+                    PowerMockito.mock(TLS3ClientRx.class));
         }
     }
 
     public static void mockAWSClientRx(S3ClientRx s3ClientRx,
                                        ElasticsearchClientRx elasticsearchClientRx,
-                                       MemcachedClientRxImpl memcachedClientRxImpl) {
+                                       MemcachedClientRxImpl memcachedClientRxImpl,
+                                       TLS3ClientRx tls3ClientRx) {
         manualAwsMocks = true;
         PowerMockito.spy(DnpContextRxImpl.class);
         Try.run(() -> {
@@ -349,6 +352,18 @@ public class ContextTestHelper {
                     any(S3ClientRxCacheAdapter.class),
                     any(DnpContextRx.class),
                     anyBoolean(),
+                    any());
+            PowerMockito.doReturn(tls3ClientRx).when(DnpContextRxImpl.class,
+                    "getTLS3",
+                    any(Vertx.class),
+                    any(ModuleContext.class),
+                    any(TLAuthzTokenClient.class),
+                    any(RedisClient.class),
+                    any(S3ClientRxCacheAdapter.class),
+                    any(DnpContextRx.class),
+                    anyBoolean(),
+                    any(),
+                    any(),
                     any());
             PowerMockito.doReturn(elasticsearchClientRx).when(DnpContextRxImpl.class,
                     "getElasticsearch",

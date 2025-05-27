@@ -330,9 +330,9 @@ public class DnpContextRxImpl implements DnpContextRx {
                             redisClient,
                             this,
                             isLinking);
-                    var tlS3Client = new TLS3ClientRxFactory(esClient, s3Client, logger, getTLS3(vertx, moduleContext,
+                    var tlS3Client = getTLS3(vertx, moduleContext,
                             tokenClient, redisClient, getS3CacheAdapter(memcachedClientRx, moduleContext),
-                            this, isLinking, s3ClientOwner, s3Client, esClient)).createClient();
+                            this, isLinking, s3ClientOwner, s3Client, esClient);
                     var wvClientRx = WorldviewClientRxImpl.builder()
                             .withMemcached(memcachedClientRx)
                             .withS3(s3Client)
@@ -531,16 +531,16 @@ public class DnpContextRxImpl implements DnpContextRx {
         return new S3ClientRxFactory(bldr).createClient();
     }
 
-    private static TLS3ClientRxBuilder getTLS3(Vertx vertx,
-                                    ModuleContext moduleContext,
-                                    TLAuthzTokenClient tokenClient,
-                                    RedisClient redisClient,
-                                    S3ClientRxCacheAdapter cacheAdapter,
-                                    DnpContextRx dnpContextRx,
-                                    boolean isLinking,
-                                    S3ClientOwner s3ClientOwner,
-                                    S3ClientRx s3ClientRx,
-                                    ElasticsearchClientRx elasticsearchClientRx) {
+    private static TLS3ClientRx getTLS3(Vertx vertx,
+                                            ModuleContext moduleContext,
+                                            TLAuthzTokenClient tokenClient,
+                                            RedisClient redisClient,
+                                            S3ClientRxCacheAdapter cacheAdapter,
+                                            DnpContextRx dnpContextRx,
+                                            boolean isLinking,
+                                            S3ClientOwner s3ClientOwner,
+                                            S3ClientRx s3ClientRx,
+                                            ElasticsearchClientRx elasticsearchClientRx) {
         TLS3ClientRxBuilder bldr = new TLS3ClientRxBuilder();
         bldr.withVertx(vertx)
                 .withDnpContextRx(dnpContextRx)
@@ -563,7 +563,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                         dnpContextRx.log(),
                         false));
 
-        return bldr;
+        return new TLS3ClientRxFactory(elasticsearchClientRx, s3ClientRx, dnpContextRx.log(),bldr).createClient();
     }
 
     /**

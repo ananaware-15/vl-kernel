@@ -464,25 +464,35 @@ public abstract class TLDBClientBase {
                 primaryKeyMap.size());
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_STORED_DATA_FROM_DB_TIME)
                 .record(() -> {
-                    List<String> primaryKeysToSearch = new ArrayList<>(primaryKeyMap.keySet());
-                    if (readResultEntryCache != null) {
-                        primaryKeysToSearch = primaryKeyMap.keySet().stream()
-                                .filter(key -> readResultEntryCache.get(key) == null)
-                                .collect(Collectors.toList());
-                        primaryKeyMap.keySet().forEach(key -> {
-                            ReadResultEntry readResultEntry = readResultEntryCache.get(key);
-                            if (readResultEntry != null) {
-                                try {
-                                    updateMaps(contextLogger,
-                                            readResultEntry,
-                                            primaryKeyMap,
-                                            idToOperationMap,
-                                            primaryKeyContextualOwnerIdMap);
-                                } catch (Exception e) {
-                                    throw new RuntimeException(e);
-                                }
-                            }
-                        });
+                    List<String> primaryKeysToSearch;
+                    try {
+                        if (readResultEntryCache != null) {
+                            primaryKeysToSearch = primaryKeyMap.keySet().stream()
+                                    .peek(key -> {
+                                        ReadResultEntry entry = readResultEntryCache.get(key);
+                                        if (entry != null) {
+                                            try {
+                                                updateMaps(contextLogger, entry, primaryKeyMap, idToOperationMap,
+                                                        primaryKeyContextualOwnerIdMap);
+                                            } catch (Exception e) {
+                                                throw new RuntimeException(e);
+                                            }
+                                        }
+                                    })
+                                    .filter(key -> readResultEntryCache.get(key) == null)
+                                    .collect(Collectors.toList());
+                        } else {
+                            primaryKeysToSearch = new ArrayList<>(primaryKeyMap.keySet());
+                        }
+                    } catch (RuntimeException e) {
+                        String msg = e.getMessage();
+                        if (msg != null && msg.contains("ProcessorChain: schema version is invalid from")) {
+                            return Single.error(new WvDbException(WvDbException.Code.VALIDATION_ERROR, msg));
+                        } else if (msg != null && msg.contains("must be same as the previous one")) {
+                            return Single.error(new BadRequestException(msg));
+                        } else {
+                            return Single.error(new RuntimeException(msg));
+                        }
                     }
 
                     // only when there are update and delete requests, need to get data from TLDB

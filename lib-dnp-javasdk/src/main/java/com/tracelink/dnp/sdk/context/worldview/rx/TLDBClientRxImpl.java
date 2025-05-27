@@ -676,18 +676,20 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             pks.add(pk);
         }
         ReadResultEntryCache readResultEntryCache = new ReadResultEntryCache();
-        Single<Map<String, Boolean>> mapPkToIsExistsSingle = dbRx.getMany(pks, genNewReadContextPack())
-                .map(ReadResult::documents).map(readResultEntryList -> {
-                    for (ReadResultEntry readResultEntry : readResultEntryList) {
-                        Optional<String> optionalPk = readResultEntry.primaryKey();
-                        optionalPk.ifPresent(primaryKey -> {
-                            mapPkToBoolean.put(primaryKey, true);
-                            readResultEntryCache.put(primaryKey, readResultEntry);
-                        });
-                    }
-                    return mapPkToBoolean;
-                });
-
+        Single<Map<String, Boolean>> mapPkToIsExistsSingle = Single.just(Collections.emptyMap());
+        if (!pks.isEmpty()) {
+            mapPkToIsExistsSingle = dbRx.getMany(pks, genNewReadContextPack())
+                    .map(ReadResult::documents).map(readResultEntryList -> {
+                        for (ReadResultEntry readResultEntry : readResultEntryList) {
+                            Optional<String> optionalPk = readResultEntry.primaryKey();
+                            optionalPk.ifPresent(primaryKey -> {
+                                mapPkToBoolean.put(primaryKey, true);
+                                readResultEntryCache.put(primaryKey, readResultEntry);
+                            });
+                        }
+                        return mapPkToBoolean;
+                    });
+        }
         return Single.zip(updatedCreateJsonsListSingle, updatedUpdateJsonsListSingle, updatedSaveJsonsListSingle,
                         mapPkToIsExistsSingle, (updatedCreateJsonsList, updatedUpdateJsonsList,
                  updatedSaveJsonsList, mapPkToIsExists) -> {

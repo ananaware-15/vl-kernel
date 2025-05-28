@@ -2175,7 +2175,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertError(IllegalStateException.class)
                 .assertErrorMessage("Illegal State");
 
-        verify(deciderMessageHandlerRx, times(1))
+        verify(deciderMessageHandlerRx, times(4))
                 .processMessage(any(), any());
     }
 

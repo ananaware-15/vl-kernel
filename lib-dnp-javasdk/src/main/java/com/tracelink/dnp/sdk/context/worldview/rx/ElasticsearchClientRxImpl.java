@@ -1420,6 +1420,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             docMap.put(CREATED_BY_USER_ID, getUserId());
                             docMap.put(LAST_UPDATED_DATE_TIME, updatedDateTime);
                         }
+                        // removal of 2 additional fields related to cache and podname, those were added for S3 and
+                        // TLS3 only.
+                        docMap.remove(CACHE_ENTRY_CREATION_DATE_TIME);
+                        docMap.remove(POD_NAME);
+
                         var docId = new StringBuilder();
                         DocWriteRequest<?> req = (opType == DocWriteRequest.OpType.UPDATE)
                                 ? toUpdateRequest(targetIndex, docMap, docId)

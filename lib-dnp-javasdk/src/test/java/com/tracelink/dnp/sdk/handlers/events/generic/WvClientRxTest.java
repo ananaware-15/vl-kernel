@@ -28,6 +28,7 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 
@@ -190,6 +191,37 @@ public class WvClientRxTest {
         Mockito.verify(contextLogger).error(logMsgCaptor.capture(), logErrCaptor.capture());
         assertThat(logMsgCaptor.getValue(), containsString(expectedErrorMsg));
         assertThat(logErrCaptor.getValue().getMessage(), containsString(expectedErrorMsg));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void testQueryBadEvent() {
+        wvClientRx = new WvClientRx(context, EventUtils.DataObjectEventType.QUERY);
+        String schemaId = "my-app:query-foo";
+        List<Clause> terms = Lists.newArrayList(
+                Filters.equal(schemaId, "index-foo", "foo"),
+                Filters.equal(schemaId, "index-bar", "bar"));
+        Query query = Filters.query(Filters.and(terms));
+
+        entryObject = Json.convertValue(query, GenericTLObject.class).orElse(new GenericTLObject());
+
+        // Remove the "type" from the first predicate
+        List<Map<String, Object>> predicates = (List<Map<String, Object>>) entryObject.get("predicates");
+        Map<String, Object> predicate = predicates.get(0);
+        predicate.remove("type");
+
+        ReadResult readResult = mock(ReadResult.class);
+        ReadResultEntry readResultEntry = mock(ReadResultEntry.class);
+        String entryJson = Json.encode(entryObject).get();
+        when(readResultEntry.payload()).thenReturn(Optional.of(entryJson));
+        when(readResult.documents()).thenReturn(List.of(readResultEntry));
+        when(tldbClientRx.query(any(), any(ReadContext.class)))
+                .thenReturn(Single.just(readResult));
+
+        wvClientRx.query(entryObject, schemaId + ":v1")
+                .test()
+                .assertError(BadRequestException.class)
+                .assertError(ex -> ex.getMessage().contains("Failed to encode class"));
     }
 
     @Test

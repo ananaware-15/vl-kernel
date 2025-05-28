@@ -29,15 +29,8 @@ public class TLLoaderManagerTest {
     public void testGetCurrentClassLoader() {
         URLClassLoader actual = TLLoaderManager.getCurrentClassLoader(logger);
         assertThat(actual, is(notNullValue()));
-
-        ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<Object> logArg = ArgumentCaptor.forClass(Object.class);
-        Mockito.verify(logger, Mockito.times(2)).warn(logMsg.capture(), logArg.capture());
-        var logs = logMsg.getAllValues();
-        assertThat(logs.get(0),
-                is("Invalid class loader [{}], trying IO thread classloader"));
-        assertThat(logs.get(1),
-                is("Invalid class loader [{}], creating direct"));
+        assertThat(actual.getURLs().length, is(1));
+        assertThat(actual.getURLs()[0].toString(), is("file:/usr/src/app/config"));
     }
 
     @Test

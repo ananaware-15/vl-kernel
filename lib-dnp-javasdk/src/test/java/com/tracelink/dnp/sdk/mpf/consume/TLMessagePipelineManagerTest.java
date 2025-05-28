@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -12,10 +12,12 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
+import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
@@ -51,6 +53,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager.CONFIG_CHECK_INTERVAL_MS;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager.isPodShuttingDown;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.NUMBER_OF_CONSUMERS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockAppMessageInfo;
@@ -85,7 +88,8 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
  */
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({TLMessagePipeline.class, VertxUtils.class, TLMessagePipelineManager.class,
-        MPFMessagePipelineManagerRegistry.class, MPFSqsClient.class, Utils.class})
+        MPFMessagePipelineManagerRegistry.class, MPFSqsClient.class, Utils.class, LivenessManager.class,
+        TLLauncher.class})
 public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     private static MPFContextReqsCarrier contextReqs;
@@ -515,6 +519,26 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testIsPodShuttingDown() {
+        mockStatic(TLLauncher.class);
+        when(TLLauncher.isShutdownInProgress()).thenReturn(false);
+        mockStatic(LivenessManager.class);
+        LivenessManager livenessManager = mock(LivenessManager.class);
+        when(LivenessManager.getInstance()).thenReturn(livenessManager);
+        LivenessStatus livenessStatus = mock(LivenessStatus.class);
+        when(livenessStatus.getIsAlive()).thenReturn(true);
+        when(livenessManager.getLivenessStatus()).thenReturn(livenessStatus);
+
+        assertFalse(isPodShuttingDown());
+        when(TLLauncher.isShutdownInProgress()).thenReturn(true);
+        assertTrue(isPodShuttingDown());
+        when(livenessStatus.getIsAlive()).thenReturn(false);
+        assertTrue(isPodShuttingDown());
+        when(TLLauncher.isShutdownInProgress()).thenReturn(false);
+        assertTrue(isPodShuttingDown());
+    }
+
+    @Test
     public void checkAndConfigChangeTest() {
         ActionFetchAppMessageInfoAppMessageInfoTypeDef emptyAppMsgInfo = getMockAppMessageInfo();
         emptyAppMsgInfo.setMessagePipelineList(Collections.emptyList());
@@ -655,6 +679,17 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         tlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName()).blockingAwait();
         tlMessagePipelineManager.pausePipelinesForSqsProcessing().test().assertNoErrors();
         verify(mockPipeline, times(1)).pauseAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+    }
+
+    @Test
+    public void pauseForSqsProcessingErrorTest() {
+        when(mockPipeline.pauseAllConsumers(any(TLMessagePipeline.PauseType.class)))
+                .thenReturn(Completable.error(new IllegalStateException("Partition was revoked")));
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName()).blockingAwait();
+        tlMessagePipelineManager.pausePipelinesForSqsProcessing().test()
+                .assertError(IllegalStateException.class);
+        verify(mockPipeline, times(1)).pauseAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertTrue(tlMessagePipelineManager.isPausedForSqsProcessing());
     }
 
     @Test

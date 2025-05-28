@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import io.reactiverse.opensearch.client.reactivex.RestHighLevelClient;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.http.HttpHost;
@@ -54,19 +53,7 @@ public interface ElasticsearchCoreClientFactory extends CoreClientFactory {
      */
     @Override
     default <T> T createCoreClient(Class<T> clientClass, Vertx vertx, AwsClientConfiguration awsClientConfiguration) {
-        if (clientClass == RestHighLevelClient.class) {
-            AWSRequestSigningInterceptor interceptor = getAwsSigningInterceptor(awsClientConfiguration);
-            String esEndpoint = ElasticsearchCoreClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
-
-            return clientClass.cast(RestHighLevelClient.create(vertx,
-                    RestClient.builder(HttpHost.create(esEndpoint))
-                            .setHttpClientConfigCallback(httpAsyncClientBuilder ->
-                                    httpAsyncClientBuilder
-                                            .addInterceptorLast(interceptor)
-                                            .setSSLHostnameVerifier((hostname, sslSession) -> true)
-                            )
-            ));
-        } else if (clientClass == org.opensearch.client.RestHighLevelClient.class) {
+        if (clientClass == org.opensearch.client.RestHighLevelClient.class) {
             AWSRequestSigningInterceptor interceptor = getAwsSigningInterceptor(awsClientConfiguration);
             String esEndpoint = ElasticsearchCoreClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
 

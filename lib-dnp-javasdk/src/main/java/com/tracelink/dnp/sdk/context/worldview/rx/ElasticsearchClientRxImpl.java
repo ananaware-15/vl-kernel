@@ -39,7 +39,6 @@ import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.util.Guid;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
-import io.reactiverse.opensearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Observable;
@@ -121,7 +120,6 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
  */
 public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implements ElasticsearchClientRx {
 
-    private RestHighLevelClient restHighLevelClientRx;
     private org.opensearch.client.RestHighLevelClient restHighLevelClient;
     private final ElasticsearchClientRxFactory factory;
     private final DnpContextRx dnpContextRx;
@@ -136,7 +134,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param dnpHeaderData           the dnpHeaderData
      * @param clientSchemaManager         the clientSchemaManager to use
      * @param wvAccessControls        access control wrapper object
-     * @param restHighLevelClientRx   restHighLevelClientRx used to communicate with ES
      * @param restHighLevelClient     non-rx restHighLevelClient used to communicate with ES
      * @param worldviewMetricRegistry worldviewRegistry
      * @param redisClient             redisClient instance
@@ -147,7 +144,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                      DnpHeaderData dnpHeaderData,
                                      ClientSchemaManager clientSchemaManager,
                                      WvAccessControls wvAccessControls,
-                                     RestHighLevelClient restHighLevelClientRx,
                                      org.opensearch.client.RestHighLevelClient restHighLevelClient,
                                      WorldviewMetricRegistry worldviewMetricRegistry,
                                      RedisClient redisClient,
@@ -156,7 +152,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                      ) {
         super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, redisClient,
                 dnpContextRx.solution());
-        this.restHighLevelClientRx = restHighLevelClientRx;
         this.restHighLevelClient = restHighLevelClient;
         this.factory = factory;
         this.dnpContextRx = dnpContextRx;
@@ -319,7 +314,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             .forEach(request::add);
                     return request;
                 })
-                .flatMap(request -> restHighLevelClientRx.rxMgetAsync(request, RequestOptions.DEFAULT)
+                .flatMap(request -> Single.fromCallable(() -> restHighLevelClient.mget(request, RequestOptions.DEFAULT))
                         .observeOn(Schedulers.io()))
                 .map(multiGetResponse -> {
                     var filtered = Arrays.stream(multiGetResponse.getResponses())
@@ -975,7 +970,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return A Single of SearchResponse representing the results of the search.
      */
     private Single<SearchResponse> executeSearchRequest(SearchRequest searchRequest) {
-        return restHighLevelClientRx.rxSearchAsync(searchRequest, RequestOptions.DEFAULT)
+        return Single.fromCallable(() -> restHighLevelClient.search(searchRequest, RequestOptions.DEFAULT))
                 .observeOn(Schedulers.io())
                 .doOnError(error -> contextLogger.error("Error executing search request: {}",
                         error.getMessage(), error))
@@ -1254,7 +1249,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
         return initialize(isRetryWithNewESClient)
                 .andThen(defer(() ->
-                        restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT)
+                        Single.fromCallable(() -> restHighLevelClient.deleteByQuery(deleteByQueryRequest,
+                                        RequestOptions.DEFAULT))
                         .observeOn(Schedulers.io())))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
     }
@@ -1274,7 +1270,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
         return initialize(isRetryWithNewESClient)
                 .andThen(defer(() ->
-                        restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT)
+                        Single.fromCallable(() -> restHighLevelClient.deleteByQuery(deleteByQueryRequest,
+                                        RequestOptions.DEFAULT))
                         .observeOn(Schedulers.io())))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
     }
@@ -1469,7 +1466,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     protected Completable initialize(AtomicBoolean createNewClient) {
         return Completable.fromAction(() -> {
                     restHighLevelClient = factory.getElasticsearchClient(createNewClient.get());
-                    restHighLevelClientRx = factory.getElasticsearchRxClient(createNewClient.get());
                 }
         );
     }
@@ -1513,7 +1509,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     new PartitionGroupConfiguration().withPartitionKey(doc.getDocId()))))
                     .andThen(Single.just(new BulkResponse(bulkItemResponses, 0)));
         } else {
-            return restHighLevelClientRx.rxBulkAsync(bulkRequest, RequestOptions.DEFAULT)
+            return Single.fromCallable(() -> restHighLevelClient.bulk(bulkRequest, RequestOptions.DEFAULT))
                     .observeOn(Schedulers.io());
         }
     }

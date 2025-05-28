@@ -14,7 +14,6 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.wv.utils.common.schema.SchemaType;
-import io.reactiverse.opensearch.client.reactivex.RestHighLevelClient;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -60,32 +59,6 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
     }
 
     /**
-     * Get Elasticsearch rx client
-     *
-     * @return RestHighLevelClient
-     */
-    public RestHighLevelClient getElasticsearchRxClient() {
-        return this.getElasticsearchRxClient(false);
-    }
-
-    /**
-     * Get Elasticsearch rx client
-     *
-     * @param createNewClient Flag to determine whether a new client should be created or a cached one returned
-     * @return RestHighLevelClient
-     */
-    public RestHighLevelClient getElasticsearchRxClient(Boolean createNewClient) {
-        var coreClients = loadClients(this,
-                awsHub,
-                contextLogger,
-                dnpHeaderData.getDataSpace(),
-                awsClientConfiguration,
-                Arrays.asList(RestHighLevelClient.class),
-                createNewClient);
-        return (RestHighLevelClient) coreClients.get(RestHighLevelClient.class);
-    }
-
-    /**
      * Get Elasticsearch non-rx client
      *
      * @return org.opensearch.client.RestHighLevelClient
@@ -125,13 +98,10 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 dnpHeaderData.getDataSpace(),
                 awsClientConfiguration,
                 Arrays.asList(
-                        org.opensearch.client.RestHighLevelClient.class,
-                        RestHighLevelClient.class));
+                        org.opensearch.client.RestHighLevelClient.class));
 
         var restHighLevelClient = (org.opensearch.client.RestHighLevelClient) coreClients
                 .get(org.opensearch.client.RestHighLevelClient.class);
-        var reactiveRestHighLevelClient = (RestHighLevelClient) coreClients.get(RestHighLevelClient.class);
-
 
         try {
             bootstrapElasticsearchIndex(restHighLevelClient);
@@ -140,11 +110,9 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 try {
                     // Reload clients with a new token and bootstrap Elasticsearch index
                     coreClients = loadClients(this, awsHub, contextLogger, dnpHeaderData.getDataSpace(),
-                            awsClientConfiguration, List.of(org.opensearch.client.RestHighLevelClient.class,
-                                    RestHighLevelClient.class), true);
+                            awsClientConfiguration, List.of(org.opensearch.client.RestHighLevelClient.class), true);
                     restHighLevelClient = (org.opensearch.client.RestHighLevelClient) coreClients
                             .get(org.opensearch.client.RestHighLevelClient.class);
-                    reactiveRestHighLevelClient = (RestHighLevelClient) coreClients.get(RestHighLevelClient.class);
                     bootstrapElasticsearchIndex(restHighLevelClient);
                 } catch (Exception ex) {
                     contextLogger.error("Error while reloading ES clients with a new token "
@@ -165,7 +133,6 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 dnpHeaderData,
                 awsHub.getSchemaValidator(SchemaType.ELASTICSEARCH),
                 wvAccessControls,
-                reactiveRestHighLevelClient,
                 restHighLevelClient,
                 worldviewMetricRegistry,
                 redisClient,

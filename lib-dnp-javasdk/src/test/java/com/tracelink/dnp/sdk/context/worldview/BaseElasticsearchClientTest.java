@@ -87,7 +87,7 @@ public class BaseElasticsearchClientTest {
     private static final String unAuthorizedPartnerNetworkId = "unAuthorizedPartnerNetworkId";
     private static final String authorizedPartnerNetworkId = "partnerNetworkNodeId3";
     private static org.opensearch.client.RestHighLevelClient restHighLevelClient;
-    private static io.reactiverse.opensearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
+//    private static io.reactiverse.opensearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
     private static ElasticsearchClientRxImpl defaultElasticsearchClientRx;
     private static ElasticsearchClientRxImpl partnerElasticsearchClientRx;
     private static ElasticsearchClientRxImpl unAuthorizedPartnerElasticsearchClientRx;
@@ -154,9 +154,9 @@ public class BaseElasticsearchClientTest {
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
         contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
 
-        restHighLevelClientRx = io.reactiverse.opensearch.client.reactivex.RestHighLevelClient
-                .create(vertx, RestClient.builder(
-                        HttpHost.create(container.getHttpHostAddress())));
+//        restHighLevelClientRx = io.reactiverse.opensearch.client.reactivex.RestHighLevelClient
+//                .create(vertx, RestClient.builder(
+//                        HttpHost.create(container.getHttpHostAddress())));
 
         // default setting for ES client, if need to test things like access control with different ownerId
         // or token membership, please create an ES client with different params
@@ -205,7 +205,7 @@ public class BaseElasticsearchClientTest {
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
                 ownerWvAccessControlsMock,
-                restHighLevelClientRx,
+//                restHighLevelClientRx,
                 restHighLevelClient,
                 worldviewMetricRegistry,
                 Mockito.mock(RedisClient.class),
@@ -215,7 +215,7 @@ public class BaseElasticsearchClientTest {
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
                 unAuthorizedPartnerWvAccessControlMock,
-                restHighLevelClientRx,
+//                restHighLevelClientRx,
                 restHighLevelClient,
                 worldviewMetricRegistry,
                 Mockito.mock(RedisClient.class),
@@ -225,7 +225,7 @@ public class BaseElasticsearchClientTest {
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
                 partnerWvAccessControlsMock,
-                restHighLevelClientRx,
+//                restHighLevelClientRx,
                 restHighLevelClient,
                 worldviewMetricRegistry,
                 Mockito.mock(RedisClient.class),

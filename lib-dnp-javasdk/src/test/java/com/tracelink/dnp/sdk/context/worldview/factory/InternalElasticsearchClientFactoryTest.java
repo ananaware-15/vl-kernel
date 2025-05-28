@@ -5,7 +5,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-import io.reactiverse.opensearch.client.reactivex.RestHighLevelClient;
+//import io.reactiverse.opensearch.client.reactivex.RestHighLevelClient;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
 import org.junit.Test;
@@ -72,19 +72,19 @@ public class InternalElasticsearchClientFactoryTest {
         assertEquals(restHighLevelClientStub, restHighLevelClientActual);
     }
 
-    /**
-     * Unit test for getRxClient unit
-     */
-    @Test
-    public void getRxClientTest() {
-        RestHighLevelClient restHighLevelClientRxStub = mock(RestHighLevelClient.class);
-        when(awsHub.getClient(any(String.class),
-                any(CoreClientFactory.class), any(),
-                any(ContextLogger.class),
-                any(AwsClientConfiguration.class)))
-                .thenReturn(restHighLevelClientRxStub);
-
-        RestHighLevelClient restHighLevelClientRxActual = internalElasticsearchClientFactory.getRxClient();
-        assertEquals(restHighLevelClientRxStub, restHighLevelClientRxActual);
-    }
+//    /**
+//     * Unit test for getRxClient unit
+//     */
+//    @Test
+//    public void getRxClientTest() {
+//        RestHighLevelClient restHighLevelClientRxStub = mock(RestHighLevelClient.class);
+//        when(awsHub.getClient(any(String.class),
+//                any(CoreClientFactory.class), any(),
+//                any(ContextLogger.class),
+//                any(AwsClientConfiguration.class)))
+//                .thenReturn(restHighLevelClientRxStub);
+//
+//        RestHighLevelClient restHighLevelClientRxActual = internalElasticsearchClientFactory.getRxClient();
+//        assertEquals(restHighLevelClientRxStub, restHighLevelClientRxActual);
+//    }
 }

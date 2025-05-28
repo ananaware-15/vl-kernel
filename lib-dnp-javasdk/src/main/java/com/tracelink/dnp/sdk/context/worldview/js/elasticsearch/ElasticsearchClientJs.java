@@ -287,7 +287,7 @@ public class ElasticsearchClientJs {
         var result = delegate.search(indexType,
                 JsQueryObject.toQueryObject(queryObject))
                 .map(JsSearchResponse::fromElasticsearchResponse);
-        return jsJava.toAsyncElasticsearchSearchResult(result);
+        return jsJava.toAsyncObject(result);
 
     }
 
@@ -336,7 +336,7 @@ public class ElasticsearchClientJs {
                                 fromDocumentCreationUTCTimestampInMS,
                                 toDocumentCreationUTCTimestampInMS)
                         .map(JsSearchResponse::fromElasticsearchResponse));
-        return jsJava.toAsyncElasticsearchSearchResult(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**

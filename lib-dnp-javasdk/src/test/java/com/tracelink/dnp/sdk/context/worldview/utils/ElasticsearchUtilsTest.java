@@ -131,9 +131,9 @@ public class ElasticsearchUtilsTest {
 
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class);
         contextLogger = Utils.createStartUpLogger(ElasticsearchUtils.class, moduleContext);
-        io.reactiverse.opensearch.client.reactivex.RestHighLevelClient restHighLevelClientRx = io.reactiverse.opensearch.client.reactivex.RestHighLevelClient
-                .create(vertx, RestClient.builder(
-                        HttpHost.create(container.getHttpHostAddress())));
+//        io.reactiverse.opensearch.client.reactivex.RestHighLevelClient restHighLevelClientRx = io.reactiverse.opensearch.client.reactivex.RestHighLevelClient
+//                .create(vertx, RestClient.builder(
+//                        HttpHost.create(container.getHttpHostAddress())));
 
         SolutionClient solutionClient = Mockito.mock(SolutionClient.class);
         Mockito.when(solutionClient.id())

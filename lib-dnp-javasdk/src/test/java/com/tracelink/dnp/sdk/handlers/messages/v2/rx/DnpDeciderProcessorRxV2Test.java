@@ -1227,9 +1227,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertError(RuntimeException.class);
         verify(deciderMessageHandlerRx, never()).processMessage(any(), any());
-        verify(mpfs3Helper, times(1)).getAndDecodeS3File(eq(requestMessageStackEntry),
+        verify(mpfs3Helper, times(4)).getAndDecodeS3File(eq(requestMessageStackEntry),
                 eq(false), any(ContextLogger.class));
-        verify(mpfs3Helper, times(1)).getAndDecodeS3File(eq(requestMessageStackEntry),
+        verify(mpfs3Helper, times(4)).getAndDecodeS3File(eq(requestMessageStackEntry),
                 eq(true), any(ContextLogger.class));
     }
 

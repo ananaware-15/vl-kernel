@@ -230,6 +230,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         long messageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
         String s3MessageKey = MessageKeyUtils.determineS3MessageKey(mpfIntermediateMessage.getMessage());
         // If receiving a response, the latest stack entry is the message to update for response or childlist.
+        MessageStackEntry removedEntry = null;
         if (RequestMessageUtils.isResponseOrErrorMessageClass(mpfIntermediateMessage.getMessage().getMessageClass())) {
             MessageStackEntry requestMessage = stack.get(stack.size() - 1);
             messageProcessingId = requestMessage.getMessageProcessingId();
@@ -237,9 +238,10 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             s3MessageKey = MessageKeyUtils.determineS3MessageKey(requestMessage);
             // Only remove the stack entry if also sending a response message at this time.
             if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE) {
-                stack.remove(stack.size() - 1);
+                removedEntry = stack.remove(stack.size() - 1);
             }
         }
+        final Optional<MessageStackEntry> removedEntryOptional = Optional.ofNullable(removedEntry);
         Single<TranslateClient> translatedClient = getTranslateClient(mpfIntermediateMessage);
 
         Single<List<Message>> factList = getFactListMessages(translatedClient, mpfIntermediateMessage,
@@ -275,8 +277,16 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 mpfIntermediateMessage.getMessage().getDestinationTLRegion()))
         .flatMap(messages -> updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages,
                 deciderReturn, numTimerRequests > 0, mpfs3Helper)
-                .toSingleDefault(messages)
-        ).flatMap(this::filterOutMultiRegionMessages);
+                .toSingleDefault(messages))
+                .flatMap(this::filterOutMultiRegionMessages)
+                .doOnError(err -> {
+                    if (RequestMessageUtils
+                            .isResponseOrErrorMessageClass(mpfIntermediateMessage.getMessage().getMessageClass())
+                            && deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
+                            && removedEntryOptional.isPresent()) {
+                        mpfIntermediateMessage.getMessage().getStack().add(removedEntryOptional.get());
+                    }
+                });
     }
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,

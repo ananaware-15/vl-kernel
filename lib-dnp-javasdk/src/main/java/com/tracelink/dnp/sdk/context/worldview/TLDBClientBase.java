@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.pojos.networkadministration.gettracelinkidbycompanyresponsev1.NetworkAdministrationGetTracelinkIdByCompanyResponseV1;
 import com.tracelink.dnp.pojos.networkadministration.gettracelinkidbycompanyv1.NetworkAdministrationGetTracelinkIdByCompanyV1;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.rx.ReadResultEntryCache;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -153,6 +154,17 @@ public abstract class TLDBClientBase {
                 });
     }
 
+    protected Single<Map<FactGenerator.Action, List<String>>> getDataMapWithActionType(List<String> updateDocJsons,
+                                                                                       List<String> createDocJsons) {
+        Map<FactGenerator.Action, List<String>> dataMap = new HashedMap<>();
+        return Single.just(dataMap)
+                .map(m -> {
+                    m.put(FactGenerator.Action.UPDATE, updateDocJsons);
+                    m.put(FactGenerator.Action.CREATE, createDocJsons);
+                    return dataMap;
+                });
+    }
+
     /**
      * Rx implementation
      * This function will do the following:
@@ -182,7 +194,53 @@ public abstract class TLDBClientBase {
                         dataMap.getOrDefault(FactGenerator.Action.CREATE, null),
                         primaryKeyContextualOwnerIdMap, packContext))
                 .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx,
-                        primaryKeyContextualOwnerIdMap, idToOperationMap))
+                        primaryKeyContextualOwnerIdMap, idToOperationMap, null))
+                .flatMap(ctx -> dbRx.validateSubTypeField(ctx, contextMap, contextLogger))
+                .flatMap(ctx -> getAndProcessCustomizationAndROT(packContext.getSolutionId(), contextMap, packContext,
+                        ctx, dbRx))
+                .flatMap(ctx -> handleCustomizationThroughProcessorChain(contextLogger, ctx))
+                .flatMap(this::publishFactMessage)
+                .map(ctx -> {
+                    markPassToMetric(dataMap);
+                    return ctx;
+                })
+                .onErrorResumeNext(e -> {
+                    markFailureToMetric(dataMap);
+                    return TLDBDelegator.toSingleDnpException(e);
+                });
+    }
+
+    /**
+     * Rx implementation
+     * This function will do the following:
+     * 1. prepare PipelineRequestContext based on each request data
+     * 2. get saved data from TLDB and set to PipelineRequestContext if needed
+     * 3. get customization from Redis and set to PipelineRequestContext
+     * 4. use PipelineRequestContext to do business rule validation and fact message generation
+     * through writeRequestProcessorChain
+     * 5. publish fact message
+     * 6. mark metrics
+     *
+     * @param dataMap     - data map with Action type as key, and list of json data as value
+     * @param packContext - WriteContextPack
+     * @param dbRx        - TLDBDelegator
+     * @param readResultEntryCache - cache stores pk to readResultEntry
+     * @return - pipelineRequestContextPack
+     */
+    protected Single<PipelineRequestContextPack> requestProcessorChain(
+            Map<FactGenerator.Action, List<String>> dataMap, TLDBDelegator.WriteContextPack packContext,
+            TLDBDelegator dbRx, Map<String, String> primaryKeyContextualOwnerIdMap,
+            Map<String, String> idToOperationMap, ReadResultEntryCache readResultEntryCache) {
+        Map<String, List<PipelineRequestContext>> contextMap = new HashedMap<>();
+        Map<String, PipelineRequestContext> primaryKeyMap = new HashedMap<>();
+        ContextLogger contextLogger = packContext.getContextLogger();
+
+        return prepareToGetCustomization(dataMap, contextMap, primaryKeyMap, packContext)
+                .flatMap(ctx -> contextualOwnerIdForCreateActions(ctx,
+                        dataMap.getOrDefault(FactGenerator.Action.CREATE, null),
+                        primaryKeyContextualOwnerIdMap, packContext))
+                .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx,
+                        primaryKeyContextualOwnerIdMap, idToOperationMap, readResultEntryCache))
                 .flatMap(ctx -> dbRx.validateSubTypeField(ctx, contextMap, contextLogger))
                 .flatMap(ctx -> getAndProcessCustomizationAndROT(packContext.getSolutionId(), contextMap, packContext,
                         ctx, dbRx))
@@ -399,103 +457,147 @@ public abstract class TLDBClientBase {
             PipelineRequestContextPack pipelineRequestContextPack,
             TLDBDelegator dbRx,
             Map<String, String> primaryKeyContextualOwnerIdMap,
-            Map<String, String> idToOperationMap) {
+            Map<String, String> idToOperationMap, ReadResultEntryCache readResultEntryCache) {
 
         TLDBDelegator.ReadContextPack readContextPack = genNewReadContextPack();
         contextLogger.debug("TLDBDelegator getStoredDataProcessor: there are {} keys to find from TLDB.",
                 primaryKeyMap.size());
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_STORED_DATA_FROM_DB_TIME)
                 .record(() -> {
+                    List<String> primaryKeysToSearch;
+                    try {
+                        if (readResultEntryCache != null) {
+                            primaryKeysToSearch = primaryKeyMap.keySet().stream()
+                                    .peek(key -> {
+                                        ReadResultEntry entry = readResultEntryCache.get(key);
+                                        if (entry != null) {
+                                            try {
+                                                updateMaps(contextLogger, entry, primaryKeyMap, idToOperationMap,
+                                                        primaryKeyContextualOwnerIdMap);
+                                            } catch (Exception e) {
+                                                throw new RuntimeException(e);
+                                            }
+                                        }
+                                    })
+                                    .filter(key -> readResultEntryCache.get(key) == null)
+                                    .collect(Collectors.toList());
+                        } else {
+                            primaryKeysToSearch = new ArrayList<>(primaryKeyMap.keySet());
+                        }
+                    } catch (RuntimeException e) {
+                        String msg = e.getMessage();
+                        if (msg != null && msg.contains("ProcessorChain: schema version is invalid from")) {
+                            return Single.error(new WvDbException(WvDbException.Code.VALIDATION_ERROR, msg));
+                        } else if (msg != null && msg.contains("must be same as the previous one")) {
+                            return Single.error(new BadRequestException(msg));
+                        } else {
+                            return Single.error(new RuntimeException(msg));
+                        }
+                    }
+
                     // only when there are update and delete requests, need to get data from TLDB
-                    if (primaryKeyMap.size() != 0) {
-                        return dbRx.getMany(new ArrayList<>(primaryKeyMap.keySet()), readContextPack)
+                    if (!primaryKeysToSearch.isEmpty()) {
+                        return dbRx.getMany(primaryKeysToSearch, readContextPack)
                                 .map(ReadResult::documents)
                                 .flatMap(entryList -> {
                                     contextLogger.debug("TLDBDelegator getStoredDataProcessor: received {} "
                                             + "records from TLDB.", entryList.size());
                                     for (ReadResultEntry readResultEntry : entryList) {
-                                        String primaryKey = readResultEntry.primaryKey().get();
-                                        Optional<String> payload = readResultEntry.payload();
-                                        contextLogger.debug("TLDBDelegator getStoredDataProcessor: received "
-                                                + "record's primaryKey: {}.", primaryKey);
-                                        if (payload.isPresent()) {
-                                            contextLogger.debug("TLDBDelegator getStoredDataProcessor: received "
-                                                    + "record's payload: {}.", payload.get());
-                                            // convert json to jsonNode
-                                            JsonNode jsonNode = ProcessChainUtils.convertToJsonNode(payload.get());
-                                            // get data section
-                                            JsonNode dataNode = ProcessChainUtils.getDataNode(jsonNode);
-                                            // put json node to context
-                                            PipelineRequestContext pipelineRequestContext = primaryKeyMap
-                                                    .get(primaryKey);
-                                            // this is data node only
-                                            pipelineRequestContext.setPayloadFromStore(dataNode);
-                                            // this is the whole object
-                                            pipelineRequestContext.setObjectFromStore(jsonNode);
-
-                                            // Check if the action is "UPDATE"
-                                            if (pipelineRequestContext.getAction()
-                                                    .equals(FactGenerator.Action.UPDATE)) {
-                                                if (idToOperationMap != null) {
-                                                    String id = pipelineRequestContext.getObjectFromRequest()
-                                                            .get(JsonAttributes.ID)
-                                                            .asText();
-                                                    contextLogger.debug("id from pipelineRequestContext: {}", id);
-                                                    idToOperationMap.put(id, "update");
-                                                }
-                                                // Extract the stored and requested subtypes
-                                                String storedSubType = ProcessChainUtils.extractSubType(jsonNode);
-                                                String requestedSubType = ProcessChainUtils
-                                                        .extractSubType(pipelineRequestContext.getObjectFromRequest());
-
-                                                // Compare the subtypes and throw a BadRequestException
-                                                // if they are not equal
-                                                if (!Objects.equals(storedSubType, requestedSubType)) {
-                                                    throw new BadRequestException("Invalid subType=\""
-                                                            + requestedSubType
-                                                            + "\" for primaryKey="
-                                                            + getPrimaryKey(pipelineRequestContext)
-                                                            + " : must be same as the previous one");
-                                                }
-                                            }
-
-                                            if (pipelineRequestContext.getAction()
-                                                    .equals(FactGenerator.Action.DELETE)) {
-                                                if (idToOperationMap != null) {
-                                                    String id = pipelineRequestContext.getObjectFromStore()
-                                                            .get(JsonAttributes.ID)
-                                                            .asText();
-                                                    contextLogger.debug("id from pipelineRequestContext: {}", id);
-                                                    idToOperationMap.put(id, "delete");
-                                                }
-                                                int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode);
-                                                if (schemaVersion == -1) {
-                                                    throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
-                                                            "ProcessorChain: schema version is invalid from "
-                                                                    + "stored data.");
-                                                }
-                                                contextLogger.debug("TLDBDelegator DeleteProcessor: "
-                                                        + "extracted schemaVersion: {}.", schemaVersion);
-                                                pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
-                                                String subType = ProcessChainUtils.extractSubType(jsonNode);
-                                                pipelineRequestContext.setSubType(subType);
-                                            }
-
-                                            //Put the contextualOwnerId read from the store into the map
-                                            JsonNode contextualOwnerIdJsonNode =
-                                                    jsonNode.get(BaseWorldviewClient.CONTEXTUAL_OWNER_ID);
-                                            if (contextualOwnerIdJsonNode != null
-                                                    && !contextualOwnerIdJsonNode.isNull()) {
-                                                primaryKeyContextualOwnerIdMap.put(primaryKey,
-                                                        contextualOwnerIdJsonNode.asText());
-                                            }
-                                        }
+                                        updateMaps(contextLogger,
+                                                readResultEntry,
+                                                primaryKeyMap,
+                                                idToOperationMap,
+                                                primaryKeyContextualOwnerIdMap);
                                     }
                                     return Single.just(pipelineRequestContextPack);
                                 });
                     }
                     return Single.just(pipelineRequestContextPack);
                 });
+    }
+
+    protected void updateMaps(ContextLogger contextLogger,
+                            ReadResultEntry readResultEntry,
+                            Map<String, PipelineRequestContext> primaryKeyMap,
+                            Map<String, String> idToOperationMap,
+                            Map<String, String> primaryKeyContextualOwnerIdMap) throws Exception {
+        String primaryKey = readResultEntry.primaryKey().get();
+        Optional<String> payload = readResultEntry.payload();
+        contextLogger.debug("TLDBDelegator getStoredDataProcessor: received "
+                + "record's primaryKey: {}.", primaryKey);
+        if (payload.isPresent()) {
+            contextLogger.debug("TLDBDelegator getStoredDataProcessor: received "
+                    + "record's payload: {}.", payload.get());
+            // convert json to jsonNode
+            JsonNode jsonNode = ProcessChainUtils.convertToJsonNode(payload.get());
+            // get data section
+            JsonNode dataNode = ProcessChainUtils.getDataNode(jsonNode);
+            // put json node to context
+            PipelineRequestContext pipelineRequestContext = primaryKeyMap
+                    .get(primaryKey);
+            // this is data node only
+            pipelineRequestContext.setPayloadFromStore(dataNode);
+            // this is the whole object
+            pipelineRequestContext.setObjectFromStore(jsonNode);
+
+            // Check if the action is "UPDATE"
+            if (pipelineRequestContext.getAction()
+                    .equals(FactGenerator.Action.UPDATE)) {
+                if (idToOperationMap != null) {
+                    String id = pipelineRequestContext.getObjectFromRequest()
+                            .get(JsonAttributes.ID)
+                            .asText();
+                    contextLogger.debug("id from pipelineRequestContext: {}", id);
+                    idToOperationMap.put(id, "update");
+                }
+                // Extract the stored and requested subtypes
+                String storedSubType = ProcessChainUtils.extractSubType(jsonNode);
+                String requestedSubType = ProcessChainUtils
+                        .extractSubType(pipelineRequestContext.getObjectFromRequest());
+
+                // Compare the subtypes and throw a BadRequestException
+                // if they are not equal
+                if (!Objects.equals(storedSubType, requestedSubType)) {
+                    throw new BadRequestException("Invalid subType=\""
+                            + requestedSubType
+                            + "\" for primaryKey="
+                            + getPrimaryKey(pipelineRequestContext)
+                            + " : must be same as the previous one");
+                }
+            }
+
+            if (pipelineRequestContext.getAction()
+                    .equals(FactGenerator.Action.DELETE)) {
+                if (idToOperationMap != null) {
+                    String id = pipelineRequestContext.getObjectFromStore()
+                            .get(JsonAttributes.ID)
+                            .asText();
+                    contextLogger.debug("id from pipelineRequestContext: {}", id);
+                    idToOperationMap.put(id, "delete");
+                }
+                int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode);
+                if (schemaVersion == -1) {
+                    throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
+                            "ProcessorChain: schema version is invalid from "
+                                    + "stored data.");
+                }
+                contextLogger.debug("TLDBDelegator DeleteProcessor: "
+                        + "extracted schemaVersion: {}.", schemaVersion);
+                pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
+                String subType = ProcessChainUtils.extractSubType(jsonNode);
+                pipelineRequestContext.setSubType(subType);
+            }
+
+            //Put the contextualOwnerId read from the store into the map
+            JsonNode contextualOwnerIdJsonNode =
+                    jsonNode.get(BaseWorldviewClient.CONTEXTUAL_OWNER_ID);
+            if (contextualOwnerIdJsonNode != null
+                    && !contextualOwnerIdJsonNode.isNull()) {
+                primaryKeyContextualOwnerIdMap.put(primaryKey,
+                        contextualOwnerIdJsonNode.asText());
+            }
+
+        }
     }
 
     /**

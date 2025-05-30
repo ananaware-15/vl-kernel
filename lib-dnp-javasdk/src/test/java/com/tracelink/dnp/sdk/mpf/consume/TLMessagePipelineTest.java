@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
@@ -19,6 +20,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ApplicationManagerFetchAppMessageInfoResponseV6;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
@@ -333,6 +335,9 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         pipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry));
         pipelineManager.setContextReqs(contextReqs);
+        pipelineManager.setTLContext(mock(TLContext.class));
+        when(pipelineManager.getApplicationType())
+                .thenReturn(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.ENTERPRISE);
 
         ReceiveMessageResponse response = getMockEmptyReceiveMessageResponse();
         mpfSqsClient = mock(MPFSqsClient.class);
@@ -467,7 +472,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 .withDefaultNumberOfProcessors(25)
                 .withWorkQueuePollingDelayMs(500)
                 .withProcessorPollingDelayMs(500)
-                .withWaitCycleInterval(5000);
+                .withWaitCycleInterval(5000)
+                .withClassificationType("SIMPLE");
         messagePipelineConfig.setParallelConsumer(parallelConsumerConfig);
 
         PartitionQueueManager partitionQueueManager = mock(PartitionQueueManager.class);
@@ -502,7 +508,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
          pipeline.start().test().awaitCount(1).assertNoErrors();
 
         verify(parallelKafkaConsumer).init();
-        verify(offsetManager).init(any(Runnable.class));
+        verify(offsetManager).init();
         verify(processingManager, never()).shutdown();
         verify(workQueueManager, never()).clearQueues();
         verify(partitionQueueManager, never()).clearQueues();
@@ -518,6 +524,19 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(partitionQueueManager).clearQueues();
         verify(offsetManager).shutdown();
         verify(parallelKafkaConsumer).stopPoll();
+    }
+
+    @Test
+    public void testStartPipelinePcEnabledButNoConfig() {
+        mockStatic(MPFKafkaConsumer.class);
+        when(MPFKafkaConsumer.createConsumer(any(TLMessagePipeline.class), any(MPFKafkaConfig.class),
+                any(MPFController.class), anyInt())).thenReturn(mpfKafkaConsumer);
+
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
+        messagePipelineConfig.setIsParallelConsumerEnabled(true);
+        messagePipelineConfig.setParallelConsumer(null);
+
+        assertPipelineConfig(messagePipelineConfig, CONSUMER_MAX_POLL_RECORDS, CONSUMER_MAX_POLL_RECORDS * BATCH_MAX_SIZE);
     }
 
     @Test

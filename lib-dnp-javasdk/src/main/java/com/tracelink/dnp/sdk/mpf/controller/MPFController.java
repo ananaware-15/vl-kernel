@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
@@ -39,6 +40,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLTransactionWorkflowHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.micrometer.core.instrument.Counter;
@@ -106,6 +108,7 @@ public class MPFController {
     private Counter maxWaitCyclesExceededCounter;
     private Counter waitCycleCounter;
     private final Map<String, DistributionSummary> distributionSummaryByTopics = new HashMap<>();
+    private final boolean allowPrometheusFallback;
 
     private final MPFBatchMetricRegistry mpfMetricRegistry;
 
@@ -123,9 +126,24 @@ public class MPFController {
         this.appName = pipelineManager.getModuleContext().getApplicationName();
         this.prefixLookupManager = pipelineManager.getContextReqs().getPrefixLookupManager();
         this.config = config;
+        this.allowPrometheusFallback = allowPrometheusFallback();
 
         this.defaultMetricRegistry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
         buildControllerMetrics();
+    }
+
+    /**
+     * Compare the applicationType with the list of approved prometheus fallback applicationTypes to determine if
+     * prometheus routing fallback should be allowed.
+     *
+     * @return True if fallback is allowed, else false
+     */
+    private boolean allowPrometheusFallback() {
+        Set<ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType> allowPrometheusFallbackTypes =
+                Set.of(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.SYSTEM,
+                        ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.USER_APPLICATION,
+                        ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.OTHER);
+        return allowPrometheusFallbackTypes.contains(pipelineManager.getApplicationType());
     }
 
     /**
@@ -162,9 +180,12 @@ public class MPFController {
      * Does not retrieve the payload if stored in S3
      *
      * @param consumerRecord The consumer record pulled from kafka
+     * @param consumerClientId  Consumer client id for logging
+     * @param consumerBatchId   Consumer batch id for logging
      * @return Single of MessageAdapter
      */
-    private Single<MessageAdapter> decodeMessageAndCreateAdapter(KafkaConsumerRecord<String, String> consumerRecord) {
+    private Single<MessageAdapter> decodeMessageAndCreateAdapter(KafkaConsumerRecord<String, String> consumerRecord,
+                                                                 String consumerClientId, String consumerBatchId) {
         return Completable.fromAction(() -> pipelineManager.getContextLogger().debug(() -> "Decoding input record: "
                         + censorSensitiveData(consumerRecord.value())))
                 .andThen(Single.defer(() -> Json.IMPL.decodeValueRelaxed(consumerRecord.value(), Message.class)
@@ -175,7 +196,7 @@ public class MPFController {
                                     .withConsumedFromTopic(consumerRecord.topic());
                         })
                         .flatMapSingle(decodedMessage -> MessageAdapterV2Impl.createAdapter(decodedMessage,
-                                pipelineManager, "consumerClientId", "consumerBatchId"))))
+                                pipelineManager, consumerClientId, consumerBatchId))))
                 .doOnError(err -> pipelineManager.getContextLogger().error("Error creating MessageAdapter. "
                         + "No version found for kafka message while decoding: "
                         + censorSensitiveData(consumerRecord.value()) + ". Error: ", err));
@@ -208,10 +229,13 @@ public class MPFController {
      * Decoding of the adapter has been moved into the controller to decouple this behavior from the consumer.
      *
      * @param consumerRecord Consumer Record to process
+     * @param consumerClientId  Consumer client id for logging
+     * @param consumerBatchId   Consumer batch id for logging
      * @return Completable
      */
-    public Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
-        return decodeMessageAndCreateAdapter(consumerRecord)
+    public Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord,
+                                             String consumerClientId, String consumerBatchId) {
+        return decodeMessageAndCreateAdapter(consumerRecord, consumerClientId, consumerBatchId)
                 .flatMapCompletable(adapter -> processConsumerRecord(consumerRecord, adapter)
                         .doOnEvent(err -> onFinishProcessing(consumerRecord, adapter, err))
                         .doOnDispose(() -> onFinishProcessing(consumerRecord, adapter, null)));
@@ -301,13 +325,16 @@ public class MPFController {
     /**
      * Decodes the adapter and then processes the record with batch processing.
      *
-     * @param consumerRecord Consumer Record to process
-     * @param offsetTracker  Offset tracker for which messages eligible for commit
+     * @param consumerRecord    Consumer Record to process
+     * @param offsetTracker     Offset tracker for which messages eligible for commit
+     * @param consumerClientId  Consumer client id for logging
+     * @param consumerBatchId   Consumer batch id for logging
      * @return Completable
      */
     public Completable processConsumerRecordWithBatchProcessing(KafkaConsumerRecord<String, String> consumerRecord,
-                                                                OffsetTracker offsetTracker) {
-        return decodeMessageAndCreateAdapter(consumerRecord)
+                                                                OffsetTracker offsetTracker,
+                                                                String consumerClientId, String consumerBatchId) {
+        return decodeMessageAndCreateAdapter(consumerRecord, consumerClientId, consumerBatchId)
                 .flatMapCompletable(adapter ->
                         processConsumerRecordWithBatchProcessing(consumerRecord, adapter, offsetTracker)
                                 .doOnEvent(err -> onFinishProcessing(consumerRecord, adapter, err))
@@ -813,10 +840,25 @@ public class MPFController {
      */
     private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter) {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
+        String messageType = messageAdapter.getMessageType();
+        pipelineManager.getContextLogger()
+                .debug(() -> String.format("getMessageHandlerFQNs messageClass: %s, messageType: %s, "
+                        + "messageService: %s", messageClass,
+                messageAdapter.getMessageType(), messageAdapter.getMessageService()));
         Set<String> messageServices;
         if (isTransactionWorkflowClass(messageClass) && !messageAdapter.hasCompletedTransactionWorkflow()) {
             return includePrefixForFqnForTransactionWorkflow(messageAdapter)
                     .flatMap(pair -> {
+                        Map<String, String> map = Maps.newHashMap();
+                        map.put(pair.getLeft(), pair.getRight());
+                        return Single.just(map);
+                    });
+        } else if (StringUtils.equals(messageType, GlobalConstants.MPF_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_TYPE)) {
+            return includePrefixForFqnForDocumentObjectType(messageAdapter)
+                    .flatMap(pair -> {
+                        pipelineManager.getContextLogger().debug(() ->
+                                String.format("document object routing: pair.left: %s, "
+                                        + "pair.right: %s", pair.getLeft(), pair.getRight()));
                         Map<String, String> map = Maps.newHashMap();
                         map.put(pair.getLeft(), pair.getRight());
                         return Single.just(map);
@@ -982,7 +1024,7 @@ public class MPFController {
         }
 
         return prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType,
-                        messageAdapter.getMessageClass())
+                        messageAdapter.getMessageClass(), allowPrometheusFallback)
                 .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER, messageServiceName,
                         messageType), pair.getRight()));
     }
@@ -994,6 +1036,22 @@ public class MPFController {
      * @return pair of message handler FQN (with the prefix) and owner id
      */
     protected Single<Pair<String, String>> includePrefixForFqnForTransactionWorkflow(MessageAdapter messageAdapter) {
+        String owner = messageAdapter.getContextualOwner();
+        String messageType = messageAdapter.getMessageType();
+        String messageService = messageAdapter.getMessageService();
+        return PropertiesUtils.disableRouting()
+                ? Single.just(Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageService, messageType), owner))
+                : Single.just(Pair.of(pipelineManager.getModuleContext().getMessageHandlerPrefix()
+                + StringUtils.joinWith(COLON_DELIMITER, messageService, messageType), owner));
+    }
+
+    /**
+     * Gets the prefix for a document object type message
+     *
+     * @param messageAdapter message adapter
+     * @return pair of message handler FQN (with the prefix) and owner id
+     */
+    protected Single<Pair<String, String>> includePrefixForFqnForDocumentObjectType(MessageAdapter messageAdapter) {
         String owner = messageAdapter.getContextualOwner();
         String messageType = messageAdapter.getMessageType();
         String messageService = messageAdapter.getMessageService();
@@ -1018,7 +1076,8 @@ public class MPFController {
         }
 
         return prefixLookupManager.getErrorMsgHandlerPrefix(appName, owner, messageAdapter.getMessageService(),
-                        pipelineManager.getModuleContext().getPrefix(), messageAdapter.getDefaultMessageHandlerOwner())
+                        pipelineManager.getModuleContext().getPrefix(), messageAdapter.getDefaultMessageHandlerOwner(),
+                        allowPrometheusFallback)
                 .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER,
                         messageAdapter.getMessageService()), pair.getRight()));
 

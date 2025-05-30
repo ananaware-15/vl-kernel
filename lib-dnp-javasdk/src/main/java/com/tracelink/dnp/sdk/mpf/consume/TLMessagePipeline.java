@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.consume;
 
+import com.tracelink.dnp.adminutils.mpf.SizeBasedProcessorClass;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
@@ -27,8 +28,10 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.ParallelKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.RebalanceNotifier;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.SizeBasedWorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SimpleWorkQueueManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SizeBasedWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsMessage;
 import com.tracelink.dnp.sdk.utils.ApplicationCollection;
@@ -51,6 +54,7 @@ import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -83,6 +87,7 @@ public class TLMessagePipeline {
     public static final String BATCH_CONSUMER_MAX_POLL_RECORDS_KEY = "batchConsumerMaxPollRecords";
     public static final String BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY = "batchConsumerMaxConcurrentMessages";
     private static final boolean BYPASS_HEALTH_CHECK_PAUSE_DEFAULT = false;
+    private static final String SIZE_BASED_CLASSIFICATION = "SIZE_BASED";
 
     private final MPFKafkaConfig consumerConfig;
     // List of mpfConsumers
@@ -91,7 +96,6 @@ public class TLMessagePipeline {
     private static final int SHUTDOWN_WAIT_BUFFER_MS = 30 * 60 * 1000;
     private final Map<String, Set<String>> throttlingOptOuts;
     public static final int DEFAULT_MAX_WAIT_CYCLES = 4;
-    public static final int DEFAULT_WAIT_CYCLE_INTERVAL_MS = 2000;
     // SQS-related constants/fields
     public static final String QUEUE_URL_HEADER = "QUEUE_URL_HEADER";
     public static final String RECEIPT_HANDLE_HEADER = "RECEIPT_HANDLE_HEADER";
@@ -246,9 +250,25 @@ public class TLMessagePipeline {
         getLogger().debug("Consumer config: {}", consumerConfig);
         MPFController mpfController = new MPFController(this, consumerConfig);
 
-        return Objects.nonNull(config.getIsParallelConsumerEnabled()) && config.getIsParallelConsumerEnabled()
+        return shouldStartParallelConsumer()
                 ? startParallelConsumer(mpfController)
                 : startPipelineLegacy(mpfController);
+    }
+
+    /**
+     * Determine if the config indicates pipeline should be started as parallel consumer or legacy.
+     *
+     * @return True if pipeline should start parallel consumer, else false
+     */
+    private boolean shouldStartParallelConsumer() {
+        boolean shouldStartPc = Objects.nonNull(config.getIsParallelConsumerEnabled())
+                && config.getIsParallelConsumerEnabled();
+        if (shouldStartPc && Objects.isNull(config.getParallelConsumer())) {
+            getLogger().warn("Message pipeline has isParallelConsumerEnabled == true, but the parallel consumer "
+                    + "config is null");
+            shouldStartPc = false;
+        }
+        return shouldStartPc;
     }
 
     /**
@@ -260,25 +280,17 @@ public class TLMessagePipeline {
     private Completable startParallelConsumer(MPFController mpfController) {
         getLogger().info("Message pipeline is starting parallel consumer");
         ParallelConsumer parallelConsumerConfig = config.getParallelConsumer();
+        MPFKafkaClient mpfKafkaClient = new MPFKafkaClient(getLogger().createChildLogger(), pipelineManager.getVertx());
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
         partitionQueueManager = new PartitionQueueManager(parallelConsumerConfig.getPartitionQueueSize(),
                 parallelConsumerConfig.getPartitionQueueResumePercentage(), consumerConfig.getConsumerGroupName(),
-                metricRegistry, consumerConfig.getTopicsToPoll(), pipelineManager.getVertx(),
+                mpfKafkaClient, metricRegistry, consumerConfig.getTopicsToPoll(), pipelineManager.getVertx(),
                 getLogger().createChildLogger());
-        // TODO: TL-60838 Handle size based work queue manager
-        SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager,
-                parallelConsumerConfig.getDefaultNumberOfProcessors(),
-                parallelConsumerConfig.getWorkQueuePollingDelayMs(), metricRegistry,
-                Optional.ofNullable(parallelConsumerConfig.getWaitCycleInterval())
-                        .orElse(DEFAULT_WAIT_CYCLE_INTERVAL_MS), pipelineManager.getVertx(),
-                getLogger().createChildLogger());
-        this.workQueueManager = workQueueManager;
-        MPFKafkaClient mpfKafkaClient = new MPFKafkaClient(getLogger().createChildLogger(), pipelineManager.getVertx());
+        constructWorkQueueManager(parallelConsumerConfig, metricRegistry);
         offsetManager = new OffsetManager(pipelineManager.getVertx(), parallelConsumerConfig, mpfKafkaClient,
-                metricRegistry, consumerConfig.getConsumerGroupName(),
-                getLogger().createChildLogger());
+                metricRegistry, consumerConfig.getConsumerGroupName(), getLogger().createChildLogger());
         processingManager = new ProcessingManager(mpfController, workQueueManager, offsetManager,
-                parallelConsumerConfig.getProcessorPollingDelayMs(), getLogger().createChildLogger(),
+                parallelConsumerConfig, getLogger().createChildLogger(),
                 pipelineManager::handleSqsRateLimitError, metricRegistry, consumerConfig.getConsumerGroupName());
         parallelKafkaConsumer = new ParallelKafkaConsumer(config, partitionQueueManager, this, mpfKafkaClient,
                 getLogger().createChildLogger(), pipelineManager.getVertx());
@@ -287,14 +299,47 @@ public class TLMessagePipeline {
         mpfKafkaConsumers.add(parallelKafkaConsumer);
         mpfKafkaClient.setPartitionsAssignedHandler(rebalanceNotifier::onPartitionsAssigned);
         mpfKafkaClient.setPartitionsRevokedHandler(rebalanceNotifier::onPartitionsRevoked);
-        mpfKafkaClient.setLatestOffsetsSupplier(offsetManager::getLatestOffsets);
+        mpfKafkaClient.setLatestOffsetsFunction(offsetManager::getLatestOffsets);
 
         return startHealthCheckTimer()
                 .andThen(Completable.defer(parallelKafkaConsumer::init))
                 .doOnComplete(() -> {
-                    offsetManager.init(parallelKafkaConsumer::markConsumerForRestart);
+                    offsetManager.init();
                     getLogger().info("Successfully started message pipeline with parallel consumer");
                 });
+    }
+
+    private void constructWorkQueueManager(ParallelConsumer parallelConsumerConfig,
+                                           DefaultMetricRegistry metricRegistry) {
+        if (parallelConsumerConfig.getClassificationType().equals(SIZE_BASED_CLASSIFICATION)) {
+            this.workQueueManager = createSizeBasedWorkQueueManager(parallelConsumerConfig, metricRegistry);
+        } else {
+            this.workQueueManager = new SimpleWorkQueueManager(partitionQueueManager,
+                    parallelConsumerConfig.getDefaultNumberOfProcessors(),
+                    parallelConsumerConfig, metricRegistry, pipelineManager.getVertx(),
+                    getLogger().createChildLogger());
+        }
+    }
+
+    private BaseWorkQueueManager createSizeBasedWorkQueueManager(ParallelConsumer parallelConsumerConfig,
+                                                                 DefaultMetricRegistry metricRegistry) {
+        List<?> decodedList = Json.decodeValue(parallelConsumerConfig.getProcessorClassJson(), ArrayList.class)
+                .orElseThrow(err -> new RuntimeException("Failed to decode processorClassJson to list for"
+                        + " messagePipeline: " + parallelConsumerConfig.getMessagePipelineId(), err));
+        List<SizeBasedProcessorClass> processorClassList = new ArrayList<>(Json.convertElements(decodedList,
+                        SizeBasedProcessorClass.class)
+                .orElseThrow(err -> new RuntimeException("Failed to convert processorClassJson "
+                        + "to SizeBasedProcessorClass", err)));
+
+        Map<String, SizeBasedWorkClassification> workClassMap = new HashMap<>();
+
+        processorClassList.forEach(processorClass -> workClassMap.computeIfAbsent(processorClass.getClassName(),
+                key -> new SizeBasedWorkClassification(processorClass.getClassName(),
+                        processorClass.getNumberOfProcessors(), processorClass.getWhiteListedClasses(),
+                        processorClass.getLowerBoundInKb(), processorClass.getIsDefaultClassification())));
+
+        return new SizeBasedWorkQueueManager(partitionQueueManager, workClassMap,
+                parallelConsumerConfig, metricRegistry, pipelineManager.getVertx(), getLogger().createChildLogger());
     }
 
     /**

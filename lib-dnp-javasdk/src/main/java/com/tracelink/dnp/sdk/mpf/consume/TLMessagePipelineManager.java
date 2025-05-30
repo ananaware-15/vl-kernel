@@ -13,6 +13,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
@@ -60,6 +61,7 @@ public class TLMessagePipelineManager {
     private final Vertx vertx;
     private MPFContextReqsCarrier contextReqs;
     private String deadletterQueueTopicName = "";
+    private ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType applicationType;
     private final AtomicBoolean started = new AtomicBoolean(false);
     protected static final long CONFIG_CHECK_INTERVAL_MS = 30000;
     private final AtomicBoolean deploymentInProgress = new AtomicBoolean(true);
@@ -144,6 +146,7 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     public synchronized Completable start(MPFContextReqsCarrier contextReqs, String appName) {
+        contextLogger.debug(() -> "Pipeline Manager start gets called for " + appName);
         return Single.fromCallable(() -> started.compareAndSet(false, true))
                 .flatMapCompletable(pipelineNotStarted -> {
                     if (pipelineNotStarted) {
@@ -293,6 +296,7 @@ public class TLMessagePipelineManager {
                 .doOnSuccess(appMessageInfo -> contextLogger.debug("appMessageInfo is {}", appMessageInfo))
                 .doOnError(err -> contextLogger.error("Failed to get app message info", err))
                 .map(appMessageInfo -> {
+                    applicationType = appMessageInfo.getApplicationType();
                     deadletterQueueTopicName = appMessageInfo.getDeadLetterQueue();
                     return appMessageInfo;
                 })
@@ -560,6 +564,15 @@ public class TLMessagePipelineManager {
     }
 
     /**
+     * Determine if the pod is in the process of shutting down.
+     *
+     * @return True if the pod is shutting down. False if it is not shutting down.
+     */
+    public static boolean isPodShuttingDown() {
+        return TLLauncher.isShutdownInProgress() || !LivenessManager.getInstance().getLivenessStatus().getIsAlive();
+    }
+
+    /**
      * Indicate whether the pipeline managers module context is stale or not.
      *
      * @return true if ModuleContext is stale, else false
@@ -644,9 +657,13 @@ public class TLMessagePipelineManager {
                         .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.SQS_POLL))
                         .collect(Collectors.toList()))
                 .doOnComplete(() -> {
+                    contextLogger.info("Kafka polling paused for all consumers");
+                }).doOnEvent(err -> {
                     sqsBackoffInProgress.set(true);
                     consecutiveEmptyPollResponses.set(0);
-                    contextLogger.info("Kafka polling paused for all consumers");
+                    if (Objects.nonNull(err)) {
+                        contextLogger.warn("Error pausing pipelines for SQS processing", err);
+                    }
                 });
     }
 
@@ -695,5 +712,14 @@ public class TLMessagePipelineManager {
             }
             return Completable.complete();
         });
+    }
+
+    /**
+     * Get the Application Type
+     *
+     * @return ApplicationType enum value
+     */
+    public ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType getApplicationType() {
+        return applicationType;
     }
 }

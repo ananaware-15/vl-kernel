@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -9,7 +9,6 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
-import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
@@ -30,6 +29,7 @@ import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import org.apache.kafka.clients.consumer.CooperativeStickyAssignor;
 
 import java.time.Duration;
@@ -45,9 +45,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager.isPodShuttingDown;
+
 /**
  * Responsible for Kafka Consumer creation and polling Kafka for messages.
- *
+ * <p>
  * Created by Alex Stucki on 20DEC2024
  */
 public class ParallelKafkaConsumer implements TLKafkaConsumer {
@@ -140,7 +142,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
      * Set the state after initialization.
      */
     private void setInitializedState() {
-        setState(ConsumerState.PAUSED);
+        setMultipleStates(ConsumerState.PAUSED);
         clearMultipleStates(ConsumerState.INITIALIZING, ConsumerState.RESTARTING, ConsumerState.CLOSED);
     }
 
@@ -198,12 +200,11 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
     public Completable resumeMessageConsumption() {
         return Completable.defer(() -> {
             if (mpfKafkaClient.isConsumerNull()) {
-                logger.debug(() -> "Resuming message consumption. Consumer is null and will be recreated");
+                logger.info(() -> "Resuming message consumption. Consumer is null and will be recreated");
                 return init().andThen(Completable.defer(() -> startPoll(true)));
             } else if (isInState(ConsumerState.PAUSED)) {
-                logger.debug(() -> "Resuming message consumption. Consumer will seek to the latest offset and "
-                        + "resume");
-                return mpfKafkaClient.seekOffsetsAndResume().andThen(Completable.defer(() -> startPoll(true)));
+                logger.info(() -> "Resuming message consumption from the current offset.");
+                return startPoll(true);
             } else {
                 logger.debug(() -> "The consumer has already resumed");
                 return Completable.complete();
@@ -253,34 +254,45 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                                 lastPollTimeEpochMs.set(MessageUtils.getTimeNow());
                                 logger.debug(() -> "Polled " + records.size() + " records from Kafka");
                             })
-                            .flatMapCompletable(records -> Observable.range(0, records.size())
-                                    .map(records::recordAt)
-                                    .filter(Objects::nonNull)
-                                    .map(partitionQueueManager::addRecord)
-                                    .concatMapCompletable(partitionOptional -> Completable.defer(() -> {
-                                        if (partitionOptional.isPresent()) {
-                                            return pausePartition(partitionOptional.get());
-                                        } else {
-                                            return Completable.complete();
-                                        }
-                                    })).andThen(Completable.defer(this::resumePartitionsIfNeeded))
-                                    .andThen(Completable.defer(() -> {
-                                        if (isInState(ConsumerState.NEEDS_RESTART)) {
-                                            return closeAndRecreateConsumer();
-                                        }
-                                        if (records.isEmpty()) {
-                                            return Completable.fromAction(this::pollWithDelay);
-                                        } else {
-                                            return Completable.fromAction(this::poll);
-                                        }
-                                    })))
-                            .onErrorComplete(err -> {
-                                logger.error("Error polling Kafka records", err);
-                                pollWithDelay();
-                                return true;
-                            });
+                            .flatMapCompletable(this::processPolledRecords);
+                })
+                .onErrorComplete(err -> {
+                    logger.error("Error polling Kafka records", err);
+                    pollWithDelay();
+                    return true;
                 })
                 .subscribeOn(Schedulers.io()).subscribe();
+    }
+
+    /**
+     * Process a polled batch of records.
+     *
+     * @param records Records to process
+     * @return  Completable
+     */
+    private Completable processPolledRecords(KafkaConsumerRecords<String, String> records) {
+        return Observable.range(0, records.size())
+                .map(records::recordAt)
+                .filter(Objects::nonNull)
+                .map(partitionQueueManager::addRecord)
+                .concatMapCompletable(partitionOptional -> Completable.defer(() -> {
+                    if (partitionOptional.isPresent()) {
+                        return pausePartition(partitionOptional.get());
+                    } else {
+                        return Completable.complete();
+                    }
+                }))
+                .andThen(Completable.defer(this::resumePartitionsIfNeeded))
+                .andThen(Completable.defer(() -> {
+                    if (isInState(ConsumerState.NEEDS_RESTART)) {
+                        return closeAndRecreateConsumer();
+                    }
+                    if (records.isEmpty()) {
+                        return Completable.fromAction(this::pollWithDelay);
+                    } else {
+                        return Completable.fromAction(this::poll);
+                    }
+                }));
     }
 
     /**
@@ -473,15 +485,6 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
     }
 
     /**
-     * Determine if the pod is in the process of shutting down.
-     *
-     * @return True if the pod is shutting down. False if it is not shutting down.
-     */
-    private boolean isPodShuttingDown() {
-        return TLLauncher.isShutdownInProgress() || !LivenessManager.getInstance().getLivenessStatus().getIsAlive();
-    }
-
-    /**
      * Indicate if the consumer is in the given state.
      *
      * @param state State to compare
@@ -576,6 +579,22 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
         consumerState.updateAndGet(currentState -> currentState | state.getBit());
         logger.info("Adding consumer state:  {}. Updated state is {}.",
                 state, ConsumerState.fromBitMask(consumerState.get()) + ".");
+    }
+
+    /**
+     * Set multiple states at once.
+     *
+     * @param states States to set
+     */
+    private void setMultipleStates(ConsumerState... states) {
+        final int statesToSet = Arrays.stream(states)
+                .mapToInt(ConsumerState::getBit)
+                .reduce(0, (left, right) -> left | right);
+
+        int updatedState = consumerState.updateAndGet(currentState -> currentState | statesToSet);
+
+        logger.info("Added consumer states: {}. Updated state is {}.",
+                Arrays.toString(states), ConsumerState.fromBitMask(updatedState));
     }
 
     /**

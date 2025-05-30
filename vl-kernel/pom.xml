@@ -7,7 +7,7 @@
     <parent>
         <groupId>com.tracelink</groupId>
         <artifactId>vl-kernel-sdk</artifactId>
-        <version>4.51.0-SNAPSHOT</version>
+        <version>4.52.0-SNAPSHOT</version>
     </parent>
 
     <artifactId>vl-kernel</artifactId>
@@ -15,8 +15,7 @@
     <properties>
         <moduleType>image</moduleType>
         <main.verticle>com.tracelink.dnp.kernel.TLKernelVerticle</main.verticle>
-        <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
-        <checkstyle.maven.version>3.6.0</checkstyle.maven.version>
+        <checkstyle.maven.version>3.2.2</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
         <powermock.version>2.0.0</powermock.version>
         <shadedServerJarName>${project.artifactId}-${project.version}</shadedServerJarName>
@@ -78,18 +77,6 @@
             <artifactId>lib-dnp-javasdk</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <dependency>
-            <groupId>com.puppycrawl.tools</groupId>
-            <artifactId>checkstyle</artifactId>
-            <version>${checkstyle.puppycrawl.version}</version>
-            <scope>test</scope>
-            <exclusions>
-                <exclusion>
-                    <groupId>commons-logging</groupId>
-                    <artifactId>commons-logging</artifactId>
-                </exclusion>
-            </exclusions>
-        </dependency>
 
         <!-- Test dependencies -->
         <dependency>
@@ -107,7 +94,7 @@
             <plugin>
                 <groupId>io.fabric8</groupId>
                 <artifactId>docker-maven-plugin</artifactId>
-                <version>0.45.1</version>
+                <version>0.46.0</version>
                 <configuration>
 
                     <verbose>true</verbose>

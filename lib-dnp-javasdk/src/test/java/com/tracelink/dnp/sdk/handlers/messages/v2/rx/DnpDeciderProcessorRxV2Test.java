@@ -74,6 +74,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -2233,6 +2234,23 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertErrorMessage("Expected");
 
         verify(deciderMessageHandlerRx, times(1))
+                .processMessage(any(), any());
+    }
+
+    @Test
+    public void invalidResponseMessageFailureTest () {
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(new TLDeciderReturnV2()
+                        .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE)
+                        .withRequest(new TLRequestMessageV2().withPayload(new MessagePayload()))));
+
+        dnpDeciderProcessorRx
+                .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(IllegalArgumentException.class, "messageType on outgoing response is empty");
+
+        Mockito.verify(deciderMessageHandlerRx, times(4))
                 .processMessage(any(), any());
     }
 

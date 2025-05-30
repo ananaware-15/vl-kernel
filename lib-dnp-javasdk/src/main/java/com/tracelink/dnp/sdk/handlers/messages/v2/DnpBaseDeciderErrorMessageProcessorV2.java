@@ -74,7 +74,7 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                                                        MPFS3Helper mpfS3Helper) {
         MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
         List<MessageStackEntry> originalMessageStack = new ArrayList<>(messageV2.getMessage().getStack());
-        return Single.just(messageV2)
+        return setStackToOriginal(messageV2, originalMessageStack)
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)

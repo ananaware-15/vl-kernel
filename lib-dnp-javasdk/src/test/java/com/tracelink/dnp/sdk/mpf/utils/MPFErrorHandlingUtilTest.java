@@ -1404,7 +1404,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getTime() > timeBefore)
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getErrorCode()
                         .equals(String.valueOf(DEFAULT_ERROR_CODE)))
-                .assertValue(val -> !((Message) val.get(0)).getMessageError().isRetryableError())
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().isRetryableError())
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
                         .equals("java.lang.IllegalArgumentException"))
                 .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageType()
@@ -2143,7 +2143,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> CURRENT_TL_REGION.equals(message.getOriginatingTLRegion()))
                 .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
-                .assertValue(message -> !message.getMessageError().isRetryableError())
+                .assertValue(message -> message.getMessageError().isRetryableError())
                 .assertValue(message -> MapUtils.isEmpty(message.getMessageError().getErrorArgs()))
                 .assertValue(message -> Objects.isNull(message.getMessageError().getErrorLocalizationKey()))
                 .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
@@ -2262,7 +2262,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
                 .assertValue(message -> CURRENT_TL_REGION.equals(message.getDestinationTLRegion()))
                 .assertValue(message -> OTHER_REGION.equals(message.getOriginatingTLRegion()))
-                .assertValue(message -> !message.getMessageError().isRetryableError())
+                .assertValue(message -> message.getMessageError().isRetryableError())
                 .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
                         EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
                 .assertValue(message -> CollectionUtils.isEmpty(Json.decodeValue(message.getPayload(),

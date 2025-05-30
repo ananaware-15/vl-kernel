@@ -121,7 +121,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                        MPFS3Helper mpfS3Helper) {
         MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
         List<MessageStackEntry> originalMessageStack = new ArrayList<>(messageV2.getMessage().getStack());
-        return Single.just(messageV2)
+        return setStackToOriginal(messageV2, originalMessageStack)
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
@@ -136,6 +136,22 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .onErrorResumeNext(this::formatTimeoutError)
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
                         moduleContext, disableTranslate, err, mpfS3Helper));
+    }
+
+    /**
+     * Ensure the message stack is restored to its original value when starting the chain. This is needed because the
+     * stack can be modified and in-pod retry attempts will have the modified stack for each retry attempt.
+     *
+     * @param messageV2             Intermediate message
+     * @param originalMessageStack  Original Message Stack
+     * @return Single of intermediate message
+     */
+    protected static Single<MPFIntermediateMessageV2> setStackToOriginal(MPFIntermediateMessageV2 messageV2,
+                                                                       List<MessageStackEntry> originalMessageStack) {
+        return Single.fromCallable(() -> {
+            messageV2.getMessage().setStack(new ArrayList<>(originalMessageStack));
+            return messageV2;
+        });
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
@@ -275,8 +291,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 mpfIntermediateMessage.getMessage().getDestinationTLRegion()))
         .flatMap(messages -> updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages,
                 deciderReturn, numTimerRequests > 0, mpfs3Helper)
-                .toSingleDefault(messages)
-        ).flatMap(this::filterOutMultiRegionMessages);
+                .toSingleDefault(messages))
+                .flatMap(this::filterOutMultiRegionMessages);
     }
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,

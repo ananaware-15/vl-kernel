@@ -16,7 +16,7 @@
         <moduleType>library</moduleType>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
-        <awssdk.version>2.21.19</awssdk.version>
+        <awssdk.version>2.31.47</awssdk.version>
         <vertx.version>4.5.9</vertx.version>
         <powermock.version>2.0.9</powermock.version>
         <jaeger.version>1.1.0</jaeger.version>
@@ -114,13 +114,13 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-k8sredis-cluster-manager</artifactId>
-            <version>1.23.0</version>
+            <version>1.24.0</version>
         </dependency>
 
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.87.0</version>
+            <version>4.88.0</version>
         </dependency>
 
         <dependency>

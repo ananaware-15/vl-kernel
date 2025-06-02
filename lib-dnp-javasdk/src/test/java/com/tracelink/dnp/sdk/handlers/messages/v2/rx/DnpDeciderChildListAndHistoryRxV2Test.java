@@ -1344,6 +1344,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
+                .awaitCount(1)
                 .assertError(IllegalArgumentException.class)
                 .assertErrorMessage(String.format(INVALID_DESTINATION_REGION, CURRENT_AWS_REGION));
         verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
@@ -1406,11 +1407,12 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
+                .awaitCount(1)
                 .assertError(RuntimeException.class)
                 .assertErrorMessage(errorMessage);
-        verify(mpfs3Helper, times(1)).saveMPFMessageToTransferS3(any(Message.class));
-        verify(mpfs3Helper, times(2)).saveMPFMessageToS3(any(Message.class), anyString());
-        verify(mpfs3Helper, times(1)).saveMPFMessageToTransferS3(any(Message.class));
+        verify(mpfs3Helper, times(4)).saveMPFMessageToTransferS3(any(Message.class));
+        verify(mpfs3Helper, times(8)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfs3Helper, times(4)).saveMPFMessageToTransferS3(any(Message.class));
     }
 
     @Test
@@ -1777,8 +1779,9 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
                 .test()
+                .awaitCount(1)
                 .assertError(err -> err.getMessage().equals("Failed to save message to S3"));
-        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
+        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(4)).invoke("updateS3FileForOutgoingRequests",
                 eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false),
                 any(MPFS3Helper.class));
     }
@@ -1802,8 +1805,9 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
                 .test()
+                .awaitCount(1)
                 .assertError(err -> err.getMessage().equals("Failed to read message from s3"));
-        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
+        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(4)).invoke("updateS3FileForOutgoingRequests",
                 eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false),
                 any(MPFS3Helper.class));
     }

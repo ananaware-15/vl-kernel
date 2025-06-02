@@ -27,7 +27,7 @@ public class WriteBatchImpl implements WriteBatch {
     private static final TLDBWriteOptions DEFAULT_WV_OPTION = new TLDBWriteOptions();
     private Map<String, TLDBWriteOptions> deleteMap;
     private Map<FactGenerator.Action, List<String>> jsonMap;
-    private Map<TLDBOperations,List<String>> tldbOperationsJsonMap;
+    private Map<TLDBOperations, List<String>> tldbOperationsJsonMap;
     private TLDBWriteBatch batch;
     private ContextLogger contextLogger ;
 
@@ -143,6 +143,19 @@ public class WriteBatchImpl implements WriteBatch {
     @Override
     public Try<WriteBatch> save(List<String> list, WriteOptions writeOptions) {
         addToBatchJsonMap(FactGenerator.Action.UPDATE, list);
+        addToBatchTLDBOperationsJsonMap(TLDBOperations.SAVE, list);
+        return batch.save(list, toTLDBWriteOptions(writeOptions))
+                .map(wvBatch -> this);
+    }
+
+    /**
+     * save create
+     * @param list - list of Jsons
+     * @param writeOptions - write Options
+     * @return Try WriteBatch - returns writeBatch
+     */
+    public Try<WriteBatch> saveCreate(List<String> list, WriteOptions writeOptions) {
+        addToBatchJsonMap(FactGenerator.Action.CREATE, list);
         addToBatchTLDBOperationsJsonMap(TLDBOperations.SAVE, list);
         return batch.save(list, toTLDBWriteOptions(writeOptions))
                 .map(wvBatch -> this);

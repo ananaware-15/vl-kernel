@@ -104,6 +104,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -626,6 +627,45 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
 
         assertTrue(spiedMpfKafkaConsumer.isShuttingDown());
+        verify(kafkaConsumer, times(1)).rxClose();
+    }
+
+    @Test
+    public void stopPollCloseAfterRepollWhileProcessingTest() {
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+        CountDownLatch latch = new CountDownLatch(1);
+        when(kafkaConsumer.toObservable()).thenReturn(Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord())));
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString()))
+                .thenReturn(Completable.fromCallable(() -> {
+                    testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+                    return true;
+                }));
+        when(kafkaConsumerDelegate.commit(anyMap()))
+                .thenAnswer(inv -> {
+                    latch.countDown();
+                    return Future.failedFuture(new CommitFailedException());
+                })
+                .thenAnswer(invocation -> Future.succeededFuture());
+        spiedMpfKafkaConsumer.startPoll(true)
+                .doOnComplete(() -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS))
+                .andThen(Completable.fromAction(latch::await))
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.stopPoll()))
+                .doOnComplete(() -> {
+                    assertTrue(spiedMpfKafkaConsumer.isShuttingDown());
+                    verify(kafkaConsumer, never()).rxClose();
+                    verify(kafkaConsumer, atLeastOnce()).toObservable();
+                    verify(kafkaConsumer, times(2)).pause();
+                    verify(kafkaConsumer, times(1)).resume();
+                    verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
+                    testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+                    verify(controller, times(2)).processConsumerRecord(any(KafkaConsumerRecord.class),
+                            anyString(), anyString());
+                })
+                .test()
+                .assertResult()
+                .awaitCount(1);
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+        verify(kafkaConsumerDelegate, times(2)).commit(anyMap());
         verify(kafkaConsumer, times(1)).rxClose();
     }
 

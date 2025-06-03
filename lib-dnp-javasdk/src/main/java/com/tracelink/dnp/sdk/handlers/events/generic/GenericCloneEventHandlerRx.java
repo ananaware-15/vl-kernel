@@ -3,7 +3,13 @@ package com.tracelink.dnp.sdk.handlers.events.generic;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.models.rot.ROTSchemaWrapper;
+import com.tracelink.dnp.sdk.models.rot.ROTFields;
+import com.tracelink.dnp.sdk.models.rot.RFTExtField;
+import com.tracelink.dnp.sdk.models.rot.ROTSchema;
+import com.tracelink.dnp.sdk.models.rot.FtProperties;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils.DataObjectEventType;
 import com.tracelink.dnp.utils.DnpUtils;
@@ -17,12 +23,6 @@ import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import com.tracelink.dnp.sdk.models.rot.ROTSchemaWrapper;
-import com.tracelink.dnp.sdk.models.rot.ROTFields;
-import com.tracelink.dnp.sdk.models.rot.RFTExtField;
-import com.tracelink.dnp.sdk.models.rot.ROTSchema;
-
-import javax.swing.text.html.Option;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -83,16 +83,16 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                 .doOnError(ex -> logError(context, ex));
     }
 
-    private Single<String> getSmdmRotSchemaFromRedisTable(String solutionId,
-                                                          Pair<String, String> schemaIdAndSubTypePair,
-                                                          ContextLogger logger) {
+    Single<String> getSmdmRotSchemaFromRedisTable(String solutionId,
+                                                  Pair<String, String> schemaIdAndSubTypePair,
+                                                  ContextLogger logger) {
         return TLRedisClientRegistry.getProvider()
                 .getClient()
                 .flatMap(redisClient -> {
                     var rotSchemaKey = TLROTSchemaInfoCache.genKey(solutionId, schemaIdAndSubTypePair);
                     return redisClient.rxGetMultiHashFieldValue("SMDM_ROT_SCHEMA_TABLE", List.of(rotSchemaKey), logger)
                             .map(rotSchemas -> Optional.ofNullable(rotSchemas.get(rotSchemaKey))
-                                    .orElseThrow(() -> new RuntimeException("ROT schema not found in redis for "
+                                    .orElseThrow(() -> new NotFoundException("ROT schema not found in redis for "
                                             + rotSchemaKey)))
                             .doOnError(ex -> {
                                 logger.error("Error while fetching ROT schema for " + rotSchemaKey, ex);
@@ -133,7 +133,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                 .map(objectId -> new GenericTLObject().with("id", objectId));
     }
 
-    private Try<GenericTLObject> cloneObject(
+    Try<GenericTLObject> cloneObject(
             DnpContextRx context, JsonObject sourceObject,
             ROTSchemaWrapper rotSchemaWrapper, AdditionalInput additionalInput) {
 
@@ -169,9 +169,11 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
 
         var fieldMeta = fieldSchema.getTlFieldType();
         var fieldType = fieldMeta.getFieldType();
-        var cloneAction = fieldMeta.getFtProperties().getCloneAction();
+        var ftProperties = Optional.ofNullable(fieldMeta.getFtProperties())
+                .orElse(new FtProperties());
+        var cloneAction = ftProperties.getCloneAction();
 
-        // TODO even if group is set to be NOT cloned, if child fields are set & passed in USER_INPUT, we are storing it
+        //NOTE: even if group is set to be NOT cloned, if child fields are set & passed in USER_INPUT, we are storing it
         if (StringUtils.equals(fieldType, "rftGroup")) {
             var localClonedObject = Try.ofNullable(clonedObject.getJsonObject(fieldName))
                     .orElse(new JsonObject());
@@ -186,7 +188,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                         childFieldSchema, localFieldInput, localClonedObject);
             });
         } else if (StringUtils.equals(fieldType, "rftCollection")) {
-            context.log().info("rftCollection for copy user_input: {}", fieldName);
+            context.log().debug("rftCollection for copy user_input: {}", fieldName);
         } else {
             var value = fieldInput.getValue(fieldName);
             if (StringUtils.equals(cloneAction, "USER_INPUT") && Objects.nonNull(value)) {
@@ -201,25 +203,24 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
 
         var tlFieldType = fieldSchema.getTlFieldType();
         var fieldType = tlFieldType.getFieldType();
-        var fieldProperties = tlFieldType.getFtProperties();
+        var fieldProperties = Optional.ofNullable(tlFieldType.getFtProperties())
+                .orElse(new FtProperties());
         if (!(parentSourceObj.containsKey(fieldName))) {
             // as source object do not have this field, doesn't make sense to add default value in clone
             // checkApplyDefaultValue(fieldName, fieldType, targetCloneObject, getFieldTypeJson(fieldSchema));
             return;
         }
 
-        context.log().info("Processing field: {}, type: {}", fieldName, fieldType);
+        context.log().debug("Processing field: {}, type: {}", fieldName, fieldType);
         String cloneAction = Optional.ofNullable(fieldProperties.getCloneAction())
                 .orElse("DO_NOT_CLONE");
-        // TODO in case of collection, cloneAction will be considered off which fpProperties?
+        // TODO in case of collection, cloneAction will be considered off which fpProperties? -> need cluster testing to verify
         switch (fieldType) {
             case "rftGroup":
                 cloneGroup(context, fieldName, cloneAction, fieldSchema, fieldsToClone, parentSourceObj)
                         .ifPresent(grp -> targetCloneObject.put(fieldName, grp));
                 break;
             case "rftCollection":
-                // TODO Open question for collections user_clonable in HLD.
-                //  Need to implement after the resolution.
                 Object currentSourceObj = parentSourceObj.getValue(fieldName);
                 cloneCollection(context, cloneAction, fieldSchema, fieldsToClone, (JsonArray) currentSourceObj)
                         .ifPresent(collection -> targetCloneObject.put(fieldName, collection));
@@ -229,14 +230,13 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                         fieldType, parentSourceObj, fieldsToClone, targetCloneObject);
                 break;
         }
-        context.log().info("Success in processing field: {}, type: {}", fieldName, fieldType);
+        context.log().debug("Success in processing field: {}, type: {}", fieldName, fieldType);
     }
 
-    private void cloneFieldForAction(
+    void cloneFieldForAction(
             DnpContextRx context, String fieldName, String cloneAction, RFTExtField fieldSchema,
             String fieldType, JsonObject sourceObject, JsonObject fieldsToClone, JsonObject localClonedObject) {
 
-        var fieldTypeJson = getFieldTypeJson(fieldSchema);
         switch (cloneAction) {
             case "CLONE":
                 if (sourceObject.containsKey(fieldName)) {
@@ -253,6 +253,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                 break;
             case "DO_NOT_CLONE":
             default:
+                var fieldTypeJson = getFieldTypeJson(fieldSchema);
                 // Apply default value if defined
                 checkApplyDefaultValue(fieldName, fieldType, localClonedObject, fieldTypeJson);
                 break;
@@ -264,8 +265,8 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                 .orElse(new JsonObject());
     }
 
-    private void checkApplyDefaultValue(String fieldName, String fieldType,
-                                        JsonObject localClonedObject, JsonObject fieldTypeJson) {
+    void checkApplyDefaultValue(String fieldName, String fieldType,
+                                JsonObject localClonedObject, JsonObject fieldTypeJson) {
 
         SchemaUtils.getDefaultValue(fieldType, fieldTypeJson)
                 .ifPresent(defaultValue -> localClonedObject.put(fieldName, defaultValue));
@@ -300,7 +301,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
             return Optional.of(new JsonArray());
         }
 
-        // TODO possibly LIST, SET and TABLE/MAP.. not sure
+        // considered LIST and TABLE. Potential enhancement to support SET and MAP
         var visualization = rftExtField.getTlFieldType().getFtProperties().getVisualization();
         List<JsonObject> targetCollection = new ArrayList<>();
         var collectionSchema = rftExtField.getFields().values().stream().findFirst();
@@ -352,8 +353,6 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
 
         // TODO skip system fields from input
         /* objectType, schemaId, schemaVersion, subType, subWorkflowName */
-        // TODO currentBaseState & currentSubState -> use default start state if not provided in user input
-
         String additionalInputStr = (String) event.get("additionalInput");
         if (StringUtils.isNotEmpty(additionalInputStr)) {
             return JsonObject.fromJson(additionalInputStr)
@@ -391,8 +390,8 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
             JsonObject current = result;
             for (int i = 0; i < parts.length - 1; i++) {
                 String part = parts[i];
-                // TODO handle part contains collection theme i.e. suffix [],
-                //  use JsonArray in such case
+                // TODO for user_clonable, handle attribute that contains collection pattern i.e. suffix [],
+                //  use JsonArray in such cass.
                 if (!current.containsKey(part)) {
                     current.put(part, new JsonObject());
                 }

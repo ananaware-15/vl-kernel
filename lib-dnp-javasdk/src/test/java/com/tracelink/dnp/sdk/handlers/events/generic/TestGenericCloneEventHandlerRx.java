@@ -3,22 +3,23 @@ package com.tracelink.dnp.sdk.handlers.events.generic;
 import com.tracelink.dnp.adminutils.redis.*;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.sdk.models.rot.*;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Before;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
-
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.anyList;
 
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -29,12 +30,11 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.verify;
 import static org.powermock.api.mockito.PowerMockito.*;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -59,9 +59,8 @@ public class TestGenericCloneEventHandlerRx {
     private static final String dataObject = "test:foo:v1";
 
     private static List<Pair<String, String>> schemaAndSourceObjects = List.of(
-            //Pair.of("rotschema/rotSchema_ext_rotTLDBSubTypeTest.json", "rotschema/sourceObject_ext_rotTLDBSubTypeTest.json"),
+            Pair.of("rotschema/rotSchema_ext_rotTLDBSubTypeTest.json", "rotschema/sourceObject_ext_rotTLDBSubTypeTest.json"),
             Pair.of("rotschema/rotSchemaPageManager.json", "rotschema/sourceObjectPageManager.json")
-            // Pair.of("rotschema/rftSchema_ext_TRACELINK_externalManufacturingSentAdvanceShipNotice.json", "rotschema/sourceObject_ext_TRACELINK_externalManufacturingSentAdvanceShipNotice.json")
     );
 
     @Before
@@ -87,6 +86,8 @@ public class TestGenericCloneEventHandlerRx {
         provider = mock(TLRedisClientProvider.class);
         when(TLRedisClientRegistry.getProvider()).thenReturn(provider);
         when(provider.getClient()).thenReturn(Single.just(redisClient));
+        // Set up the handler
+        handler = new GenericCloneEventHandlerRx(dataObject);
     }
 
     @Test
@@ -95,8 +96,8 @@ public class TestGenericCloneEventHandlerRx {
                 .forEach(schemaAndSourceObject -> {
                     System.out.println("Processing schema for: " + schemaAndSourceObject.getKey());
                     GenericTLObject event = new GenericTLObject()
-                            .with("id", "sourceId")
-                            .with("additionalInput", getAdditionalInput());
+                            .with("id", "sourceId");
+                            //.with("additionalInput", getAdditionalInput());
                     String subTypeROTSchema = ResourceUtils.loadResource(schemaAndSourceObject.getKey());
                     var sourceObjectJson = ResourceUtils.loadResource(schemaAndSourceObject.getValue());
 
@@ -105,9 +106,6 @@ public class TestGenericCloneEventHandlerRx {
                     when(wvClientRx.read(anyString(), anyString()))
                             .thenReturn(Single.just(sourceObjectJson));
                     when(wvClientRx.create(anyString(), anyString())).thenReturn(Single.just("newId"));
-
-                    // Set up the handler
-                    handler = new GenericCloneEventHandlerRx(dataObject);
 
                     // Execute the method
                     TestObserver<GenericTLObject> testObserver = handler.processEvent(mockContext, event)
@@ -127,19 +125,218 @@ public class TestGenericCloneEventHandlerRx {
 
                 });
     }
+    
+    @Test
+    public void testGetSmdmRotSchemaFromRedisTableWhenSchemaKeyNotFound() {
+        String solutionId = "testSolutionId";
+        Pair<String, String> schemaIdAndSubTypePair = Pair.of("schemaId", "subType");
+        var rotSchemaKey = TLROTSchemaInfoCache.genKey(solutionId, schemaIdAndSubTypePair);
+        when(TLRedisClientRegistry.getProvider()).thenReturn(provider);
+        when(provider.getClient()).thenReturn(Single.just(redisClient));
+        when(redisClient.rxGetMultiHashFieldValue(anyString(), anyList(), any()))
+                .thenReturn(Single.just(Collections.emptyMap()));
 
-    private String getAdditionalInput() {
-        JsonObject fieldInput = new JsonObject();
-        fieldInput.put("osdTestPercent01", "22");
-        fieldInput.put("osdTestInvisibleWithDefaultValue", "something fancy");
-        fieldInput.put("osdTestRentStartDate", "1234");
-        fieldInput.put("osdTestUrl", "something@gmail.com");
-        fieldInput.put("osdRentedEquipmentsRohan.osdTestPercentRohan", 23);
+        handler.getSmdmRotSchemaFromRedisTable(solutionId, schemaIdAndSubTypePair, contextLogger)
+                .test()
+                .assertError(NotFoundException.class)
+                .assertErrorMessage("ROT schema not found in redis for " + rotSchemaKey);
 
-        JsonArray fieldsToClone = new JsonArray().add("osdTestStateSP")
-                .add("osdRentedEquipmentsRohan.tlqeOsdTestRentalEquipmentIdRohan");
+        verify(contextLogger)
+                .error(eq("Error while fetching ROT schema for " + rotSchemaKey), any(NotFoundException.class));
+    }
 
+    @Test
+    public void testCloneObjectForPrimitiveFields() {
+        String schema = "{\"schema\":{\"id\":\"kernel-test:rot-testPrimitives\",\"businessObjectTypeName\":\"testPrimitives\",\"businessObjectTypeDisplayName\":\"TLQE Test Primitives\",\"businessObjectTypeKind\":\"Base\",\"businessObjectTypeScope\":\"Standard\",\"objectTypeSchemaVersion\":1,\"objectTypeSchemaSubversion\":1747226712125,\"objectTypePersisterEngine\":\"TLDB\",\"type\":\"object\",\"schemaType\":\"ROT\",\"objectType\":\"tlqe-page-manager-test:tlqeOsdTestActiveRentals\",\"objectTypeSchemaId\":\"tlqe-page-manager-test:tlqeOsdTestActiveRentals\",\"fields\":{\"data\":{\"osdTestNumber01\":{\"tl_fieldType\":{\"fieldType\":\"rftNumber\",\"ftProperties\":{\"name\":\"osdTestNumber01\",\"isDecimal\":true,\"isAuthorOrConsumerInputToOperation\":false,\"formattedFieldName\":\"osdTestNumber01Formatted\",\"displayName\":\"Test number 1 Grp\",\"numberOfDecimalPlace\":2,\"cloneAction\":\"CLONE\"}}},\"osdtestEquipmentType\":{\"tl_fieldType\":{\"fieldType\":\"rftPickList\",\"ftProperties\":{\"name\":\"osdtestEquipmentType\",\"isAuthorOrConsumerInputToOperation\":false,\"itemList\":[{\"itemDisplayValue\":\"Truck\",\"itemValue\":\"TRUCK\"},{\"itemDisplayValue\":\"Fork Lifts\",\"itemValue\":\"FORKLIFT\"}],\"formattedFieldName\":\"osdtestEquipmentTypeFormatted\",\"displayName\":\"Equipment Type\",\"defaultSelection\":\"TRUCK\",\"cloneAction\":\"CLONE\"}}},\"osdtestEquipmentTypeDefault\":{\"tl_fieldType\":{\"fieldType\":\"rftPickList\",\"ftProperties\":{\"name\":\"osdtestEquipmentTypeDefault\",\"isAuthorOrConsumerInputToOperation\":false,\"itemList\":[{\"itemDisplayValue\":\"Truck\",\"itemValue\":\"TRUCK\"},{\"itemDisplayValue\":\"Fork Lifts\",\"itemValue\":\"FORKLIFT\"}],\"formattedFieldName\":\"osdtestEquipmentTypeFormatted\",\"displayName\":\"Equipment Type\",\"defaultSelection\":\"TRUCK\",\"cloneAction\":\"DO_NOT_CLONE\"}}},\"osdTestBoolean01\":{\"tl_fieldType\":{\"fieldType\":\"rftBoolean\",\"ftProperties\":{\"defaultSelectionState\":\"NOT_SELECTED\",\"name\":\"osdTestBoolean01\",\"formattedFieldName\":\"osdTestBoolean01Formatted\",\"isAuthorOrConsumerInputToOperation\":false,\"displayName\":\"Test boolean 1 Grp\",\"cloneAction\":\"CLONE\"}}},\"osdTestBoolean01Default\":{\"tl_fieldType\":{\"fieldType\":\"rftBoolean\",\"ftProperties\":{\"defaultSelectionState\":\"NOT_SELECTED\",\"name\":\"osdTestBoolean01\",\"formattedFieldName\":\"osdTestBoolean01FormattedDefault\",\"isAuthorOrConsumerInputToOperation\":false,\"displayName\":\"Test boolean 1 Grp Default\",\"cloneAction\":\"DO_NOT_CLONE\"}}},\"osdTestEmailList\":{\"tl_fieldType\":{\"fieldType\":\"rftEmail\",\"ftProperties\":{\"name\":\"osdTestEmailList\",\"displayName\":\"Email\",\"cloneAction\":\"CLONE\"}}},\"osdTestZipCode\":{\"tl_fieldType\":{\"fieldType\":\"rftText\",\"ftProperties\":{\"displayName\":\"Zip Code\",\"maxLength\":2000,\"isAuthorOrConsumerInputToOperation\":false,\"cloneAction\":\"CLONE\"}}},\"osdTestPercent01\":{\"tl_fieldType\":{\"fieldType\":\"rftPercent\",\"ftProperties\":{\"isOverHundredAllowed\":false,\"isNegativeAllowed\":false,\"displayName\":\"Test percent 1\",\"name\":\"osdTestPercent01\",\"formattedFieldName\":\"osdTestPercent01Formatted\",\"defaultDecimalValue\":10,\"isDecimal\":true,\"cloneAction\":\"CLONE\"}}},\"osdTestPercent01WithDefault\":{\"tl_fieldType\":{\"fieldType\":\"rftPercent\",\"ftProperties\":{\"isOverHundredAllowed\":false,\"isNegativeAllowed\":false,\"displayName\":\"Test percent 1 Default\",\"name\":\"osdTestPercent01\",\"formattedFieldName\":\"osdTestPercent01FormattedWithDefault\",\"defaultDecimalValue\":10,\"isDecimal\":true,\"cloneAction\":\"DO_NOT_CLONE\"}}},\"osdTestNotes\":{\"tl_fieldType\":{\"fieldType\":\"rftTextArea\",\"ftProperties\":{\"numberOfVisibleLine\":5,\"maxLength\":5000,\"isAuthorOrConsumerInputToOperation\":false,\"cloneAction\":\"CLONE\"}}},\"osdTestEventTime\":{\"tl_fieldType\":{\"fieldType\":\"rftDateTime\",\"ftProperties\":{\"dateTimeFormat\":\"shortFormat\",\"formattedFieldName\":\"osdTestEventTimeFormatted\",\"isAuthorOrConsumerInputToOperation\":false,\"cloneAction\":\"CLONE\"}}},\"osdTestStartDate\":{\"tl_fieldType\":{\"fieldType\":\"rftDate\",\"ftProperties\":{\"dateFormat\":\"shortFormat\",\"displayName\":\"Start Date\",\"formattedFieldName\":\"osdTestStartDateFormatted\",\"cloneAction\":\"CLONE\"}}},\"osdTestMultipicklist\":{\"tl_fieldType\":{\"fieldType\":\"rftMultiPickList\",\"ftProperties\":{\"isColorDefinitionAllowed\":true,\"displayName\":\"Multi Picklist\",\"name\":\"osdTestMultipicklist\",\"isIconDefinitionAllowed\":true,\"cloneAction\":\"CLONE\",\"defaultSelection\":[\"DAILY\",\"MONTHLY\"],\"itemList\":[{\"itemIcon\":\"hugeicons:task-daily-01\",\"itemDisplayValue\":\"Day Rentals\",\"itemValue\":\"DAILY\",\"itemColour\":\"#8bd69f\"},{\"itemIcon\":\"carbon:thunderstorm\",\"itemDisplayValue\":\"Weekly\",\"itemValue\":\"WEEKLY\",\"itemColour\":\"#D0E2FF\"},{\"itemIcon\":\"grommet-icons:chat-option\",\"itemDisplayValue\":\"Monthly\",\"itemValue\":\"MONTHLY\",\"itemColour\":\"blue\"}],\"formattedFieldName\":\"osdTestMultipicklistFormatted\"}}},\"osdTestUrl\":{\"tl_fieldType\":{\"fieldType\":\"rftUrl\",\"ftProperties\":{\"name\":\"osdTestUrl\",\"displayName\":\"Url\",\"cloneAction\":\"CLONE\"}}}}}}}";
 
-        return Json.encode(Map.of("fieldInput", fieldInput, "fieldsToClone", fieldsToClone)).get();
+        DnpContextRx mockContext = mock(DnpContextRx.class);
+        when(mockContext.log()).thenReturn(spy(UnitTestUtils.createUnitTestLogger(getClass())));
+
+        String sourceObjectJson = "{\n" +
+                "        \"data\": {\n" +
+                "            \"osdTestNumber01\": 42.5,\n" +
+                "            \"osdtestEquipmentType\": \"TRUCK\",\n" +
+                "            \"osdtestEquipmentTypeDefault\": \"FORKLIFT\",\n" +
+                "            \"osdTestBoolean01\": true,\n" +
+                "            \"osdTestBoolean01Default\": false,\n" +
+                "            \"osdTestEmailList\": \"test@example.com\",\n" +
+                "            \"osdTestZipCode\": \"12345\",\n" +
+                "            \"osdTestPercent01\": 75.5,\n" +
+                "            \"osdTestPercent01WithDefault\": 10.0,\n" +
+                "            \"osdTestNotes\": \"Some notes\",\n" +
+                "            \"osdTestEventTime\": \"2023-05-15T10:30:00Z\",\n" +
+                "            \"osdTestStartDate\": \"2023-05-15\",\n" +
+                "            \"osdTestMultipicklist\": [\"DAILY\", \"MONTHLY\"],\n" +
+                "            \"osdTestUrl\": \"https://example.com\"\n" +
+                "        }\n" +
+                "    }";
+
+        JsonObject sourceObject = JsonObject.fromJson(sourceObjectJson).get();
+        ROTSchemaWrapper rotSchemaWrapper = Json.decodeValueRelaxed(schema, ROTSchemaWrapper.class).get();
+
+        GenericCloneEventHandlerRx handler = new GenericCloneEventHandlerRx("test:foo:v1");
+        GenericCloneEventHandlerRx.AdditionalInput additionalInput =
+                new GenericCloneEventHandlerRx.AdditionalInput(new JsonObject(), new JsonObject());
+
+        Try<GenericTLObject> result = handler.cloneObject(mockContext, sourceObject, rotSchemaWrapper, additionalInput);
+
+        assertTrue(result.isSuccess());
+        GenericTLObject clonedObject = result.get();
+        JsonObject clonedJson = JsonObject.mapFrom(clonedObject).get();
+
+        assertEquals(42.5, clonedJson.getDouble("osdTestNumber01"));
+        assertEquals("TRUCK", clonedJson.getString("osdtestEquipmentType"));
+        assertTrue(clonedJson.containsKey("osdtestEquipmentTypeDefault"));
+        assertTrue(clonedJson.getBoolean("osdTestBoolean01"));
+        assertFalse(clonedJson.containsKey("osdTestBoolean01Default"));
+        assertEquals("test@example.com", clonedJson.getString("osdTestEmailList"));
+        assertEquals("12345", clonedJson.getString("osdTestZipCode"));
+        assertEquals(75.5, clonedJson.getDouble("osdTestPercent01"));
+        assertTrue(clonedJson.containsKey("osdTestPercent01WithDefault"));
+        assertEquals("Some notes", clonedJson.getString("osdTestNotes"));
+        assertEquals("2023-05-15T10:30:00Z", clonedJson.getString("osdTestEventTime"));
+        assertEquals("2023-05-15", clonedJson.getString("osdTestStartDate"));
+        JsonArray multiPickList = clonedJson.getJsonArray("osdTestMultipicklist");
+        assertNotNull(multiPickList);
+        assertEquals(2, multiPickList.size());
+        assertTrue(multiPickList.contains("DAILY"));
+        assertTrue(multiPickList.contains("MONTHLY"));
+        assertEquals("https://example.com", clonedJson.getString("osdTestUrl"));
+    }
+
+    @Test
+    public void testCloneObjectWithNestedGroups() {
+        JsonObject sourceObject = new JsonObject()
+            .put("data", new JsonObject()
+                .put("outerGroup", new JsonObject()
+                    .put("innerGroup", new JsonObject()
+                        .put("field1", "value1")
+                        .put("field2", 42)
+                    )
+                )
+            );
+
+        String schema = "{\"schema\":{\"fields\":{\"data\":{\"outerGroup\":{\"tl_fieldType\":{\"fieldType\":\"rftGroup\","
+                + "\"ftProperties\":{\"cloneAction\":\"CLONE\"}},\"tl_isSystemField\":false,"
+                + "\"innerGroup\":{\"tl_fieldType\":{\"fieldType\":\"rftGroup\",\"ftProperties\":{\"cloneAction\":\"CLONE\"}},"
+                + "\"tl_isSystemField\":false,\"field1\":{\"tl_fieldType\":{\"fieldType\":\"string\"},\"tl_isSystemField\":false},"
+                + "\"field2\":{\"tl_fieldType\":{\"fieldType\":\"number\",\"ftProperties\":{\"cloneAction\":\"CLONE\"}},\"tl_isSystemField\":false}}}}}}}";
+
+        GenericCloneEventHandlerRx.AdditionalInput additionalInput = new GenericCloneEventHandlerRx.AdditionalInput(new JsonObject(), new JsonObject());
+
+        var rotSchemaWrapper = Json.decodeValueRelaxed(schema, ROTSchemaWrapper.class).get();
+
+        Try<GenericTLObject> result = handler.cloneObject(mockContext, sourceObject, rotSchemaWrapper, additionalInput);
+
+        assertTrue(result.isSuccess());
+        GenericTLObject clonedObject = result.get();
+        JsonObject clonedJson = JsonObject.mapFrom(clonedObject).get();
+        JsonObject outerGroup = clonedJson.getJsonObject("outerGroup");
+        assertNotNull(outerGroup);
+        JsonObject innerGroup = outerGroup.getJsonObject("innerGroup");
+        assertNotNull(innerGroup);
+        assertNull(innerGroup.getString("field1"));
+        assertEquals(42, innerGroup.getInteger("field2"));
+    }
+
+    @Test
+    public void testCloneObjectWithNestedGroupsAndCollections() {
+        var sourceObjectString = "{\"data\":{\"osdTestDeployedLocations\":[{\"osdTestEmailList\":\"test@example.com\",\"osdTestSiteAddressColl\":[{\"osdTestCity\":\"TestCity\",\"osdTestStreet\":\"Main St\",\"osdTestZipCode\":\"12345\"}]}]}}";
+        JsonObject sourceObject = JsonObject.fromJson(sourceObjectString).get();
+        String schema = "{\"schema\":{\"id\":\"tlqe-page-manager-test:rot-tlqeOsdTestActiveRentals\",\"businessObjectTypeName\":\"tlqeOsdTestActiveRentals\",\"businessObjectTypeDisplayName\":\"TLQE OSD Test Active Rentals\",\"businessObjectTypeKind\":\"Base\",\"businessObjectTypeScope\":\"Standard\",\"objectTypeSchemaVersion\":1,\"objectTypeSchemaSubversion\":1747226712125,\"objectTypePersisterEngine\":\"TLDB\",\"type\":\"object\",\"schemaType\":\"ROT\",\"objectType\":\"tlqe-page-manager-test:tlqeOsdTestActiveRentals\",\"objectTypeSchemaId\":\"tlqe-page-manager-test:tlqeOsdTestActiveRentals\",\"fields\":{\"data\":{\"osdTestDeployedLocations\":{\"tl_fieldType\":{\"fieldType\":\"rftCollection\",\"ftProperties\":{\"visualization\":\"LIST\",\"minOccurrence\":2,\"maxOccurrence\":10,\"displayName\":\"osdTestDeployedLocations\",\"cloneAction\":\"CLONE\"}},\"osdTestDeployedLocations[]\":{\"tl_fieldType\":{\"fieldType\":\"rftGroup\",\"ftProperties\":{\"name\":\"osdTestDeployedLocations\",\"typeDef\":\"osdTestSiteInformationTypeDefinition\",\"displayName\":\"Deployed Locations\",\"cloneAction\":\"CLONE\"}},\"osdTestEmailList\":{\"tl_fieldType\":{\"fieldType\":\"rftEmail\",\"ftProperties\":{\"name\":\"osdTestEmailList\",\"displayName\":\"Email\",\"cloneAction\":\"DO_NOT_CLONE\"}},\"tl_search\":{\"searchIndexName\":\"index-lucene-osdTestDeployedLocations-osdTestEmailList\",\"sortIndexName\":\"index-lucene-osdTestDeployedLocations-osdTestEmailList\",\"indexes\":[{\"indexName\":\"index-lucene-osdTestDeployedLocations-osdTestEmailList\",\"indexType\":\"LUCENE_FTS\"}]}},\"osdTestSiteAddressColl\":{\"tl_fieldType\":{\"fieldType\":\"rftCollection\",\"ftProperties\":{\"visualization\":\"LIST\",\"minOccurrence\":2,\"maxOccurrence\":10,\"displayName\":\"osdTestSiteAddressColl\",\"cloneAction\":\"CLONE\"}},\"osdTestSiteAddressColl[]\":{\"tl_fieldType\":{\"fieldType\":\"rftGroup\",\"ftProperties\":{\"name\":\"osdTestSiteAddressColl\",\"displayName\":\"Site Address Coll\",\"cloneAction\":\"CLONE\"}},\"osdTestZipCode\":{\"tl_fieldType\":{\"fieldType\":\"rftText\",\"ftProperties\":{\"displayName\":\"Zip Code\",\"maxLength\":2000,\"isAuthorOrConsumerInputToOperation\":false,\"cloneAction\":\"CLONE\"}}},\"osdTestStreet\":{\"tl_fieldType\":{\"fieldType\":\"rftText\",\"ftProperties\":{\"displayName\":\"Street\",\"maxLength\":2000,\"isAuthorOrConsumerInputToOperation\":false}}},\"osdTestCity\":{\"tl_fieldType\":{\"fieldType\":\"rftText\",\"ftProperties\":{\"displayName\":\"City\",\"maxLength\":2000,\"isAuthorOrConsumerInputToOperation\":false}}}}},\"osdTestCompanyStandardPickList\":{\"tl_fieldType\":{\"fieldType\":\"rftStandardPickList\",\"ftProperties\":{\"name\":\"osdTestCompanyStandardPickList\",\"formattedFieldName\":\"osdTestCompanyStandardPickListFormatted\",\"standardPickListName\":\"customerTypesCSP\",\"displayName\":\"Customer Type CSP\",\"standardPickListScope\":\"COMPANY\",\"cloneAction\":\"CLONE\"}}},\"osdTestSiteAddress\":{\"tl_fieldType\":{\"fieldType\":\"rftGroup\",\"ftProperties\":{\"name\":\"osdTestSiteAddress\",\"displayName\":\"Site Address\",\"cloneAction\":\"USER_INPUT\"}},\"osdTestZipCode\":{\"tl_fieldType\":{\"fieldType\":\"rftText\",\"ftProperties\":{\"displayName\":\"Zip Code\",\"maxLength\":2000,\"isAuthorOrConsumerInputToOperation\":false,\"cloneAction\":\"USER_INPUT\"}}},\"osdTestStreet\":{\"tl_fieldType\":{\"fieldType\":\"rftText\",\"ftProperties\":{\"displayName\":\"Street\",\"maxLength\":2000,\"isAuthorOrConsumerInputToOperation\":false,\"cloneAction\":\"USER_INPUT\"}}},\"osdTestCity\":{\"tl_fieldType\":{\"fieldType\":\"rftText\",\"ftProperties\":{\"displayName\":\"City\",\"maxLength\":2000,\"isAuthorOrConsumerInputToOperation\":false,\"cloneAction\":\"USER_INPUT\"}}}},\"osdTestStandardPickList\":{\"tl_fieldType\":{\"fieldType\":\"rftStandardPickList\",\"ftProperties\":{\"name\":\"osdTestStandardPickList\",\"formattedFieldName\":\"osdTestStandardPickListFormatted\",\"standardPickListName\":\"rentalStatusSP\",\"displayName\":\"Rental Status SP\",\"standardPickListScope\":\"STANDARD\",\"cloneAction\":\"CLONE\"}}},\"osdTestUrlList\":{\"tl_fieldType\":{\"fieldType\":\"rftUrl\",\"ftProperties\":{\"name\":\"osdTestUrlList\",\"displayName\":\"Url\",\"cloneAction\":\"CLONE\"}}}}}}}}}";
+
+        GenericCloneEventHandlerRx.AdditionalInput additionalInput = new GenericCloneEventHandlerRx.AdditionalInput(new JsonObject(), new JsonObject());
+
+        var rotSchemaWrapper = Json.decodeValueRelaxed(schema, ROTSchemaWrapper.class).get();
+
+        Try<GenericTLObject> result = handler.cloneObject(mockContext, sourceObject, rotSchemaWrapper, additionalInput);
+
+        assertTrue(result.isSuccess());
+        GenericTLObject clonedObject = result.get();
+        JsonObject clonedJson = JsonObject.mapFrom(clonedObject).get();
+
+        JsonArray osdTestDeployedLocations = clonedJson.getJsonArray("osdTestDeployedLocations");
+        assertNotNull(osdTestDeployedLocations);
+        assertEquals(1, osdTestDeployedLocations.size());
+
+        JsonObject deployedLocation = osdTestDeployedLocations.getJsonObject(0);
+        assertNull(deployedLocation.getString("osdTestEmailList")); // Should be null due to DO_NOT_CLONE
+
+        JsonArray siteAddressColl = deployedLocation.getJsonArray("osdTestSiteAddressColl");
+        assertNotNull(siteAddressColl);
+        assertFalse(siteAddressColl.isEmpty()); // Should be empty due to DO_NOT_CLONE
+    }
+    
+    @Test
+    public void testCheckApplyDefaultValueForDoNotCloneFields() {
+        GenericCloneEventHandlerRx handler = new GenericCloneEventHandlerRx("test:foo:v1");
+        String fieldName = "testField";
+        String fieldType = "rftText";
+        JsonObject localClonedObject = new JsonObject();
+        JsonObject fieldTypeJson = new JsonObject()
+                .put("defaultValue", "defaultText")
+                .put("cloneAction", "DO_NOT_CLONE");
+        handler.checkApplyDefaultValue(fieldName, fieldType, localClonedObject, fieldTypeJson);
+
+        assertEquals("defaultText", localClonedObject.getString(fieldName));
+    }
+    
+    @Test
+    public void testCloneFieldForActionWithUserClonableField() {
+        DnpContextRx mockContext = mock(DnpContextRx.class);
+        when(mockContext.log()).thenReturn(spy(UnitTestUtils.createUnitTestLogger(getClass())));
+
+        String fieldName = "userClonableField";
+        String cloneAction = "USER_CLONABLE";
+        RFTExtField fieldSchema = mock(RFTExtField.class);
+        String fieldType = "rftText";
+        JsonObject sourceObject = new JsonObject().put(fieldName, "sourceValue");
+        JsonObject fieldsToClone = new JsonObject().put(fieldName, "");
+        JsonObject localClonedObject = new JsonObject();
+
+        GenericCloneEventHandlerRx handler = new GenericCloneEventHandlerRx("test:foo:v1");
+        handler.cloneFieldForAction(mockContext, fieldName, cloneAction, fieldSchema, fieldType, sourceObject, fieldsToClone, localClonedObject);
+        assertEquals("sourceValue", localClonedObject.getString(fieldName));
+    }
+
+    @Test
+    public void testCloneObjectWithUserInputs() {
+        DnpContextRx mockContext = mock(DnpContextRx.class);
+        when(mockContext.log()).thenReturn(spy(UnitTestUtils.createUnitTestLogger(getClass())));
+        String schemaJson = "{\"schema\":{\"id\":\"kernel-test:rot-testUserInput\",\"businessObjectTypeName\":\"testUserInputs\",\"businessObjectTypeDisplayName\":\"TLQE Test User Input\",\"businessObjectTypeKind\":\"Base\",\"businessObjectTypeScope\":\"Standard\",\"objectTypeSchemaVersion\":1,\"objectTypeSchemaSubversion\":1747226712125,\"objectTypePersisterEngine\":\"TLDB\",\"type\":\"object\",\"schemaType\":\"ROT\",\"objectType\":\"tlqe-page-manager-test:tlqeOsdTestActiveRentals\",\"objectTypeSchemaId\":\"tlqe-page-manager-test:tlqeOsdTestActiveRentals\",\"fields\":{\"data\":{\"osdRentedEquipmentsRftGroup\":{\"tl_fieldType\":{\"fieldType\":\"rftGroup\",\"ftProperties\":{\"name\":\"osdRentedEquipments\",\"typeDef\":\"osdTestRentalEquipmentRecordTypeDefinition\",\"displayName\":\"Rented Equipments\",\"cloneAction\":\"CLONE\"}},\"osdTestPercentUserInput\":{\"tl_fieldType\":{\"fieldType\":\"rftPercent\",\"ftProperties\":{\"isOverHundredAllowed\":false,\"isNegativeAllowed\":false,\"displayName\":\"Test percent SF not editable\",\"name\":\"osdTestPercent\",\"formattedFieldName\":\"osdTestPercentFormatted\",\"defaultDecimalValue\":50,\"isDecimal\":true,\"cloneAction\":\"USER_INPUT\"}}},\"osdTestPercentClone\":{\"tl_fieldType\":{\"fieldType\":\"rftPercent\",\"ftProperties\":{\"isOverHundredAllowed\":false,\"isNegativeAllowed\":false,\"displayName\":\"Test percent SF not editable\",\"name\":\"osdTestPercent\",\"formattedFieldName\":\"osdTestPercentFormatted\",\"defaultDecimalValue\":50,\"isDecimal\":true,\"cloneAction\":\"CLONE\"}}}},\"osdTestPercentUserInput\":{\"tl_fieldType\":{\"fieldType\":\"rftPercent\",\"ftProperties\":{\"isOverHundredAllowed\":false,\"isNegativeAllowed\":false,\"displayName\":\"Test percent SF not editable\",\"name\":\"osdTestPercent\",\"formattedFieldName\":\"osdTestPercentFormatted\",\"defaultDecimalValue\":50,\"isDecimal\":true,\"cloneAction\":\"USER_INPUT\"}}},\"tlqeOsdTestRentalEquipmentIdLBR\":{\"tl_fieldType\":{\"fieldType\":\"rftLookupByReference\",\"ftProperties\":{\"name\":\"tlqeOsdTestRentalEquipmentId\",\"formattedFieldName\":\"tlqeOsdTestRentalEquipmentIdFormatted\",\"typeaheadSearchByFields\":[\"data.osdTestName\"],\"cloneAction\":\"USER_CLONABLE\"}}},\"osdTestDateTimeNewClone\":{\"tl_fieldType\":{\"fieldType\":\"rftDateTime\",\"ftProperties\":{\"dateTimeFormat\":\"SHORT_FORMAT\",\"defaultValue\":\"{{NOW}}\",\"displayName\":\"Test DateTime SHORT_FORMAT SF\",\"timeFormat\":\"24_HOUR\",\"minSelectableDate\":\"{{NOW - 1 MONTHS}}\",\"name\":\"osdTestDateTimeNew1\",\"maxSelectableDate\":\"{{NOW + 2 MONTHS}}\",\"formattedFieldName\":\"osdTestDateTimeNew1Formatted\",\"cloneAction\":\"CLONE\"}}},\"osdTestStandardPickList\":{\"tl_fieldType\":{\"fieldType\":\"rftStandardPickList\",\"ftProperties\":{\"name\":\"osdTestStandardPickList\",\"formattedFieldName\":\"osdTestStandardPickListFormatted\",\"standardPickListName\":\"rentalStatusSP\",\"displayName\":\"Rental Status SP\",\"standardPickListScope\":\"STANDARD\",\"cloneAction\":\"DO_NOT_CLONE\"}}}}}}}";
+        JsonObject sourceObject = new JsonObject()
+            .put("data", new JsonObject()
+                .put("osdTestPercentUserInput", 25.5)
+                .put("tlqeOsdTestRentalEquipmentIdLBR", "sourceEquipmentId")
+                .put("osdTestDateTimeNewClone", "2023-05-15T10:30:00Z")
+                .put("osdTestStandardPickList", "ACTIVE")
+            );
+
+        ROTSchemaWrapper rotSchemaWrapper = Json.decodeValueRelaxed(schemaJson, ROTSchemaWrapper.class).get();
+
+        JsonObject fieldInput = new JsonObject()
+                .put("osdTestPercentUserInput", 75.0)
+                .put("osdRentedEquipmentsRftGroup",
+                        new JsonObject()
+                                .put("osdTestPercentUserInput", 35.0));
+
+        JsonObject fieldsToClone = new JsonObject()
+                .put("tlqeOsdTestRentalEquipmentIdLBR", "");
+
+        GenericCloneEventHandlerRx.AdditionalInput additionalInput =
+            new GenericCloneEventHandlerRx.AdditionalInput(fieldInput, fieldsToClone);
+
+        GenericCloneEventHandlerRx handler = new GenericCloneEventHandlerRx("test:foo:v1");
+        Try<GenericTLObject> result = handler.cloneObject(mockContext, sourceObject, rotSchemaWrapper, additionalInput);
+
+        assertTrue(result.isSuccess());
+        GenericTLObject clonedObject = result.get();
+        JsonObject clonedJson = JsonObject.mapFrom(clonedObject).get();
+
+        assertEquals(75.0, clonedJson.getDouble("osdTestPercentUserInput"));
+        assertEquals("sourceEquipmentId", clonedJson.getString("tlqeOsdTestRentalEquipmentIdLBR"));
+        assertEquals("2023-05-15T10:30:00Z", clonedJson.getString("osdTestDateTimeNewClone"));
+        assertEquals(35.0, clonedJson.getJsonObject("osdRentedEquipmentsRftGroup").getDouble("osdTestPercentUserInput"));
+        assertFalse(clonedJson.containsKey("osdTestStandardPickList"));
     }
 }

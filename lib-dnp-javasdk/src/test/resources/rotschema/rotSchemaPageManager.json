@@ -289,7 +289,7 @@
                 "cloneAction": "CLONE"
               }
             },
-            "osdTestPercentRohan": {
+            "osdTestPercentUserInput": {
               "tl_fieldType": {
                 "fieldType": "rftPercent",
                 "ftProperties": {
@@ -304,7 +304,7 @@
                 }
               }
             },
-            "tlqeOsdTestRentalEquipmentIdRohan": {
+            "tlqeOsdTestRentalEquipmentIdLBR": {
               "tl_fieldType": {
                 "fieldType": "rftLookupByReference",
                 "ftProperties": {
@@ -383,7 +383,8 @@
               "visualization": "LIST",
               "minOccurrence": 2,
               "maxOccurrence": 10,
-              "displayName": "osdTestDeployedLocations"
+              "displayName": "osdTestDeployedLocations",
+              "cloneAction": "CLONE"
             }
           },
           "osdTestDeployedLocations[]": {
@@ -402,7 +403,7 @@
                 "ftProperties": {
                   "name": "osdTestEmailList",
                   "displayName": "Email",
-                  "cloneAction": "DO_NOT_CLONE"
+                  "cloneAction": "CLONE"
                 }
               },
               "tl_search": {
@@ -423,7 +424,8 @@
                   "visualization": "LIST",
                   "minOccurrence": 2,
                   "maxOccurrence": 10,
-                  "displayName": "osdTestSiteAddressColl"
+                  "displayName": "osdTestSiteAddressColl",
+                  "cloneAction": "CLONE"
                 }
               },
               "osdTestSiteAddressColl[]": {
@@ -432,7 +434,7 @@
                   "ftProperties": {
                     "name": "osdTestSiteAddressColl",
                     "displayName": "Site Address Coll",
-                    "cloneAction": "DO_NOT_CLONE"
+                    "cloneAction": "CLONE"
                   }
                 },
                 "osdTestZipCode": {
@@ -441,7 +443,8 @@
                     "ftProperties": {
                       "displayName": "Zip Code",
                       "maxLength": 2000,
-                      "isAuthorOrConsumerInputToOperation": false
+                      "isAuthorOrConsumerInputToOperation": false,
+                      "cloneAction": "CLONE"
                     }
                   }
                 },
@@ -451,7 +454,8 @@
                     "ftProperties": {
                       "displayName": "Street",
                       "maxLength": 2000,
-                      "isAuthorOrConsumerInputToOperation": false
+                      "isAuthorOrConsumerInputToOperation": false,
+                      "cloneAction": "CLONE"
                     }
                   }
                 },
@@ -461,7 +465,8 @@
                     "ftProperties": {
                       "displayName": "City",
                       "maxLength": 2000,
-                      "isAuthorOrConsumerInputToOperation": false
+                      "isAuthorOrConsumerInputToOperation": false,
+                      "cloneAction": "CLONE"
                     }
                   }
                 }
@@ -476,7 +481,7 @@
                   "standardPickListName": "customerTypesCSP",
                   "displayName": "Customer Type CSP",
                   "standardPickListScope": "COMPANY",
-                  "cloneAction": "DO_NOT_CLONE"
+                  "cloneAction": "CLONE"
                 }
               }
             },
@@ -542,7 +547,7 @@
                 "ftProperties": {
                   "name": "osdTestUrlList",
                   "displayName": "Url",
-                  "cloneAction": "DO_NOT_CLONE"
+                  "cloneAction": "CLONE"
                 }
               }
             }

@@ -3,6 +3,55 @@
           "schemaId": "tlqe-page-manager-test:tlqeOsdTestActiveRentals",
           "schemaVersion": 1,
           "data": {
+            "osdTestDeployedLocations": [
+              {
+                "osdTestEmailList": "example1@test.com",
+                "osdTestSiteAddressColl": [
+                  {
+                    "osdTestZipCode": "12345",
+                    "osdTestStreet": "123 Main St",
+                    "osdTestCity": "Cityville"
+                  },
+                  {
+                    "osdTestZipCode": "67890",
+                    "osdTestStreet": "456 Oak Ave",
+                    "osdTestCity": "Townsburg"
+                  }
+                ],
+                "osdTestCompanyStandardPickList": "CUSTOMER_TYPE_1",
+                "osdTestSiteAddress": {
+                  "osdTestZipCode": "54321",
+                  "osdTestStreet": "789 Elm Rd",
+                  "osdTestCity": "Villageton"
+                },
+                "osdTestStandardPickList": "RENTAL_STATUS_1",
+                "osdTestUrlList": "https://example1.com"
+              },
+              {
+                "osdTestEmailList": "example2@test.com",
+                "osdTestSiteAddressColl": [
+                  {
+                    "osdTestZipCode": "11111",
+                    "osdTestStreet": "101 Pine Ln",
+                    "osdTestCity": "Hamletville"
+                  },
+                  {
+                    "osdTestZipCode": "22222",
+                    "osdTestStreet": "202 Cedar Blvd",
+                    "osdTestCity": "Boroughton"
+                  }
+                ],
+                "osdTestCompanyStandardPickList": "CUSTOMER_TYPE_2",
+                "osdTestSiteAddress": {
+                  "osdTestZipCode": "33333",
+                  "osdTestStreet": "303 Maple Dr",
+                  "osdTestCity": "Metropolis"
+                },
+                "osdTestStandardPickList": "RENTAL_STATUS_2",
+                "osdTestUrlList": "https://example2.com"
+              }
+            ]
+          },
             "osdRentedEquipmentsRohan": {
               "tlqeOsdTestRentalEquipmentIdRohan" : "somethingRentalEquipment"
             },

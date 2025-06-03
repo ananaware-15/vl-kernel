@@ -17,11 +17,21 @@ public class TLFieldType {
         this.fieldType = fieldType;
     }
 
+    public TLFieldType withFieldType(String fieldType) {
+        setFieldType(fieldType);
+        return this;
+    }
+
     public FtProperties getFtProperties() {
         return ftProperties;
     }
 
     public void setFtProperties(FtProperties ftProperties) {
         this.ftProperties = ftProperties;
+    }
+
+    public TLFieldType withFtProperties(FtProperties ftProperties) {
+        setFtProperties(ftProperties);
+        return this;
     }
 }

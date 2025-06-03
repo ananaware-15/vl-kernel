@@ -305,6 +305,17 @@
     "isEmptyAllowed" : false,
     "fields" : [ "/tlqe-jswvtestapp:tlqeOSSubtype/tlqeESAddress/tlqeESZipCode" ]
   }, {
+    "indexName" : "index-eskw-document#fileSize",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "",
+    "indexValues" : [ ],
+    "dataType" : "int",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_KEYWORD",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/tlqe-jswvtestapp:tlqeOSSubtype/documentDetails/document#fileSize" ]
+  }, {
     "indexName" : "indexTlqeESLesson",
     "unique" : false,
     "asc" : false,

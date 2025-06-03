@@ -129,6 +129,44 @@ public class LuceneToOpenSearchQueryConverterTest {
     }
 
     /**
+     * Tests the conversion of a Lucene query to an OpenSearch query when a complex RFT field is
+     * included in both the filter and sort criteria.
+     */
+    @Test
+    public void testConvertToOpenSearchQuery_WithComplexRFTInFilterAndSort() {
+        // Read json file and create JsonObject and then create Query object
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/LuceneQuery_WithComplexRFTInFilterAndSort.json");
+        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
+        Query query = LuceneToOpenSearchQueryConverterTest.toQuery(jsonObject).blockingGet();
+
+        Term expectedterm = (Term) query.getPredicates().get(0).getClauses().get(0);
+        String expectedFinalQueryStringQuery = "tlqe-jswvtestapp\\:tlqeOSSubtype.tlqeESRollNumber:2 OR (tlqe-jswvtestapp\\:tlqeOSSubtype.tlqeESAddress.tlqeESZipCode:55555 AND tlqe-jswvtestapp\\:tlqeOSSubtype.tlqeESRegTime:1723283292000) OR tlqe-jswvtestapp\\:tlqeOSSubtype.documentDetails.document.fileSize:121";
+
+        // Call the method and test
+        TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
+                clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                mockRedisClient).test();
+
+        queryObjectObserver.assertComplete();
+        queryObjectObserver.assertNoErrors();
+
+        QueryObject queryObject = queryObjectObserver.values().get(0);
+
+        // Asserts
+        Assert.assertNotNull(queryObject);
+        System.out.println(queryObject.getQueryStringQuery());
+        Assert.assertEquals(expectedterm.getSchemaId(), queryObject.getSchemaId());
+        Assert.assertEquals(query.getMaximumResults(), queryObject.getResultSize());
+        Assert.assertEquals(expectedFinalQueryStringQuery, queryObject.getQueryStringQuery());
+        Assert.assertEquals(expectedterm.getFtsInfo().getSortFieldMap().size(),
+                JsonObject.fromJson(queryObject.getSortingQuery()).get().getJsonArray("sort").size());
+
+        // Verify that no interactions occurred with Redis since no subType is in query filter
+        verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
+        verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
+    }
+
+    /**
      * Tests the conversion of a Lucene query to an OpenSearch query when no subType filter
      * is provided and the filter and sort criteria include base type fields.
      */

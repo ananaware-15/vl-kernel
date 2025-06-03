@@ -410,6 +410,7 @@ public class LuceneToOpenSearchQueryConverter {
                         && indexDef.getIndexMode() == IndexMode.ELASTICSEARCH_KEYWORD ? ".keyword" : "";
 
                 fieldPath = fieldPath.replaceAll("/\\*/", "/");
+                fieldPath = normalizeComplexRFTFieldPath(fieldPath);
                 String convertedFieldPath = fieldPath.replaceFirst("^/", "").replace("/", ".");
                 convertedFieldPath = convertedFieldPath.replace(":", "\\\\\\:") + fieldSuffix;
                 LOGGER.debug("LuceneToOpenSearchConverter. prepareFinalQueryStringQuery convertedFieldPath:"
@@ -566,6 +567,7 @@ public class LuceneToOpenSearchQueryConverter {
                     indexName);
 
             fieldPath = fieldPath.replaceAll("/\\*/", "/");
+            fieldPath = normalizeComplexRFTFieldPath(fieldPath);
             String convertedFieldPath = fieldPath.replaceFirst("^/", "").replace("/", ".");
             String order = entry.getValue() ? "asc" : "desc";
 
@@ -700,5 +702,22 @@ public class LuceneToOpenSearchQueryConverter {
         return list.toArray();
     }
 
+    /**
+     * Transforms the given field path by replacing '#' with '/' in the segment after the last slash,
+     * only if the path has two or more slashes and the last segment contains exactly one '#'.
+     *
+     * @param fieldPath the original field path
+     * @return the transformed field path
+     */
+    public static String normalizeComplexRFTFieldPath(String fieldPath) {
+        if (StringUtils.countMatches(fieldPath, "/") >= 2) {
+            int lastSlashIdx = fieldPath.lastIndexOf('/');
+            String suffix = fieldPath.substring(lastSlashIdx + 1);
+            if (StringUtils.countMatches(suffix, "#") == 1) {
+                return fieldPath.substring(0, lastSlashIdx + 1) + suffix.replace("#", "/");
+            }
+        }
+        return fieldPath;
+    }
 
 }

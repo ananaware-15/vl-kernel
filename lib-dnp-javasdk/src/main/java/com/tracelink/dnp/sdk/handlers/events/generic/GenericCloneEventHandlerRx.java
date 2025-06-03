@@ -214,7 +214,8 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         context.log().debug("Processing field: {}, type: {}", fieldName, fieldType);
         String cloneAction = Optional.ofNullable(fieldProperties.getCloneAction())
                 .orElse("DO_NOT_CLONE");
-        // TODO in case of collection, cloneAction will be considered off which fpProperties? -> need cluster testing to verify
+        // TODO in case of collection, cloneAction will be considered off which fpProperties?
+        //  -> need cluster testing to verify
         switch (fieldType) {
             case "rftGroup":
                 cloneGroup(context, fieldName, cloneAction, fieldSchema, fieldsToClone, parentSourceObj)

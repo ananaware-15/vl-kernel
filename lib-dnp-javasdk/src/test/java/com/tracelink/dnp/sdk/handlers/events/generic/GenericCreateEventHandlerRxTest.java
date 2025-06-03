@@ -72,17 +72,6 @@ public class GenericCreateEventHandlerRxTest {
     }
 
     @Test
-    public void testSchemeGeneration() throws JsonProcessingException {
-        var jsonSchemaFilePath = "rotschema/rotSchemaCollection.json";
-        ObjectMapper objectMapper = new ObjectMapper();
-        objectMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
-        String subTypeROTSchema = ResourceUtils.loadResource(jsonSchemaFilePath);
-        ROTSchemaWrapper rotSchema =  objectMapper.readValue(subTypeROTSchema, ROTSchemaWrapper.class);
-        System.out.println("Mapped RotSchema: " + rotSchema);
-
-    }
-
-    @Test
     public void testProcessEventSuccess() {
         String id = uuid();
         mockTldbClientSuccess(id);

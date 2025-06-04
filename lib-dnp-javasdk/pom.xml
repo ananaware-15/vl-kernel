@@ -675,7 +675,13 @@
             <artifactId>opensearch</artifactId>
             <version>2.19.0</version>
         </dependency>
-<!--        <dependency>-->
+        <dependency>
+            <groupId>org.opensearch</groupId>
+            <artifactId>opensearch-common</artifactId>
+            <version>2.19.0</version>
+        </dependency>
+
+        <!--        <dependency>-->
 <!--            <groupId>io.reactiverse</groupId>-->
 <!--            <artifactId>opensearch-rest-high-level-client-rxjava2</artifactId>-->
 <!--            <version>0.9.0</version>-->

@@ -1419,7 +1419,7 @@ public class WorldviewWorkflowHelper {
      * @return a {@code Single} emitting the default starting {@link WorkflowUtils.WorkflowState},
      *         or an error if configuration issues are found
      */
-    private static Single<WorkflowUtils.WorkflowState> getDefaultStartingBaseAndSubState(
+    public static Single<WorkflowUtils.WorkflowState> getDefaultStartingBaseAndSubState(
             DnpContextRx context, String workflowVersionId, String subWorkflowId, RedisClient redisClient) {
 
         return getWorkflowData(context, subWorkflowId, workflowVersionId, redisClient)

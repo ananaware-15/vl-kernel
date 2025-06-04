@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InvalidTransitionConditionsException;
+import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.networkadministration.readnetworknoderesponsev1.Data;
@@ -66,7 +67,7 @@ import software.amazon.awssdk.services.s3.model.RequestCharged;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.NO_DEFAULT_TRANSITIONS_NONE_PROVIDED;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.MULTIPLE_STARTING_STATES;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeTransitionHandlerV1.B2B_TRANSACTION;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeTransitionHandlerV1.SENDER_NETWORK_NODE_ID;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -492,6 +493,9 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                         Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something else]")),
                         Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something another]")));
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
+        when(WorldviewWorkflowHelper.getDefaultStartingBaseAndSubState(any(), anyString(), anyString(), any()))
+                .thenReturn(Single.just(new WorkflowUtils.WorkflowState(nextStateOther.getBaseState(), null, nextStateOther.getBaseStateDisplayName(), null)));
+
         handler.processMessage(context, payload)
                 .test()
                 .assertNoErrors()
@@ -542,6 +546,9 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                         Completable.error(new BadRequestException(INVALID_TRANSITION)),
                         Completable.error(new BadRequestException(INVALID_TRANSITION)));
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
+        when(WorldviewWorkflowHelper.getDefaultStartingBaseAndSubState(any(), anyString(), anyString(), any()))
+                .thenReturn(Single.just(new WorkflowUtils.WorkflowState(nextStateOther.getBaseState(), null, nextStateOther.getBaseStateDisplayName(), null)));
+
         handler.processMessage(context, payload)
                 .test()
                 .assertNoErrors()
@@ -730,10 +737,12 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
+        when(WorldviewWorkflowHelper.getDefaultStartingBaseAndSubState(any(), anyString(), anyString(), any()))
+                .thenReturn(Single.error(new ValidationException(MULTIPLE_STARTING_STATES)));
 
         handler.processMessage(context, payload)
                 .test()
-                .assertError(err -> err.getMessage().equals(NO_DEFAULT_TRANSITIONS_NONE_PROVIDED));
+                .assertError(err -> err.getMessage().equals(MULTIPLE_STARTING_STATES));
     }
 
     @Test
@@ -756,10 +765,12 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
+        when(WorldviewWorkflowHelper.getDefaultStartingBaseAndSubState(any(), anyString(), anyString(), any()))
+                .thenReturn(Single.error(new ValidationException(MULTIPLE_STARTING_STATES)));
 
         handler.processMessage(context, payload)
                 .test()
-                .assertError(err -> err.getMessage().equals(NO_DEFAULT_TRANSITIONS_NONE_PROVIDED));
+                .assertError(err -> err.getMessage().equals(MULTIPLE_STARTING_STATES));
     }
 
     @Test

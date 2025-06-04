@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 public class FtProperties {
     @JsonProperty("displayName")
@@ -65,7 +66,7 @@ public class FtProperties {
 
     @JsonProperty("defaultSelection")
     @JsonDeserialize(using = DefaultSelectionDeserializer.class)
-    private String defaultSelection;
+    private Object defaultSelection;
 
     @JsonProperty("cloneAction")
     private String cloneAction;
@@ -206,11 +207,11 @@ public class FtProperties {
         this.defaultValue = defaultValue;
     }
 
-    public String getDefaultSelection() {
+    public Object getDefaultSelection() {
         return defaultSelection;
     }
 
-    public void setDefaultSelection(String defaultSelection) {
+    public void setDefaultSelection(Object defaultSelection) {
         this.defaultSelection = defaultSelection;
     }
 
@@ -222,21 +223,19 @@ public class FtProperties {
         this.cloneAction = cloneAction;
     }
 
-    static class DefaultSelectionDeserializer extends JsonDeserializer<String> {
+    static class DefaultSelectionDeserializer extends JsonDeserializer<Object> {
         @Override
-        public String deserialize(JsonParser jp, DeserializationContext ctxt) throws IOException {
+        public Object deserialize(JsonParser jp, DeserializationContext ctxt) throws IOException {
             JsonNode node = jp.getCodec().readTree(jp);
-            List<String> result = new ArrayList<>();
-
             if (node.isArray()) {
+                List<String> result = new ArrayList<>();
                 for (JsonNode elementNode : node) {
                     result.add(elementNode.asText());
                 }
-            } else if (node.isTextual()) {
-                result.add(node.asText());
+                return result;
             }
-
-            return result.toString();
+            // node.isTextual()
+            return node.asText();
         }
     }
 }

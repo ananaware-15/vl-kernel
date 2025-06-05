@@ -283,6 +283,11 @@ public class TLDBClientRxPositiveTest {
                 .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
                         any(TLDBDelegator.class), anyMap(), anyMap());
 
+        doReturn(Single.just(new PipelineRequestContextPack()))
+                .when(clientRx)
+                .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
+                        any(TLDBDelegator.class), anyMap(), anyMap(), any());
+
         doReturn(solutionClient).when(dnpContext).solution();
         doReturn("solutionId").when(solutionClient).id();
 

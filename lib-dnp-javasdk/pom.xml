@@ -16,7 +16,7 @@
         <moduleType>library</moduleType>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
-        <awssdk.version>2.21.19</awssdk.version>
+        <awssdk.version>2.31.47</awssdk.version>
         <vertx.version>4.5.9</vertx.version>
         <powermock.version>2.0.9</powermock.version>
         <jaeger.version>1.1.0</jaeger.version>
@@ -25,7 +25,7 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
-        <lib.dnp.polyglot.version>1.15.0</lib.dnp.polyglot.version>
+        <lib.dnp.polyglot.version>1.16.0</lib.dnp.polyglot.version>
     </properties>
 
     <reporting>
@@ -120,7 +120,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.88.0-CB-PR-542-DRAFT-SNAPSHOT</version>
+            <version>4.88.0</version>
         </dependency>
 
         <dependency>
@@ -228,7 +228,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-route-manager</artifactId>
-            <version>4.14.0</version>
+            <version>4.15.0</version>
         </dependency>
 
         <dependency>

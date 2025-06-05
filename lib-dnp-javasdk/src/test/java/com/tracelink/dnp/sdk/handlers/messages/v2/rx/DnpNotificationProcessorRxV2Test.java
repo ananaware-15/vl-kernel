@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.handlers.messages.v2.rx;
 
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.TimerJsonData;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
@@ -38,6 +39,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
@@ -90,7 +92,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_MAX_BACKOFF_IN_SECONDS;
@@ -114,12 +115,11 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V6;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -400,10 +400,10 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .doOnSuccess(this::validateRetryTimer)
                 .test()
-                .assertError(TimeoutException.class)
-                .assertErrorMessage(String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
-                        notificationMessageHandlerRx.getClass().getSimpleName()));
+                .awaitCount(1)
+                .assertNoErrors();
         verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
         RxJavaPlugins.setIoSchedulerHandler(null);
     }
@@ -429,10 +429,10 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .doOnSuccess(this::validateRetryTimer)
                 .test()
-                .assertError(TimeoutException.class)
-                .assertErrorMessage(String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
-                        notificationMessageHandlerRx.getClass().getSimpleName()));
+                .awaitCount(1)
+                .assertNoErrors();
         verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
         RxJavaPlugins.setIoSchedulerHandler(null);
     }
@@ -977,9 +977,10 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .doOnSuccess(this::validateRetryTimer)
                 .test()
-                .assertError(IllegalArgumentException.class)
-                .assertErrorMessage(String.format(INVALID_DESTINATION_REGION, CURRENT_AWS_REGION));
+                .awaitCount(1)
+                .assertNoErrors();
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
                 anyString());
         verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
@@ -1024,12 +1025,13 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .doOnSuccess(this::validateRetryTimer)
                 .test()
-                .assertError(RuntimeException.class)
-                .assertErrorMessage(errorMessage);
-        verify(mpfS3Helper, times(1)).saveMPFMessageToS3(any(Message.class),
+                .awaitCount(1)
+                .assertNoErrors();
+        verify(mpfS3Helper, times(4)).saveMPFMessageToS3(any(Message.class),
                 anyString());
-        verify(mpfS3Helper, times(1)).saveMPFMessageToTransferS3(any(Message.class));
+        verify(mpfS3Helper, times(4)).saveMPFMessageToTransferS3(any(Message.class));
     }
 
     @Test
@@ -1138,8 +1140,10 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .doOnSuccess(this::validateRetryTimer)
                 .test()
-                .assertError(IllegalArgumentException.class);
+                .awaitCount(1)
+                .assertNoErrors();
     }
 
     @Test
@@ -1198,8 +1202,10 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .doOnSuccess(this::validateRetryTimer)
                 .test()
-                .assertError(IllegalArgumentException.class);
+                .awaitCount(1)
+                .assertNoErrors();
     }
 
     @Test
@@ -1375,11 +1381,12 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .doOnSuccess(this::validateRetryTimer)
                 .test()
-                .assertError(IllegalStateException.class)
-                .assertErrorMessage("Illegal State");
+                .awaitCount(1)
+                .assertNoErrors();
 
-        Mockito.verify(notificationMessageHandlerRx, times(1))
+        Mockito.verify(notificationMessageHandlerRx, times(4))
                 .processMessage(any(), any());
     }
 
@@ -1422,5 +1429,13 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
             MessagePayload payload1 = payload.getPayload();
             return Single.just(new TLNotificationReturnV2());
         }
+    }
+
+    private void validateRetryTimer(List<MPFPayloadBase> messages) {
+        assertEquals(1, messages.size());
+        assertEquals(TIMER_MESSAGE_TYPE_V6, ((Message) messages.get(0)).getMessageType());
+        MessageServiceManagerTimerMessagePayloadV5 timerPayload = Json.decodeValue(((Message) messages.get(0)).getPayload(),
+                MessageServiceManagerTimerMessagePayloadV5.class);
+        assertEquals(FACT_MESSAGE_TYPE, timerPayload.getData().getMessageType());
     }
 }

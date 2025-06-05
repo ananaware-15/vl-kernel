@@ -49,8 +49,6 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORK
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_ID;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.MULTIPLE_STARTING_STATES;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.NO_DEFAULT_TRANSITIONS_NONE_PROVIDED;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
 
 /**
@@ -179,70 +177,66 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
             DnpContextRx context, TLJsonObject transaction,
             Triple<WorkflowData, List<WorkflowUtils.WorkflowState>, String> workflowNextStatesOwner,
             String transactionObjectId) {
-        Optional<WorkflowUtils.WorkflowState> startingState = null;
-        context.log().debug(" Begining; here's the next possible states: {}",
-                workflowNextStatesOwner.getMiddle());
-        if (StringUtils.isEmpty(transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
-            context.log().debug(" multiple starting states, one not specified");
-            //There are multiple starting states and a state to transition to is not specified
-            if (workflowNextStatesOwner.getMiddle().size() > 1) {
-                List<WorkflowData.Transition> defaultTransition = workflowNextStatesOwner.getLeft()
-                        .getTransitions().stream()
-                            .filter(transition -> transition.isDefault)
-                            .collect(Collectors.toList());
-                if (defaultTransition.size() == 1) {
-                    String defaultStartingState = defaultTransition.get(0).toBaseState;
 
-                    startingState = workflowNextStatesOwner.getMiddle().stream()
-                            .filter(nextStartingState ->
-                                    StringUtils.equals(nextStartingState.getBaseState(), defaultStartingState))
-                            .findAny();
-                } else if (defaultTransition.size() == 0) {
-                    context.log().debug("No default transitions and no state was specified");
-                    return Single.error(new ValidationException(NO_DEFAULT_TRANSITIONS_NONE_PROVIDED));
-                } else {
-                    //error on multiple default transitions. Shouldn't be possible, but just in case.
-                    context.log().debug("Multiple default starting states found: " + defaultTransition);
-                    return Single.error(new ValidationException(MULTIPLE_STARTING_STATES));
-                }
+        context.log().debug("Begining; here's the next possible states: {}", workflowNextStatesOwner.getMiddle());
+
+        Single<WorkflowUtils.WorkflowState> startingState;
+
+        if (StringUtils.isEmpty(transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
+            context.log().debug("Multiple starting states, one not specified");
+            if (workflowNextStatesOwner.getMiddle().size() > 1) {
+                // Multiple next states
+                startingState = WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(
+                                context, transaction, redisClient, false)
+                        .flatMap(subWorkflowVerOwner ->
+                                WorldviewWorkflowHelper.getDefaultStartingBaseAndSubState(context,
+                                        subWorkflowVerOwner.getMiddle(), subWorkflowVerOwner.getLeft(), redisClient));
             } else {
-                context.log().debug(" Actually there was only one next state");
-                //Only one next state
-                startingState = Optional.of(new WorkflowUtils.WorkflowState(
+                context.log().debug("Actually there was only one next state");
+                startingState = Single.just(new WorkflowUtils.WorkflowState(
                         workflowNextStatesOwner.getMiddle().get(0).getBaseState(),
                         workflowNextStatesOwner.getMiddle().get(0).getSubState(),
                         workflowNextStatesOwner.getMiddle().get(0).getBaseStateDisplayName(),
                         workflowNextStatesOwner.getMiddle().get(0).getSubStateDisplayName()));
             }
         } else {
-            context.log().debug(" Starting state specified. ");
-            startingState = workflowNextStatesOwner.getMiddle().stream()
-                    .filter(possibleNextState -> StringUtils.equals(
-                            transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE),
-                            possibleNextState.getBaseState())
-                            && !WorldviewWorkflowHelper.isSubStateChanged(
-                            transaction.getString(JsonAttributes.WORKFLOW_SUB_STATE),
-                            possibleNextState.getSubState())).findAny();
+            context.log().debug("Starting state specified.");
+            startingState = Single.fromCallable(() ->
+                    workflowNextStatesOwner.getMiddle().stream()
+                            .filter(possibleNextState ->
+                                    StringUtils.equals(
+                                            transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                                            possibleNextState.getBaseState())
+                                            && !WorldviewWorkflowHelper.isSubStateChanged(
+                                            transaction.getString(JsonAttributes.WORKFLOW_SUB_STATE),
+                                            possibleNextState.getSubState()))
+                            .findAny()
+                            .orElseThrow(() -> new ValidationException(
+                                    WorldviewWorkflowHelper.getInvalidTransitionError(
+                                    BEGIN_STATE, null,
+                                    transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                                    transaction.getString(JsonAttributes.WORKFLOW_SUB_STATE),
+                                    WorldviewWorkflowHelper.getObjectTypeFromJson(context, transaction)))));
         }
-        context.log().debug(" and we found: {}", startingState);
-        if (startingState.isEmpty()) {
-            return Single.error(new ValidationException(WorldviewWorkflowHelper.getInvalidTransitionError(
-                    BEGIN_STATE, null,
-                    transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE),
-                    transaction.getString(JsonAttributes.WORKFLOW_SUB_STATE),
-                    WorldviewWorkflowHelper.getObjectTypeFromJson(context, transaction))));
-        }
-        CommonConditionV1 condition = new CommonConditionV1().withData(new Data()
-                        .withToState(new WorkflowState()
-                                .withBaseState(startingState.get().getBaseState())
-                                .withSubState(startingState.get().getSubState()))
-                        .withFromState(new WorkflowState().withBaseState(BEGIN_STATE))
-                        .withObjectType(transaction.getString(JsonAttributes.OBJECT_TYPE))
-                        .withPayloadRef(transaction.toString()))
-                .withAdditionalProperty(ROUTE_OWNER_ID, workflowNextStatesOwner.getRight());
-        context.log().debug(" resulting condition: {}", condition);
-        return processWorkflow(context, transaction, workflowNextStatesOwner.getLeft(),
-                List.of(condition), true, transactionObjectId);
+
+        return startingState.flatMap(state -> {
+            context.log().debug("And we found starting state: {}", state);
+
+            // Build condition
+            CommonConditionV1 condition = new CommonConditionV1().withData(new Data()
+                            .withToState(new WorkflowState()
+                                    .withBaseState(state.getBaseState())
+                                    .withSubState(state.getSubState()))
+                            .withFromState(new WorkflowState().withBaseState(BEGIN_STATE))
+                            .withObjectType(transaction.getString(JsonAttributes.OBJECT_TYPE))
+                            .withPayloadRef(transaction.toString()))
+                    .withAdditionalProperty(ROUTE_OWNER_ID, workflowNextStatesOwner.getRight());
+
+            context.log().debug("Resulting condition: {}", condition);
+
+            return processWorkflow(context, transaction, workflowNextStatesOwner.getLeft(),
+                    List.of(condition), true, transactionObjectId);
+        });
     }
 
     /**

@@ -101,10 +101,10 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
     }
 
 
-    private Single<GenericTLObject> createClonedObject(JsonObject sourceObject,
-                                                       GenericTLObject clonedObject,
-                                                       AdditionalInput additionalInput,
-                                                       WvClientRx wvClient) {
+    Single<GenericTLObject> createClonedObject(JsonObject sourceObject,
+                                               GenericTLObject clonedObject,
+                                               AdditionalInput additionalInput,
+                                               WvClientRx wvClient) {
         String id = DnpUtils.uuid();
 
         var newObj = new GenericTLObject().with("id", id)

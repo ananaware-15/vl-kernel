@@ -1,10 +1,13 @@
 package com.tracelink.dnp.sdk.handlers.events.generic;
 
-import com.tracelink.dnp.adminutils.redis.*;
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.sdk.models.rot.*;
+import com.tracelink.dnp.sdk.models.rot.RFTExtField;
+import com.tracelink.dnp.sdk.models.rot.ROTSchemaWrapper;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -15,10 +18,10 @@ import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -30,12 +33,27 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.util.*;
+import java.util.List;
+import java.util.Collections;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.powermock.api.mockito.PowerMockito.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.spy;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
+
+
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
@@ -97,7 +115,6 @@ public class TestGenericCloneEventHandlerRx {
                     System.out.println("Processing schema for: " + schemaAndSourceObject.getKey());
                     GenericTLObject event = new GenericTLObject()
                             .with("id", "sourceId");
-                            //.with("additionalInput", getAdditionalInput());
                     String subTypeROTSchema = ResourceUtils.loadResource(schemaAndSourceObject.getKey());
                     var sourceObjectJson = ResourceUtils.loadResource(schemaAndSourceObject.getValue());
 
@@ -124,6 +141,73 @@ public class TestGenericCloneEventHandlerRx {
                             });
 
                 });
+    }
+
+    @Test
+    public void testProcessEventMissingSourceObjectId() {
+        GenericTLObject event = new GenericTLObject();
+        handler.processEvent(mockContext, event)
+                .test()
+                .assertError(IllegalArgumentException.class)
+                .assertErrorMessage("'id' missing");
+        verify(wvClientRx, times(0)).read(anyString(), any());
+    }
+
+    @Test
+    public void testProcessEventSourceObjectNotFound() {
+        GenericTLObject event = new GenericTLObject()
+                .with("id", "sourceId");
+        when(wvClientRx.read(anyString(), anyString()))
+                .thenReturn(Single.error(new NotFoundException("Expected error: Source Object not found")));
+        handler.processEvent(mockContext, event)
+                .test()
+                .assertError(NotFoundException.class)
+                .assertErrorMessage("Expected error: Source Object not found");
+        verify(wvClientRx, times(1)).read(anyString(), any());
+        verify(wvClientRx, times(0)).create(anyString(), anyString());
+    }
+    
+    @Test
+    public void testCreateClonedObject() {
+        WvClientRx mockWvClient = mock(WvClientRx.class);
+        JsonObject sourceObject = new JsonObject()
+            .put("subType", "testSubType")
+            .put("subWorkflowName", "testSubWorkflow");
+
+        GenericTLObject clonedObject = new GenericTLObject()
+            .with("testField", "testValue");
+
+        JsonObject fieldInputs = new JsonObject()
+            .put("currentBaseState", "testBaseState")
+            .put("currentSubState", "testSubState");
+
+        GenericCloneEventHandlerRx.AdditionalInput additionalInput = new GenericCloneEventHandlerRx.AdditionalInput(fieldInputs, new JsonObject());
+
+        when(mockWvClient.create(anyString(), anyString())).thenReturn(Single.just("createdObjectId"));
+
+        GenericCloneEventHandlerRx handler = new GenericCloneEventHandlerRx("test:foo:v1");
+        TestObserver<GenericTLObject> testObserver = handler.createClonedObject(sourceObject, clonedObject, additionalInput, mockWvClient).test();
+        testObserver.assertComplete()
+            .assertNoErrors()
+            .assertValue(result -> {
+                assertEquals("createdObjectId", result.get("id"));
+                return true;
+            });
+
+        // Verify that WvClientRx.create was called with the correct parameters
+        ArgumentCaptor<String> idCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> objStringCaptor = ArgumentCaptor.forClass(String.class);
+        verify(mockWvClient).create(idCaptor.capture(), objStringCaptor.capture());
+
+        JsonObject savedObject = JsonObject.fromJson(objStringCaptor.getValue()).get();
+        assertEquals(idCaptor.getValue(), savedObject.getString("id"));
+        assertEquals("test:foo", savedObject.getString("objectType"));
+        assertEquals("test:foo", savedObject.getString("schemaId"));
+        assertEquals("testSubType", savedObject.getString("subType"));
+        assertEquals("testSubWorkflow", savedObject.getString("subWorkflowName"));
+        assertEquals("testBaseState", savedObject.getString("currentBaseState"));
+        assertEquals("testSubState", savedObject.getString("currentSubState"));
+        assertEquals("testValue", savedObject.getJsonObject("data").getString("testField"));
     }
     
     @Test
@@ -338,5 +422,42 @@ public class TestGenericCloneEventHandlerRx {
         assertEquals("2023-05-15T10:30:00Z", clonedJson.getString("osdTestDateTimeNewClone"));
         assertEquals(35.0, clonedJson.getJsonObject("osdRentedEquipmentsRftGroup").getDouble("osdTestPercentUserInput"));
         assertFalse(clonedJson.containsKey("osdTestStandardPickList"));
+    }
+
+    @Test
+    public void testParseAdditionalInputWithFieldsNotInSchema() {
+        JsonObject fieldInput = new JsonObject()
+                .put("osdTestUrl", "something@gmail.com")
+                .put("osdRentedEquipments.osdTestPercent", 23);
+        JsonArray fieldsToClone = new JsonArray()
+                .add("osdTestStateSP")
+                .add("osdRentedEquipments.tlqeOsdTestRentalEquipmentId")
+                .add("osdRentedEquipments.dummy");
+
+        var additionalInput = Json.encode(Map.of("fieldInput", fieldInput, "fieldsToClone", fieldsToClone)).get();
+
+        GenericTLObject event = new GenericTLObject();
+        event.with("additionalInput", additionalInput);
+        GenericCloneEventHandlerRx.AdditionalInput result = GenericCloneEventHandlerRx.parseAdditionalInput(event);
+
+        // Check fieldInput
+        JsonObject resultFieldInput = result.getFieldInput();
+        assertNotNull(resultFieldInput, "FieldInput should not be null");
+        assertEquals("something@gmail.com", resultFieldInput.getString("osdTestUrl"), "osdTestUrl should match");
+        assertEquals(23, resultFieldInput.getJsonObject("osdRentedEquipments")
+                .getInteger("osdTestPercent"), "osdRentedEquipments.osdTestPercent should match");
+
+        // Check fieldsToClone
+        JsonObject resultFieldsToClone = result.getFieldsToClone();
+        assertNotNull(resultFieldsToClone, "FieldsToClone should not be null");
+        assertTrue(resultFieldsToClone.containsKey("osdTestStateSP"), "FieldsToClone should contain osdTestStateSP");
+        assertEquals("", resultFieldsToClone.getString("osdTestStateSP"), "osdTestStateSP value should be empty string");
+        assertTrue(resultFieldsToClone.containsKey("osdRentedEquipments"),
+                "FieldsToClone should contain osdRentedEquipments.tlqeOsdTestRentalEquipmentId");
+        var rentedEquips = resultFieldsToClone.getJsonObject("osdRentedEquipments");
+        assertTrue(rentedEquips.containsKey("tlqeOsdTestRentalEquipmentId"),
+                "osdRentedEquipments.tlqeOsdTestRentalEquipmentId value should be empty string");
+        assertTrue(rentedEquips.containsKey("dummy"),
+                "osdRentedEquipments.dummy value should be empty string");
     }
 }

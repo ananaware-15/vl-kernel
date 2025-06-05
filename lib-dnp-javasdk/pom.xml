@@ -666,19 +666,15 @@
             </exclusions>
         </dependency>
         <dependency>
-            <groupId>org.opensearch.client</groupId>
-            <artifactId>opensearch-rest-client</artifactId>
-            <version>2.19.0</version>
-        </dependency>
-        <dependency>
             <groupId>org.opensearch</groupId>
             <artifactId>opensearch</artifactId>
             <version>2.19.0</version>
-        </dependency>
-        <dependency>
-            <groupId>org.opensearch</groupId>
-            <artifactId>opensearch-common</artifactId>
-            <version>2.19.0</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.apache.logging.log4j</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <!-- https://mvnrepository.com/artifact/com.github.luben/zstd-jni -->
         <dependency>

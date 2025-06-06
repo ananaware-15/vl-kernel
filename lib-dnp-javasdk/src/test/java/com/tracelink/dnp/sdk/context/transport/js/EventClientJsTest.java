@@ -50,7 +50,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 public class EventClientJsTest extends JsTestBase {
 
     private static final String scriptLocation = "src/test/resources/js/context/transport/eventClientTest.js";
-    private static final String PREFIX_ERROR = "Route Not Found for topic=[foo:foo-bar:v1], app=[foo]";
+    private static final String PREFIX_ERROR = "Route not found for topic=[foo:foo-bar:v1], app=[foo]";
     private static final String REQ_MSG = "DEMO";
     private static final String RESP_MSG = ":RESP";
     private static final String ERR_MSG = "Expected error";

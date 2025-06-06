@@ -791,7 +791,7 @@ public class EventClientBase {
                     .onErrorResumeNext(ex -> {
                         HeaderContextV2 headerContextV2 = headerV2.getContext();
                         String exceptionMessage = String.format(
-                                "Route Not Found for topic=[%s], app=[%s], owner=[%s], contextualOwner=[%s]",
+                                "Route not found for topic=[%s], app=[%s], owner=[%s], contextualOwner=[%s]",
                                 headerV2.getEventName(), headerContextV2.getAppName(), headerContextV2.getOwnerId(),
                                 headerV2.getContextualOwner());
                         logger.trace(exceptionMessage, ex);

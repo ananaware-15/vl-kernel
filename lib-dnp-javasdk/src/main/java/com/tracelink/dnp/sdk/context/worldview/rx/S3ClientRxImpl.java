@@ -13,7 +13,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
-import com.tracelink.dnp.api.context.worldview.rft.RftFileAttachment;
+import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
@@ -22,7 +22,7 @@ import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetR
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedUrlParams;
 import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
-import com.tracelink.dnp.api.context.worldview.rft.RftVersionedFileAttachment;
+import com.tracelink.wv.utils.common.util.schema.RftVersionedFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;

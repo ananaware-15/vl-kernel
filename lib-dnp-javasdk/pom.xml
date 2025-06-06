@@ -120,7 +120,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.88.0</version>
+            <version>4.89.0-integration-TL-70451-createVersionedFileAttachment-api-SNAPSHOT</version>
         </dependency>
 
         <dependency>

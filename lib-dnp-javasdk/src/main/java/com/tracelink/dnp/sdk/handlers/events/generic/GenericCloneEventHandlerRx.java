@@ -175,9 +175,11 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
 
         //NOTE: even if group is set to be NOT cloned, if child fields are set & passed in USER_INPUT, we are storing it
         if (StringUtils.equals(fieldType, "rftGroup")) {
+            if (cloneAction == null || StringUtils.equals(cloneAction, "DO_NOT_CLONE")) {
+                return;
+            }
             var localClonedObject = Try.ofNullable(clonedObject.getJsonObject(fieldName))
                     .orElse(new JsonObject());
-            clonedObject.put(fieldName, localClonedObject);
 
             var fieldsMap = fieldSchema.getFields();
             fieldsMap.forEach((childFieldName, childFieldSchema) -> {
@@ -187,8 +189,13 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                 copyUserInputToTargetObject(context, childFieldName,
                         childFieldSchema, localFieldInput, localClonedObject);
             });
+            if (!localClonedObject.isEmpty()) {
+                clonedObject.put(fieldName, localClonedObject);
+            }
         } else if (StringUtils.equals(fieldType, "rftCollection")) {
-            context.log().debug("rftCollection for copy user_input: {}", fieldName);
+            return;
+            //context.log().debug("rftCollection for copy user_input: {}", fieldName);
+            // not supported
         } else {
             var value = fieldInput.getValue(fieldName);
             if (StringUtils.equals(cloneAction, "USER_INPUT") && Objects.nonNull(value)) {
@@ -219,7 +226,8 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         switch (fieldType) {
             case "rftGroup":
                 cloneGroup(context, fieldName, cloneAction, fieldSchema, fieldsToClone, parentSourceObj)
-                        .ifPresent(grp -> targetCloneObject.put(fieldName, grp));
+                        .ifPresent(grp ->
+                                targetCloneObject.put(fieldName, grp));
                 break;
             case "rftCollection":
                 Object currentSourceObj = parentSourceObj.getValue(fieldName);
@@ -281,6 +289,9 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
             return Optional.empty();
         }
 
+        if (StringUtils.equals(cloneAction, "USER_CLONABLE") && localFieldsToClone.isEmpty()) {
+            return Optional.empty();
+        }
         var targetGroup = new JsonObject();
         var fieldsMap = rftExtField.getFields();
         fieldsMap.forEach((fieldName, field) -> {
@@ -291,7 +302,9 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                     .orElse(new JsonObject());
             cloneForFieldType(context, value, fieldName, field, fieldInput, targetGroup);
         });
-        return Optional.of(targetGroup);
+        return targetGroup.isEmpty()
+                ? Optional.empty()
+                : Optional.of(targetGroup);
     }
 
     private Optional<JsonArray> cloneCollection(

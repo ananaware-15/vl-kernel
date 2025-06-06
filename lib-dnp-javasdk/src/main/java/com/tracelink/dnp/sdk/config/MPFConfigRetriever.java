@@ -13,7 +13,6 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
@@ -36,6 +35,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
 import io.vertx.reactivex.core.Vertx;
+import org.jetbrains.annotations.TestOnly;
 
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
@@ -71,6 +71,8 @@ public class MPFConfigRetriever implements TLCache {
     private volatile boolean initialized = false;
     private TLContext tlContext;
 
+    private MPFConfigRetriever() {
+    }
 
     /**
      * Get config retriever instance.
@@ -79,6 +81,16 @@ public class MPFConfigRetriever implements TLCache {
      */
     public static MPFConfigRetriever getInstance() {
         return INSTANCE;
+    }
+
+    /**
+     * Set the config retriever instance.  Only for use during tests.
+     *
+     * @param instance - Global config retriever instance override
+     */
+    @TestOnly
+    public static void setInstance(MPFConfigRetriever instance) {
+        INSTANCE = instance;
     }
 
     /**
@@ -197,8 +209,7 @@ public class MPFConfigRetriever implements TLCache {
                         errMsg = String.format("The config for Message Type: %s doesn't exist.", messageTypeFQN);
                         return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
-                        errMsg = String.format("Fail to get config for Message Type: %s", messageTypeFQN);
-                        return Single.error(new MPFInternalServerErrorException(errMsg, err));
+                        return Single.error(err);
                     }
                 })
                 .flatMap(messageType -> Json.decodeValue(messageType, ActionFetchMessageTypeMessageTypeTypeDef.class)
@@ -219,8 +230,7 @@ public class MPFConfigRetriever implements TLCache {
                         errMsg = String.format("The config for Message Topic: %s doesn't exist.", messageTopicFQN);
                         return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
-                        errMsg = String.format("Fail to get config for Message Topic: %s", messageTopicFQN);
-                        return Single.error(new MPFInternalServerErrorException(errMsg, err));
+                        return Single.error(err);
                     }
                 })
                 .flatMap(messageType -> Json.decodeValue(messageType, ActionFetchMessageTopicMessageTopicTypeDef.class)
@@ -243,8 +253,7 @@ public class MPFConfigRetriever implements TLCache {
                         errMsg = String.format("The config for Message Service: %s doesn't exist.", messageServiceFQN);
                         return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
-                        errMsg = String.format("Fail to get config for Message Service: %s", messageServiceFQN);
-                        return Single.error(new MPFInternalServerErrorException(errMsg, err));
+                        return Single.error(err);
                     }
                 })
                 .flatMap(messageService -> Json.decodeValue(messageService,

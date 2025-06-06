@@ -154,7 +154,7 @@ public class MPFErrorHandlingUtil {
             return true;
         }
         boolean isRetryableByDefault = MapUtils.getBoolean(moduleContext.getConfigMap(),
-                IS_RETRYABLE_BY_DEFAULT, false);
+                IS_RETRYABLE_BY_DEFAULT, true);
         if (isRetryableByDefault) {
             // new logic: fail if it is in the list
             NON_RETRYABLE_EXCEPTIONS = getNonRetryableExceptions(moduleContext);

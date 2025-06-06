@@ -20,7 +20,6 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.rule.FieldRuleValidatorManager;
 import com.tracelink.wv.utils.util.json.JsonUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.kafka.common.protocol.types.Field;
 
 import java.util.ArrayList;
 import java.util.List;

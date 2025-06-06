@@ -199,7 +199,7 @@ public class ProcessingManager {
         activePartitions.add(topicPartition);
         logger.debug(() -> "Processing record from topicPartition " + topicPartition + ". Currently there are "
                         + activePartitions.size() + " active partitions");
-        return controller.processConsumerRecord(record)
+        return controller.processConsumerRecord(record, "pc_no_consumer_id", "pc_no_batch_id")
                 .onErrorResumeNext(err -> handleProcessingError(err, record, topicPartition))
                 .doOnEvent(err -> handleCompletedProcessing(record, topicPartition, err))
                 .onErrorComplete()

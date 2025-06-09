@@ -20,6 +20,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import io.reactivex.Single;
+import org.apache.commons.lang.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -29,7 +30,9 @@ import java.util.Map;
 import java.util.HashMap;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
+import static java.lang.String.format;
 import static org.apache.commons.lang3.StringUtils.EMPTY;
 
 public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
@@ -66,9 +69,10 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                             var subType = sourceObj.getString("subType", EMPTY);
                             var schemaIdAndSubTypePair = Pair.of(schemaId, subType);
                             return getSmdmRotSchemaFromRedisTable(solutionId, schemaIdAndSubTypePair, logger)
-                                    .flatMap(schemaJson -> Json.decodeValueRelaxed(schemaJson, ROTSchemaWrapper.class)
+                                    .map(StringEscapeUtils::unescapeJava)
+                                    .flatMap(schemaJson -> Json.decodeValueRelaxed(schemaJson, ROTSchema.class)
                                             .toSingle()
-                                            .map(schema -> Pair.of(sourceObj, schema)));
+                                            .map(rotSchema -> Pair.of(sourceObj, rotSchema)));
                         }));
 
         AdditionalInput additionalInput = parseAdditionalInput(event);
@@ -79,7 +83,8 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                                 .map(clonedObj -> Pair.of(pair.getKey(), clonedObj))
                                 .toSingle()
                 )
-                .flatMap(pair -> createClonedObject(pair.getKey(), pair.getValue(), additionalInput, wvClient))
+                .flatMap(pair ->
+                        createClonedObject(pair.getKey(), pair.getValue(), additionalInput, wvClient))
                 .doOnError(ex -> logError(context, ex));
     }
 
@@ -91,13 +96,42 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                 .flatMap(redisClient -> {
                     var rotSchemaKey = TLROTSchemaInfoCache.genKey(solutionId, schemaIdAndSubTypePair);
                     return redisClient.rxGetMultiHashFieldValue("SMDM_ROT_SCHEMA_TABLE", List.of(rotSchemaKey), logger)
-                            .map(rotSchemas -> Optional.ofNullable(rotSchemas.get(rotSchemaKey))
-                                    .orElseThrow(() -> new NotFoundException("ROT schema not found in redis for "
-                                            + rotSchemaKey)))
-                            .doOnError(ex -> {
-                                logger.error("Error while fetching ROT schema for " + rotSchemaKey, ex);
-                            });
+                            .map(redisResult -> extractSchemaString(logger, redisResult))
+                            .map(rotSchemas ->
+                                    Optional.ofNullable(rotSchemas.get(rotSchemaKey))
+                                            .orElseThrow(() -> new NotFoundException("ROT schema not found "
+                                                    + "in redis for " + rotSchemaKey)))
+                            .doOnError(ex ->
+                                    logger.error("Error while fetching ROT schema for " + rotSchemaKey, ex));
                 });
+    }
+
+    static Map<String, String> extractSchemaString(ContextLogger logger, Map<String, String> redisResult) {
+        return redisResult.entrySet().stream()
+                .collect(Collectors.toMap(
+                    Map.Entry::getKey,
+                    entry -> {
+                        var value = entry.getValue();
+                        var key = entry.getKey();
+                        if (StringUtils.isEmpty(value)) {
+                            logger.warn("Empty ROT schema for key: {}", key);
+                            return EMPTY;
+                        } else {
+                            try {
+                                JsonObject jsonObject = JsonObject.fromJson(value).get();
+                                if (jsonObject.containsKey("schema")) {
+                                    return jsonObject.getString("schema");
+                                }
+                                return value;
+                            } catch (Exception ex) {
+                                var errorMsg = format("Exception: %s, while processRedisResult ROT schema for key: %s)",
+                                        ex.getMessage(), key);
+                                logger.error(errorMsg);
+                                throw new RuntimeException(errorMsg, ex);
+                            }
+                        }
+                    }
+                ));
     }
 
 
@@ -135,7 +169,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
 
     Try<GenericTLObject> cloneObject(
             DnpContextRx context, JsonObject sourceObject,
-            ROTSchemaWrapper rotSchemaWrapper, AdditionalInput additionalInput) {
+            ROTSchema rotSchema, AdditionalInput additionalInput) {
 
         var fieldsToClone = additionalInput.getFieldsToClone().containsKey("data")
                 ? additionalInput.getFieldsToClone().getJsonObject("data")
@@ -145,7 +179,6 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                 ? additionalInput.getFieldInput().getJsonObject("data")
                 : additionalInput.getFieldInput();
 
-        ROTSchema rotSchema = rotSchemaWrapper.getSchema();
         if (sourceObject.containsKey("data")) {
             var sourceData = sourceObject.getJsonObject("data");
             JsonObject clonedObject = new JsonObject();
@@ -404,6 +437,9 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
             JsonObject current = result;
             for (int i = 0; i < parts.length - 1; i++) {
                 String part = parts[i];
+                if (StringUtils.equals(part, "*")) {
+                    continue;
+                }
                 // TODO for user_clonable, handle attribute that contains collection pattern i.e. suffix [],
                 //  use JsonArray in such cass.
                 if (!current.containsKey(part)) {

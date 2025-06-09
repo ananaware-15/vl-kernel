@@ -1,0 +1,186 @@
+{
+  "id": "EMP12345",
+  "subType": "Regular",
+  "createdByUserId": "USER001",
+  "createdByUserIdentifier": "USER001",
+  "creationDateTime": "2023-06-01T09:00:00Z",
+  "lastUpdatedByUserId": "USER002",
+  "lastUpdatedByUserIdentifier": "USER002",
+  "lastUpdatedDateTime": "2023-06-15T14:30:00Z",
+  "currentBaseState": "Active",
+  "currentSubState": "Regular",
+  "data": {
+    "employeeDetails": {
+      "employeeId": "12345",
+      "status": "Active",
+      "joiningDate": "2020-01-10",
+      "terminationDate": null,
+      "employeeType": "Full-Time",
+      "jobCode": "ENG-L3-001",
+      "workAuthorization": "US Citizen",
+      "probationEndDate": "2020-07-10",
+      "createdAt": "2020-01-10T09:00:00Z",
+      "updatedAt": "2023-11-01T12:00:00Z",
+      "personalInfo": {
+        "basicDetails": {
+          "firstName": "John",
+          "lastName": "Doe",
+          "gender": "Male",
+          "dateOfBirth": "1985-06-15"
+        },
+        "contactInfo": {
+          "email": "john.doe@example.com",
+          "phone": "+1-555-123-4567",
+          "address": {
+            "permanent": {
+              "line1": "123 Innovation Way",
+              "city": "Boston",
+              "state": "MA",
+              "country": "USA"
+            },
+            "current": {
+              "line1": "456 Downtown Ave",
+              "city": "Cambridge",
+              "state": "MA",
+              "country": "USA"
+            }
+          }
+        },
+        "emergency_contacts":
+          {
+            "name": "Alice Doe",
+            "relationship": "Spouse",
+            "contact": {
+              "phone": "+1-555-987-6543",
+              "email": "alice.doe@example.com",
+              "address": {
+                "line1": "456 Family St",
+                "city": "Boston",
+                "state": "MA",
+                "country": "USA"
+              }
+            }
+          }
+      },
+      "employment": {
+        "currentPosition": {
+          "title": "Senior Software Engineer",
+          "level": "L3",
+          "type": "Full-Time",
+          "workMode": "Hybrid",
+          "department": {
+            "name": "Engineering",
+            "costCenter": "ENG-101",
+            "location": {
+              "officeName": "Boston HQ",
+              "address": {
+                "line1": "789 Corporate Blvd",
+                "city": "Boston",
+                "state": "MA",
+                "country": "USA"
+              }
+            }
+          },
+          "manager": {
+            "employeeId": "E10001",
+            "name": "Jane Smith",
+            "title": "Engineering Manager",
+            "email": "jane.smith@example.com"
+          }
+        },
+        "employmentHistory":
+          {
+            "position": {
+              "title": "Software Engineer",
+              "department": {
+                "name": "Engineering",
+                "location": {
+                  "officeName": "Boston HQ"
+                }
+              },
+              "duration": {
+                "startDate": "2020-01-10",
+                "end_date": "2022-12-31"
+              },
+              "reasonForChange": "Promotion"
+            }
+          }
+
+      },
+      "compensation": {
+        "current": {
+          "baseSalary": 120000,
+          "bonus": 10000,
+          "currency": "USD",
+          "hikePercent": "15",
+          "effective_date": "2023-01-01"
+        },
+        "history":
+          {
+            "salary": {
+              "base": 105000,
+              "bonus": 5000,
+              "effectiveDate": "2022-01-01"
+            }
+          }
+      },
+      "benefitsAndLeaves": {
+        "benefits":
+          {
+            "type": "Health Insurance",
+            "provider": "Blue Cross",
+            "coverage": {
+              "employee": true,
+              "spouse": true,
+              "children": true
+            }
+          },
+        "leaves": {
+          "balance": {
+            "vacation": 12,
+            "sick": 5,
+            "personal": 3
+          },
+          "records":
+            {
+              "leaveType": "Vacation",
+              "period": {
+                "startDate": "2023-07-01",
+                "endDate": "2023-07-10"
+              },
+              "status": "Approved",
+              "reason": "Family vacation"
+            }
+        }
+      },
+      "performanceAndGoals":
+        {
+          "review": {
+            "period": "2023-H1",
+            "review_date": "2023-06-30",
+            "reviewer": {
+              "employeeId": "E10001",
+              "name": "Jane Smith"
+            },
+            "rating": 5,
+            "goals":
+              {
+                "goal": "Migrate to microservices",
+                "status": "Completed",
+                "score": 5
+              },
+            "comments": "Outstanding performance and leadership."
+          }
+        }
+      ,
+      "security": {
+        "login": {
+          "username": "johndoe",
+          "lastLogin": "2023-10-15T08:30:00Z",
+          "mfaEnabled": true,
+          "isActive": true
+        }
+      }
+    }
+  }
+}

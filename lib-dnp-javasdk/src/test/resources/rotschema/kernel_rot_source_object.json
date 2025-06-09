@@ -32,13 +32,13 @@
           "email": "john.doe@example.com",
           "phone": "+1-555-123-4567",
           "address": {
-            "permanent": {
+            "permanentAddress": {
               "line1": "123 Innovation Way",
               "city": "Boston",
               "state": "MA",
               "country": "USA"
             },
-            "current": {
+            "currentAddress": {
               "line1": "456 Downtown Ave",
               "city": "Cambridge",
               "state": "MA",

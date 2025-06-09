@@ -129,7 +129,9 @@ public class TestGenericCloneEventHandlerRx {
                     when(wvClientRx.read(anyString(), anyString()))
                             .thenReturn(Single.just(sourceObjectJson));
                     when(wvClientRx.create(anyString(), anyString())).thenReturn(Single.just("newId"));
-
+                    event.put("additionalProperties", Map.of("additionalInput",
+                            "{\"fieldInput\":{\"data.employeeDetails.personalInfo.contactInfo.email\":\"xyz@tracelink.com\", \"data.employeeDetails.personalInfo.basicDetails.gender\": \"something\" },\"fieldsToClone\":[\"data.employeeDetails.personalInfo.basicDetails\",\"data.employeeDetails.personalInfo.contactInfo.address.permanentAddress.city\"]}"
+                    ));
                     TestObserver<GenericTLObject> testObserver = handler.processEvent(mockContext, event)
                             .doOnSuccess(ign -> System.out.println("Success processing schema for: " + schemaAndSourceObject.getKey()))
                             .doOnError(ex -> System.out.println("Failed processing schema for: "
@@ -439,8 +441,9 @@ public class TestGenericCloneEventHandlerRx {
 
         var additionalInput = Json.encode(Map.of("fieldInput", fieldInput, "fieldsToClone", fieldsToClone)).get();
 
+        var additionalProps = Map.of("additionalInput", additionalInput);
         GenericTLObject event = new GenericTLObject();
-        event.with("additionalInput", additionalInput);
+        event.with("additionalProperties", additionalProps);
         GenericCloneEventHandlerRx.AdditionalInput result = GenericCloneEventHandlerRx.parseAdditionalInput(event);
 
         // Check fieldInput

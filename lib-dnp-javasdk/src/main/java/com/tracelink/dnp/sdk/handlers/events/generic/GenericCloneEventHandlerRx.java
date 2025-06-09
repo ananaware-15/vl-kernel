@@ -332,12 +332,19 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         var targetGroup = new JsonObject();
         var fieldsMap = rftExtField.getFields();
         fieldsMap.forEach((fieldName, field) -> {
-            var fieldInput = Optional.ofNullable(localFieldsToClone)
-                    .map(input -> input.getJsonObject(groupName))
+            JsonObject fieldsToClone = Optional.ofNullable(localFieldsToClone)
+                    .map(input -> {
+                        var inputVal = input.getValue(groupName);
+                        return inputVal instanceof JsonObject
+                                ? input.getJsonObject(groupName)
+                                : input;
+                    })
                     .orElse(new JsonObject());
+
             var value = Try.ofNullable(((JsonObject) localSourceObj).getJsonObject(groupName))
                     .orElse(new JsonObject());
-            cloneForFieldType(context, value, fieldName, field, fieldInput, targetGroup);
+            cloneForFieldType(context, value, fieldName, field, fieldsToClone, targetGroup);
+
         });
         return targetGroup.isEmpty()
                 ? Optional.empty()
@@ -386,6 +393,10 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         JsonObject fieldInput;
         JsonObject fieldsToClone;
 
+        public AdditionalInput() {
+            this.fieldInput = new JsonObject();;
+            this.fieldsToClone =  new JsonObject();
+        }
         public AdditionalInput(JsonObject fieldInput, JsonObject fieldsToClone) {
             this.fieldInput = fieldInput;
             this.fieldsToClone = fieldsToClone;
@@ -404,32 +415,36 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
 
         // TODO skip system fields from input
         /* objectType, schemaId, schemaVersion, subType, subWorkflowName */
-        String additionalInputStr = (String) event.get("additionalInput");
-        if (StringUtils.isNotEmpty(additionalInputStr)) {
-            return JsonObject.fromJson(additionalInputStr)
-                    .map(additionalInput -> {
-                        // Parse fieldInput
-                        var fieldInputStr = additionalInput.getValue("fieldInput");
-                        Map<String, Object> inputDotNotatedFields = new HashMap<>();
-                        var fieldInputs = JsonObject.mapFrom(fieldInputStr).orElse(new JsonObject());
-                        fieldInputs.stream()
-                                .forEach(entry ->
-                                        inputDotNotatedFields.put(entry.getKey(), entry.getValue()));
-                        // Convert fieldInput to hierarchical JSON
-                        var fieldInput = convertDotNotationToJson(inputDotNotatedFields);
-
-                        // Parse fieldsToClone
-                        Map<String, Object> clonableDotNotatedFields = new HashMap<>();
-                        List fieldsToClone = additionalInput.getJsonArray("fieldsToClone").getList();
-                        fieldsToClone
-                                .forEach(fieldToClone -> clonableDotNotatedFields.put((String) fieldToClone, EMPTY));
-                        var clonableFields = convertDotNotationToJson(clonableDotNotatedFields);
-
-                        return new AdditionalInput(fieldInput, clonableFields);
-                    })
-                    .orElse(new AdditionalInput(new JsonObject(), new JsonObject()));
+        Map additionalProps = (Map) event.get("additionalProperties");
+        if (Objects.isNull(additionalProps)) {
+            return new AdditionalInput();
         }
-        return new AdditionalInput(new JsonObject(), new JsonObject());
+        String additionalInputStr = (String) additionalProps.get("additionalInput");
+        if (StringUtils.isEmpty(additionalInputStr)) {
+            return new AdditionalInput();
+        }
+        return JsonObject.fromJson(additionalInputStr)
+                .map(additionalInput -> {
+                    // Parse fieldInput
+                    var fieldInputStr = additionalInput.getValue("fieldInput");
+                    Map<String, Object> inputDotNotatedFields = new HashMap<>();
+                    var fieldInputs = JsonObject.mapFrom(fieldInputStr).orElse(new JsonObject());
+                    fieldInputs.stream()
+                            .forEach(entry ->
+                                    inputDotNotatedFields.put(entry.getKey(), entry.getValue()));
+                    // Convert fieldInput to hierarchical JSON
+                    var fieldInput = convertDotNotationToJson(inputDotNotatedFields);
+
+                    // Parse fieldsToClone
+                    Map<String, Object> clonableDotNotatedFields = new HashMap<>();
+                    List fieldsToClone = additionalInput.getJsonArray("fieldsToClone").getList();
+                    fieldsToClone
+                            .forEach(fieldToClone -> clonableDotNotatedFields.put((String) fieldToClone, EMPTY));
+                    var clonableFields = convertDotNotationToJson(clonableDotNotatedFields);
+
+                    return new AdditionalInput(fieldInput, clonableFields);
+                })
+                .orElse(new AdditionalInput());
     }
 
     private static JsonObject convertDotNotationToJson(Map<String, Object> dotNotatedMap) {

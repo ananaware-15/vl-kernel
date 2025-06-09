@@ -397,6 +397,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
             this.fieldInput = new JsonObject();;
             this.fieldsToClone =  new JsonObject();
         }
+
         public AdditionalInput(JsonObject fieldInput, JsonObject fieldsToClone) {
             this.fieldInput = fieldInput;
             this.fieldsToClone = fieldsToClone;

@@ -287,7 +287,7 @@ public class ElasticsearchClientJs {
         var result = delegate.search(indexType,
                 JsQueryObject.toQueryObject(queryObject))
                 .map(JsSearchResponse::fromElasticsearchResponse);
-        return jsJava.toAsyncObject(result);
+        return jsJava.toAsyncElasticsearchSearchResult(result);
 
     }
 

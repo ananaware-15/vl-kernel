@@ -263,6 +263,10 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                                 targetCloneObject.put(fieldName, grp));
                 break;
             case "rftCollection":
+                var collectionFieldOpt = fieldSchema.getFields().values().stream().findFirst();
+                cloneAction = collectionFieldOpt
+                        .map(collectionField -> collectionField.getTlFieldType().getFtProperties().getCloneAction())
+                        .orElse("DO_NOT_CLONE");
                 Object currentSourceObj = parentSourceObj.getValue(fieldName);
                 cloneCollection(context, cloneAction, fieldSchema, fieldsToClone, (JsonArray) currentSourceObj)
                         .ifPresent(collection -> targetCloneObject.put(fieldName, collection));

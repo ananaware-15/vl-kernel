@@ -46,21 +46,20 @@
             }
           }
         },
-        "emergency_contacts":
-          {
-            "name": "Alice Doe",
-            "relationship": "Spouse",
-            "contact": {
-              "phone": "+1-555-987-6543",
-              "email": "alice.doe@example.com",
-              "address": {
-                "line1": "456 Family St",
-                "city": "Boston",
-                "state": "MA",
-                "country": "USA"
-              }
+        "emergency_contacts": {
+          "name": "Alice Doe",
+          "relationship": "Spouse",
+          "contact": {
+            "phone": "+1-555-987-6543",
+            "email": "alice.doe@example.com",
+            "address": {
+              "line1": "456 Family St",
+              "city": "Boston",
+              "state": "MA",
+              "country": "USA"
             }
           }
+        }
       },
       "employment": {
         "currentPosition": {
@@ -88,7 +87,7 @@
             "email": "jane.smith@example.com"
           }
         },
-        "employmentHistory":
+        "employmentHistory": [
           {
             "position": {
               "title": "Software Engineer",
@@ -105,28 +104,25 @@
               "reasonForChange": "Promotion"
             }
           }
-
-      },
-      "compensation": {
-        "current": {
-          "baseSalary": 120000,
-          "bonus": 10000,
-          "currency": "USD",
-          "hikePercent": "15",
-          "effective_date": "2023-01-01"
-        },
-        "history":
-          {
+        ],
+        "compensation": {
+          "current": {
+            "baseSalary": 120000,
+            "bonus": 10000,
+            "currency": "USD",
+            "hikePercent": "15",
+            "effective_date": "2023-01-01"
+          },
+          "history": {
             "salary": {
               "base": 105000,
               "bonus": 5000,
               "effectiveDate": "2022-01-01"
             }
           }
-      },
-      "benefitsAndLeaves": {
-        "benefits":
-          {
+        },
+        "benefitsAndLeaves": {
+          "benefits": {
             "type": "Health Insurance",
             "provider": "Blue Cross",
             "coverage": {
@@ -135,14 +131,13 @@
               "children": true
             }
           },
-        "leaves": {
-          "balance": {
-            "vacation": 12,
-            "sick": 5,
-            "personal": 3
-          },
-          "records":
-            {
+          "leaves": {
+            "balance": {
+              "vacation": 12,
+              "sick": 5,
+              "personal": 3
+            },
+            "records": {
               "leaveType": "Vacation",
               "period": {
                 "startDate": "2023-07-01",
@@ -151,10 +146,9 @@
               "status": "Approved",
               "reason": "Family vacation"
             }
-        }
-      },
-      "performanceAndGoals":
-        {
+          }
+        },
+        "performanceAndGoals": {
           "review": {
             "period": "2023-H1",
             "review_date": "2023-06-30",
@@ -163,22 +157,21 @@
               "name": "Jane Smith"
             },
             "rating": 5,
-            "goals":
-              {
-                "goal": "Migrate to microservices",
-                "status": "Completed",
-                "score": 5
-              },
+            "goals": {
+              "goal": "Migrate to microservices",
+              "status": "Completed",
+              "score": 5
+            },
             "comments": "Outstanding performance and leadership."
           }
-        }
-      ,
-      "security": {
-        "login": {
-          "username": "johndoe",
-          "lastLogin": "2023-10-15T08:30:00Z",
-          "mfaEnabled": true,
-          "isActive": true
+        },
+        "security": {
+          "login": {
+            "username": "johndoe",
+            "lastLogin": "2023-10-15T08:30:00Z",
+            "mfaEnabled": true,
+            "isActive": true
+          }
         }
       }
     }

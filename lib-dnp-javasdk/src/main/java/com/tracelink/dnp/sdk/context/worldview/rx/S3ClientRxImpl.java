@@ -129,6 +129,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
@@ -2173,9 +2174,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             metadataToS3,
                                             update, schemaId, subType, jsonObject,
                                                     s3ETag,
-                                                    customization
-                                                            .get()
-                                                            .isPrimaryObjectType()).flatMap(response -> {
+                                                    customization.get() != null
+                                                            && customization.get().isPrimaryObjectType()
+                                                            ).flatMap(response -> {
                                                                 String versionId = response.versionId();
                                                                 contextLogger.debug("Version: {}", versionId);
                                                                 String prevObjUrl;
@@ -2235,7 +2236,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 "application/octet-stream",
                                 metadataToS3, update, schemaId,
                                 subType, jsonObject, s3ETag,
-                                customization.get().isPrimaryObjectType())
+                                customization.get() != null
+                                        && customization.get().isPrimaryObjectType())
                                 .doOnSuccess(response ->
                                         contextLogger.debug("VersionId: {}", response.versionId()));
                     }

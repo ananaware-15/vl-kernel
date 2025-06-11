@@ -82,7 +82,6 @@ public class EventClientBase {
     private static final String NETWORK_ADMIN_APP_NAME = "network-administration";
     private static final String GET_TL_REGION_EVENT_NAME = NETWORK_ADMIN_APP_NAME + ":get-tlRegion:v1";
     private static final String REGION_CONFIG_KEY = "region";
-    private static final String FAILED_TO_RESOLVE_PREFIX = "Failed to resolve prefix";
     private static final String SYSTEM_DEBUG_MODULE_NAME = "system-debug";
     private static final String METRIC_EVENT_SEND_PREFIX = "event.tx.send.";
     private static final String IGNORE_TL_REGION_LOOKUP = "ignoreTlRegionLookup";
@@ -792,8 +791,7 @@ public class EventClientBase {
                     .onErrorResumeNext(ex -> {
                         HeaderContextV2 headerContextV2 = headerV2.getContext();
                         String exceptionMessage = String.format(
-                                FAILED_TO_RESOLVE_PREFIX
-                                        + " for topic=[%s], app=[%s], owner=[%s], contextualOwner=[%s]",
+                                "Route not found for topic=[%s], app=[%s], owner=[%s], contextualOwner=[%s]",
                                 headerV2.getEventName(), headerContextV2.getAppName(), headerContextV2.getOwnerId(),
                                 headerV2.getContextualOwner());
                         logger.trace(exceptionMessage, ex);

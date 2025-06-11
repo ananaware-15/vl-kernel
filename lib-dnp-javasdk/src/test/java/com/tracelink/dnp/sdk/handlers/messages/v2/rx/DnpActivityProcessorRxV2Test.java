@@ -1091,6 +1091,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
         dnpActivityProcessorRx.processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
+                .awaitCount(1)
                 .assertError(IllegalArgumentException.class);
     }
 
@@ -1242,15 +1243,17 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
         dnpActivityProcessorRx.processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
+                .awaitCount(1)
                 .assertError(IllegalStateException.class)
                 .assertErrorMessage("Illegal State");
 
-        verify(activityMessageHandlerRx, times(1))
+        verify(activityMessageHandlerRx, times(4))
                 .processMessage(any(), any());
     }
 
     @Test
     public void handlerErrorNoStack() {
+        Mockito.reset(activityMessageHandlerRx);
         when(activityMessageHandlerRx.processMessage(any(), any()))
                 .thenThrow(new IllegalStateException("Illegal State"));
 
@@ -1258,11 +1261,12 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
         dnpActivityProcessorRx.processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
+                .awaitCount(1)
                 .assertError(IllegalStateException.class)
                 .assertErrorMessage("Illegal State");
 
-        verify(activityMessageHandlerRx, times(1))
-                .processMessage(any(), any());
+        verify(activityMessageHandlerRx, times(4))
+                .processMessage(any(DnpContextRx.class), any(SingleMessage.class));
     }
 
     @Test

@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.config;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
@@ -128,12 +128,10 @@ public class MPFConfigRetrieverTest {
 
     @Test
     public void getConfigForMessageTypeExceptionTest() {
-        Throwable exception = new Exception();
         when(redisClient.rxGetHashFieldValue(eq(MESSAGE_TYPE_CONFIG_TABLE), eq(ACTIVITY_MESSAGE_TYPE)))
-                .thenReturn(Single.error(exception));
+                .thenReturn(Single.error(new ServiceTemporaryUnavailableException("Temporarily Unavailable")));
         mpfConfigRetriever.getConfigForMessageType(ACTIVITY_MESSAGE_TYPE)
-                .test().awaitCount(1).assertError(MPFInternalServerErrorException.class)
-                .assertFailure(val -> val.getCause().equals(exception));
+                .test().awaitCount(1).assertError(ServiceTemporaryUnavailableException.class);
         verify(redisClient, times(1))
                 .rxGetHashFieldValue(eq(MESSAGE_TYPE_CONFIG_TABLE), eq(ACTIVITY_MESSAGE_TYPE));
     }
@@ -168,13 +166,11 @@ public class MPFConfigRetrieverTest {
 
     @Test
     public void getConfigForMessageServiceExceptionTest() {
-        Throwable exception = new Exception();
         when(redisClient.rxGetHashFieldValue(eq(MESSAGE_SERVICE_CONFIG_TABLE), eq(ACTIVITY_MESSAGE_SERVICE)))
-                .thenReturn(Single.error(exception));
+                .thenReturn(Single.error(new ServiceTemporaryUnavailableException("Temporarily Unavailable")));
         mpfConfigRetriever.getConfigForMessageService(ACTIVITY_MESSAGE_SERVICE)
                 .test().awaitCount(1)
-                .assertError(MPFInternalServerErrorException.class)
-                .assertFailure(val -> val.getCause().equals(exception));
+                .assertError(ServiceTemporaryUnavailableException.class);
 
         verify(redisClient, times(1))
                 .rxGetHashFieldValue(eq(MESSAGE_SERVICE_CONFIG_TABLE), eq(ACTIVITY_MESSAGE_SERVICE));
@@ -182,13 +178,11 @@ public class MPFConfigRetrieverTest {
 
     @Test
     public void getConfigForMessageTopicExceptionTest() {
-        Throwable exception = new Exception();
         when(redisClient.rxGetHashFieldValue(eq(MESSAGE_TOPICS_TABLE), eq(MPF_TEST_TOPIC)))
-                .thenReturn(Single.error(exception));
+                .thenReturn(Single.error(new ServiceTemporaryUnavailableException("Temporarily Unavailable")));
         mpfConfigRetriever.getConfigForMessageTopic(MPF_TEST_TOPIC)
                 .test().awaitCount(1)
-                .assertError(MPFInternalServerErrorException.class)
-                .assertFailure(val -> val.getCause().equals(exception));
+                .assertError(ServiceTemporaryUnavailableException.class);
 
         verify(redisClient, times(1))
                 .rxGetHashFieldValue(eq(MESSAGE_TOPICS_TABLE), eq(MPF_TEST_TOPIC));

@@ -703,18 +703,30 @@ public class LuceneToOpenSearchQueryConverter {
     }
 
     /**
-     * Transforms the given field path by replacing '#' with '/' in the segment after the last slash,
-     * only if the path has two or more slashes and the last segment contains exactly one '#'.
+     * Transforms the given field path by appending a fixed suffix
+     * "TracelinkComplexRFTDataProperties" to the last field name segment before '#',
+     * and replacing the '#' with a '/'.
+     *
+     * Example:
+     * Input:  /path/to/document#fileSize
+     * Output: /path/to/documentTracelinkComplexRFTDataProperties/fileSize
+     *
+     * This transformation is applied only if the path contains at least two slashes
+     * and the last segment contains exactly one '#' character.
      *
      * @param fieldPath the original field path
-     * @return the transformed field path
+     * @return the transformed field path if it matches the criteria; otherwise, the original field path
      */
     public static String normalizeComplexRFTFieldPath(String fieldPath) {
         if (StringUtils.countMatches(fieldPath, "/") >= 2) {
             int lastSlashIdx = fieldPath.lastIndexOf('/');
-            String suffix = fieldPath.substring(lastSlashIdx + 1);
-            if (StringUtils.countMatches(suffix, "#") == 1) {
-                return fieldPath.substring(0, lastSlashIdx + 1) + suffix.replace("#", "/");
+            String fieldName = fieldPath.substring(lastSlashIdx + 1); // e.g., document#fileSize
+
+            // Check if it's a complex RFT field (contains exactly one '#')
+            if (StringUtils.countMatches(fieldName, "#") == 1) {
+                String[] parts = fieldName.split("#", 2); // [document, fileSize]
+                String transformedSegment = parts[0] + "TracelinkComplexRFTDataProperties/" + parts[1];
+                return fieldPath.substring(0, lastSlashIdx + 1) + transformedSegment;
             }
         }
         return fieldPath;

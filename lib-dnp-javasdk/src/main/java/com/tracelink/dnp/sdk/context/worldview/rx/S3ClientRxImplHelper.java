@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.wv.utils.pipeline.rule.validator.FileStatus;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import org.apache.commons.lang.StringUtils;
 
 import java.util.ArrayList;
 
@@ -78,7 +79,7 @@ public class S3ClientRxImplHelper {
                                                   String uploadedByUser,
                                                   S3TypeEnum s3TypeEnum,
                                                   boolean isTLS3) {
-        if (isTLS3 && isNull(uploadedByUser)) {
+        if (isTLS3 && StringUtils.isEmpty(uploadedByUser)) {
             return Single.error(new BadRequestException("uploadedByUser cannot be null"));
         }
 

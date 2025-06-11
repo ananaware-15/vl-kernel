@@ -235,7 +235,7 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                             && schema.getSchemaNode().get("isDocument") != null) {
                         isDocument = schema.getSchemaNode().get("isDocument").asBoolean();
                     }
-                    //Point 2 check doucment details presence in schema
+                    //Point 2 check document details presence in schema
                     if (isDocument) {
                         String status = null;
                         String s3ObjectReferenceAlreadySaved = null;
@@ -267,12 +267,16 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                                 .getString("document")).get();
 
                         String s3ObjectReferenceInRequest = jsonDocument.getString("s3FileReference");
+                        String contentIndexStatusInRequest = jsonObject.getJsonObject("data")
+                                .getJsonObject("documentDetails")
+                                .getString("contentIndexStatus");
 
                         boolean isFailedStatus = "FAILED".equals(status);
                         boolean isCompletedStatus = "COMPLETED".equals(status);
                         boolean isInProgressStatus = "IN_PROGRESS".equals(status);
                         boolean isSameS3ObjectReference = Objects.equals(s3ObjectReferenceInRequest,
                                 s3ObjectReferenceAlreadySaved);
+                        boolean isInProgressStatusInRequest = "IN_PROGRESS".equals(contentIndexStatusInRequest);
 
                         // Check for not-null condition
                         boolean isS3ObjectReferenceNotNull = s3ObjectReferenceInRequest != null
@@ -280,17 +284,21 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
 
 
                         contextLogger.debug("upsertModeledObjectInternal status {} "
-                                        + " s3ObjectReferenceAlreadySaved {},  s3ObjectReferenceInRequest {}", status,
-                                s3ObjectReferenceAlreadySaved, s3ObjectReferenceInRequest);
+                                        + " s3ObjectReferenceAlreadySaved {},  s3ObjectReferenceInRequest {}, "
+                                        + "contentIndexStatusInRequest: {}", status,
+                                s3ObjectReferenceAlreadySaved, s3ObjectReferenceInRequest, contentIndexStatusInRequest);
 
                         contextLogger.debug("upsertModeledObjectInternal isS3ObjectReferenceNotNull {} "
-                                        + " isSameS3ObjectReference {},  isCompletedStatus {}",
-                                isS3ObjectReferenceNotNull, isSameS3ObjectReference, isCompletedStatus);
+                                + " isSameS3ObjectReference {},  isCompletedStatus {}, isInProgressStatusInRequest: {}",
+                                isS3ObjectReferenceNotNull, isSameS3ObjectReference, isCompletedStatus,
+                                isInProgressStatusInRequest);
                         //Point 4 existing object for update and none for create
                         if (Objects.isNull(objectFromStore)
                                 || (isS3ObjectReferenceNotNull && isSameS3ObjectReference && isFailedStatus)
+                                || (isS3ObjectReferenceNotNull && isSameS3ObjectReference && isCompletedStatus
+                                        && isInProgressStatusInRequest)
                                 || (isS3ObjectReferenceNotNull && !isSameS3ObjectReference && (isFailedStatus
-                                || isCompletedStatus))
+                                        || isCompletedStatus))
                                 || isInProgressStatus) {
                             //Point 5 update status to IN_PROGRESS
                             jsonObject.getJsonObject("data").getJsonObject("documentDetails")

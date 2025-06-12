@@ -3,8 +3,8 @@ package com.tracelink.dnp.sdk.context.js.rx;
 import com.tracelink.dnp.polyglot.ApplicationEntity;
 import com.tracelink.dnp.polyglot.CachedFileSystem;
 import com.tracelink.dnp.polyglot.Language;
+import com.tracelink.dnp.polyglot.PolyglotConstants;
 import com.tracelink.dnp.polyglot.PolyglotSource;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 
 import java.nio.file.Path;
 
@@ -19,7 +19,7 @@ abstract class SnippetEntity extends ApplicationEntity<String> {
     private PolyglotSource polyglotSource;
 
     SnippetEntity(Language language, String contents, String functionName, boolean cached) {
-        super(language, GlobalConstants.POLYGLOT_CODE_SOURCE_NAME, PATH, singletonList(functionName), String.class);
+        super(language, PolyglotConstants.POLYGLOT_CODE_SOURCE_NAME, PATH, singletonList(functionName), String.class);
         this.contents = contents;
         this.functionName = functionName;
         this.cached = cached;

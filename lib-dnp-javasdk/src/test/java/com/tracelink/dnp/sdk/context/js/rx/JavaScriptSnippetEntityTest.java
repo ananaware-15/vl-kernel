@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.js.rx;
 
+import com.tracelink.dnp.polyglot.Language;
+import com.tracelink.dnp.polyglot.PolyglotConstants;
 import org.junit.Test;
 
 import static org.hamcrest.Matchers.is;
@@ -42,5 +44,34 @@ public class JavaScriptSnippetEntityTest {
         assertThat(source2, is(notNullValue()));
 
         assertThat(source2, is(source1));
+    }
+
+    @Test
+    public void testGetFunctionName() {
+        JavaScriptSnippetEntity entity = new JavaScriptSnippetEntity(CONTENTS, FUNCTION_NAME);
+        assertThat(entity.getFunctionName(), is(FUNCTION_NAME));
+    }
+
+    @Test
+    public void testBuildSource() {
+        JavaScriptSnippetEntity entity = new JavaScriptSnippetEntity(CONTENTS, FUNCTION_NAME);
+        var source = entity.buildSource(null);
+        assertThat(source, is(notNullValue()));
+        assertThat(source.getLanguage(), is(Language.JavaScript));
+        assertThat(source.getName(), is(PolyglotConstants.POLYGLOT_CODE_SOURCE_NAME));
+        assertThat(source.getSimpleName(), is("CUSTOM_SCRIPT"));
+        assertThat(source.getExports(), is(notNullValue()));
+        assertThat(source.getExports().size(), is(1));
+        assertThat(source.getExports().get(0), is(FUNCTION_NAME));
+        assertThat(source.getSource(), is(notNullValue()));
+        String expectedContents = String.format("%s\nmodule.exports = { \n  %s: %s\n}\n", CONTENTS, FUNCTION_NAME, FUNCTION_NAME);
+        assertThat(source.getSource().getCharacters(), is(expectedContents));
+    }
+
+    @Test
+    public void testDecodeResponse() {
+        JavaScriptSnippetEntity entity = new JavaScriptSnippetEntity(CONTENTS, FUNCTION_NAME);
+        String response = "This is the response";
+        assertThat(entity.decodeResponse(response), is(response));
     }
 }

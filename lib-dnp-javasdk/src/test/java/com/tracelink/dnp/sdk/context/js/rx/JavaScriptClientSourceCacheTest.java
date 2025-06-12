@@ -49,8 +49,14 @@ public class JavaScriptClientSourceCacheTest {
         // Get it back
         SnippetEntity entity = sourceCache.getFromCache(cacheId);
         assertThat(entity, is(notNullValue()));
-        assertThat(entity.buildSource(null), is(notNullValue()));
         assertThat(entity.getFunctionName(), is(functionName));
+        var source = entity.buildSource(null);
+        assertThat(source, is(notNullValue()));
+
+        // Get it again, should be the same instance
+        SnippetEntity entity2 = sourceCache.getFromCache(cacheId);
+        assertThat(entity2, is(entity));
+        assertThat(entity2.buildSource(null), is(source));
     }
 
     @Test(expected = NoSuchElementException.class)

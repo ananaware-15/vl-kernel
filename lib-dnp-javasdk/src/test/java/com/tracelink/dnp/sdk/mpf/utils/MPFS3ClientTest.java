@@ -122,6 +122,7 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
     private ArgumentCaptor<CopyObjectRequest> copyObjectCaptor;
     private static final String STATIC_BUCKET_NAME = "devkubvir-devtest03-dnp-static";
     private static final String TRANSFER_BUCKET_NAME = "devkubvir-devtest03-dnp-transfer";
+    private int maxMessageProcessingTimeInMIns = 60;
 
     @BeforeClass
     public static void before() throws Exception {
@@ -190,7 +191,7 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         when(VertxUtils.getInstance()).thenReturn(vertxUtils);
         when(VertxUtils.getInstance().getVertx()).thenReturn(java.util.Optional.ofNullable(vertx));
 
-        mpfs3Client = spy(new MPFS3Client(logger, moduleContext));
+        mpfs3Client = spy(new MPFS3Client(logger, moduleContext, maxMessageProcessingTimeInMIns));
 
         when(s3AsyncClient.getObjectAttributes(any(GetObjectAttributesRequest.class)))
                 .thenReturn(CompletableFuture.completedFuture(GetObjectAttributesResponse.builder().objectSize(101L).build()));

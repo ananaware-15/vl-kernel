@@ -400,15 +400,19 @@ public class TLKernelVerticle extends TLBaseVerticle {
         TLLauncher.setShutdownInProgress();
 
         /*
-         Force open the Kafka Consumer circuit breaker.  This will deregister all handlers and cause the readiness
-         probe to start failing.  Then delay a few seconds to allow handlers to unregister and work to complete
-         before proceeding with undeploying all modules.
+         Force open the Kafka Consumer circuit breaker, this will deregister all handlers and cause the readiness
+         probe to start failing.  Then stop all Message Pipeline Managers.
+         After delaying a few seconds to allow handlers to unregister and work to complete
+         proceed to remove all modules and stop Vertx.
          */
         Single.fromCallable(ResourceCircuitBreakerRegistry::getInstance)
                 .map(registry -> registry.getCircuitBreaker(TLKafkaConsumer.class))
                 .doOnSuccess(TLCircuitBreaker::transitionToForcedOpenState)
+                .flatMapCompletable(ign -> MPFMessagePipelineManagerRegistry.getInstance().shutdown())
+                .onErrorComplete()
                 .delay(7500, TimeUnit.MILLISECONDS)
-                .flatMap(ign -> createUndeployWork(mapModuleToDeployIdAndIsoGroup.keySet()))
+                .doOnComplete(() -> TitleBanner.logAlert(kernelLogger, "Undeploying all manifests"))
+                .andThen(Single.defer(() -> createUndeployWork(mapModuleToDeployIdAndIsoGroup.keySet())))
                 .ignoreElement()
                 .onErrorComplete()
                 .andThen(Completable.defer(() -> rxStop()

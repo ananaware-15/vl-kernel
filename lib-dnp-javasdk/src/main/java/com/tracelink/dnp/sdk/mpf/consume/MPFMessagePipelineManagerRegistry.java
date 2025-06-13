@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_902_DISABLE_MPFMESSAGE_THROTTLING;
 
@@ -46,6 +47,19 @@ public class MPFMessagePipelineManagerRegistry {
 
     private MPFMessagePipelineManagerRegistry() {
         KernelConfigMonitor.register(this::handleKernelConfigChange);
+    }
+
+    /**
+     * Shutdown the registry and stop all pipeline managers.
+     *
+     * @return Completable
+     */
+    public Completable shutdown() {
+        List<Completable> toStop = tlMessagePipelineManagers.values().stream()
+                .map(TLMessagePipelineManager::stop)
+                .collect(Collectors.toList());
+
+        return Completable.mergeDelayError(toStop);
     }
 
     /**

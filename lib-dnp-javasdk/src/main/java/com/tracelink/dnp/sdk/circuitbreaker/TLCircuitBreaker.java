@@ -342,6 +342,29 @@ public class TLCircuitBreaker implements Closeable {
     }
 
     /**
+     * Transitions the state machine to CLOSED state. This call is idempotent and will not have
+     * any effect if the state machine is already in CLOSED state.
+     * <p>
+     * Should only be used, when you want to force a state transition. State transition are normally
+     * done internally.
+     */
+    public void transitionToClosedState() {
+        circuitBreaker.transitionToClosedState();
+    }
+
+    /**
+     * Transitions the state machine to a FORCED_OPEN state,  stopping state transition, metrics and
+     * event publishing. This call is idempotent and will not have any effect if the state machine
+     * is already in FORCED_OPEN state.
+     * <p>
+     * Should only be used, when you want to disable the circuit breaker allowing no call to pass.
+     * To recover from this state you must force a new state transition
+     */
+    public void transitionToForcedOpenState() {
+        circuitBreaker.transitionToForcedOpenState();
+    }
+
+    /**
      * Create the underlying CircuitBreaker.
      *
      * @param name          - The name of the CircuitBreaker

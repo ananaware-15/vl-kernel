@@ -74,7 +74,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                                             .map(rotSchema -> Pair.of(sourceObj, rotSchema)));
                         }));
 
-        AdditionalInput additionalInput = parseAdditionalInput(event);
+        AdditionalInput additionalInput = parseAdditionalInput(context, event);
 
         return pairSourceObjAndSchema
                 .flatMap(pair ->
@@ -411,7 +411,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         }
     }
 
-    static AdditionalInput parseAdditionalInput(GenericTLObject event) {
+    static AdditionalInput parseAdditionalInput(DnpContextRx context, GenericTLObject event) {
 
         // TODO skip system fields from input
         /* objectType, schemaId, schemaVersion, subType, subWorkflowName */
@@ -433,21 +433,22 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                             .forEach(entry ->
                                     inputDotNotatedFields.put(entry.getKey(), entry.getValue()));
                     // Convert fieldInput to hierarchical JSON
-                    var fieldInput = convertDotNotationToJson(inputDotNotatedFields);
+                    var fieldInput = convertDotNotationToJson(context, inputDotNotatedFields);
 
                     // Parse fieldsToClone
                     Map<String, Object> clonableDotNotatedFields = new HashMap<>();
                     List fieldsToClone = additionalInput.getJsonArray("fieldsToClone").getList();
                     fieldsToClone
                             .forEach(fieldToClone -> clonableDotNotatedFields.put((String) fieldToClone, EMPTY));
-                    var clonableFields = convertDotNotationToJson(clonableDotNotatedFields);
+                    var clonableFields = convertDotNotationToJson(context, clonableDotNotatedFields);
 
                     return new AdditionalInput(fieldInput, clonableFields);
                 })
+                .onFailure(ex -> context.log().error("Error parsing additionalInput", ex))
                 .orElse(new AdditionalInput());
     }
 
-    private static JsonObject convertDotNotationToJson(Map<String, Object> dotNotatedMap) {
+    private static JsonObject convertDotNotationToJson(DnpContextRx context, Map<String, Object> dotNotatedMap) {
         JsonObject result = new JsonObject();
         for (Map.Entry<String, Object> entry : dotNotatedMap.entrySet()) {
             String field = entry.getKey();
@@ -464,9 +465,13 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                 if (!current.containsKey(part)) {
                     current.put(part, new JsonObject());
                 }
+                context.log().info("processing input for {}", part);
                 current = current.getJsonObject(part);
             }
-            current.put(parts[parts.length - 1], value);
+            var lastPart = parts[parts.length - 1];
+            if (!current.containsKey(lastPart)) {
+                current.put(lastPart, value);
+            }
         }
         return result;
     }

@@ -3,19 +3,25 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
+import com.tracelink.wv.utils.common.util.schema.RftVersionedFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResult;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.worldview.result.TLS3WriteResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.TLS3WriteResultImp;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 
+import java.util.ArrayList;
+
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.ID;
+import static java.util.Objects.isNull;
 
 /**
  * This class is a implementation of TLS3ClientRx interface
@@ -24,6 +30,7 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
     ElasticsearchClientRx elasticsearchClientRx;
     S3ClientRx s3ClientRx;
     ContextLogger contextLogger;
+    private final S3ClientRxImplHelper s3ClientRxImplHelper;
 
     /**
      * Construct object for TLS3ClientRxImpl
@@ -37,6 +44,7 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
         this.elasticsearchClientRx = elasticsearchClientRx;
         this.s3ClientRx = s3ClientRx;
         this.contextLogger = contextLogger;
+        s3ClientRxImplHelper = new S3ClientRxImplHelper(s3ClientRx);
     }
 
     @Override
@@ -65,5 +73,18 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
                     + "order for file attachments to be processed");
         }
         return s3ClientRxImpl;
+    }
+
+    @Override
+    public Single<String> createVersionedFileAttachmentJson(String fileName,
+                                                            String fileExtension,
+                                                            String mimeType,
+                                                            String s3FileReference,
+                                                            int version,
+                                                            long uploadedDateTime,
+                                                            String uploadedByUser) {
+        return s3ClientRxImplHelper.buildFileAttachmentJson(fileName, fileExtension, mimeType, s3FileReference, version,
+                uploadedDateTime, uploadedByUser, S3TypeEnum.STATIC, true);
+
     }
 }

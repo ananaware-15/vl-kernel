@@ -400,19 +400,23 @@ public class TLKernelVerticle extends TLBaseVerticle {
         TLLauncher.setShutdownInProgress();
 
         /*
-         Force open the Kafka Consumer circuit breaker, this will deregister all handlers and cause the readiness
-         probe to start failing.  Then stop all Message Pipeline Managers.
-         After delaying a few seconds to allow handlers to unregister and work to complete
-         proceed to remove all modules and stop Vertx.
+         Shutdown sequence:
+         - Stop all Message Pipeline Managers.  This needs to be done before opening the circuit breakers.
+         - Force open the Kafka Consumer circuit breaker.  This will deregister all handlers and cause the readiness
+           probe to start failing.
+         - Delay a few seconds to allow handlers to unregister and any work that is in-progress to complete.
+         - Stop all modules.
+         - Stop Vertx.
+         - Exit the kernel.
          */
-        Single.fromCallable(ResourceCircuitBreakerRegistry::getInstance)
+        MPFMessagePipelineManagerRegistry.getInstance().shutdown()
+                .onErrorComplete()
+                .andThen(Single.defer(() -> Single.fromCallable(ResourceCircuitBreakerRegistry::getInstance)))
                 .map(registry -> registry.getCircuitBreaker(TLKafkaConsumer.class))
                 .doOnSuccess(TLCircuitBreaker::transitionToForcedOpenState)
-                .flatMapCompletable(ign -> MPFMessagePipelineManagerRegistry.getInstance().shutdown())
-                .onErrorComplete()
                 .delay(7500, TimeUnit.MILLISECONDS)
-                .doOnComplete(() -> TitleBanner.logAlert(kernelLogger, "Undeploying all manifests"))
-                .andThen(Single.defer(() -> createUndeployWork(mapModuleToDeployIdAndIsoGroup.keySet())))
+                .doOnSuccess(ign -> TitleBanner.logAlert(kernelLogger, "Proceeding to stop all modules"))
+                .flatMap(ign -> createUndeployWork(mapModuleToDeployIdAndIsoGroup.keySet()))
                 .ignoreElement()
                 .onErrorComplete()
                 .andThen(Completable.defer(() -> rxStop()

@@ -5,7 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.models.rot.ROTSchemaWrapper;
+import org.apache.commons.text.StringEscapeUtils;
 import com.tracelink.dnp.sdk.models.rot.ROTFields;
 import com.tracelink.dnp.sdk.models.rot.RFTExtField;
 import com.tracelink.dnp.sdk.models.rot.ROTSchema;
@@ -20,7 +20,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import io.reactivex.Single;
-import org.apache.commons.lang.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -69,7 +68,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                             var subType = sourceObj.getString("subType", EMPTY);
                             var schemaIdAndSubTypePair = Pair.of(schemaId, subType);
                             return getSmdmRotSchemaFromRedisTable(solutionId, schemaIdAndSubTypePair, logger)
-                                    .map(StringEscapeUtils::unescapeJava)
+                                    //.map(StringEscapeUtils::unescapeJson)
                                     .flatMap(schemaJson -> Json.decodeValueRelaxed(schemaJson, ROTSchema.class)
                                             .toSingle()
                                             .map(rotSchema -> Pair.of(sourceObj, rotSchema)));

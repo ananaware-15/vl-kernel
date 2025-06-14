@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
@@ -21,6 +22,7 @@ import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetR
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedUrlParams;
 import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
+import com.tracelink.wv.utils.common.util.schema.RftVersionedFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -59,14 +61,11 @@ import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.common.util.schema.ROTProperties;
-import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
-import com.tracelink.wv.utils.common.util.schema.RftVersionedFileAttachment;
 import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
-import com.tracelink.wv.utils.pipeline.rule.validator.FileStatus;
 import com.tracelink.wv.utils.util.Guid;
 import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
@@ -129,6 +128,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
@@ -2171,65 +2171,72 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             bytes,
                                             "application/octet-stream",
                                             metadataToS3,
-                                            update, schemaId, subType, jsonObject, s3ETag).flatMap(response -> {
-                                                String versionId = response.versionId();
-                                                contextLogger.debug("Version: {}", versionId);
-                                                String prevObjUrl;
-                                        //checking versionId for identifying if it's a versioned
-                                        // bucket and prevUrl length to check if it is an update or
-                                        //put request
-                                                if (versionId != null && prevUrl.length() > 0) {
-                                                    prevObjUrl = prevUrl;
-                                                } else {
-                                                    prevObjUrl = null;
-                                                }
-                                                return generatePresignedUrl(presignedUrlGetRequest)
-                                                .flatMap(url -> {
-                                                    var factMessage = contextPack
-                                                            .getPipelineRequestContextList()
-                                                            .stream()
-                                                            .findFirst()
-                                                            .map(PipelineRequestContext
-                                                                    ::getDataMeshFactMessage)
-                                                            .orElse(null);
+                                            update, schemaId, subType, jsonObject,
+                                                    s3ETag,
+                                                    customization.get() != null
+                                                            && customization.get().isPrimaryObjectType()
+                                                            ).flatMap(response -> {
+                                                                String versionId = response.versionId();
+                                                                contextLogger.debug("Version: {}", versionId);
+                                                                String prevObjUrl;
+                                                        //checking versionId for identifying if it's a versioned
+                                                        // bucket and prevUrl length to check if it is an update or
+                                                        //put request
+                                                                if (versionId != null && prevUrl.length() > 0) {
+                                                                    prevObjUrl = prevUrl;
+                                                                } else {
+                                                                    prevObjUrl = null;
+                                                                }
+                                                                return generatePresignedUrl(presignedUrlGetRequest)
+                                                                .flatMap(url -> {
+                                                                    var factMessage = contextPack
+                                                                            .getPipelineRequestContextList()
+                                                                            .stream()
+                                                                            .findFirst()
+                                                                            .map(PipelineRequestContext
+                                                                                    ::getDataMeshFactMessage)
+                                                                            .orElse(null);
 
-                                                    if (!isFactGenerationDisabled()
-                                                            && factMessage != null) {
-                                                        var isLargeObject = contextPack
-                                                                .getPipelineRequestContextList()
-                                                                .stream()
-                                                                .findFirst()
-                                                                .map(PipelineRequestContext
-                                                                        ::getIsLargeObject)
-                                                                .orElse(false);
-                                                        contextLogger.debug("S3ClientRxImpl::"
-                                                                + "isLargeObject:{}",isLargeObject);
-                                                        if (isLargeObject) {
-                                                            var factData = factMessage.getData();
-                                                            factData.setObjectPresignedUrl(url);
-                                                            factData.setUpdatedObject(null);
-                                                            factData.setPreviousobjectPresignedUrl(
-                                                                    prevObjUrl);
-                                                            factMessage.setData(factData);
-                                                        }
-                                                        contextLogger.debug("S3ClientRxImpl"
-                                                                        + "::FactData: {}",
-                                                                factMessage.getData().toString());
-                                                        return publishFactMessageRx(factMessage)
-                                                                .retry(3)
-                                                                .onErrorResumeNext(e ->
-                                                                        factMsgExceptionWrapper(e))
-                                                                .andThen(Single.just(response));
-                                                    }
-                                                    return Single.just(response);
-                                                });
-                                            }));
+                                                                    if (!isFactGenerationDisabled()
+                                                                            && factMessage != null) {
+                                                                        var isLargeObject = contextPack
+                                                                                .getPipelineRequestContextList()
+                                                                                .stream()
+                                                                                .findFirst()
+                                                                                .map(PipelineRequestContext
+                                                                                        ::getIsLargeObject)
+                                                                                .orElse(false);
+                                                                        contextLogger.debug("S3ClientRxImpl::"
+                                                                                + "isLargeObject:{}",isLargeObject);
+                                                                        if (isLargeObject) {
+                                                                            var factData = factMessage.getData();
+                                                                            factData.setObjectPresignedUrl(url);
+                                                                            factData.setUpdatedObject(null);
+                                                                            factData.setPreviousobjectPresignedUrl(
+                                                                                    prevObjUrl);
+                                                                            factMessage.setData(factData);
+                                                                        }
+                                                                        contextLogger.debug("S3ClientRxImpl"
+                                                                                        + "::FactData: {}",
+                                                                                factMessage.getData().toString());
+                                                                        return publishFactMessageRx(factMessage)
+                                                                                .retry(3)
+                                                                                .onErrorResumeNext(e ->
+                                                                                        factMsgExceptionWrapper(e))
+                                                                                .andThen(Single.just(response));
+                                                                    }
+                                                                    return Single.just(response);
+                                                                });
+                                                            }));
                         });
                     } else {
                         return putModeledObjectWithAttachments(dnpContextRx.worldview().s3(),
                                 s3TypeEnum, keyRelative, bytes,
                                 "application/octet-stream",
-                                metadataToS3, update, schemaId, subType, jsonObject, s3ETag)
+                                metadataToS3, update, schemaId,
+                                subType, jsonObject, s3ETag,
+                                customization.get() != null
+                                        && customization.get().isPrimaryObjectType())
                                 .doOnSuccess(response ->
                                         contextLogger.debug("VersionId: {}", response.versionId()));
                     }
@@ -2359,7 +2366,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             String schemaId,
             String subType,
             JsonObject jsonObject,
-            String s3ETag) throws Exception {
+            String s3ETag,
+            boolean isPrimaryObjectType) throws Exception {
 
         Boolean isDocument = jsonObject.getJsonObject("data").containsKey("documentDetails");
         AtomicReference<List<Pair<String, RftFileAttachment>>> attachmentsFieldsList =
@@ -2402,10 +2410,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         } else {
             return TLRedisClientRegistry.getProvider().getClient()
                     .flatMap(tlRedisClient -> {
-                        ROTProperties rotProperties = SchemaUtils
-                                .getDefaultValuesAndRftAttachments(getSolutionId(),
-                                        tlRedisClient,
-                                        contextLogger, subType, tlrotSchemaInfoCache, schemaId);
+                        ROTProperties rotProperties = null;
+                        if (isPrimaryObjectType) {
+                            rotProperties = SchemaUtils
+                                    .getDefaultValuesAndRftAttachments(getSolutionId(),
+                                            tlRedisClient,
+                                            contextLogger, subType, tlrotSchemaInfoCache, schemaId);
+                        }
 
                         if (rotProperties != null && !rotProperties.getAttachmentFields().isEmpty()) {
                             attachmentsFieldsList.set(collectFileAttachmentFields(jsonObject, contextLogger));

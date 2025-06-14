@@ -19,6 +19,8 @@ import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
+import java.util.List;
+
 /**
  * This class is used to create TLS3 client for js applications.
  */
@@ -125,4 +127,75 @@ public class TLS3ClientJs {
                         String keyRelative, JsonObject data) {
         return upsert(s3Type, indexType, keyRelative, data, null);
     }
+
+    /**
+     * Creates a versioned file attachment object and returns its JSON representation as a string.
+     *
+     * @param fileName          The name of the file to be attached.
+     * @param fileExtension     The extension of the file (e.g., "txt", "pdf", "jpg").
+     * @param mimeType          The MIME type of the file (e.g., "text/plain", "application/pdf", "image/jpeg").
+     * @param s3FileReference   The reference (path or key) to the file in S3 storage.
+     * @param version           The version number of the file.
+     * @param uploadedDateTime  The timestamp (in milliseconds since epoch) when the file was uploaded.
+     * @param uploadedByUser    The identifier (e.g., user email) of the user who uploaded the file.
+     * @return                  emitting the JSON string representation of the created
+     *                          {@code RftVersionedFileAttachment} object.
+     */
+    @JsFunction(
+            description = "Creates a versioned file attachment object and returns its JSON representation as a string.",
+            parameters = {
+                    @JsParameter(
+                            type = String.class,
+                            name = "fileName",
+                            description = "The name of the file without extension."
+                    ),
+                    @JsParameter(
+                            type = String.class,
+                            name = "fileExtension",
+                            description = "The file's extension, such as 'txt', 'jpg', etc."
+                    ),
+                    @JsParameter(
+                            type = String.class,
+                            name = "mimeType",
+                            description = "The MIME type of the file, such as 'text/plain', 'image/jpeg'."
+                    ),
+                    @JsParameter(
+                            type = String.class,
+                            name = "s3FileReference",
+                            description = "The reference to the file in the S3 bucket."
+                    ),
+                    @JsParameter(
+                            type = Integer.class,
+                            name = "version",
+                            description = "The version number of the file."
+                    ),
+                    @JsParameter(
+                            type = Long.class,
+                            name = "uploadedDateTime",
+                            description = "The timestamp (in milliseconds since epoch) when the file was uploaded."
+                    ),
+                    @JsParameter(
+                            type = String.class,
+                            name = "uploadedByUser",
+                            description = "The identifier (e.g., username or user ID) of the user who uploaded the "
+                                    + "file."
+                    )
+            },
+            returnType = @JsReturnType(
+                    type = String.class,
+                    genericType = String.class,
+                    description = "A JSON string representing the created RftVersionedFileAttachment object."
+            ))
+    @HostAccess.Export
+    public Value createVersionedFileAttachmentJson(String fileName, String fileExtension, String mimeType,
+                                                   String s3FileReference, int version, long uploadedDateTime,
+                                                   String uploadedByUser) {
+        var result = tls3ClientRx.createVersionedFileAttachmentJson(
+                fileName, fileExtension, mimeType, s3FileReference, version, uploadedDateTime, uploadedByUser
+        );
+        return jsJava.toAsyncString(result);
+    }
+
+
+
 }

@@ -63,6 +63,6 @@ public class JavaScriptClientSourceCache {
     }
 
     private static SnippetEntity createEntity(String sourceCode, String functionName) {
-        return new JavaScriptSnippetEntity(sourceCode, functionName);
+        return new JavaScriptSnippetEntity(sourceCode, functionName, true);
     }
 }

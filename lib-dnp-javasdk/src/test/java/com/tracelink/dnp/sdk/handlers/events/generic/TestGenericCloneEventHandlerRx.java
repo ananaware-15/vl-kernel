@@ -444,7 +444,7 @@ public class TestGenericCloneEventHandlerRx {
         var additionalProps = Map.of("additionalInput", additionalInput);
         GenericTLObject event = new GenericTLObject();
         event.with("additionalProperties", additionalProps);
-        GenericCloneEventHandlerRx.AdditionalInput result = GenericCloneEventHandlerRx.parseAdditionalInput(event);
+        GenericCloneEventHandlerRx.AdditionalInput result = GenericCloneEventHandlerRx.parseAdditionalInput(mockContext, event);
 
         // Check fieldInput
         JsonObject resultFieldInput = result.getFieldInput();

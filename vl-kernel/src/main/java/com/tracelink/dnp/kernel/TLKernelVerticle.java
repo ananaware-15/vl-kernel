@@ -414,7 +414,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .andThen(Single.defer(() -> Single.fromCallable(ResourceCircuitBreakerRegistry::getInstance)))
                 .map(registry -> registry.getCircuitBreaker(TLKafkaConsumer.class))
                 .doOnSuccess(TLCircuitBreaker::transitionToForcedOpenState)
-                .delay(7500, TimeUnit.MILLISECONDS)
+                .delay(6000, TimeUnit.MILLISECONDS)
                 .doOnSuccess(ign -> TitleBanner.logAlert(kernelLogger, "Proceeding to stop all modules"))
                 .flatMap(ign -> createUndeployWork(mapModuleToDeployIdAndIsoGroup.keySet()))
                 .ignoreElement()

@@ -3209,7 +3209,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                             bytes,
                                                             "application/octet-stream",
                                                             metadataToS3,
-                                                            update, schemaId, subType, jsonObject, s3ETag)
+                                                            update, schemaId, subType, jsonObject, s3ETag,
+                                                            customization.get() != null
+                                                                    && customization.get().isPrimaryObjectType())
                                                             .flatMap(response -> {
                                                                 String versionId = response.versionId();
                                                                 contextLogger.debug("Version: {}", versionId);
@@ -3272,7 +3274,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                 return putModeledObjectWithAttachments(dnpContextRx.worldview().s3(),
                                         s3TypeEnum, keyRelative, bytes,
                                         "application/octet-stream",
-                                        metadataToS3, update, schemaId, subType, jsonObject, s3ETag)
+                                        metadataToS3, update, schemaId, subType, jsonObject, s3ETag,
+                                        customization.get() != null
+                                                && customization.get().isPrimaryObjectType())
                                         .doOnSuccess(response ->
                                                 contextLogger.debug("VersionId: {}", response.versionId()));
                             }
@@ -3324,7 +3328,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
     }
 
-    private Single<String> getPreviousObjectUrl(String keyRelative,S3TypeEnum s3TypeEnum, Boolean update) {
+    protected Single<String> getPreviousObjectUrl(String keyRelative, S3TypeEnum s3TypeEnum, Boolean update) {
         if (update) {
             return headObject(s3TypeEnum, keyRelative, null)
                     .map(response -> response.getValueForField("VersionId", String.class)
@@ -3362,7 +3366,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param update          is an update operation
      * @return {@code Single<PutObjectResponse>}
      */
-    private Single<PutObjectResponse> putModeledObjectWithAttachments(
+    protected Single<PutObjectResponse> putModeledObjectWithAttachments(
             S3ClientRx s3ClientRx,
             S3TypeEnum s3TypeEnum,
             String keyRelative,
@@ -3373,7 +3377,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             String schemaId,
             String subType,
             JsonObject jsonObject,
-            String s3ETag) throws Exception {
+            String s3ETag,
+            boolean isPrimaryObjectType) throws Exception {
 
         Boolean isDocument = jsonObject.getJsonObject("data").containsKey("documentDetails");
         AtomicReference<List<Pair<String, RftFileAttachment>>> attachmentsFieldsList =

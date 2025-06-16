@@ -7,18 +7,21 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
-import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
-import com.tracelink.dnp.api.context.worldview.s3.S3Options;
-import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResult;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
+import com.tracelink.dnp.api.context.worldview.s3.S3Options;
+import com.tracelink.wv.utils.common.util.schema.RftVersionedFileAttachment;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResult;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.worldview.result.TLS3WriteResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.TLS3WriteResultImp;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
@@ -36,19 +39,23 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
+import java.util.ArrayList;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.ID;
+import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 /**
  * This class is a implementation of TLS3ClientRx interface
  */
 public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
-    static ElasticsearchClientRx elasticsearchClientRx;
-    static S3ClientRx s3ClientRx;
-    static ContextLogger contextLogger;
+    ElasticsearchClientRx elasticsearchClientRx;
+    S3ClientRx s3ClientRx;
+    ContextLogger contextLogger;
+    private final S3ClientRxImplHelper s3ClientRxImplHelper;
 
     /**
      * Construct object for TLS3ClientRxImpl
@@ -100,6 +107,7 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
         this.elasticsearchClientRx = elasticsearchClientRx;
         this.s3ClientRx = s3ClientRx;
         this.contextLogger = contextLogger;
+        s3ClientRxImplHelper = new S3ClientRxImplHelper(s3ClientRx);
     }
 
     @Override
@@ -459,5 +467,18 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                 builder.getCacheAdapter(),
                 builder.getS3ClientOwnerRx(),
                 builder.getDnpContextRx());
+    }
+
+    @Override
+    public Single<String> createVersionedFileAttachmentJson(String fileName,
+                                                            String fileExtension,
+                                                            String mimeType,
+                                                            String s3FileReference,
+                                                            int version,
+                                                            long uploadedDateTime,
+                                                            String uploadedByUser) {
+        return s3ClientRxImplHelper.buildFileAttachmentJson(fileName, fileExtension, mimeType, s3FileReference, version,
+                uploadedDateTime, uploadedByUser, S3TypeEnum.STATIC, true);
+
     }
 }

@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchCoreClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
@@ -36,25 +37,36 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.utils.common.schema.*;
+import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
+import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.rule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
 import com.tracelink.wv.utils.util.json.JsonUtils;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.observers.TestObserver;
+import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.client.ResponseException;
 import org.elasticsearch.common.xcontent.XContentFactory;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -80,29 +92,25 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.spy;
-import static org.mockito.Mockito.anyString;
-import static org.mockito.Mockito.anyBoolean;
-import static org.mockito.Mockito.anyInt;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.isNull;
-import static org.mockito.Mockito.anyList;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.*;
 import static org.powermock.api.mockito.PowerMockito.when;
 
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PrepareForTest({TLS3ClientRxImpl.class, BaseS3Client.class, S3Utils.class,XContentFactory.class, ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
-        ElasticsearchUtils.class, ElasticsearchClientRxImpl.class, FeatureToggleClient.class, TransportClientRxImpl.class, ResponseException.class, SubTypeUtils.class})
+        ElasticsearchUtils.class, ElasticsearchClientRxImpl.class, FeatureToggleClient.class, TransportClientRxImpl.class, ResponseException.class, SubTypeUtils.class, BaseWorldviewClient.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 public class TLS3ClientRxImplTest {
 
     @Mock
     static BaseS3Client baseS3Client;
-
     static ElasticsearchClientRx elasticsearchClientRx;
     static S3ClientRx s3ClientRx;
     static TLS3ClientRx tls3ClientRx;
@@ -110,6 +118,7 @@ public class TLS3ClientRxImplTest {
     static ContextLogger contextLogger1;
     static ModuleContext moduleContext;
     static ElasticsearchClientRxImpl elasticsearchClientRxImpl;
+    static WorldviewMetricRegistry worldviewMetricRegistry;
     static ClientSchemaManager clientSchemaManager;
     public static AwsClientConfiguration awsClientConfiguration;
 
@@ -129,14 +138,28 @@ public class TLS3ClientRxImplTest {
     private static EventClientRx eventClientRxMock;
     private static SolutionClient solutionClientMock;
     static List<String> schemas = new ArrayList<>();
+    private static Map<String, Double> counterValue;
+    private static Map<String, Counter> counters;
+    private static Map<String, Timer> timers;
+    private static Map<String, Long> timerValue;
+    private static Map<String, Long> errorTagCounters;
     @Mock
     protected static S3Client awsS3Client;
 
     @Before
     public void init() throws Exception {
+        // Scheduler override for RxJava
+        RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.trampoline());
+        RxJavaPlugins.setComputationSchedulerHandler(scheduler -> Schedulers.trampoline());
+        RxJavaPlugins.setNewThreadSchedulerHandler(scheduler -> Schedulers.trampoline());
         intOS();
         initS3();
         initTLS3();
+    }
+
+    @After
+    public void tearDown() {
+        RxJavaPlugins.reset();
     }
 
     private static  JsonObject createGetObjectResponse(String status, String s3FileReference) {
@@ -168,6 +191,7 @@ public class TLS3ClientRxImplTest {
     }
 
     public static S3ClientRxImpl createMockClient() throws Exception {
+        TestUtils.setupMicrometerMetrics();
         TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
@@ -187,6 +211,10 @@ public class TLS3ClientRxImplTest {
         Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
         Mockito.when(eventHeadersMock.contextualOwner()).thenReturn(contextualOwnerId);
         clientSchemaManager = PowerMockito.mock(ClientSchemaManager.class);
+        worldviewMetricRegistry = PowerMockito.mock(WorldviewMetricRegistry.class);
+        Field field3 = BaseWorldviewClient.class.getDeclaredField("worldviewMetricRegistry");
+        field3.setAccessible(true);
+        field3.set(tls3ClientRxImpl, worldviewMetricRegistry);
 
         S3ClientRxImpl client = new S3ClientRxImpl(
                 Vertx.vertx(),
@@ -194,7 +222,7 @@ public class TLS3ClientRxImplTest {
                 Mockito.mock(AwsClientConfiguration.class),
                 Mockito.mock(S3Client.class),
                 Mockito.mock(S3AsyncClient.class),
-                Mockito.mock(WorldviewMetricRegistry.class),
+                worldviewMetricRegistry,
                 clientSchemaManager,
                 dnpPolicyClientRxImplMock,
                 solutionClientMock,
@@ -216,7 +244,7 @@ public class TLS3ClientRxImplTest {
                 awsClientConfiguration,
                 awsS3Client,
                 Mockito.mock(S3AsyncClient.class),
-                Mockito.mock(WorldviewMetricRegistry.class),
+                worldviewMetricRegistry,
                 clientSchemaManager,
                 solutionClientMock,
                 Mockito.mock(RedisClient.class),
@@ -228,8 +256,6 @@ public class TLS3ClientRxImplTest {
                 Mockito.mock(S3ClientRxCacheAdapter.class),
                 S3ClientOwner.TRACELINK_TWF,
                 dnpContextRxMock);
-
-
 
         Field field = BaseWorldviewClient.class.getDeclaredField("clientSchemaManager");
         field.setAccessible(true);
@@ -270,11 +296,28 @@ public class TLS3ClientRxImplTest {
         PowerMockito.doReturn(Single.just(createGetObjectResponse("IN_PROGRESS", "/test/1"))).when(clientUnderTest,
                 "getModeledObjectInternal", any(), anyString());
 
-        PowerMockito.doReturn(Single.just(false)).when(clientUnderTest, "doesObjectExistInternal",
-                any(), anyString());
 
         Schema schema = PowerMockito.mock(Schema.class);
+        PowerMockito.doReturn(Completable.complete()).when(clientUnderTest, "sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
+
+        PowerMockito.doReturn(true).when(tls3ClientRxImpl, "hasAccess",
+                anyString(),any(), anyBoolean());
+
+        JsonNode schemaNode = JsonUtils.fromString("{\"isDocument\": true}");
         when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.of(schema));
+        when(schema.getSchemaNode()).thenReturn(schemaNode);
+        PowerMockito.doReturn(Maybe.just("searchTerms")).when(tls3ClientRxImpl, "getSearchTermsFromS3" ,any(), anyString());
+        PowerMockito.doReturn(Completable.complete()).when(tls3ClientRxImpl, "sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
+        PowerMockito.doReturn(Single.just(createPutObjectResponse())).when(tls3ClientRxImpl, "indexIntoOpensearch", any(), any(), any(), any());
+        PowerMockito.doReturn(true).when(tls3ClientRxImpl, "hasAccess",
+                anyString(),any(), anyBoolean());
+        PowerMockito.doReturn(Single.just(createGetObjectResponse("FAILED", "/test/2"))).when(tls3ClientRxImpl,
+                "getModeledObjectInternal", any(), anyString());
+        PowerMockito.doReturn(elasticsearchClientRxImpl).when(tls3ClientRxImpl, "getElasticsearchClientRxImplInstance", any());
+        PowerMockito.doReturn(Completable.complete()).when(tls3ClientRxImpl, "lockEntryInMemcacheForOptimisticLocking", any(), any(), anyString(), any());
+
+        counterValue = new HashMap<>();
+        initWorldviewMetricRegistryMock(moduleContext, worldviewMetricRegistry);
         return clientUnderTest;
     }
 
@@ -283,7 +326,6 @@ public class TLS3ClientRxImplTest {
         s3ClientRx = Mockito.mock(S3ClientRx.class);
         moduleContext = Mockito.mock(ModuleContext.class);
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class);
-        //ModuleContext.fromConfig(vertxJsonObject);
         contextLogger1 = Utils.createStartUpLogger(S3ClientRxImpl.class, moduleContext);
 
         Mockito.when(s3ClientRx.upsertModeledObject(any(), anyString(), any(), any())).thenReturn(Single.just(createPutObjectResponse()));
@@ -388,7 +430,7 @@ public class TLS3ClientRxImplTest {
                 awsClientConfiguration,
                 awsS3Client,
                 Mockito.mock(S3AsyncClient.class),
-                Mockito.mock(WorldviewMetricRegistry.class),
+                worldviewMetricRegistry,
                 clientSchemaManager,
                 solutionClientMock,
                 Mockito.mock(RedisClient.class),
@@ -401,19 +443,28 @@ public class TLS3ClientRxImplTest {
                 S3ClientOwner.TRACELINK_TWF,
                 dnpContextRxMock);
         tls3ClientRxImpl = PowerMockito.spy(tls3ClientRxImpl1);
-        s3ClientRxUnderTest = createMockClient();
-        Field field = BaseWorldviewClient.class.getDeclaredField("clientSchemaManager");
-        field.setAccessible(true);
-        field.set(tls3ClientRxImpl, clientSchemaManager);
+
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", defaultOwnerId);
         metadata.put("schemaId", "user-schema.json");
         metadata.put("schemaVersion", "1");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(tls3ClientRxImpl, "getObjectMetadata", any(), anyString());
+        PowerMockito.doReturn(Single.just(metadata))
+                .when(tls3ClientRxImpl, "getObjectMetadata", any(), anyString(), any());
+        PowerMockito.when(tls3ClientRxImpl.doesObjectExistInternal(any(), anyString())).thenReturn(Single.just(true));
 
+        s3ClientRxUnderTest = createMockClient();
+        Field field = BaseWorldviewClient.class.getDeclaredField("clientSchemaManager");
+        field.setAccessible(true);
+        field.set(tls3ClientRxImpl, clientSchemaManager);
         Schema schema = PowerMockito.mock(Schema.class);
+        JsonNode schemaNode = JsonUtils.fromString("{\"isDocument\": true}");
         when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.of(schema));
+        when(schema.getSchemaNode()).thenReturn(schemaNode);
+
+        RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
+        RxJavaPlugins.setComputationSchedulerHandler(s -> Schedulers.trampoline());
     }
 
     private static PutObjectResponse createPutObjectResponse() {
@@ -436,7 +487,8 @@ public class TLS3ClientRxImplTest {
      * @throws Exception if an error occurs during the test execution.
      */
     @Test
-    public void testAUpsertWithTLS3() throws Exception {
+    public void testUpsertWithTLS3() throws Exception {
+        RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.from(Executors.newFixedThreadPool(5)));
         S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;
         String keyRelative = "keyRelative";
         JsonObject jsonObject = new JsonObject()
@@ -460,17 +512,28 @@ public class TLS3ClientRxImplTest {
 
         Schema schema = PowerMockito.mock(Schema.class);
         when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.of(schema));
-        PowerMockito.when(tls3ClientRxImpl.doesObjectExistInternal(any(), anyString())).thenReturn(Single.just(true));
-        PowerMockito.doReturn(true).when(tls3ClientRxImpl, "hasAccess", anyString(), any(), anyBoolean());
-
         PowerMockito.doReturn(Single.just(new JsonObject())).when(tls3ClientRxImpl,
                 "getModeledObjectInternal", any(), anyString());
-        PowerMockito.doReturn(elasticsearchClientRxImpl).when(tls3ClientRxImpl, "getElasticsearchClientRxImplInstance", any());
-        PowerMockito.doReturn(Completable.complete()).when(tls3ClientRxImpl, "lockEntryInMemcacheForOptimisticLocking", any(), any(), anyString(), any());
-        tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject,null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
-                .doOnSuccess(putObjectResponse -> contextLogger.info(String.valueOf(putObjectResponse)))
-                .test()
-                .assertNoErrors();
+        TestObserver<PutObjectResponse> testObserver = tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
+                .doOnSuccess(resp -> contextLogger.info("Success response: " + resp))
+                .doOnError(err -> contextLogger.error("Error occurred during upsert", err))
+                .test();  // Subscribes to the stream
+
+        // Wait until the stream finishes (if needed)
+        testObserver.awaitTerminalEvent();
+
+        // Assert no errors and capture result
+        testObserver.assertNoErrors();
+
+        // Optionally, log the result again (from testObserver)
+        if (!testObserver.values().isEmpty()) {
+            Object result = testObserver.values().get(0);
+            contextLogger.info("Captured result via test observer: " + result);
+        } else {
+            contextLogger.warn("No values emitted by the stream.");
+        }
+        PowerMockito.verifyPrivate(tls3ClientRxImpl, times(0))
+                .invoke("sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
     }
 
     /**
@@ -484,7 +547,7 @@ public class TLS3ClientRxImplTest {
      * @throws Exception if an unexpected error occurs during test execution.
      */
     @Test
-    public void testBUpsertWithTLS3KeyRelativeIsNull() throws Exception {
+    public void testUpsertWithTLS3KeyRelativeIsNull() throws Exception {
         S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;
         String keyRelative = null;
         JsonObject jsonObject = new JsonObject()
@@ -506,10 +569,19 @@ public class TLS3ClientRxImplTest {
                         )
                 );
 
-        PowerMockito.doReturn(elasticsearchClientRxImpl).when(tls3ClientRxImpl, "getElasticsearchClientRxImplInstance", any());
-        tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
-                .test()
-                .assertErrorMessage("keyRelative cannot be empty");
+
+        TestObserver<PutObjectResponse> testObserver = tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
+                .doOnSuccess(resp -> contextLogger.info("Success response: " + resp))
+                .doOnError(err -> contextLogger.error("Error occurred during upsert", err))
+                .test();  // Subscribes to the stream
+
+        // Wait until the stream finishes (if needed)
+        testObserver.awaitTerminalEvent();
+
+        // Assert no errors and capture result
+        testObserver.assertErrorMessage("keyRelative cannot be empty");
+        PowerMockito.verifyPrivate(tls3ClientRxImpl, times(0))
+                .invoke("sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
     }
 
     /**
@@ -525,7 +597,7 @@ public class TLS3ClientRxImplTest {
      * @throws Exception if any unexpected errors occur during test execution.
      */
     @Test
-    public void testCUpsertWithTLS3AccessDenied() throws Exception {
+    public void testUpsertWithTLS3AccessDenied() throws Exception {
         S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;
         String keyRelative = "keyRelative";
         JsonObject jsonObject = new JsonObject()
@@ -546,24 +618,28 @@ public class TLS3ClientRxImplTest {
                                 .put("zip", 12345)
                         )
                 );
-        PowerMockito.doReturn(Completable.complete()).when(tls3ClientRxImpl, "lockEntryInMemcacheForOptimisticLocking",
-                any(), any(), anyString(), any());
-
-        Schema schema = PowerMockito.mock(Schema.class);
-        when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.of(schema));
-        PowerMockito.when(tls3ClientRxImpl.doesObjectExistInternal(any(), anyString())).thenReturn(Single.just(true));
-        PowerMockito.doReturn(Single.just(createGetObjectResponse("IN_PROGRESS", "/test/1"))).when(tls3ClientRxImpl,
-                "getModeledObjectInternal", any(), anyString());
-        PowerMockito.doReturn(elasticsearchClientRxImpl).when(tls3ClientRxImpl, "getElasticsearchClientRxImplInstance", any());
 
         PowerMockito.doReturn(false).when(tls3ClientRxImpl, "hasAccess", anyString(), any(), anyBoolean());
-        PowerMockito.doReturn(Single.error(new AccessDeniedException("Access Denied"))).when(tls3ClientRxImpl, "wrapInMetricsSingle", any(), any());
 
-        tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
+       tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertError(e -> e instanceof AccessDeniedException &&
                         "Access Denied".equals(e.getMessage()));
+
+        TestObserver<PutObjectResponse> testObserver = tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
+                .doOnSuccess(resp -> contextLogger.info("Success response: " + resp))
+                .doOnError(err -> contextLogger.error("Error occurred during upsert", err))
+                .test();  // Subscribes to the stream
+
+        // Wait until the stream finishes (if needed)
+        testObserver.awaitTerminalEvent();
+
+        // Assert no errors and capture result
+        testObserver.assertError(e -> e instanceof AccessDeniedException &&
+                "Access Denied".equals(e.getMessage()));
+        PowerMockito.verifyPrivate(tls3ClientRxImpl, times(0))
+                .invoke("sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
     }
 
     /**
@@ -579,7 +655,7 @@ public class TLS3ClientRxImplTest {
      * @throws Exception if any unexpected error occurs during test execution.
      */
     @Test
-    public void testDUpsertWithTLS3UpdateStatusInProgressAndS3FileReferenceDifferent() throws Exception {
+    public void testUpsertWithTLS3UpdateStatusInProgressAndS3FileReferenceDifferent() throws Exception {
         S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;
         String keyRelative = "keyRelative";
         JsonObject jsonObject = new JsonObject()
@@ -605,29 +681,30 @@ public class TLS3ClientRxImplTest {
                         )
                 );
 
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("ownerId", defaultOwnerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(tls3ClientRxImpl, "getObjectMetadata", any(), anyString());
-        PowerMockito.when(tls3ClientRxImpl.doesObjectExistInternal(any(), anyString())).thenReturn(Single.just(true));
         PowerMockito.doReturn(Single.just(createGetObjectResponse("IN_PROGRESS", "/test/1"))).when(tls3ClientRxImpl,
                 "getModeledObjectInternal", any(), anyString());
-        PowerMockito.doReturn(true).when(tls3ClientRxImpl, "hasAccess",
-                anyString(),any(), anyBoolean());
 
-        Schema schema = PowerMockito.mock(Schema.class);
-        JsonNode schemaNode = JsonUtils.fromString("{\"isDocument\": true}");
-        when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.of(schema));
-        when(schema.getSchemaNode()).thenReturn(schemaNode);
+        TestObserver<PutObjectResponse> testObserver = tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
+                .doOnSuccess(resp -> contextLogger.info("Success response: " + resp))
+                .doOnError(err -> contextLogger.error("Error occurred during upsert", err))
+                .test();  // Subscribes to the stream
 
-        PowerMockito.doReturn(elasticsearchClientRxImpl).when(tls3ClientRxImpl, "getElasticsearchClientRxImplInstance", any());
-        PowerMockito.doReturn(Completable.complete()).when(tls3ClientRxImpl, "lockEntryInMemcacheForOptimisticLocking", any(), any(), anyString(), any());
-        tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
-                .doOnSuccess(putObjectResponse -> contextLogger.info(String.valueOf(putObjectResponse)))
-                .test()
-                .assertNoErrors();
+        // Wait until the stream finishes (if needed)
+        testObserver.awaitTerminalEvent();
+
+        // Assert no errors and capture result
+        testObserver.assertNoErrors();
+
+        // Optionally, log the result again (from testObserver)
+        if (!testObserver.values().isEmpty()) {
+            Object result = testObserver.values().get(0);
+            contextLogger.info("Captured result via test observer: " + result);
+        } else {
+            contextLogger.warn("No values emitted by the stream.");
+        }
+        PowerMockito.verifyPrivate(tls3ClientRxImpl, times(1))
+                .invoke("sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
+
     }
 
     /**
@@ -644,7 +721,7 @@ public class TLS3ClientRxImplTest {
      * @throws Exception if any unexpected error occurs during test execution.
      */
     @Test
-    public void testEUpsertWithTLS3UpdateWithCompletedStatusSameS3Reference() throws Exception {
+    public void testUpsertWithTLS3UpdateWithCompletedStatusSameS3Reference() throws Exception {
         S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;
         String keyRelative = "keyRelative";
         JsonObject jsonObject = new JsonObject()
@@ -671,30 +748,29 @@ public class TLS3ClientRxImplTest {
                         )
                 );
 
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("ownerId", defaultOwnerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(tls3ClientRxImpl, "getObjectMetadata", any(), anyString());
-        PowerMockito.when(tls3ClientRxImpl.doesObjectExistInternal(any(), anyString())).thenReturn(Single.just(true));
-        PowerMockito.doReturn(true).when(tls3ClientRxImpl, "hasAccess",
-                anyString(),any(), anyBoolean());
-
-        Schema schema = PowerMockito.mock(Schema.class);
-
-        JsonNode schemaNode = JsonUtils.fromString("{\"isDocument\": true}");
-        when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.of(schema));
-        PowerMockito.doReturn(Maybe.just("searchTerms")).when(tls3ClientRxImpl, "getSearchTermsFromS3" ,any(), anyString());
-        when(schema.getSchemaNode()).thenReturn(schemaNode);
         PowerMockito.doReturn(Single.just(createGetObjectResponse("COMPLETED", "/test/2"))).when(tls3ClientRxImpl,
                 "getModeledObjectInternal", any(), anyString());
-        PowerMockito.doReturn(elasticsearchClientRxImpl).when(tls3ClientRxImpl, "getElasticsearchClientRxImplInstance", any());
-        PowerMockito.doReturn(Completable.complete()).when(tls3ClientRxImpl, "lockEntryInMemcacheForOptimisticLocking", any(), any(), anyString(), any());
-        tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
-                .doOnSuccess(putObjectResponse -> contextLogger.info(String.valueOf(putObjectResponse)))
-                .test()
-                .assertNoErrors();
+
+        TestObserver<PutObjectResponse> testObserver = tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
+                .doOnSuccess(resp -> contextLogger.info("Success response: " + resp))
+                .doOnError(err -> contextLogger.error("Error occurred during upsert", err))
+                .test();  // Subscribes to the stream
+
+        // Wait until the stream finishes (if needed)
+        testObserver.awaitTerminalEvent();
+
+        // Assert no errors and capture result
+        testObserver.assertNoErrors();
+
+        // Optionally, log the result again (from testObserver)
+        if (!testObserver.values().isEmpty()) {
+            Object result = testObserver.values().get(0);
+            contextLogger.info("Captured result via test observer: " + result);
+        } else {
+            contextLogger.warn("No values emitted by the stream.");
+        }
+        PowerMockito.verifyPrivate(tls3ClientRxImpl, times(0))
+                .invoke("sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
     }
 
     /**
@@ -710,7 +786,7 @@ public class TLS3ClientRxImplTest {
      * @throws Exception if any unexpected error occurs during test execution.
      */
     @Test
-    public void testFUpsertWithTLS3UpdateWithFailedStatusSameS3Reference() throws Exception {
+    public void testUpsertWithTLS3UpdateWithFailedStatusSameS3Reference() throws Exception {
         S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;
         String keyRelative = "keyRelative";
         JsonObject jsonObject = new JsonObject()
@@ -737,31 +813,29 @@ public class TLS3ClientRxImplTest {
                         )
                 );
 
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("ownerId", defaultOwnerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(tls3ClientRxImpl, "getObjectMetadata", any(), anyString());
-        PowerMockito.when(tls3ClientRxImpl.doesObjectExistInternal(any(), anyString())).thenReturn(Single.just(true));
-        PowerMockito.doReturn(true).when(tls3ClientRxImpl, "hasAccess",
-                anyString(),any(), anyBoolean());
-
-        Schema schema = PowerMockito.mock(Schema.class);
-
-        JsonNode schemaNode = JsonUtils.fromString("{\"isDocument\": true}");
-        when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.of(schema));
-        PowerMockito.when(tls3ClientRxImpl.doesObjectExistInternal(any(), anyString())).thenReturn(Single.just(true));
-        PowerMockito.doReturn(Maybe.just("searchTerms")).when(tls3ClientRxImpl, "getSearchTermsFromS3" ,any(), anyString());
-        when(schema.getSchemaNode()).thenReturn(schemaNode);
         PowerMockito.doReturn(Single.just(createGetObjectResponse("FAILED", "test2"))).when(tls3ClientRxImpl,
                 "getModeledObjectInternal", any(), anyString());
-        PowerMockito.doReturn(elasticsearchClientRxImpl).when(tls3ClientRxImpl, "getElasticsearchClientRxImplInstance", any());
-        PowerMockito.doReturn(Completable.complete()).when(tls3ClientRxImpl, "lockEntryInMemcacheForOptimisticLocking", any(), any(), anyString(), any());
-        tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
-                .doOnSuccess(putObjectResponse -> contextLogger.info(String.valueOf(putObjectResponse)))
-                .test()
-                .assertNoErrors();
+
+        TestObserver<PutObjectResponse> testObserver = tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
+                .doOnSuccess(resp -> contextLogger.info("Success response: " + resp))
+                .doOnError(err -> contextLogger.error("Error occurred during upsert", err))
+                .test();  // Subscribes to the stream
+
+        // Wait until the stream finishes (if needed)
+        testObserver.awaitTerminalEvent();
+
+        // Assert no errors and capture result
+        testObserver.assertNoErrors();
+
+        // Optionally, log the result again (from testObserver)
+        if (!testObserver.values().isEmpty()) {
+            Object result = testObserver.values().get(0);
+            contextLogger.info("Captured result via test observer: " + result);
+        } else {
+            contextLogger.warn("No values emitted by the stream.");
+        }
+        PowerMockito.verifyPrivate(tls3ClientRxImpl, times(1))
+                .invoke("sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
     }
 
     /**
@@ -776,7 +850,7 @@ public class TLS3ClientRxImplTest {
      * @throws Exception if any unexpected error occurs during test execution.
      */
     @Test
-    public void testGUpsertWithTLS3UpdateWithCompletedStatusDifferentS3Reference() throws Exception {
+    public void testUpsertWithTLS3UpdateWithCompletedStatusDifferentS3Reference() throws Exception {
         S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;
         String keyRelative = "keyRelative";
         JsonObject jsonObject = new JsonObject()
@@ -802,30 +876,29 @@ public class TLS3ClientRxImplTest {
                                 .put("zip", 12345)
                         )
                 );
-        Schema schema = PowerMockito.mock(Schema.class);
-
-        JsonNode schemaNode = JsonUtils.fromString("{\"isDocument\": true}");
-        when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.of(schema));
-        PowerMockito.doReturn(Maybe.just("searchTerms")).when(tls3ClientRxImpl, "getSearchTermsFromS3" ,any(), anyString());
-        when(schema.getSchemaNode()).thenReturn(schemaNode);
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("ownerId", defaultOwnerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(tls3ClientRxImpl, "getObjectMetadata", any(), anyString());
-        PowerMockito.when(tls3ClientRxImpl.doesObjectExistInternal(any(), anyString())).thenReturn(Single.just(true));
         PowerMockito.doReturn(Single.just(createGetObjectResponse("COMPLETED", "/test/2"))).when(tls3ClientRxImpl,
                 "getModeledObjectInternal", any(), anyString());
-        PowerMockito.doReturn(true).when(tls3ClientRxImpl, "hasAccess",
-                anyString(),any(), anyBoolean());
 
-        PowerMockito.doReturn(elasticsearchClientRxImpl).when(tls3ClientRxImpl, "getElasticsearchClientRxImplInstance", any());
-        PowerMockito.doReturn(Completable.complete()).when(tls3ClientRxImpl, "lockEntryInMemcacheForOptimisticLocking", any(), any(), anyString(), any());
-        tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
-                .doOnSuccess(putObjectResponse -> contextLogger.info(String.valueOf(putObjectResponse)))
-                .test()
-                .assertNoErrors();
+        TestObserver<PutObjectResponse> testObserver = tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
+                .doOnSuccess(resp -> contextLogger.info("Success response: " + resp))
+                .doOnError(err -> contextLogger.error("Error occurred during upsert", err))
+                .test();  // Subscribes to the stream
+
+        // Wait until the stream finishes (if needed)
+        testObserver.awaitTerminalEvent();
+
+        // Assert no errors and capture result
+        testObserver.assertNoErrors();
+
+        // Optionally, log the result again (from testObserver)
+        if (!testObserver.values().isEmpty()) {
+            Object result = testObserver.values().get(0);
+            contextLogger.info("Captured result via test observer: " + result);
+        } else {
+            contextLogger.warn("No values emitted by the stream.");
+        }
+        PowerMockito.verifyPrivate(tls3ClientRxImpl, times(1))
+                .invoke("sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
     }
 
     /**
@@ -841,7 +914,7 @@ public class TLS3ClientRxImplTest {
      * @throws Exception if any unexpected error occurs during test execution.
      */
     @Test
-    public void testHUpsertWithTLS3UpdateWithFailedStatusDifferentS3Reference() throws Exception {
+    public void testUpsertWithTLS3UpdateWithFailedStatusDifferentS3Reference() throws Exception {
         S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;
         String keyRelative = "keyRelative";
         JsonObject jsonObject = new JsonObject()
@@ -867,35 +940,134 @@ public class TLS3ClientRxImplTest {
                                 .put("zip", 12345)
                         )
                 );
-
-        PowerMockito.doReturn(Single.just(true)).when(tls3ClientRxImpl, "doesObjectExistInternal",
-                any(), anyString());
-        PowerMockito.doReturn(true).when(tls3ClientRxImpl, "hasAccess",
-                anyString(),any(), anyBoolean());
-
-        Schema schema = PowerMockito.mock(Schema.class);
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("ownerId", defaultOwnerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(tls3ClientRxImpl, "getObjectMetadata", any(), anyString());
-        PowerMockito.when(tls3ClientRxImpl.doesObjectExistInternal(any(), anyString())).thenReturn(Single.just(true));
-
-        JsonNode schemaNode = JsonUtils.fromString("{\"isDocument\": true}");
-        when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.of(schema));
-        PowerMockito.doReturn(Maybe.just("searchTerms")).when(tls3ClientRxImpl, "getSearchTermsFromS3" ,any(), anyString());
-        when(schema.getSchemaNode()).thenReturn(schemaNode);
-        PowerMockito.when(tls3ClientRxImpl.doesObjectExistInternal(any(), anyString())).thenReturn(Single.just(true));
-        PowerMockito.doReturn(true).when(tls3ClientRxImpl, "hasAccess",
-                anyString(),any(), anyBoolean());
         PowerMockito.doReturn(Single.just(createGetObjectResponse("FAILED", "/test/2"))).when(tls3ClientRxImpl,
                 "getModeledObjectInternal", any(), anyString());
-        PowerMockito.doReturn(elasticsearchClientRxImpl).when(tls3ClientRxImpl, "getElasticsearchClientRxImplInstance", any());
-        PowerMockito.doReturn(Completable.complete()).when(tls3ClientRxImpl, "lockEntryInMemcacheForOptimisticLocking", any(), any(), anyString(), any());
-        tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
-                .doOnSuccess(putObjectResponse -> contextLogger.info(String.valueOf(putObjectResponse)))
-                .test()
-                .assertNoErrors();
+
+        TestObserver<PutObjectResponse> testObserver =tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
+                .doOnSuccess(resp -> contextLogger.info("Success response: " + resp))
+                .doOnError(err -> contextLogger.error("Error occurred during upsert", err))
+                .test();  // Subscribes to the stream
+
+        // Wait until the stream finishes (if needed)
+        testObserver.awaitTerminalEvent();
+
+        // Assert no errors and capture result
+        testObserver.assertNoErrors();
+
+        // Optionally, log the result again (from testObserver)
+        if (!testObserver.values().isEmpty()) {
+            Object result = testObserver.values().get(0);
+            contextLogger.info("Captured result via test observer: " + result);
+        } else {
+            contextLogger.warn("No values emitted by the stream.");
+        }
+        PowerMockito.verifyPrivate(tls3ClientRxImpl, times(1))
+                .invoke("sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
+    }
+
+    public static void initWorldviewMetricRegistryMock(ModuleContext moduleContext, WorldviewMetricRegistry worldviewMetricRegistry) throws WvClientException {
+        TestUtils.setupMicrometerMetrics();
+
+        counters = new HashMap<>();
+        timers = new HashMap<>();
+        counterValue = new HashMap<>();
+        timerValue = new HashMap<>();
+        errorTagCounters = new HashMap<>();
+
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+//        worldviewMetricRegistryMock = PowerMockito.spy(new WorldviewMetricRegistry(WorldviewClientTestBase.class, moduleContext));
+
+        // mock counters
+        PowerMockito.doAnswer(inv -> {
+            WorldviewMetricsEnum metricsEnum = inv.getArgument(0);
+            String metricName = metricsEnum + "_COUNTER";
+            return counters.computeIfAbsent(metricName, key -> mockCounter(metricRegistry, metricName));
+        }).when(worldviewMetricRegistry).getCounter(any(WorldviewMetricsEnum.class));
+
+        PowerMockito.doAnswer(inv -> {
+            WorldviewMetricsEnum metricsEnum = inv.getArgument(0);
+            String metricName = metricsEnum + "_SUCCESS_COUNTER";
+            return counters.computeIfAbsent(metricName, key -> mockCounter(metricRegistry, metricName));
+        }).when(worldviewMetricRegistry).getSuccessCounter(any(WorldviewMetricsEnum.class));
+
+        PowerMockito.doAnswer(inv -> {
+            WorldviewMetricsEnum metricsEnum = inv.getArgument(0);
+            String metricName = metricsEnum + "_FAIL_COUNTER";
+            return counters.computeIfAbsent(metricName, key -> mockCounter(metricRegistry, metricName));
+        }).when(worldviewMetricRegistry).getFailureCounter(any(WorldviewMetricsEnum.class));
+
+        PowerMockito.doAnswer(inv -> {
+            WorldviewMetricsEnum metricsEnum = inv.getArgument(0);
+            Throwable ex = inv.getArgument(1);
+            String metricName = metricsEnum + "_FAIL_COUNTER";
+            String errorTagKey = ex.getClass().getSimpleName() + ErrorHandlingUtils.getErrorCode(ex);
+            errorTagCounters.put(errorTagKey, errorTagCounters.getOrDefault(errorTagKey, 0L) + 1);
+            return counters.computeIfAbsent(metricName, key -> mockCounter(metricRegistry, metricName));
+        }).when(worldviewMetricRegistry).getFailureCounter(any(WorldviewMetricsEnum.class), any(Throwable.class));
+
+        // mock timers
+        PowerMockito.doAnswer(inv -> {
+            WorldviewMetricsEnum metricsEnum = inv.getArgument(0);
+            String metricName = metricsEnum + "_TIMER";
+            return timers.computeIfAbsent(metricName, key -> mockTimer(metricRegistry, metricName));
+        }).when(worldviewMetricRegistry).getTimer(any(WorldviewMetricsEnum.class));
+
+        PowerMockito.doAnswer(inv -> {
+            WorldviewMetricsEnum metricsEnum = inv.getArgument(0);
+            String metricName = metricsEnum + "_SUCCESS_TIMER";
+            return timers.computeIfAbsent(metricName, key -> mockTimer(metricRegistry, metricName));
+        }).when(worldviewMetricRegistry).getSuccessTimer(any(WorldviewMetricsEnum.class));
+
+        PowerMockito.doAnswer(inv -> {
+            WorldviewMetricsEnum metricsEnum = inv.getArgument(0);
+            String metricName = metricsEnum + "_FAIL_TIMER";
+            return timers.computeIfAbsent(metricName, key -> mockTimer(metricRegistry, metricName));
+        }).when(worldviewMetricRegistry).getFailureTimer(any(WorldviewMetricsEnum.class));
+
+        PowerMockito.doAnswer(inv -> {
+            WorldviewMetricsEnum metricsEnum = inv.getArgument(0);
+            String metricName = metricsEnum + "_FAIL_TIMER";
+            return timers.computeIfAbsent(metricName, key -> mockTimer(metricRegistry, metricName));
+        }).when(worldviewMetricRegistry).getFailureTimer(any(WorldviewMetricsEnum.class), any(Throwable.class));
+    }
+
+    public static Timer mockTimer(DefaultMetricRegistry metricRegistry, String metricName) {
+        Timer timer = PowerMockito.mock(Timer.class);
+
+        PowerMockito.doAnswer(inv1 -> {
+            long duration = inv1.getArgument(0);
+            return timerValue.compute(metricName, (key1, value) -> {
+                if (value == null) {
+                    value = 0L;
+                }
+                return value + duration;
+            });
+        }).when(timer).record(anyLong(), any(TimeUnit.class));
+
+        PowerMockito.doAnswer(inv1 -> timerValue.getOrDefault(metricName, 0L)).when(timer).count();
+
+        // Optional but recommended to avoid UnfinishedStubbingException on inspection
+        PowerMockito.doReturn("MockedTimer[" + metricName + "]").when(timer).toString();
+
+        return timer;
+    }
+
+
+    public static Counter mockCounter(DefaultMetricRegistry metricRegistry, String metricName) {
+        Counter counter = PowerMockito.spy(metricRegistry.counter(TLS3ClientRxImplTest.class, metricName));
+        PowerMockito.doAnswer(inv1 -> {
+            double val = inv1.getArgument(0);
+            return counterValue.compute(metricName, (key1, value) -> {
+                if (value == null) {
+                    value = 0D;
+                }
+                return value + val;
+            });
+        }).when(counter).increment(anyDouble());
+        PowerMockito.doAnswer(inv1 -> {
+            double val = counterValue.getOrDefault(metricName, 0.0);
+            return val;
+        }).when(counter).count();
+        return counter;
     }
 }

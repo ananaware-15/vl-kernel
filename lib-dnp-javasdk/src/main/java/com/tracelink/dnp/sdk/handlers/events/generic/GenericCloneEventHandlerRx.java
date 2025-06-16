@@ -210,6 +210,9 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
             if (cloneAction == null || StringUtils.equals(cloneAction, "DO_NOT_CLONE")) {
                 return;
             }
+
+            // TODO user_clonable off at runtime but nested fields are passed user_input
+
             var localClonedObject = Try.ofNullable(clonedObject.getJsonObject(fieldName))
                     .orElse(new JsonObject());
 
@@ -267,12 +270,15 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                         .map(collectionField -> collectionField.getTlFieldType().getFtProperties().getCloneAction())
                         .orElse("DO_NOT_CLONE");
                 Object currentSourceObj = parentSourceObj.getValue(fieldName);
-                cloneCollection(context, cloneAction, fieldSchema, fieldsToClone, (JsonArray) currentSourceObj)
+                cloneCollection(context, fieldName, cloneAction, fieldSchema, fieldsToClone, (JsonArray) currentSourceObj)
                         .ifPresent(collection -> targetCloneObject.put(fieldName, collection));
                 break;
             default:
+                var localFieldsToClone = fieldsToClone.containsKey(fieldName)
+                        ? new JsonObject().put(fieldName, fieldsToClone.getValue(fieldName))
+                        : new JsonObject();
                 cloneFieldForAction(context, fieldName, cloneAction, fieldSchema,
-                        fieldType, parentSourceObj, fieldsToClone, targetCloneObject);
+                        fieldType, parentSourceObj, localFieldsToClone, targetCloneObject);
                 break;
         }
         context.log().debug("Success in processing field: {}, type: {}", fieldName, fieldType);
@@ -325,19 +331,17 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
             return Optional.empty();
         }
 
-        if (StringUtils.equals(cloneAction, "USER_CLONABLE") && localFieldsToClone.isEmpty()) {
+        var groupClonableFields = Optional.ofNullable(localFieldsToClone)
+                .map(input -> input.getValue(groupName));
+        if (StringUtils.equals(cloneAction, "USER_CLONABLE") && groupClonableFields.isEmpty()) {
             return Optional.empty();
         }
         var targetGroup = new JsonObject();
         var fieldsMap = rftExtField.getFields();
+
         fieldsMap.forEach((fieldName, field) -> {
-            JsonObject fieldsToClone = Optional.ofNullable(localFieldsToClone)
-                    .map(input -> {
-                        var inputVal = input.getValue(groupName);
-                        return inputVal instanceof JsonObject
-                                ? input.getJsonObject(groupName)
-                                : input;
-                    })
+            JsonObject fieldsToClone = groupClonableFields
+                    .map(clonableFields -> getLocalFieldsToClone(context, fieldName, clonableFields))
                     .orElse(new JsonObject());
 
             var value = Try.ofNullable(((JsonObject) localSourceObj).getJsonObject(groupName))
@@ -350,8 +354,21 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                 : Optional.of(targetGroup);
     }
 
+    private static JsonObject getLocalFieldsToClone(DnpContextRx context, String fieldName, Object clonableFields) {
+        context.log().info("local clonables for " + fieldName + "  " + clonableFields);
+        if (fieldName.equals("status")) {
+            context.log().info("nothing");
+        }
+        if (clonableFields instanceof JsonObject &&
+                ((JsonObject) clonableFields).containsKey(fieldName)) {
+            Object fieldValue = ((JsonObject) clonableFields).getValue(fieldName);
+            return new JsonObject().put(fieldName, fieldValue);
+        }
+        return new JsonObject();
+    }
+
     private Optional<JsonArray> cloneCollection(
-            DnpContextRx context, String cloneAction,
+            DnpContextRx context, String fieldName, String cloneAction,
             RFTExtField rftExtField, JsonObject fieldsToClone, JsonArray localSourceObj) {
 
         if (StringUtils.equals(cloneAction, "DO_NOT_CLONE")) {
@@ -365,6 +382,12 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         if (collectionSchema.isEmpty()) {
             return Optional.of(new JsonArray());
         }
+
+        var groupClonableFields = Optional.ofNullable(fieldsToClone)
+                .map(input -> input.getValue(fieldName));
+        if (StringUtils.equals(cloneAction, "USER_CLONABLE") && groupClonableFields.isEmpty()) {
+            return Optional.empty();
+        }
         var collection = collectionSchema.get();
         if (StringUtils.equals(collection.getTlFieldType().getFieldType(), "rftGroup")) {
             List<Map<String, Object>> listOfSourceObjCollection = localSourceObj.getList();
@@ -375,10 +398,13 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                 collection.getFields()
                         .forEach((itemName, itemField) -> {
                             var parentObjectForLocal = new JsonObject();
+                            var localFieldsToClone = groupClonableFields
+                                    .map(clonableFields -> getLocalFieldsToClone(context, itemName, clonableFields))
+                                    .orElse(new JsonObject());
                             sourceObjectItem
                                     .forEach((key, value) -> parentObjectForLocal.put(key, value));
                             cloneForFieldType(context,
-                                    parentObjectForLocal, itemName, itemField, fieldsToClone, targetJsonObject);
+                                    parentObjectForLocal, itemName, itemField, localFieldsToClone, targetJsonObject);
                         });
                 targetCollection.add(targetJsonObject);
             }

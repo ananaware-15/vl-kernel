@@ -1,179 +1,210 @@
 {
-  "id": "EMP12345",
-  "subType": "Regular",
-  "createdByUserId": "USER001",
-  "createdByUserIdentifier": "USER001",
-  "creationDateTime": "2023-06-01T09:00:00Z",
-  "lastUpdatedByUserId": "USER002",
-  "lastUpdatedByUserIdentifier": "USER002",
-  "lastUpdatedDateTime": "2023-06-15T14:30:00Z",
-  "currentBaseState": "Active",
-  "currentSubState": "Regular",
-  "data": {
-    "employeeDetails": {
-      "employeeId": "12345",
-      "status": "Active",
-      "joiningDate": "2020-01-10",
-      "terminationDate": null,
-      "employeeType": "Full-Time",
-      "jobCode": "ENG-L3-001",
-      "workAuthorization": "US Citizen",
-      "probationEndDate": "2020-07-10",
-      "createdAt": "2020-01-10T09:00:00Z",
-      "updatedAt": "2023-11-01T12:00:00Z",
-      "personalInfo": {
-        "basicDetails": {
-          "firstName": "John",
-          "lastName": "Doe",
-          "gender": "Male",
-          "dateOfBirth": "1985-06-15"
-        },
-        "contactInfo": {
-          "email": "john.doe@example.com",
-          "phone": "+1-555-123-4567",
-          "address": {
-            "permanentAddress": {
-              "line1": "123 Innovation Way",
-              "city": "Boston",
-              "state": "MA",
-              "country": "USA"
-            },
-            "currentAddress": {
-              "line1": "456 Downtown Ave",
-              "city": "Cambridge",
-              "state": "MA",
-              "country": "USA"
-            }
-          }
-        },
-        "emergency_contacts": {
-          "name": "Alice Doe",
-          "relationship": "Spouse",
-          "contact": {
-            "phone": "+1-555-987-6543",
-            "email": "alice.doe@example.com",
+    "data": {
+      "employeeDetails": {
+        "personalInfo": {
+          "basicDetails": {
+            "firstName": "John",
+            "lastName": "Doe",
+            "gender": "Male",
+            "dateOfBirth": 643219200000
+          },
+          "contactInfo": {
+            "phone": 10,
+            "email": "john.doe@example.com",
             "address": {
-              "line1": "456 Family St",
-              "city": "Boston",
-              "state": "MA",
-              "country": "USA"
-            }
-          }
-        }
-      },
-      "employment": {
-        "currentPosition": {
-          "title": "Senior Software Engineer",
-          "level": "L3",
-          "type": "Full-Time",
-          "workMode": "Hybrid",
-          "department": {
-            "name": "Engineering",
-            "costCenter": "ENG-101",
-            "location": {
-              "officeName": "Boston HQ",
-              "address": {
-                "line1": "789 Corporate Blvd",
-                "city": "Boston",
-                "state": "MA",
-                "country": "USA"
+              "permanentAddress": {
+                "country": "United States",
+                "city": "Wilmington",
+                "state": "Massachusetts",
+                "line1": "123 Main Street"
+              },
+              "currentAddress": {
+                "country": "United States",
+                "city": "Wilmington",
+                "state": "Massachusetts",
+                "line1": "456 Elm Street"
               }
             }
           },
-          "manager": {
-            "employeeId": "E10001",
-            "name": "Jane Smith",
-            "title": "Engineering Manager",
-            "email": "jane.smith@example.com"
+          "emergencyContacts": [
+            {
+              "name": "Jane Doe",
+              "relationship": "Spouse",
+              "contact": {
+                "phone": 11,
+                "email": "jane.doe@example.com",
+                "address": {
+                  "permanentAddress": {
+                    "country": "United States",
+                    "city": "Wilmington",
+                    "state": "Massachusetts",
+                    "line1": "789 Oak Avenue"
+                  },
+                  "currentAddress": {
+                    "country": "United States",
+                    "city": "Wilmington",
+                    "state": "Massachusetts",
+                    "line1": "789 Oak Avenue"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "employeeId": 5,
+        "jobCode": "DEV01",
+        "joiningDate": 1641772800000,
+        "employment": {
+          "employmentHistory": [
+            {
+              "position": {
+                "title": "Software Engineer",
+                "reasonForChange": "Promotion",
+                "duration": {
+                  "startDate": 1641772800000,
+                  "epochEndDate": 1703980800000
+                },
+                "department": {
+                  "costCenter": 3,
+                  "name": "Engineering",
+                  "location": {
+                    "officeName": "HQ",
+                    "address": {
+                      "country": "United States",
+                      "city": "Wilmington",
+                      "state": "Massachusetts",
+                      "line1": "500 Tech Park"
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "currentPosition": {
+            "title": "Senior Software Engineer",
+            "type": "Full-Time",
+            "workMode": "Hybrid",
+            "level": "L3",
+            "manager": {
+              "name": "Alice Smith",
+              "employeeId": 21,
+              "title": "Engineering Manager",
+              "email": "alice.smith@example.com"
+            },
+            "department": {
+              "costCenter": 2,
+              "name": "Platform Engineering",
+              "location": {
+                "officeName": "HQ",
+                "address": {
+                  "country": "United States",
+                  "city": "Wilmington",
+                  "state": "Massachusetts",
+                  "line1": "600 Innovation Drive"
+                }
+              }
+            }
           }
         },
-        "employmentHistory": [
+        "workAuthorization": "US Citizen",
+        "createdAt": 1640995200000,
+        "updatedAt": 1717584000000,
+        "kernelterminationDate": null,
+        "probationEndDate": 1649548800000,
+        "employeeType": "Permanent",
+        "status": "Success",
+        "security": {
+          "login": {
+            "userName": "jdoe",
+            "isActive": true,
+            "mfaEnabled": true,
+            "lastLogin": 1717231500000
+          }
+        },
+        "compensation": {
+          "current": {
+            "baseSalary": 95000,
+            "bonus": 5000,
+            "hikePercent": 5,
+            "currency": "USD",
+            "effectiveDate": 1704067200000
+          },
+          "history": [
+            {
+              "salaryDetails": {
+                "base": 90000,
+                "bonus": 4000,
+                "effectiveDate": 1672531200000
+              }
+            }
+          ]
+        },
+        "performanceAndGoals": [
           {
-            "position": {
-              "title": "Software Engineer",
-              "department": {
-                "name": "Engineering",
-                "location": {
-                  "officeName": "Boston HQ"
+            "review": {
+              "period": "2023",
+              "comments": "Exceeded expectations",
+              "reviewDate": 1702598400000,
+              "rating": 4,
+              "reviewer": {
+                "name": "Alice Smith",
+                "employeeId": 10
+              },
+              "goals": [
+                {
+                  "goal": "Improve system performance by 20%",
+                  "score": 9,
+                  "status": "Success"
                 }
-              },
-              "duration": {
-                "startDate": "2020-01-10",
-                "end_date": "2022-12-31"
-              },
-              "reasonForChange": "Promotion"
+              ]
             }
           }
         ],
-        "compensation": {
-          "current": {
-            "baseSalary": 120000,
-            "bonus": 10000,
-            "currency": "USD",
-            "hikePercent": "15",
-            "effective_date": "2023-01-01"
-          },
-          "history": {
-            "salary": {
-              "base": 105000,
-              "bonus": 5000,
-              "effectiveDate": "2022-01-01"
-            }
-          }
-        },
         "benefitsAndLeaves": {
-          "benefits": {
-            "type": "Health Insurance",
-            "provider": "Blue Cross",
-            "coverage": {
-              "employee": true,
-              "spouse": true,
-              "children": true
+          "benefits": [
+            {
+              "type": "Health Insurance",
+              "provider": "Blue Cross",
+              "coverage": {
+                "employee": true,
+                "spouse": false,
+                "children": true
+              }
             }
-          },
+          ],
           "leaves": {
             "balance": {
-              "vacation": 12,
-              "sick": 5,
-              "personal": 3
+              "vacation": 10,
+              "personal": 5,
+              "sick": 2
             },
-            "records": {
-              "leaveType": "Vacation",
-              "period": {
-                "startDate": "2023-07-01",
-                "endDate": "2023-07-10"
-              },
-              "status": "Approved",
-              "reason": "Family vacation"
-            }
+            "records": [
+              {
+                "leaveType": "Vacation",
+                "reason": "Family trip",
+                "status": "Success",
+                "period": {
+                  "startDate": 1714521600000,
+                  "epochEndDate": 1714867200000
+                }
+              }
+            ]
           }
         },
-        "performanceAndGoals": {
-          "review": {
-            "period": "2023-H1",
-            "review_date": "2023-06-30",
-            "reviewer": {
-              "employeeId": "E10001",
-              "name": "Jane Smith"
-            },
-            "rating": 5,
-            "goals": {
-              "goal": "Migrate to microservices",
-              "status": "Completed",
-              "score": 5
-            },
-            "comments": "Outstanding performance and leadership."
-          }
-        },
-        "security": {
-          "login": {
-            "username": "johndoe",
-            "lastLogin": "2023-10-15T08:30:00Z",
-            "mfaEnabled": true,
-            "isActive": true
-          }
-        }
+        "jobCV": null
       }
-    }
+    },
+    "id": "9976c00e-a099-4cab-a97d-42ea3a5c231f",
+    "objectType": "module-demo-kerneltest:tlqeKernelEmployeeProfileBPO",
+    "schemaId": "module-demo-kerneltest:tlqeKernelEmployeeProfileBPO",
+    "schemaVersion": 1,
+    "ownerId": "00000000-0000-0000-0000-000000000000",
+    "dataVersion": 1,
+    "lastUpdatedDateTime": 1749992464526,
+    "lastUpdatedByUserId": "de730b10-47dd-11ee-8ebd-0242ac110026",
+    "contextualOwnerId": "00000000-0000-0000-0000-000000000000",
+    "createdByUserId": "de730b10-47dd-11ee-8ebd-0242ac110026",
+    "creationDateTime": 1749992464526,
+    "dataSource": "dataCache",
+    "isFresh": true
   }
-}

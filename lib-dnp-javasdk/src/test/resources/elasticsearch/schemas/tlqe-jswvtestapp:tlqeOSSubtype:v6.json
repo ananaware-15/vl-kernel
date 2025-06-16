@@ -39,6 +39,9 @@
             "$ref" : "#/definitions/tlqeESSubject"
           }
         },
+        "documentDetails": {
+          "$ref" : "#/definitions/documentDetails"
+        },
         "tlqeESEmail" : {
           "es_type" : "text"
         },
@@ -77,6 +80,14 @@
         },
         "tlqeESZipCode" : {
           "es_type" : "integer"
+        }
+      }
+    },
+    "documentDetails" : {
+      "es_type" : "object",
+      "properties" : {
+        "document" : {
+          "es_type" : "text"
         }
       }
     },

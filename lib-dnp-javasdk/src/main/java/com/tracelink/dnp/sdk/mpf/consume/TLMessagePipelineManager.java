@@ -235,11 +235,12 @@ public class TLMessagePipelineManager {
         Optional<TLMessagePipeline> pipeline = messagePipelines.values().stream().findFirst();
         if (MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled() && pipeline.isPresent()) {
             pollSqsAndResume(pipeline.get())
-                    .doFinally(() -> vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs()))
+                    .doFinally(() -> sqsPollTimerId =
+                            vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs()))
                     .subscribeOn(Schedulers.io())
                     .subscribe();
         } else {
-            vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
+            sqsPollTimerId = vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
         }
     }
 
@@ -435,7 +436,7 @@ public class TLMessagePipelineManager {
                         return Completable.complete();
                     }
                 })
-                .doFinally(() -> vertx.setTimer(CONFIG_CHECK_INTERVAL_MS, timerId ->
+                .doFinally(() -> configCheckTimerId = vertx.setTimer(CONFIG_CHECK_INTERVAL_MS, timerId ->
                         checkAndConfigChange(appName)
                                 .doOnError(err -> contextLogger.error("Failed to check and apply "
                                         + "pipeline config for " + appName, err))

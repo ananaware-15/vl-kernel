@@ -67,6 +67,8 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.net.URL;
 import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -123,6 +125,7 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
     private static final String STATIC_BUCKET_NAME = "devkubvir-devtest03-dnp-static";
     private static final String TRANSFER_BUCKET_NAME = "devkubvir-devtest03-dnp-transfer";
     private int maxMessageProcessingTimeInMIns = 60;
+    private ArgumentCaptor<GetObjectPresignRequest> getPresignCaptor;
 
     @BeforeClass
     public static void before() throws Exception {
@@ -171,6 +174,7 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         init();
 
         copyObjectCaptor = ArgumentCaptor.forClass(CopyObjectRequest.class);
+        getPresignCaptor = ArgumentCaptor.forClass(GetObjectPresignRequest.class);
 
         ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV6.class;
@@ -466,7 +470,23 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        verify(s3Presigner, times(1)).presignGetObject(any(GetObjectPresignRequest.class));
+        verify(s3Presigner, times(1)).presignGetObject(getPresignCaptor.capture());
+        assertEquals(Duration.of(maxMessageProcessingTimeInMIns, ChronoUnit.MINUTES), getPresignCaptor.getValue().signatureDuration());
+    }
+
+    @Test
+    public void testGeneratePresignedUrlNoExpiryProvided() {
+        when(s3Presigner.presignGetObject(any(GetObjectPresignRequest.class))).thenReturn(presignedGetObjectRequest);
+
+        mpfs3Client = spy(new MPFS3Client(logger, moduleContext, null));
+
+        mpfs3Client.generatePresignedUrl(MPF_S3_URI, logger)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(s3Presigner, times(1)).presignGetObject(getPresignCaptor.capture());
+        assertEquals(Duration.of(1, ChronoUnit.MINUTES), getPresignCaptor.getValue().signatureDuration());
     }
 
     @Test
@@ -491,7 +511,8 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        verify(s3Presigner, times(1)).presignGetObject(any(GetObjectPresignRequest.class));
+        verify(s3Presigner, times(1)).presignGetObject(getPresignCaptor.capture());
+        assertEquals(Duration.of(1, ChronoUnit.MINUTES), getPresignCaptor.getValue().signatureDuration());
     }
 
     @Test

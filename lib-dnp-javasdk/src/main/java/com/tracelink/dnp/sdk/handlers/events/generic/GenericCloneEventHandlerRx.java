@@ -270,7 +270,8 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                         .map(collectionField -> collectionField.getTlFieldType().getFtProperties().getCloneAction())
                         .orElse("DO_NOT_CLONE");
                 Object currentSourceObj = parentSourceObj.getValue(fieldName);
-                cloneCollection(context, fieldName, cloneAction, fieldSchema, fieldsToClone, (JsonArray) currentSourceObj)
+                cloneCollection(context,
+                        fieldName, cloneAction, fieldSchema, fieldsToClone, (JsonArray) currentSourceObj)
                         .ifPresent(collection -> targetCloneObject.put(fieldName, collection));
                 break;
             default:
@@ -359,8 +360,8 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         if (fieldName.equals("status")) {
             context.log().info("nothing");
         }
-        if (clonableFields instanceof JsonObject &&
-                ((JsonObject) clonableFields).containsKey(fieldName)) {
+        if (clonableFields instanceof JsonObject
+                && ((JsonObject) clonableFields).containsKey(fieldName)) {
             Object fieldValue = ((JsonObject) clonableFields).getValue(fieldName);
             return new JsonObject().put(fieldName, fieldValue);
         }

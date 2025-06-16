@@ -50,6 +50,7 @@ public class ModuleCircuitBreakerRegistry extends BaseCircuitBreakerRegistry imp
      */
     public void close() {
         KernelConfigMonitor.unregister(kernelConfigRegistrationId);
+        super.close();
     }
 
     /**

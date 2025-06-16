@@ -103,7 +103,6 @@ public class TLCircuitBreaker implements Closeable {
      * Close the circuit breaker.
      */
     public void close() {
-        circuitBreaker.reset();
         Optional.ofNullable(circuitBreakerMetrics)
                 .ifPresent(TLCircuitBreakerMetrics::close);
         closeCallback.accept(this);

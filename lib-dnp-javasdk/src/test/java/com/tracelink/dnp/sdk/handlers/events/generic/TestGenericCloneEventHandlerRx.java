@@ -6,11 +6,12 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.sdk.models.rot.RFTExtField;
 import com.tracelink.dnp.sdk.models.rot.ROTSchema;
 import com.tracelink.dnp.sdk.models.rot.ROTSchemaWrapper;
-import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.dnp.utils.exceptions.DecodeException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
@@ -37,6 +38,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.List;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.handlers.events.generic.GenericCloneEventHandlerRx.extractSchemaString;
 import static org.apache.commons.lang.StringUtils.EMPTY;
@@ -81,7 +83,7 @@ public class TestGenericCloneEventHandlerRx {
 
     private static List<Pair<String, String>> schemaAndSourceObjects = List.of(
             //Pair.of("rotschema/rotSchema_ext_rotTLDBSubTypeTest.json", "rotschema/sourceObject_ext_rotTLDBSubTypeTest.json"),
-            //Pair.of("rotschema/rotSchemaPageManager.json", "rotschema/sourceObjectPageManager.json")
+            // Pair.of("rotschema/rotSchemaPageManager.json", "rotschema/sourceObjectPageManager.json")
             Pair.of("rotschema/kernel_rot_schema.json","rotschema/kernel_rot_source_object.json")
     );
 
@@ -113,6 +115,53 @@ public class TestGenericCloneEventHandlerRx {
     }
 
     @Test
+    public void testCloneObjectWithUserClonableGroup() {
+        DnpContextRx mockContext = mock(DnpContextRx.class);
+        when(mockContext.log()).thenReturn(spy(UnitTestUtils.createUnitTestLogger(getClass())));
+
+        String schemaJson = "{\"schema\":\"{\\\"id\\\":\\\"test:rot-userClonableGroup\\\",\\\"fields\\\":{\\\"data\\\":{\\\"userClonableGroup\\\":{\\\"tl_fieldType\\\":{\\\"fieldType\\\":\\\"rftGroup\\\",\\\"ftProperties\\\":{\\\"cloneAction\\\":\\\"USER_CLONABLE\\\"}},\\\"field1\\\":{\\\"tl_fieldType\\\":{\\\"fieldType\\\":\\\"rftText\\\",\\\"ftProperties\\\":{\\\"cloneAction\\\":\\\"USER_INPUT\\\"}}},\\\"field2\\\":{\\\"tl_fieldType\\\":{\\\"fieldType\\\":\\\"rftText\\\",\\\"ftProperties\\\":{\\\"cloneAction\\\":\\\"USER_CLONABLE\\\"}}},\\\"field3\\\":{\\\"tl_fieldType\\\":{\\\"fieldType\\\":\\\"rftText\\\",\\\"ftProperties\\\":{\\\"cloneAction\\\":\\\"DO_NOT_CLONE\\\"}}}}}}}\"}";
+
+        JsonObject sourceObject = new JsonObject()
+            .put("data", new JsonObject()
+                .put("userClonableGroup", new JsonObject()
+                    .put("field1", "value1")
+                    .put("field2", "value2")
+                    .put("field3", "value3")
+                )
+            );
+
+        var schemaStringMap = extractSchemaString(contextLogger, Map.of("xyz", schemaJson));
+        var rotSchema = Json.decodeValueRelaxed(schemaStringMap.get("xyz"), ROTSchema.class).get();
+        JsonObject fieldInput = new JsonObject()
+            .put("userClonableGroup", new JsonObject()
+                .put("field1", "newValue1")
+                .put("field3", "newValue3")
+            );
+
+        JsonObject fieldsToClone = new JsonObject()
+            .put("userClonableGroup", new JsonObject()
+                .put("field2", "")
+            );
+
+        GenericCloneEventHandlerRx.AdditionalInput additionalInput =
+            new GenericCloneEventHandlerRx.AdditionalInput(fieldInput, fieldsToClone);
+
+        GenericCloneEventHandlerRx handler = new GenericCloneEventHandlerRx("test:foo:v1");
+        Try<GenericTLObject> result = handler.cloneObject(mockContext, sourceObject, rotSchema, additionalInput);
+
+        assertTrue(result.isSuccess());
+        GenericTLObject clonedObject = result.get();
+        JsonObject clonedJson = JsonObject.mapFrom(clonedObject).get();
+
+        JsonObject clonedGroup = clonedJson.getJsonObject("userClonableGroup");
+        assertNotNull(clonedGroup, "userClonableGroup should be present in cloned object");
+        assertEquals("newValue1", clonedGroup.getString("field1"), "field1 should have the new value from user input");
+        assertEquals("value2", clonedGroup.getString("field2"), "field2 should be cloned as it's in fieldsToClone");
+        assertNull(clonedGroup.getString("field3"), "field3 should be null as its DO_NOT_CLONE");
+    }
+
+
+    @Test
     public void testProcessEventWithNestedStructures() {
         schemaAndSourceObjects
                 .forEach(schemaAndSourceObject -> {
@@ -130,7 +179,8 @@ public class TestGenericCloneEventHandlerRx {
                             .thenReturn(Single.just(sourceObjectJson));
                     when(wvClientRx.create(anyString(), anyString())).thenReturn(Single.just("newId"));
                     event.put("additionalProperties", Map.of("additionalInput",
-                            "{\"fieldInput\":{\"data.employeeDetails.jobCode\":\"QA01\",\"data.employeeDetails.probationEndDate\":1749804587,\"data.employeeDetails.personalInfo.contactInfo.email\":\"Test@Test.com\",\"data.employeeDetails.personalInfo.contactInfo.address.permanentAddress.country\":\"\",\"data.employeeDetails.personalInfo.contactInfo.address.currentAddress.country\":\"United States\",\"data.employeeDetails.personalInfo.emergencyContacts.name\":\"\",\"data.employeeDetails.personalInfo.emergencyContacts.contact.email\":\"sachin@Test.com\",\"data.employeeDetails.personalInfo.emergencyContacts.contact.address.permanentAddress.line1\":\"100 ParkAvenue Street\",\"data.employeeDetails.employment.currentPosition.level\":\"L4\",\"data.employeeDetails.employment.currentPosition.type\":\"Part-Time\",\"data.employeeDetails.employment.currentPosition.workMode\":\"In-Office\",\"data.employeeDetails.employment.currentPosition.department.location.address.line1\":\"100 Avenue Street\",\"data.employeeDetails.employment.employmentHistory.position.title\":\"SEIII\",\"data.employeeDetails.employment.employmentHistory.position.department.location.officeName\":\"Newyork HQ\",\"data.employeeDetails.compensation.history.salaryDetails.effectiveDate\":\"1749804587\",\"data.employeeDetails.benefitsAndLeaves.benefits.coverage.children\":\"false\",\"data.employeeDetails.benefitsAndLeaves.leaves.balance.personal\":4,\"data.employeeDetails.benefitsAndLeaves.leaves.records.reason\":\"Sickleave\",\"data.employeeDetails.performanceAndGoals.review.reviewDate\":\"1749804587\"},\"fieldsToClone\":[\"data.employeeDetails.joiningDate\",\"data.employeeDetails.workAuthorization\",\"data.employeeDetails.personalInfo.contactInfo\",\"data.employeeDetails.personalInfo.emergencyContacts\",\"data.employeeDetails.employment.currentPosition\",\"data.employeeDetails.employment.currentPosition.department.name\",\"data.employeeDetails.employment.currentPosition.department.location\",\"data.employeeDetails.employment.employmentHistory.position.duration\",\"data.employeeDetails.benefitsAndLeaves.benefits.type\",\"data.employeeDetails.benefitsAndLeaves.leaves.balance\",\"data.employeeDetails.benefitsAndLeaves.leaves.records.status\",\"data.employeeDetails.performanceAndGoals.review.period\",\"data.employeeDetails.security\"]}"
+                            "{\"fieldInput\": \"{\\\"data.employeeDetails.jobCode\\\":\\\"QA01\\\",\\\"data.employeeDetails.probationEndDate\\\":1749804587,\\\"data.employeeDetails.personalInfo.contactInfo.email\\\":\\\"Test@Test.com\\\",\\\"data.employeeDetails.personalInfo.contactInfo.address.permanentAddress.country\\\":\\\"\\\",\\\"data.employeeDetails.personalInfo.contactInfo.address.currentAddress.country\\\":\\\"United States\\\",\\\"data.employeeDetails.personalInfo.emergencyContacts.name\\\":\\\"\\\",\\\"data.employeeDetails.personalInfo.emergencyContacts.contact.email\\\":\\\"sachin@Test.com\\\",\\\"data.employeeDetails.personalInfo.emergencyContacts.contact.address.permanentAddress.line1\\\":\\\"100 ParkAvenue Street\\\",\\\"data.employeeDetails.employment.currentPosition.level\\\":\\\"L4\\\",\\\"data.employeeDetails.employment.currentPosition.type\\\":\\\"Part-Time\\\",\\\"data.employeeDetails.employment.currentPosition.workMode\\\":\\\"In-Office\\\",\\\"data.employeeDetails.employment.currentPosition.department.location.address.line1\\\":\\\"100 Avenue Street\\\",\\\"data.employeeDetails.employment.employmentHistory.position.title\\\":\\\"SEIII\\\",\\\"data.employeeDetails.employment.employmentHistory.position.department.location.officeName\\\":\\\"Newyork HQ\\\",\\\"data.employeeDetails.compensation.history.salaryDetails.effectiveDate\\\":\\\"1749804587\\\",\\\"data.employeeDetails.benefitsAndLeaves.benefits.coverage.children\\\":\\\"false\\\",\\\"data.employeeDetails.benefitsAndLeaves.leaves.balance.personal\\\":4,\\\"data.employeeDetails.benefitsAndLeaves.leaves.records.reason\\\":\\\"Sickleave\\\",\\\"data.employeeDetails.performanceAndGoals.review.reviewDate\\\":\\\"1749804587\\\"}\","
+                                    + "\"fieldsToClone\":\"[\\\"data.employeeDetails.joiningDate\\\",\\\"data.employeeDetails.workAuthorization\\\",\\\"data.employeeDetails.personalInfo.contactInfo\\\",\\\"data.employeeDetails.personalInfo.emergencyContacts\\\",\\\"data.employeeDetails.employment.currentPosition\\\",\\\"data.employeeDetails.employment.currentPosition.department.name\\\",\\\"data.employeeDetails.employment.currentPosition.departmen t.location\\\",\\\"data.employeeDetails.employment.employmentHistory.position.duration\\\",\\\"data.employeeDetails.benefitsAndLeaves.benefits.type\\\",\\\"data.employeeDetails.benefitsAndLeaves.leaves.balance\\\",\\\"data.employeeDetails.benefitsAndLeaves.leaves.records.status\\\",\\\"data.employeeDetails.performanceAndGoals.review.period\\\",\\\"data.employeeDetails.security\\\"]\"}"
                     ));
                     TestObserver<GenericTLObject> testObserver = handler.processEvent(mockContext, event)
                             .doOnSuccess(ign -> System.out.println("Success processing schema for: " + schemaAndSourceObject.getKey()))
@@ -146,6 +196,25 @@ public class TestGenericCloneEventHandlerRx {
                                 return true;
                             });
 
+                });
+    }
+
+    @Test
+    public void testProcessEventFailedToParseInput() {
+        schemaAndSourceObjects
+                .forEach(schemaAndSourceObject -> {
+                    GenericTLObject event = new GenericTLObject()
+                            .with("id", "sourceId");
+                    event.put("additionalProperties", Map.of("additionalInput",
+                            "{\"fieldInput\": {}, \"fieldsToClone\":[]\"}"
+                    ));
+                    TestObserver<GenericTLObject> testObserver = handler.processEvent(mockContext, event)
+                            .doOnError(ex -> System.out.println("Failed processing schema for: "
+                                    + schemaAndSourceObject.getKey() + ", with error: " + ex.getMessage()))
+                            .test();
+
+                    testObserver
+                            .assertError(DecodeException.class);
                 });
     }
 
@@ -439,12 +508,12 @@ public class TestGenericCloneEventHandlerRx {
                 .add("osdRentedEquipmentsRohan.*.somthingInCollection")
                 .add("osdRentedEquipmentsRohan.*.somthingElseInCollection");
 
-        var additionalInput = Json.encode(Map.of("fieldInput", fieldInput, "fieldsToClone", fieldsToClone)).get();
+        var additionalInput = Json.encode(Map.of("fieldInput", fieldInput.toString(), "fieldsToClone", fieldsToClone.toString())).get();
 
         var additionalProps = Map.of("additionalInput", additionalInput);
         GenericTLObject event = new GenericTLObject();
         event.with("additionalProperties", additionalProps);
-        GenericCloneEventHandlerRx.AdditionalInput result = GenericCloneEventHandlerRx.parseAdditionalInput(mockContext, event);
+        GenericCloneEventHandlerRx.AdditionalInput result = GenericCloneEventHandlerRx.parseAdditionalInput(mockContext, event).get();
 
         // Check fieldInput
         JsonObject resultFieldInput = result.getFieldInput();
@@ -465,5 +534,25 @@ public class TestGenericCloneEventHandlerRx {
                 "osdRentedEquipments.tlqeOsdTestRentalEquipmentId value should be empty string");
         assertTrue(rentedEquips.containsKey("dummy"),
                 "osdRentedEquipments.dummy value should be empty string");
+    }
+
+    @Test
+    public void testParseAdditionalInputErrorParsing() {
+        JsonObject fieldInput = new JsonObject()
+                .put("osdTestUrl", "something@gmail.com")
+                .put("osdRentedEquipments.osdTestPercent", 23);
+        JsonArray fieldsToClone = new JsonArray()
+                .add("osdTestStateSP")
+                .add("osdRentedEquipments.tlqeOsdTestRentalEquipmentId")
+                .add("osdRentedEquipments.dummy")
+                .add("osdRentedEquipmentsRohan.*.somthingInCollection")
+                .add("osdRentedEquipmentsRohan.*.somthingElseInCollection");
+
+        var additionalInput = Json.encode(Map.of("fieldInput", fieldInput, "fieldsToClone", fieldsToClone)).get();
+
+        var additionalProps = Map.of("additionalInput", additionalInput);
+        GenericTLObject event = new GenericTLObject();
+        event.with("additionalProperties", additionalProps);
+        assertTrue(GenericCloneEventHandlerRx.parseAdditionalInput(mockContext, event).isFailure());
     }
 }

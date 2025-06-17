@@ -164,12 +164,12 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                 .toSingle()
                 .flatMap(objString -> wvClient.create(id, objString))
                 .map(objectId -> {
-                    var createdObj = new JsonObject()
-                            .put("id", objectId)
-                            .put("objectTypeName", objectTypeName)
-                            .put("dataVersion", 1)
-                            .put("__typename", "MutateOperationResultEntryTypeDef");
-                    var createdArr = new JsonArray().add(createdObj);
+                    var createdObj = Map.of(
+                            "id", objectId,
+                            "objectTypeName", objectTypeName,
+                            "dataVersion", 1,
+                            "__typename", "MutateOperationResultEntryTypeDef");
+                    var createdArr = List.of(createdObj);
                     return new GenericTLObject()
                             .with("created", createdArr);
                 });

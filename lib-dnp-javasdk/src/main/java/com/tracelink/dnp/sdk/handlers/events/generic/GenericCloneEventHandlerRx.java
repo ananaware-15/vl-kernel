@@ -163,7 +163,16 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
         return Json.encode(objToSave)
                 .toSingle()
                 .flatMap(objString -> wvClient.create(id, objString))
-                .map(objectId -> new GenericTLObject().with("id", objectId));
+                .map(objectId -> {
+                    var createdObj = new JsonObject()
+                            .put("id", objectId)
+                            .put("objectTypeName", objectTypeName)
+                            .put("dataVersion", 1)
+                            .put("__typename", "MutateOperationResultEntryTypeDef");
+                    var createdArr = new JsonArray().add(createdObj);
+                    return new GenericTLObject()
+                            .with("created", createdArr);
+                });
     }
 
     Try<GenericTLObject> cloneObject(
@@ -356,10 +365,6 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
     }
 
     private static JsonObject getLocalFieldsToClone(DnpContextRx context, String fieldName, Object clonableFields) {
-        context.log().info("local clonables for " + fieldName + "  " + clonableFields);
-        if (fieldName.equals("status")) {
-            context.log().info("nothing");
-        }
         if (clonableFields instanceof JsonObject
                 && ((JsonObject) clonableFields).containsKey(fieldName)) {
             Object fieldValue = ((JsonObject) clonableFields).getValue(fieldName);
@@ -442,11 +447,8 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
 
         // TODO skip system fields from input
         /* objectType, schemaId, schemaVersion, subType, subWorkflowName */
-        Map additionalProps = (Map) event.get("additionalProperties");
-        if (Objects.isNull(additionalProps)) {
-            return Try.success(new AdditionalInput());
-        }
-        String additionalInputStr = (String) additionalProps.get("additionalInput");
+
+        String additionalInputStr = (String) event.get("additionalInput");
         if (StringUtils.isEmpty(additionalInputStr)) {
             return Try.success(new AdditionalInput());
         }
@@ -472,6 +474,8 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                     fieldsToClone
                             .forEach(fieldToClone -> clonableDotNotatedFields.put((String) fieldToClone, EMPTY));
                     var clonableFields = convertDotNotationToJson(context, clonableDotNotatedFields);
+                    context.log().info("Field input json: {}", fieldInput);
+                    context.log().info("Clonable Field json: {}", fieldInput);
 
                     return new AdditionalInput(fieldInput, clonableFields);
                 })
@@ -495,7 +499,6 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                 if (!current.containsKey(part)) {
                     current.put(part, new JsonObject());
                 }
-                context.log().info("processing input for {}", part);
                 current = current.getJsonObject(part);
             }
             var lastPart = parts[parts.length - 1];

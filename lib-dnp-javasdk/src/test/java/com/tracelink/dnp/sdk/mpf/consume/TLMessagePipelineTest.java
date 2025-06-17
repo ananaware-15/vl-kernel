@@ -473,6 +473,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 .withWorkQueuePollingDelayMs(500)
                 .withProcessorPollingDelayMs(500)
                 .withWaitCycleInterval(5000)
+                .withMaxMessageProcessingTimeInMins(7)
                 .withClassificationType("SIMPLE");
         messagePipelineConfig.setParallelConsumer(parallelConsumerConfig);
 

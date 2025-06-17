@@ -3421,10 +3421,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         } else {
             return TLRedisClientRegistry.getProvider().getClient()
                     .flatMap(tlRedisClient -> {
-                        ROTProperties rotProperties = SchemaUtils
-                                .getDefaultValuesAndRftAttachments(getSolutionId(),
-                                        tlRedisClient,
-                                        contextLogger, subType, tlrotSchemaInfoCache, schemaId);
+                        ROTProperties rotProperties = null;
+                        if (isPrimaryObjectType) {
+                            rotProperties = SchemaUtils
+                                    .getDefaultValuesAndRftAttachments(getSolutionId(),
+                                            tlRedisClient,
+                                            contextLogger, subType, tlrotSchemaInfoCache, schemaId);
+                        }
 
                         if (rotProperties != null && !rotProperties.getAttachmentFields().isEmpty()) {
                             attachmentsFieldsList.set(collectFileAttachmentFields(jsonObject, contextLogger));

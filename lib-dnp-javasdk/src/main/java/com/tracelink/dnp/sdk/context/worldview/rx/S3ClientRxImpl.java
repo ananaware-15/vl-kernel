@@ -2403,7 +2403,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return TLRedisClientRegistry.getProvider().getClient()
                     .flatMap(tlRedisClient -> {
                         ROTProperties rotProperties = SchemaUtils
-                                .getDefaultValuesAndRftAttachments(getSolutionId(),
+                                .getROTProperties(getSolutionId(),
                                         tlRedisClient,
                                         contextLogger, subType, tlrotSchemaInfoCache, schemaId);
 

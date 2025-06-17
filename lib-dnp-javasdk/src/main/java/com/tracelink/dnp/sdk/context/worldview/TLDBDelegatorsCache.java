@@ -8,8 +8,9 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.utils.common.model.tcp.DbConfig;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
-import io.reactivex.schedulers.Schedulers;
+import io.reactivex.Observable;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -85,37 +86,39 @@ public class TLDBDelegatorsCache implements TLCache {
      * Remove all TLDBClients with appName being the given String appName.
      *
      * @param appName - appName
+     * @return Completable
      */
-    public void removeClientsForApp(String appName) {
-        var keys = tldbClients.asMap().entrySet().stream()
+    public Completable removeClientsForApp(String appName) {
+        var entries = tldbClients.asMap().entrySet().stream()
                 .filter(entry -> ObjectUtils.allNotNull(entry.getKey(), entry.getValue()))
                 .filter(entry -> StringUtils.equals(entry.getKey().getAppName(), appName))
-                .map(entry -> entry.getValue().map(delegate -> {
-                    SchemasRepo.getInstance(vertx, LOG).removeListener(delegate);
-                    return entry.getKey();
-                }))
                 .collect(Collectors.toList());
 
-        Schedulers.io().scheduleDirect(() ->
-                keys.forEach(key -> tldbClients.invalidate(key.blockingGet())));
+        return Observable.fromIterable(entries)
+                .flatMapCompletable(entry -> entry.getValue().flatMapCompletable(delegate -> {
+                    SchemasRepo.getInstance(vertx, LOG).removeListener(delegate);
+                    tldbClients.invalidate(entry.getKey());
+                    return Completable.complete();
+                }));
     }
 
     /**
      * Remove all TLDBClients with given dataspace name.
      *
      * @param dataspace - dataspace name
+     * @return Completable
      */
-    public void removeClientsWithDataspace(String dataspace) {
-        var keys = tldbClients.asMap().entrySet().stream()
+    public Completable removeClientsWithDataspace(String dataspace) {
+        var entries = tldbClients.asMap().entrySet().stream()
                 .filter(entry -> ObjectUtils.allNotNull(entry.getKey(), entry.getValue()))
                 .filter(entry -> StringUtils.equals(entry.getKey().getDataspace(), dataspace))
-                .map(entry -> entry.getValue().map(delegate -> {
-                    SchemasRepo.getInstance(vertx, LOG).removeListener(delegate);
-                    return entry.getKey();
-                }))
                 .collect(Collectors.toList());
 
-        Schedulers.io().scheduleDirect(() ->
-                keys.forEach(key -> tldbClients.invalidate(key.blockingGet())));
+        return Observable.fromIterable(entries)
+                .flatMapCompletable(entry -> entry.getValue().flatMapCompletable(delegate -> {
+                    SchemasRepo.getInstance(vertx, LOG).removeListener(delegate);
+                    tldbClients.invalidate(entry.getKey());
+                    return Completable.complete();
+                }));
     }
 }

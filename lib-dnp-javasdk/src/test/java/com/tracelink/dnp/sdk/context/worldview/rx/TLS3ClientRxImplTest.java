@@ -934,6 +934,62 @@ public class TLS3ClientRxImplTest {
                 .invoke("sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
     }
 
+    /**
+     * Unit test to verify the upsert behavior when an existing S3 object has a COMPLETED status,
+     * and the incoming payload contains a document with IN_PROGRESS contentIndexStatus
+     * and same s3ObjectReference
+     * Verifies that the decider handler is invoked (document is being processed async)
+     * and the upsert operation completes successfully.
+     */
+    @Test
+    public void testUpsertWithTLS3_WhenStatusIsCompletedAndPayloadHasInProgress_ShouldInvokeAsyncDocProcessing() throws Exception {
+        S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;
+        String keyRelative = "keyRelative";
+
+        JsonObject payload = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("documentDetails", new JsonObject()
+                                .put("document", "{\"version\":1,\"uploadedDateTime\":1,\"uploadedByUser\":\"ME\",\"fileName\":\"profilePhoto.jpg\",\"fileExtension\":\"jpg\",\"mimeType\":\"application\",\"s3FileReference\":\"attachments=s3qa-test:tlqeWVProfileAutomation\",\"fileSize\":1113,\"fileStatus\":\"ATTACHED\",\"priorVersions\":[]}")
+                                .put("contentIndexStatus", "IN_PROGRESS")
+                                .put("s3ObjectReference", "/test/3")
+                        )
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        PowerMockito.doReturn(Single.just(createGetObjectResponse("COMPLETED", "/test/2")))
+                .when(tls3ClientRxImpl, "getModeledObjectInternal", any(), anyString());
+
+        // Act
+        TestObserver<PutObjectResponse> testObserver = tls3ClientRxImpl
+                .upsertModeledObjectTLS3(s3TypeEnum, keyRelative, payload, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
+                .doOnSuccess(response -> contextLogger.info("Success response: {}", response))
+                .doOnError(error -> contextLogger.error("Error occurred during upsert", error))
+                .test();
+
+        testObserver.awaitTerminalEvent();
+
+        // Assert
+        testObserver.assertNoErrors();
+        testObserver.assertValueCount(1);
+
+        PowerMockito.verifyPrivate(tls3ClientRxImpl, times(1))
+                .invoke("sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
+    }
+
     public void initWorldviewMetricRegistryMock(ModuleContext moduleContext, WorldviewMetricRegistry worldviewMetricRegistry) throws WvClientException {
         TestUtils.setupMicrometerMetrics();
 

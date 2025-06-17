@@ -531,7 +531,7 @@ public class TestGenericCloneEventHandlerRx {
         JsonObject resultFieldsToClone = result.getFieldsToClone();
         assertNotNull(resultFieldsToClone, "FieldsToClone should not be null");
         assertTrue(resultFieldsToClone.containsKey("osdTestStateSP"), "FieldsToClone should contain osdTestStateSP");
-        assertEquals("", resultFieldsToClone.getString("osdTestStateSP"), "osdTestStateSP value should be empty string");
+        assertTrue(resultFieldsToClone.getJsonObject("osdTestStateSP").isEmpty(), "osdTestStateSP value should be empty json object");
         assertTrue(resultFieldsToClone.containsKey("osdRentedEquipments"),
                 "FieldsToClone should contain osdRentedEquipments.tlqeOsdTestRentalEquipmentId");
         var rentedEquips = resultFieldsToClone.getJsonObject("osdRentedEquipments");

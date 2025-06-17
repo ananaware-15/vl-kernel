@@ -472,7 +472,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                             .onFailure(ex -> context.log().error("Error parsing fieldsToClone", ex))
                             .orElse(new JsonArray());
                     fieldsToClone
-                            .forEach(fieldToClone -> clonableDotNotatedFields.put((String) fieldToClone, EMPTY));
+                            .forEach(fieldToClone -> clonableDotNotatedFields.put((String) fieldToClone, new JsonObject()));
                     var clonableFields = convertDotNotationToJson(context, clonableDotNotatedFields);
                     context.log().info("Field input json: {}", fieldInput);
                     context.log().info("Clonable Field json: {}", fieldInput);

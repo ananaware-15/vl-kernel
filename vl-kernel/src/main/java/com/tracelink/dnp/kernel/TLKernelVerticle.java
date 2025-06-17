@@ -405,6 +405,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
          - Force open the Kafka Consumer circuit breaker.  This will deregister all handlers and cause the readiness
            probe to start failing.
          - Delay a few seconds to allow handlers to unregister and any work that is in-progress to complete.
+           - Delay can be increased if/when TLDB and OPA become true sidecar containers.  Currently, they shut down
+             at the same time as the kernel so any delays to wait for work to complete might be futile.
          - Stop all modules.
          - Stop Vertx.
          - Exit the kernel.
@@ -414,7 +416,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .andThen(Single.defer(() -> Single.fromCallable(ResourceCircuitBreakerRegistry::getInstance)))
                 .map(registry -> registry.getCircuitBreaker(TLKafkaConsumer.class))
                 .doOnSuccess(TLCircuitBreaker::transitionToForcedOpenState)
-                .delay(6000, TimeUnit.MILLISECONDS)
+                .delay(5000, TimeUnit.MILLISECONDS)
                 .doOnSuccess(ign -> TitleBanner.logAlert(kernelLogger, "Proceeding to stop all modules"))
                 .flatMap(ign -> createUndeployWork(mapModuleToDeployIdAndIsoGroup.keySet()))
                 .ignoreElement()

@@ -12,7 +12,6 @@ import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
@@ -59,20 +58,18 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
-import io.reactivex.plugins.RxJavaPlugins;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.client.ResponseException;
 import org.elasticsearch.common.xcontent.XContentFactory;
-import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
 import org.mockito.Mockito;
+import org.mockito.MockitoAnnotations;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -92,14 +89,20 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyDouble;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.*;
-import static org.powermock.api.mockito.PowerMockito.when;
+import static  org.mockito.ArgumentMatchers.any;
+import static  org.mockito.ArgumentMatchers.anyDouble;
+import static  org.mockito.ArgumentMatchers.anyLong;
+import static  org.mockito.Mockito.mock;
+import static  org.mockito.Mockito.anyString;
+import static  org.mockito.Mockito.anyInt;
+import static  org.mockito.Mockito.anyBoolean;
+import static  org.mockito.Mockito.spy;
+import static  org.mockito.Mockito.isNull;
+import static  org.mockito.Mockito.times;
+import static  org.mockito.Mockito.anyList;
+import static  org.powermock.api.mockito.PowerMockito.when;
 
 
 @RunWith(PowerMockRunner.class)
@@ -110,59 +113,50 @@ import static org.powermock.api.mockito.PowerMockito.when;
 public class TLS3ClientRxImplTest {
 
     @Mock
-    static BaseS3Client baseS3Client;
-    static ElasticsearchClientRx elasticsearchClientRx;
-    static S3ClientRx s3ClientRx;
-    static TLS3ClientRx tls3ClientRx;
-    static ContextLogger contextLogger;
-    static ContextLogger contextLogger1;
-    static ModuleContext moduleContext;
-    static ElasticsearchClientRxImpl elasticsearchClientRxImpl;
-    static WorldviewMetricRegistry worldviewMetricRegistry;
-    static ClientSchemaManager clientSchemaManager;
-    public static AwsClientConfiguration awsClientConfiguration;
+    private BaseS3Client baseS3Client;
+    private ElasticsearchClientRx elasticsearchClientRx;
+    private S3ClientRx s3ClientRx;
+    private ContextLogger contextLogger;
+    private ContextLogger contextLogger1;
+    private ModuleContext moduleContext;
+    private ElasticsearchClientRxImpl elasticsearchClientRxImpl;
+    private WorldviewMetricRegistry worldviewMetricRegistry;
+    private ClientSchemaManager clientSchemaManager;
+    private AwsClientConfiguration awsClientConfiguration;
 
-    static S3ClientRxImpl s3ClientRxUnderTest;
-    static TLS3ClientRxImpl tls3ClientRxImpl;
-    static String appName = "s3ClientAppRx-Tester";
-    static String dataspace = "default";
-    static String ownerId = "tracelink";
-    static String userId = "userId";
-    static String solutionId = "solutionId";
-    static String contextualOwnerId = "contextualOwnerId";
-    private static final String defaultOwnerId = "00000000-0000-0000-0000-000000000000";
+    private S3ClientRxImpl s3ClientRxUnderTest;
+    private TLS3ClientRxImpl tls3ClientRxImpl;
+    private String appName = "s3ClientAppRx-Tester";
+    private String dataspace = "default";
+    private String ownerId = "tracelink";
+    private String userId = "userId";
+    private String solutionId = "solutionId";
+    private String contextualOwnerId = "contextualOwnerId";
+    private final String defaultOwnerId = "00000000-0000-0000-0000-000000000000";
 
-    private static DnpContextRx dnpContextRxMock;
-    private static DnpPolicyClientRxImpl dnpPolicyClientRxImplMock;
-    private static MessageClientRx messageClientRxMock;
-    private static EventClientRx eventClientRxMock;
-    private static SolutionClient solutionClientMock;
-    static List<String> schemas = new ArrayList<>();
-    private static Map<String, Double> counterValue;
-    private static Map<String, Counter> counters;
-    private static Map<String, Timer> timers;
-    private static Map<String, Long> timerValue;
-    private static Map<String, Long> errorTagCounters;
+    private DnpContextRx dnpContextRxMock;
+    private DnpPolicyClientRxImpl dnpPolicyClientRxImplMock;
+    private MessageClientRx messageClientRxMock;
+    private EventClientRx eventClientRxMock;
+    private SolutionClient solutionClientMock;
+    private List<String> schemas = new ArrayList<>();
+    private Map<String, Double> counterValue;
+    private Map<String, Counter> counters;
+    private Map<String, Timer> timers;
+    private Map<String, Long> timerValue;
+    private Map<String, Long> errorTagCounters;
     @Mock
-    protected static S3Client awsS3Client;
+    private S3Client awsS3Client;
 
     @Before
     public void init() throws Exception {
-        // Scheduler override for RxJava
-        RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.trampoline());
-        RxJavaPlugins.setComputationSchedulerHandler(scheduler -> Schedulers.trampoline());
-        RxJavaPlugins.setNewThreadSchedulerHandler(scheduler -> Schedulers.trampoline());
+        MockitoAnnotations.initMocks(this);
         intOS();
         initS3();
         initTLS3();
     }
 
-    @After
-    public void tearDown() {
-        RxJavaPlugins.reset();
-    }
-
-    private static  JsonObject createGetObjectResponse(String status, String s3FileReference) {
+    private  JsonObject createGetObjectResponse(String status, String s3FileReference) {
         return new JsonObject()
                 .put("schemaId", "user-schema.json")
                 .put("schemaVersion", 1)
@@ -190,7 +184,7 @@ public class TLS3ClientRxImplTest {
                 );
     }
 
-    public static S3ClientRxImpl createMockClient() throws Exception {
+    public S3ClientRxImpl createMockClient() throws Exception {
         TestUtils.setupMicrometerMetrics();
         TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
@@ -234,27 +228,6 @@ public class TLS3ClientRxImplTest {
                 contextLogger1,
                 moduleContext,
                 Mockito.mock(S3ClientRxCacheAdapter.class),
-                dnpContextRxMock);
-
-        tls3ClientRx = new TLS3ClientRxImpl(elasticsearchClientRx,
-                s3ClientRxUnderTest,
-                contextLogger,
-                Vertx.vertx(),
-                DnpHeaderDataAdapter.from(eventHeadersMock),
-                awsClientConfiguration,
-                awsS3Client,
-                Mockito.mock(S3AsyncClient.class),
-                worldviewMetricRegistry,
-                clientSchemaManager,
-                solutionClientMock,
-                Mockito.mock(RedisClient.class),
-                eventClientRxMock,
-                messageClientRxMock,
-                WvFactGenerationConfig.create(false, false),
-                wvAccessControls,
-                moduleContext,
-                Mockito.mock(S3ClientRxCacheAdapter.class),
-                S3ClientOwner.TRACELINK_TWF,
                 dnpContextRxMock);
 
         Field field = BaseWorldviewClient.class.getDeclaredField("clientSchemaManager");
@@ -321,7 +294,7 @@ public class TLS3ClientRxImplTest {
         return clientUnderTest;
     }
 
-    public static void initS3() throws Exception {
+    public void initS3() throws Exception {
         elasticsearchClientRx = Mockito.mock(ElasticsearchClientRx.class);
         s3ClientRx = Mockito.mock(S3ClientRx.class);
         moduleContext = Mockito.mock(ModuleContext.class);
@@ -389,18 +362,18 @@ public class TLS3ClientRxImplTest {
         ).thenReturn(baseS3Client);
     }
 
-    private static Single<BulkResponse> mockBulkResponse() {
+    private Single<BulkResponse> mockBulkResponse() {
         return Single.just(new BulkResponse(new BulkItemResponse[1], 0));
     }
 
-    public static void intOS() {
+    public void intOS() {
         moduleContext = Mockito.mock(ModuleContext.class);
         elasticsearchClientRxImpl = Mockito.mock(ElasticsearchClientRxImpl.class);
         contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
         Mockito.when(elasticsearchClientRxImpl.indexInternal(any(), anyList(), any(), any(), anyBoolean())).thenReturn(mockBulkResponse());
     }
 
-    public static void initTLS3() throws Exception {
+    public void initTLS3() throws Exception {
         contextLogger = Utils.createStartUpLogger(TLS3ClientRxImpl.class, moduleContext);
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
@@ -462,12 +435,9 @@ public class TLS3ClientRxImplTest {
         JsonNode schemaNode = JsonUtils.fromString("{\"isDocument\": true}");
         when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.of(schema));
         when(schema.getSchemaNode()).thenReturn(schemaNode);
-
-        RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
-        RxJavaPlugins.setComputationSchedulerHandler(s -> Schedulers.trampoline());
     }
 
-    private static PutObjectResponse createPutObjectResponse() {
+    private PutObjectResponse createPutObjectResponse() {
         return PutObjectResponse.builder()
                 .eTag("my-tag")
                 .expiration(Instant.now().toString())
@@ -488,7 +458,6 @@ public class TLS3ClientRxImplTest {
      */
     @Test
     public void testUpsertWithTLS3() throws Exception {
-        RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.from(Executors.newFixedThreadPool(5)));
         S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;
         String keyRelative = "keyRelative";
         JsonObject jsonObject = new JsonObject()
@@ -621,7 +590,7 @@ public class TLS3ClientRxImplTest {
 
         PowerMockito.doReturn(false).when(tls3ClientRxImpl, "hasAccess", anyString(), any(), anyBoolean());
 
-       tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
+        tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertError(e -> e instanceof AccessDeniedException &&
@@ -965,7 +934,7 @@ public class TLS3ClientRxImplTest {
                 .invoke("sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
     }
 
-    public static void initWorldviewMetricRegistryMock(ModuleContext moduleContext, WorldviewMetricRegistry worldviewMetricRegistry) throws WvClientException {
+    public void initWorldviewMetricRegistryMock(ModuleContext moduleContext, WorldviewMetricRegistry worldviewMetricRegistry) throws WvClientException {
         TestUtils.setupMicrometerMetrics();
 
         counters = new HashMap<>();
@@ -1031,7 +1000,7 @@ public class TLS3ClientRxImplTest {
         }).when(worldviewMetricRegistry).getFailureTimer(any(WorldviewMetricsEnum.class), any(Throwable.class));
     }
 
-    public static Timer mockTimer(DefaultMetricRegistry metricRegistry, String metricName) {
+    public Timer mockTimer(DefaultMetricRegistry metricRegistry, String metricName) {
         Timer timer = PowerMockito.mock(Timer.class);
 
         PowerMockito.doAnswer(inv1 -> {
@@ -1053,7 +1022,7 @@ public class TLS3ClientRxImplTest {
     }
 
 
-    public static Counter mockCounter(DefaultMetricRegistry metricRegistry, String metricName) {
+    public Counter mockCounter(DefaultMetricRegistry metricRegistry, String metricName) {
         Counter counter = PowerMockito.spy(metricRegistry.counter(TLS3ClientRxImplTest.class, metricName));
         PowerMockito.doAnswer(inv1 -> {
             double val = inv1.getArgument(0);

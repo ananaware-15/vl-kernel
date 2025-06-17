@@ -75,6 +75,10 @@ abstract class BaseCircuitBreakerRegistry {
         });
     }
 
+    protected Optional<TLCircuitBreaker> getCircuitBreakerIfPresent(String breakerName) {
+        return Optional.ofNullable(circuitBreakerMap.get(breakerName));
+    }
+
     private void removeCircuitBreaker(String breakerName) {
         circuitBreakerMap.remove(breakerName);
     }

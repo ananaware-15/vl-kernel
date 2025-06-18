@@ -67,7 +67,6 @@ public class MPFS3Helper {
     public static final String UTC_TIMEZONE_ID = "Etc/UTC";
     public static final String S3_CLASS_SEPARATOR = "-";
     private final ContextLogger contextLogger;
-    private final ModuleContext moduleContext;
     private final Timer s3ReadMetricTimer;
     private final Timer s3WriteMetricTimer;
     private final Timer s3CopyPayloadTimer;
@@ -91,13 +90,13 @@ public class MPFS3Helper {
     /**
      * Parameterized Constructor.
      *
-     * @param contextLogger the context logger.
-     * @param moduleContext the moduleContext.
+     * @param contextLogger         the context logger.
+     * @param moduleContext         the moduleContext.
+     * @param preSignedUrlExpiry    Expiry value for static bucket pre-signed URLs
      */
-    public MPFS3Helper(ContextLogger contextLogger, ModuleContext moduleContext) {
-        this.moduleContext = moduleContext;
+    public MPFS3Helper(ContextLogger contextLogger, ModuleContext moduleContext, Integer preSignedUrlExpiry) {
         this.contextLogger = contextLogger;
-        this.mpfs3Client = new MPFS3Client(contextLogger, moduleContext);
+        this.mpfs3Client = new MPFS3Client(contextLogger, moduleContext, preSignedUrlExpiry);
 
         //Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
@@ -107,6 +106,16 @@ public class MPFS3Helper {
         s3GeneratePresignedUrlTimer = metricRegistry.timer(this.getClass(), S3_GENERATEPRESIGNEDURL_TIMER);
         multiRegionStaticCopyTimer = metricRegistry.timer(this.getClass(), MULTIREGION_S3_STATIC_COPY_TIMER);
         multiRegionTransferCopyTimer = metricRegistry.timer(this.getClass(), MULTIREGION_S3_TRANSFER_COPY_TIMER);
+    }
+
+    /**
+     * Parameterized Constructor.
+     *
+     * @param contextLogger the context logger.
+     * @param moduleContext the moduleContext.
+     */
+    public MPFS3Helper(ContextLogger contextLogger, ModuleContext moduleContext) {
+        this(contextLogger, moduleContext, null);
     }
 
     /**

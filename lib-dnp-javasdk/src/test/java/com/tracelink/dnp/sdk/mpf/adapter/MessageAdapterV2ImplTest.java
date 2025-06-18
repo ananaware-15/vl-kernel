@@ -162,6 +162,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     private TLDeciderTest handler;
     private static TLMessagePipelineManager pipelineManager;
     private MPFRedisClient mpfRedisClient;
+    int maxMessageProcessingTimeInMins = 60;
 
     @TLMessageHandler(
             messageType = "app1:decider-message-type:v1",
@@ -310,7 +311,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 any(ModuleContext.class))).thenReturn(contextLogger);
 
         spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl
-                .createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId").blockingGet());
+                .createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins).blockingGet());
 
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(spiedMessageAdapter);
     }
@@ -779,7 +781,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testInitFromMessage() {
-        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId")
+        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins)
                 .test()
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
@@ -794,7 +797,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     public void testRetrievePayloadNoS3File() {
         incomingMessage.setS3MessageFile("");
         incomingMessage.setS3Details(null);
-        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId")
+        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins)
                 .flatMapCompletable(MessageAdapter::retrievePayload)
                 .test()
                 .awaitCount(1)
@@ -816,7 +820,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 any(ContextLogger.class)))
                 .thenReturn(Single.just(com.tracelink.dnp.utils.parser.Json.encode(incomingMessage).get()));
         spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl
-                .createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId").blockingGet());
+                .createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins).blockingGet());
         try {
             whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(spiedMessageAdapter);
         } catch (Exception ex) {
@@ -827,7 +832,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         incomingMessage.setPublishedToPartitionGroup(PARTITION_GROUP_NAME);
         incomingMessage.setConsumedFromPartition(3);
         incomingMessage.setConsumedFromTopic(TOPIC);
-        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId")
+        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins)
                 .flatMapCompletable(MessageAdapter::retrievePayload)
                 .doOnComplete(() -> {
                     Message message = (Message) spiedMessageAdapter.getMessage();
@@ -855,14 +861,16 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 any(ContextLogger.class)))
                 .thenReturn(Single.just(messageWithAdditionalFields));
         spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl
-                .createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId").blockingGet());
+                .createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins).blockingGet());
         try {
             whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(spiedMessageAdapter);
         } catch (Exception ex) {
             fail();
         }
 
-        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId")
+        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins)
                 .flatMapCompletable(MessageAdapter::retrievePayload)
                 .test()
                 .awaitCount(1)
@@ -877,7 +885,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         List<MessageStackEntry> newMessageStack = incomingMessage.getStack();
         newMessageStack.get(newMessageStack.size() - 1).setApplicationOwnerId(OWNER_ID_2);
-        MessageAdapterV2Impl.createAdapter(incomingMessage.withStack(newMessageStack), pipelineManager, "consumerClientId", "consumerBatchId")
+        MessageAdapterV2Impl.createAdapter(incomingMessage.withStack(newMessageStack), pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -885,21 +894,24 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                         .equals(OWNER_ID_2));
 
         newMessageStack.get(newMessageStack.size() - 1).setApplicationOwnerId(null);
-        MessageAdapterV2Impl.createAdapter(incomingMessage.withStack(newMessageStack), pipelineManager, "consumerClientId", "consumerBatchId")
+        MessageAdapterV2Impl.createAdapter(incomingMessage.withStack(newMessageStack), pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(messageAdapter -> messageAdapter.getDefaultMessageHandlerOwner()
                         .equals(CONTEXTUAL_OWNER_ID));
 
-        MessageAdapterV2Impl.createAdapter(incomingMessage.withStack(new ArrayList<>()), pipelineManager, "consumerClientId", "consumerBatchId")
+        MessageAdapterV2Impl.createAdapter(incomingMessage.withStack(new ArrayList<>()), pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(messageAdapter -> messageAdapter.getDefaultMessageHandlerOwner()
                         .equals(CONTEXTUAL_OWNER_ID));
 
-        MessageAdapterV2Impl.createAdapter(incomingMessage.withStack(null), pipelineManager, "consumerClientId", "consumerBatchId")
+        MessageAdapterV2Impl.createAdapter(incomingMessage.withStack(null), pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()

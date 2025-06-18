@@ -400,7 +400,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private boolean excludeTldbForApp(Headers headers) {
         boolean exclude = getExcludeTldbForApps().contains(headers.event().appName());
         if (exclude) {
-            logger.info("DnpContextRx - app {} found in list of apps to skip worldview client",
+            logger.debug("DnpContextRx - app {} found in list of apps to skip worldview client",
                     headers.event().appName());
         }
         return exclude;

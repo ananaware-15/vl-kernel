@@ -80,9 +80,11 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_P
 public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV2<TLDeciderReturnV2> {
 
     protected static final String MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE = "decider";
+    protected final boolean isDefaultHandler;
 
     protected DnpBaseDeciderProcessorV2(DnpMessageProcessorV2Builder builder) {
         super(builder);
+        isDefaultHandler = builder.isDefaultHandler();
     }
 
     /**

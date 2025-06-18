@@ -84,7 +84,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_COU
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_TRANSACTION_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_MESSAGE_SERVICE;
@@ -848,14 +848,14 @@ public class MPFController {
                 messageAdapter.getMessageType(), messageAdapter.getMessageService()));
         Set<String> messageServices;
         if (isTransactionWorkflowClass(messageClass) && !messageAdapter.hasCompletedTransactionWorkflow()) {
-            return includePrefixForFqnForTransactionWorkflow(messageAdapter)
+            return getFqnForDefaultHandler(messageAdapter)
                     .flatMap(pair -> {
                         Map<String, String> map = Maps.newHashMap();
                         map.put(pair.getLeft(), pair.getRight());
                         return Single.just(map);
                     });
         } else if (StringUtils.equals(messageType, GlobalConstants.MPF_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_TYPE)) {
-            return includePrefixForFqnForDocumentObjectType(messageAdapter)
+            return getFqnForDefaultHandler(messageAdapter)
                     .flatMap(pair -> {
                         pipelineManager.getContextLogger().debug(() ->
                                 String.format("document object routing: pair.left: %s, "
@@ -978,9 +978,8 @@ public class MPFController {
                         } else if (messageHandlersRepo instanceof TLErrorHandlersRepo) {
                             messageAdapter.getMessageLogger().debug("Lookup default error handler for {}",
                                     messageHandlerFQN);
-                            String defaultErrorHandlerFqn = messageHandlerFQN.getKey()
-                                    .replace(messageAdapter.getMessageService(), DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
-                            messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultErrorHandlerFqn);
+                            messageProcessorOptional = messageHandlersRepo
+                                    .getMessageHandler(DEFAULT_ERROR_DECIDER_PREFIX);
                         } else if (messageHandlersRepo instanceof TLTransactionWorkflowHandlersRepo) {
                             // look up if there is a transaction workflow handler
                             // (main goes to *, sub goes to specific service)
@@ -1031,35 +1030,16 @@ public class MPFController {
     }
 
     /**
-     * Gets the prefix for a message flow handler.
+     * Gets the FQN of a default handler.
      *
      * @param messageAdapter message adapter
-     * @return pair of message handler FQN (with the prefix) and owner id
+     * @return pair of message handler FQN and owner id
      */
-    protected Single<Pair<String, String>> includePrefixForFqnForTransactionWorkflow(MessageAdapter messageAdapter) {
+    protected Single<Pair<String, String>> getFqnForDefaultHandler(MessageAdapter messageAdapter) {
         String owner = messageAdapter.getContextualOwner();
         String messageType = messageAdapter.getMessageType();
         String messageService = messageAdapter.getMessageService();
-        return PropertiesUtils.disableRouting()
-                ? Single.just(Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageService, messageType), owner))
-                : Single.just(Pair.of(pipelineManager.getModuleContext().getMessageHandlerPrefix()
-                + StringUtils.joinWith(COLON_DELIMITER, messageService, messageType), owner));
-    }
-
-    /**
-     * Gets the prefix for a document object type message
-     *
-     * @param messageAdapter message adapter
-     * @return pair of message handler FQN (with the prefix) and owner id
-     */
-    protected Single<Pair<String, String>> includePrefixForFqnForDocumentObjectType(MessageAdapter messageAdapter) {
-        String owner = messageAdapter.getContextualOwner();
-        String messageType = messageAdapter.getMessageType();
-        String messageService = messageAdapter.getMessageService();
-        return PropertiesUtils.disableRouting()
-                ? Single.just(Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageService, messageType), owner))
-                : Single.just(Pair.of(pipelineManager.getModuleContext().getMessageHandlerPrefix()
-                + StringUtils.joinWith(COLON_DELIMITER, messageService, messageType), owner));
+        return Single.just(Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageService, messageType), owner));
     }
 
     /**

@@ -1703,11 +1703,11 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     @Test
     public void includePrefixForFqnForTransactionWorkflow_prefixTest() {
-        spiedController.includePrefixForFqnForTransactionWorkflow(adapterV2)
+        spiedController.getFqnForDefaultHandler(adapterV2)
                 .test()
                 .awaitCount(1)
                 .assertValue(rsp ->
-                    StringUtils.equals(rsp.getLeft(), "mockManifestId:tracelink:ammodule:ambuild:app-name:app-name:decider-service:v1:app-name:decider:v1")
+                    StringUtils.equals(rsp.getLeft(), "app-name:decider-service:v1:app-name:decider:v1")
                 );
     }
 

@@ -6,6 +6,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+
 /**
  * Class to hold global constants.
  * Created on 07JUL2020
@@ -35,6 +37,8 @@ public class GlobalConstants {
     public static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
     public static final String DEFAULT_TRANSACTION_SERVICE = "*";
     public static final String DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE = "*";
+    public static final String DEFAULT_ERROR_DECIDER_PREFIX = DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE + COLON_DELIMITER
+            + MPF_DECIDER_ERROR_MESSAGE_TYPE;
     public static final String TRANSACTION_WORKFLOW_MESSAGE_SERVICE = "workflow-manager:TwrTransitionDecider";
     public static final String TRANSACTION_WORKFLOW_PAUSE_TYPE = "workflow-manager:transaction-workflow-is-pausing:v1";
     public static final String TL_902_DISABLE_MPFMESSAGE_THROTTLING = "TL_902_DisableMPFMessageThrottling";

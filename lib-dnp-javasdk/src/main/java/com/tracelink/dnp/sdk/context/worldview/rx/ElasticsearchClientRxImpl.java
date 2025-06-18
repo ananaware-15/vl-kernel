@@ -315,7 +315,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     .fetchSourceContext(new FetchSourceContext(
                                             true,
                                             new String[]{},
-                                            new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID, EXTRACTED_TERMS})))
+                                            new String[]{APP_NAME, DATASPACE,
+                                                    TIEBREAKER_ID,
+                                                    EXTRACTED_TERMS,
+                                                    COMPLEX_RFT_PROPERTIES})))
                             .forEach(request::add);
                     return request;
                 })
@@ -650,7 +653,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                          */
                         includeFieldsWithSubstitution.add(includeFields[index]);
                     }
-                    var defaultExcludeFields = new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID, EXTRACTED_TERMS};
+                    var defaultExcludeFields = new String[]{APP_NAME,
+                            DATASPACE, TIEBREAKER_ID, EXTRACTED_TERMS, COMPLEX_RFT_PROPERTIES};
                     var userExcludeFields = Optional.ofNullable(queryObject.getExcludeFields())
                             .orElse(new String[]{});
                     var excludeFields = ArrayUtils.addAll(defaultExcludeFields, userExcludeFields);

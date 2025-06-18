@@ -112,6 +112,7 @@ public class MPFS3Client {
     private final ContextLogger contextLogger;
     private final Timer getObjectAttributesTimer;
     private final Timer s3ReadMetricTimer;
+    private final Integer preSignedUrlExpiry;
 
     private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
             DynamicS3.class,
@@ -121,12 +122,14 @@ public class MPFS3Client {
             QuarantineS3.class);
 
     /**
-     * Constructor for MPFS3Client
+     * Constructor for MPFS3Client. Includes value to use for URL expiry.
      *
-     * @param contextLogger Logger
-     * @param moduleContext ModuleContext
+     * @param contextLogger         Logger
+     * @param moduleContext         ModuleContext
+     * @param preSignedUrlExpiry    Expiry to set on pre-signed URLs
      */
-    public MPFS3Client(ContextLogger contextLogger, ModuleContext moduleContext) {
+    public MPFS3Client(ContextLogger contextLogger, ModuleContext moduleContext,
+                       Integer preSignedUrlExpiry) {
         this.contextLogger = contextLogger;
         AwsClientConfiguration awsClientConfiguration = AwsClientConfigRegistry
                 .getConfig(contextLogger, moduleContext);
@@ -138,6 +141,7 @@ public class MPFS3Client {
         this.s3Presigner = PRESIGNER_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Presigner);
         this.staticBucketName = getBucketName(StaticS3.class);
         this.transferBucketName = getBucketName(TransferS3.class);
+        this.preSignedUrlExpiry = preSignedUrlExpiry;
 
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         s3ReadMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, S3_READ_REQUEST_LATENCY_TIMER);
@@ -545,7 +549,7 @@ public class MPFS3Client {
      * @return Generated pre-signed url.
      */
     public Single<String> generatePresignedUrl(String sourceS3Key, ContextLogger logger) {
-        return Single.fromCallable(() -> generatePresignedUrlBucket(sourceS3Key, staticBucketName))
+        return Single.fromCallable(() -> generatePresignedUrlBucket(sourceS3Key, staticBucketName, logger))
                 .onErrorResumeNext(err -> handleExceptionSingle(err, S3TypeEnum.STATIC, sourceS3Key, null, logger));
     }
 
@@ -557,7 +561,7 @@ public class MPFS3Client {
      * @return Generated pre-signed url.
      */
     public Single<String> generatePresignedUrlTransfer(String sourceS3Key, ContextLogger logger) {
-        return Single.fromCallable(() -> generatePresignedUrlBucket(sourceS3Key, transferBucketName))
+        return Single.fromCallable(() -> generatePresignedUrlBucket(sourceS3Key, transferBucketName, logger))
                 .onErrorResumeNext(err -> handleExceptionSingle(err, S3TypeEnum.TRANSFER, sourceS3Key, null, logger));
     }
 
@@ -569,10 +573,20 @@ public class MPFS3Client {
      * @return Generated pre-signed url.
      * @throws URISyntaxException If generated a bad presigned url
      */
-    private String generatePresignedUrlBucket(String sourceS3Key, String bucket) throws URISyntaxException {
-        int urlExpiry = staticBucketName.equals(bucket)
-                ? EnvironmentUtils.getMessageStaticUrlExpiryMinutes()
-                : EnvironmentUtils.getMessageTransferUrlExpiryMinutes();
+    private String generatePresignedUrlBucket(String sourceS3Key, String bucket, ContextLogger logger)
+            throws URISyntaxException {
+        int urlExpiry;
+        if (staticBucketName.equals(bucket)) {
+            if (Objects.nonNull(preSignedUrlExpiry)) {
+                urlExpiry = preSignedUrlExpiry;
+            } else {
+                urlExpiry = EnvironmentUtils.getMessageStaticUrlExpiryMinutes();
+                logger.warn("MPFS3Client initialized without a value for pre-signed URL expiry. Environment variable"
+                        + " value of {} minutes will be used instead", urlExpiry);
+            }
+        } else {
+            urlExpiry = EnvironmentUtils.getMessageTransferUrlExpiryMinutes();
+        }
         GetObjectRequest getObjectRequest = GetObjectRequest.builder()
                 .bucket(bucket)
                 .key(sourceS3Key)

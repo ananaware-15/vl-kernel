@@ -1,8 +1,4 @@
 package com.tracelink.dnp.sdk.handlers.events.generic;
-
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
@@ -16,9 +12,7 @@ import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.models.rot.ROTSchemaWrapper;
 import com.tracelink.dnp.testutils.UnitTestUtils;
-import com.tracelink.dnp.utils.ResourceUtils;
 import io.reactivex.Single;
 import org.junit.Before;
 import org.junit.Test;

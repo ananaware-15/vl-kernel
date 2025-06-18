@@ -160,9 +160,10 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
                 EventUtils.DataObjectEventType.CREATE, EventUtils.DataObjectEventType.READ,
                 EventUtils.DataObjectEventType.QUERY, EventUtils.DataObjectEventType.BROWSE,
                 EventUtils.DataObjectEventType.BULK_READ, EventUtils.DataObjectEventType.DOWNLOAD_ATTACHMENT,
-                EventUtils.DataObjectEventType.ADD_ATTACHMENT, EventUtils.DataObjectEventType.IMPORT);
+                EventUtils.DataObjectEventType.ADD_ATTACHMENT, EventUtils.DataObjectEventType.IMPORT,
+                EventUtils.DataObjectEventType.CLONE);
 
-        expectedGenericsCount += EventUtils.DataObjectEventType.values().length - 8;
+        expectedGenericsCount += EventUtils.DataObjectEventType.values().length - 9;
 
         // Setup rxBar with CREATE, READ, UPDATE, and DELETE
         List<TLEventProcessor> rxBarProcessors = mockEventProcessors("rx:rxBar:v1",

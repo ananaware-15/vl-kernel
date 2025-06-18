@@ -112,19 +112,19 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     /**
      * Constructor for V2 message adapter.
      *
-     * @param incomingMessage Incoming message from Kafka
-     * @param moduleContext   module context
-     * @param contextLogger   context logger
-     * @param contextReqs     required objects for context
-     * @param vertx           Vertx
+     * @param incomingMessage       Incoming message from Kafka
+     * @param moduleContext         module context
+     * @param contextLogger         context logger
+     * @param contextReqs           required objects for context
+     * @param preSignedUrlExpiry    Value to use for static bucket pre-signed URL expiry
      */
     private MessageAdapterV2Impl(Message incomingMessage, ModuleContext moduleContext,
                                  ContextLogger contextLogger, MPFContextReqsCarrier contextReqs,
-                                 Vertx vertx) {
+                                 Integer preSignedUrlExpiry) {
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         kafkaMetricThrottle = metricRegistry.summary(MPFKafkaConsumer.class, KAFKA_THROTTLE_TIME_SUMMARY);
         invalidPartitionGroupsCounter = metricRegistry.counter(MPFKafkaProducer.class, PARTITION_GROUP_INVALID_COUNTER);
-        this.mpfS3Helper = new MPFS3Helper(contextLogger, moduleContext);
+        this.mpfS3Helper = new MPFS3Helper(contextLogger, moduleContext, preSignedUrlExpiry);
 
         this.incomingMessage = incomingMessage;
         this.moduleContext = moduleContext;
@@ -156,19 +156,21 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     /**
      * Initialization of the message adapter.
      *
-     * @param pipelineManager Pipeline manager for app
-     * @param incomingMessage Incoming message from Kafka
-     * @param consumerClientId consumerClientID to track in logs
-     * @param consumerBatchId  consumerBatchId to track in logs
+     * @param pipelineManager       Pipeline manager for app
+     * @param incomingMessage       Incoming message from Kafka
+     * @param consumerClientId      consumerClientID to track in logs
+     * @param consumerBatchId       consumerBatchId to track in logs
+     * @param preSignedUrlExpiry    Value to use for static bucket pre-signed URL expiry
      * @return this message adapter to allow processing to continue
      */
     public static Single<MessageAdapter> createAdapter(Message incomingMessage,
                                                        TLMessagePipelineManager pipelineManager,
-                                                       String consumerClientId, String consumerBatchId) {
+                                                       String consumerClientId, String consumerBatchId,
+                                                       Integer preSignedUrlExpiry) {
         return Single.fromCallable(() -> {
             MessageAdapterV2Impl messageAdapter = new MessageAdapterV2Impl(incomingMessage,
                     pipelineManager.getModuleContext(), pipelineManager.getContextLogger(),
-                    pipelineManager.getContextReqs(), pipelineManager.getVertx());
+                    pipelineManager.getContextReqs(), preSignedUrlExpiry);
 
             messageAdapter.messageLogger = Utils.createLogger(
                     GlobalConstants.STARTUP_DATASPACE,

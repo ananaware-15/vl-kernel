@@ -3383,61 +3383,52 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         Boolean isDocument = jsonObject.getJsonObject("data").containsKey("documentDetails");
         AtomicReference<List<Pair<String, RftFileAttachment>>> attachmentsFieldsList =
                 new AtomicReference<>(new ArrayList<>());
-        if (isDocument) {
-            String absoluteField = "/data/documentDetails/document";
-            String document = jsonObject.getJsonObject("data")
-                    .getJsonObject("documentDetails")
-                    .getString("document");
+        return TLRedisClientRegistry.getProvider().getClient()
+                .flatMap(tlRedisClient -> {
+                    ROTProperties rotProperties = null;
+                    List<Pair<String, RftFileAttachment>> collectedAttachments = new ArrayList<>();
 
-            RftVersionedFileAttachment extendedAttachment = null;
-            try {
-                JsonNode jsonNode = objectMapper.readTree(document);
-                extendedAttachment = objectMapper.convertValue(jsonNode, RftVersionedFileAttachment.class);
-            } catch (Exception ex) {
-                contextLogger.debug("Ignore field when trying to convert to RFTFileAttachmentExtended: {}",
-                        absoluteField, ex);
-            }
+                    if (isPrimaryObjectType) {
+                        rotProperties = SchemaUtils
+                                .getDefaultValuesAndRftAttachments(getSolutionId(),
+                                        tlRedisClient,
+                                        contextLogger, subType, tlrotSchemaInfoCache, schemaId);
+                    }
 
-            if (extendedAttachment != null) {
-                contextLogger.debug("collectAttachmentsFromJsonObject at path: {}", absoluteField);
+                    if (isDocument) {
+                        String absoluteField = "/data/documentDetails/document";
+                        String document = jsonObject.getJsonObject("data")
+                                .getJsonObject("documentDetails")
+                                .getString("document");
 
-                // Since RftVersionedFileAttachment extends RftFileAttachment, we can safely cast
-                attachmentsFieldsList.set(
-                        List.of(Pair.of(absoluteField, (RftFileAttachment) extendedAttachment))
-                );
-            }
+                        try {
+                            JsonNode jsonNode = objectMapper.readTree(document);
+                            RftVersionedFileAttachment extendedAttachment = objectMapper.convertValue(jsonNode,
+                                    RftVersionedFileAttachment.class);
 
-            return proceedWithTaggingAndPutObject(
-                    jsonObject,
-                    attachmentsFieldsList.get(),
-                    s3TypeEnum,
-                    keyRelative,
-                    contentEncoding,
-                    metadata,
-                    update,
-                    s3ETag
-            );
-
-        } else {
-            return TLRedisClientRegistry.getProvider().getClient()
-                    .flatMap(tlRedisClient -> {
-                        ROTProperties rotProperties = null;
-                        if (isPrimaryObjectType) {
-                            rotProperties = SchemaUtils
-                                    .getDefaultValuesAndRftAttachments(getSolutionId(),
-                                            tlRedisClient,
-                                            contextLogger, subType, tlrotSchemaInfoCache, schemaId);
+                            if (extendedAttachment != null) {
+                                contextLogger.debug("collectAttachmentsFromJsonObject at path: {}", absoluteField);
+                                collectedAttachments.add(Pair.of(absoluteField, extendedAttachment));
+                            }
+                        } catch (Exception ex) {
+                            contextLogger.debug("Ignore field when trying to convert to RFTFileAttachmentExtended: {}",
+                                    absoluteField, ex);
                         }
+                    }
 
-                        if (rotProperties != null && !rotProperties.getAttachmentFields().isEmpty()) {
-                            attachmentsFieldsList.set(collectFileAttachmentFields(jsonObject, contextLogger));
-                        }
+                    if (rotProperties != null && !rotProperties.getAttachmentFields().isEmpty()) {
+                        collectedAttachments.addAll(collectFileAttachmentFields(jsonObject, contextLogger));
+                    }
 
-                        return proceedWithTaggingAndPutObject(jsonObject, attachmentsFieldsList.get(), s3TypeEnum,
-                                keyRelative,
-                                contentEncoding, metadata, update, s3ETag);
-                    });
-        }
+                    attachmentsFieldsList.set(collectedAttachments);
+
+                    contextLogger.info("putModeledObjectWithAttachments: attachmentsFieldsList: {}",
+                            attachmentsFieldsList.get());
+
+                    return proceedWithTaggingAndPutObject(jsonObject, attachmentsFieldsList.get(), s3TypeEnum,
+                            keyRelative,
+                            contentEncoding, metadata, update, s3ETag);
+                });
     }
 
     /**

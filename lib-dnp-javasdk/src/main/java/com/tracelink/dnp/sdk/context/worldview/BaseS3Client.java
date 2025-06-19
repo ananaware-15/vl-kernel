@@ -3383,52 +3383,54 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         Boolean isDocument = jsonObject.getJsonObject("data").containsKey("documentDetails");
         AtomicReference<List<Pair<String, RftFileAttachment>>> attachmentsFieldsList =
                 new AtomicReference<>(new ArrayList<>());
-            return TLRedisClientRegistry.getProvider().getClient()
-                    .flatMap(tlRedisClient -> {
-                        ROTProperties rotProperties = null;
-                        if (isPrimaryObjectType) {
-                            rotProperties = SchemaUtils
-                                    .getDefaultValuesAndRftAttachments(getSolutionId(),
-                                            tlRedisClient,
-                                            contextLogger, subType, tlrotSchemaInfoCache, schemaId);
+        return TLRedisClientRegistry.getProvider().getClient()
+                .flatMap(tlRedisClient -> {
+                    ROTProperties rotProperties = null;
+                    if (isPrimaryObjectType) {
+                        rotProperties = SchemaUtils
+                                .getDefaultValuesAndRftAttachments(getSolutionId(),
+                                        tlRedisClient,
+                                        contextLogger, subType, tlrotSchemaInfoCache, schemaId);
+                    }
+
+                    if (isDocument) {
+                        String absoluteField = "/data/documentDetails/document";
+                        String document = jsonObject.getJsonObject("data")
+                                .getJsonObject("documentDetails")
+                                .getString("document");
+
+                        RftVersionedFileAttachment extendedAttachment = null;
+                        try {
+                            JsonNode jsonNode = objectMapper.readTree(document);
+                            extendedAttachment = objectMapper.convertValue(jsonNode,
+                                    RftVersionedFileAttachment.class);
+                        } catch (Exception ex) {
+                            contextLogger.debug("Ignore field when trying to convert to "
+                                            + "RFTFileAttachmentExtended: {}",
+                                    absoluteField, ex);
                         }
 
-                        if (isDocument) {
-                            String absoluteField = "/data/documentDetails/document";
-                            String document = jsonObject.getJsonObject("data")
-                                    .getJsonObject("documentDetails")
-                                    .getString("document");
+                        if (extendedAttachment != null) {
+                            contextLogger.debug("collectAttachmentsFromJsonObject at path: {}", absoluteField);
 
-                            RftVersionedFileAttachment extendedAttachment = null;
-                            try {
-                                JsonNode jsonNode = objectMapper.readTree(document);
-                                extendedAttachment = objectMapper.convertValue(jsonNode, RftVersionedFileAttachment.class);
-                            } catch (Exception ex) {
-                                contextLogger.debug("Ignore field when trying to convert to RFTFileAttachmentExtended: {}",
-                                        absoluteField, ex);
-                            }
-
-                            if (extendedAttachment != null) {
-                                contextLogger.debug("collectAttachmentsFromJsonObject at path: {}", absoluteField);
-
-                                // Since RftVersionedFileAttachment extends RftFileAttachment, we can safely cast
-                                attachmentsFieldsList.set(
-                                        List.of(Pair.of(absoluteField, (RftFileAttachment) extendedAttachment))
-                                );
-                            }
+                            // Since RftVersionedFileAttachment extends RftFileAttachment, we can safely cast
+                            attachmentsFieldsList.set(
+                                    List.of(Pair.of(absoluteField, (RftFileAttachment) extendedAttachment))
+                            );
                         }
+                    }
 
-                        if (rotProperties != null && !rotProperties.getAttachmentFields().isEmpty()) {
-                            attachmentsFieldsList.set(collectFileAttachmentFields(jsonObject, contextLogger));
-                        }
+                    if (rotProperties != null && !rotProperties.getAttachmentFields().isEmpty()) {
+                        attachmentsFieldsList.set(collectFileAttachmentFields(jsonObject, contextLogger));
+                    }
 
-                        contextLogger.info("putModeledObjectWithAttachments: attachmentsFieldsList: {}",
-                                attachmentsFieldsList.get());
+                    contextLogger.info("putModeledObjectWithAttachments: attachmentsFieldsList: {}",
+                            attachmentsFieldsList.get());
 
-                        return proceedWithTaggingAndPutObject(jsonObject, attachmentsFieldsList.get(), s3TypeEnum,
-                                keyRelative,
-                                contentEncoding, metadata, update, s3ETag);
-                    });
+                    return proceedWithTaggingAndPutObject(jsonObject, attachmentsFieldsList.get(), s3TypeEnum,
+                            keyRelative,
+                            contentEncoding, metadata, update, s3ETag);
+                });
     }
 
     /**

@@ -25,6 +25,8 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -98,6 +100,7 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
         });
         PowerMockito.mockStatic(AwsHub.class);
         PowerMockito.when(AwsHub.getInstance(any(),any(),any())).thenReturn(mockAwsHub);
+        Mockito.when(mockAwsHub.getSchemaValidator(SchemaType.S3)).thenReturn(new ClientSchemaManager(SchemaType.S3));
 
         ContextTestHelper.mockAWSClientRx();
         ContextTestHelper.mockSecretClientRx();

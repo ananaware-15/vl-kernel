@@ -25,7 +25,6 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
 public class GenericExportEventHandlerRx extends GenericEventHandlerRx {
-
     private static final String FILENAME_TEMPLATE_WITH_OBJECTTYPE = "%s_export_%s.json";
     private static final String FILENAME_TEMPLATE_WITHOUT_OBJECTTYPE = "export_%s.json";
     private static final String DATE_FORMAT = "yyyyMMdd'T'HHmmss'Z'";
@@ -48,6 +47,7 @@ public class GenericExportEventHandlerRx extends GenericEventHandlerRx {
     static final String MESSAGE_FIELD = "message";
     static final String SUCCESS_MESSAGE = "Export queued successfully.";
     static final String DEFAULT_LUCENE_OPERATOR = "LUCENE_FTS";
+    static final String DEFAULT_RETURNED_FIELDS = "*";
     private static final String NO_FILE_TRANSFER_HISTORY_ID =
             "Did not receive a fileTransferHistory ID from file-import-export-manager.";
 
@@ -124,27 +124,34 @@ public class GenericExportEventHandlerRx extends GenericEventHandlerRx {
                                        String fileTransferHistoryId) {
 
         return serializeApplicationData(exportInput)
-                .map(applicationData -> new FileImportExportManagerExportOperationRequestMessageV1()
-                        .withData(new com.tracelink.dnp.pojos
-                                .fileimportexportmanager.exportoperationrequestmessagev1.Data()
-                                .withFileTransferHistoryId(fileTransferHistoryId)
-                                .withExportName(exportInput.getExportName())
-                                .withFileName(computeFileName(context))
-                                .withTransformName(getTransformName(exportInput.getTransform()))
-                                .withTransformVersion(getTransformVersion(exportInput.getTransform()))
-                                .withObjectIds(exportInput.getObjectIds())
-                                .withQueryString(exportInput.getQueryString())
-                                .withSortString(exportInput.getSortString())
-                                .withReturnedFields(exportInput.getReturnedFields())
-                                .withPageSize(exportInput.getPageSize().intValue())
-                                .withDelayMsecs(exportInput.getDelayMsecs().intValue())
-                                .withMaxResults(exportInput.getMaxResults().intValue())
-                                .withMessageServiceName(exportInput.getMessageServiceName())
-                                .withLuceneOperator(DEFAULT_LUCENE_OPERATOR)
-                                .withBaseBusinessObjectName(context.headers().event().baseObjectType())
-                                .withBusinessObjectName(context.headers().event().businessObject())
-                                .withApplicationData(applicationData)
-                        ))
+                .map(applicationData -> {
+                    var exportMessage = new FileImportExportManagerExportOperationRequestMessageV1()
+                            .withData(new com.tracelink.dnp.pojos
+                                    .fileimportexportmanager.exportoperationrequestmessagev1.Data()
+                                    .withFileTransferHistoryId(fileTransferHistoryId)
+                                    .withExportName(exportInput.getExportName())
+                                    .withFileName(computeFileName(context))
+                                    .withTransformName(getTransformName(exportInput.getTransform()))
+                                    .withTransformVersion(getTransformVersion(exportInput.getTransform()))
+                                    .withObjectIds(exportInput.getObjectIds())
+                                    .withQueryString(exportInput.getQueryString())
+                                    .withSortString(exportInput.getSortString())
+                                    .withReturnedFields(exportInput.getReturnedFields())
+                                    .withPageSize(
+                                            ObjectUtils.isNotEmpty(exportInput.getPageSize())
+                                                    ? exportInput.getPageSize().intValue() : null
+                                    )
+                                    .withDelayMsecs(exportInput.getDelayMsecs().intValue())
+                                    .withMaxResults(exportInput.getMaxResults().intValue())
+                                    .withMessageServiceName(exportInput.getMessageServiceName())
+                                    .withLuceneOperator(DEFAULT_LUCENE_OPERATOR)
+                                    .withBaseBusinessObjectName(context.headers().event().baseObjectType())
+                                    .withBusinessObjectName(context.headers().event().businessObject())
+                                    .withApplicationData(applicationData)
+                            );
+
+                    return exportMessage;
+                })
                 .flatMapCompletable(request -> context.transport().messages().sendRequest(
                         EXPORT_OPERATION_MESSAGE_TYPE,
                         EXPORT_OPERATION_MESSAGE_SERVICE,
@@ -252,8 +259,9 @@ public class GenericExportEventHandlerRx extends GenericEventHandlerRx {
      * This method performs several checks on the provided export input:
      * - Ensures either queryString or objectIds is provided, but not both.
      * - Validates and sets the delay value, defaulting to 100ms if not provided.
-     * - Checks that returned fields are specified.
-     * - Verifies that page size and max results are set and greater than zero.
+     * - If returned fields are not specified defaults to "*"
+     * - verifies if page size is set then it's greater than zero.
+     * - Verifies max results are set and greater than zero.
      *
      * @param context The DnpContextRx
      * @param exportInput The export input data to be validated.
@@ -280,11 +288,18 @@ public class GenericExportEventHandlerRx extends GenericEventHandlerRx {
                 validate(exportInput.getDelayMsecs() > 0
                         && exportInput.getDelayMsecs() <= 500,  INVALID_DELAY);
             }
-            // validate required fields
-            validate(StringUtils.isNotEmpty(exportInput.getReturnedFields()), RETURNED_FIELDS_REQUIRED);
-            // validate page size
-            validate(ObjectUtils.isNotEmpty(exportInput.getPageSize())
-                    && exportInput.getPageSize() > 0, PAGE_SIZE_INVALID);
+            if (ObjectUtils.isNotEmpty(exportInput.getObjectIds())) {
+                // set default returned fields if they are empty
+                if (StringUtils.isEmpty(exportInput.getReturnedFields())) {
+                    exportInput.setReturnedFields(DEFAULT_RETURNED_FIELDS);
+                }
+            } else {
+                // validate required fields
+                validate(StringUtils.isNotEmpty(exportInput.getReturnedFields()), RETURNED_FIELDS_REQUIRED);
+                // validate page size
+                validate(ObjectUtils.isNotEmpty(exportInput.getPageSize())
+                        && exportInput.getPageSize() > 0, PAGE_SIZE_INVALID);
+            }
             // validate max results
             validate(ObjectUtils.isNotEmpty(exportInput.getMaxResults())
                     && exportInput.getMaxResults() > 0, MAX_RESULTS_INVALID);

@@ -319,8 +319,9 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .doOnEvent((ign, ex) -> memcachedSample.stop(
                         metricRegistry.timer(getClass(), metric + ".memcached")))
                 .map(memcachedClientRx -> {
+                    S3ClientRxCacheAdapter cacheAdapter = getS3CacheAdapter(memcachedClientRx, moduleContext);
                     var s3Client = getS3(vertx, moduleContext, tokenClient, redisClient,
-                            getS3CacheAdapter(memcachedClientRx, moduleContext),
+                            cacheAdapter,
                             this, isLinking, s3ClientOwner);
                     var esClient = getElasticsearch(vertx,
                             headers.event(),
@@ -331,7 +332,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                             this,
                             isLinking);
                     var tlS3Client = getTLS3(vertx, moduleContext,
-                            tokenClient, redisClient, getS3CacheAdapter(memcachedClientRx, moduleContext),
+                            tokenClient, redisClient, cacheAdapter,
                             isLinking, s3ClientOwner, s3Client, esClient);
                     var wvClientRx = WorldviewClientRxImpl.builder()
                             .withMemcached(memcachedClientRx)

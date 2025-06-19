@@ -188,7 +188,7 @@ import com.tracelink.dnp.api.exceptions.DnpException;
  */
 public abstract class BaseS3Client extends BaseWorldviewClient {
 
-    private static ObjectMapper objectMapper = Json.IMPL.getMapper();
+    private static final ObjectMapper OBJECT_MAPPER = Json.IMPL.getMapper();
     public static final String PARTITION_BY_OWNER_ID = "ownerid=";
     //We release the optimistic locking lock with this below delay to make sure that the
     //next transaction get a non-stale read of the metadata.
@@ -2954,7 +2954,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Completable sendRequestToDeciderHandler(S3TypeEnum s3TypeEnum, String s3DocKeyRelative,
                                                       String s3ObjectKeyRelative, String s3ETag) {
 
-        return Single.fromCallable(() -> objectMapper.readValue(s3ETag, String.class))
+        return Single.fromCallable(() -> OBJECT_MAPPER.readValue(s3ETag, String.class))
                 .map(s3ETagActual -> {
                     // Build Data
                     com.tracelink.dnp.pojos.opensearchmanager.documentobjecttypedefinitionv1.Data data =
@@ -3402,8 +3402,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                 .getString("document");
 
                         try {
-                            JsonNode jsonNode = objectMapper.readTree(document);
-                            RftVersionedFileAttachment extendedAttachment = objectMapper.convertValue(jsonNode,
+                            JsonNode jsonNode = OBJECT_MAPPER.readTree(document);
+                            RftVersionedFileAttachment extendedAttachment = OBJECT_MAPPER.convertValue(jsonNode,
                                     RftVersionedFileAttachment.class);
 
                             if (extendedAttachment != null) {

@@ -3383,42 +3383,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         Boolean isDocument = jsonObject.getJsonObject("data").containsKey("documentDetails");
         AtomicReference<List<Pair<String, RftFileAttachment>>> attachmentsFieldsList =
                 new AtomicReference<>(new ArrayList<>());
-        if (isDocument) {
-            String absoluteField = "/data/documentDetails/document";
-            String document = jsonObject.getJsonObject("data")
-                    .getJsonObject("documentDetails")
-                    .getString("document");
-
-            RftVersionedFileAttachment extendedAttachment = null;
-            try {
-                JsonNode jsonNode = objectMapper.readTree(document);
-                extendedAttachment = objectMapper.convertValue(jsonNode, RftVersionedFileAttachment.class);
-            } catch (Exception ex) {
-                contextLogger.debug("Ignore field when trying to convert to RFTFileAttachmentExtended: {}",
-                        absoluteField, ex);
-            }
-
-            if (extendedAttachment != null) {
-                contextLogger.debug("collectAttachmentsFromJsonObject at path: {}", absoluteField);
-
-                // Since RftVersionedFileAttachment extends RftFileAttachment, we can safely cast
-                attachmentsFieldsList.set(
-                        List.of(Pair.of(absoluteField, (RftFileAttachment) extendedAttachment))
-                );
-            }
-
-            return proceedWithTaggingAndPutObject(
-                    jsonObject,
-                    attachmentsFieldsList.get(),
-                    s3TypeEnum,
-                    keyRelative,
-                    contentEncoding,
-                    metadata,
-                    update,
-                    s3ETag
-            );
-
-        } else {
             return TLRedisClientRegistry.getProvider().getClient()
                     .flatMap(tlRedisClient -> {
                         ROTProperties rotProperties = null;
@@ -3429,15 +3393,42 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                             contextLogger, subType, tlrotSchemaInfoCache, schemaId);
                         }
 
+                        if (isDocument) {
+                            String absoluteField = "/data/documentDetails/document";
+                            String document = jsonObject.getJsonObject("data")
+                                    .getJsonObject("documentDetails")
+                                    .getString("document");
+
+                            RftVersionedFileAttachment extendedAttachment = null;
+                            try {
+                                JsonNode jsonNode = objectMapper.readTree(document);
+                                extendedAttachment = objectMapper.convertValue(jsonNode, RftVersionedFileAttachment.class);
+                            } catch (Exception ex) {
+                                contextLogger.debug("Ignore field when trying to convert to RFTFileAttachmentExtended: {}",
+                                        absoluteField, ex);
+                            }
+
+                            if (extendedAttachment != null) {
+                                contextLogger.debug("collectAttachmentsFromJsonObject at path: {}", absoluteField);
+
+                                // Since RftVersionedFileAttachment extends RftFileAttachment, we can safely cast
+                                attachmentsFieldsList.set(
+                                        List.of(Pair.of(absoluteField, (RftFileAttachment) extendedAttachment))
+                                );
+                            }
+                        }
+
                         if (rotProperties != null && !rotProperties.getAttachmentFields().isEmpty()) {
                             attachmentsFieldsList.set(collectFileAttachmentFields(jsonObject, contextLogger));
                         }
+
+                        contextLogger.info("putModeledObjectWithAttachments: attachmentsFieldsList: {}",
+                                attachmentsFieldsList.get());
 
                         return proceedWithTaggingAndPutObject(jsonObject, attachmentsFieldsList.get(), s3TypeEnum,
                                 keyRelative,
                                 contentEncoding, metadata, update, s3ETag);
                     });
-        }
     }
 
     /**

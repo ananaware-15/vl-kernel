@@ -196,7 +196,8 @@ public class MPFController {
                                     .withConsumedFromTopic(consumerRecord.topic());
                         })
                         .flatMapSingle(decodedMessage -> MessageAdapterV2Impl.createAdapter(decodedMessage,
-                                pipelineManager, consumerClientId, consumerBatchId))))
+                                pipelineManager, consumerClientId, consumerBatchId,
+                                config.getMaxMessageProcessingTimeInMins()))))
                 .doOnError(err -> pipelineManager.getContextLogger().error("Error creating MessageAdapter. "
                         + "No version found for kafka message while decoding: "
                         + censorSensitiveData(consumerRecord.value()) + ". Error: ", err));

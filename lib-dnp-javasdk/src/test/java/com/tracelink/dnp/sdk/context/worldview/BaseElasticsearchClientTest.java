@@ -641,7 +641,7 @@ public class BaseElasticsearchClientTest {
                 storedFields,
                 null,
                 payloadJson.getString(SCHEMA_ID),
-                payloadJson.getString(SUBTYPE), false);
+                payloadJson.getString(SUBTYPE), false, contextLogger);
         contextLogger.debug(strippedOffJson.toString());
 
         //Verify Top Level Fields.
@@ -665,7 +665,7 @@ public class BaseElasticsearchClientTest {
                 storedFields,
                 null,
                 payloadJson.getString(SCHEMA_ID),
-                payloadJson.getString(SUBTYPE), false);
+                payloadJson.getString(SUBTYPE), false, contextLogger);
         contextLogger.debug(strippedOffJson.toString());
 
         //Verify TypeDef
@@ -703,7 +703,7 @@ public class BaseElasticsearchClientTest {
                 storedFields,
                 null,
                 payloadJson.getString(SCHEMA_ID),
-                payloadJson.getString(SUBTYPE), false);
+                payloadJson.getString(SUBTYPE), false, contextLogger);
         contextLogger.debug(strippedOffJson.toString());
 
         //Verify TypeDef
@@ -756,7 +756,7 @@ public class BaseElasticsearchClientTest {
                 storedFields,
                 null,
                 payloadJson.getString(SCHEMA_ID),
-                payloadJson.getString(SUBTYPE), true);
+                payloadJson.getString(SUBTYPE), true, contextLogger);
         contextLogger.debug(strippedOffJson.toString());
 
         //Verify top level fields are retained.
@@ -809,7 +809,7 @@ public class BaseElasticsearchClientTest {
                 null,
                 payloadJson.getString(SCHEMA_ID),
                 payloadJson.getString(SUBTYPE),
-                true);
+                true, contextLogger);
 
         //Verify top level fields are retained.
         assertTrue(strippedOffJson.containsKey("appName"));
@@ -928,7 +928,7 @@ public class BaseElasticsearchClientTest {
                 storedFields,
                 null,
                 payloadJson.getString(SCHEMA_ID),
-                payloadJson.getString(SUBTYPE), true);
+                payloadJson.getString(SUBTYPE), true, contextLogger);
 
 
         //Verify top level fields are retained.
@@ -1008,7 +1008,7 @@ public class BaseElasticsearchClientTest {
                         storedFields,
                         null,
                         payloadJson.getString(SCHEMA_ID),
-                        payloadJson.getString(SUBTYPE), true);
+                        payloadJson.getString(SUBTYPE), true, contextLogger);
 
 
         //Verify top level fields are retained.
@@ -1049,7 +1049,7 @@ public class BaseElasticsearchClientTest {
                         storedFields,
                         null,
                         payloadJson.getString(SCHEMA_ID),
-                        payloadJson.getString(SUBTYPE), true);
+                        payloadJson.getString(SUBTYPE), true, contextLogger);
 
 
         //Verify top level fields are retained.
@@ -1092,7 +1092,7 @@ public class BaseElasticsearchClientTest {
                 null,
                 payloadJson.getString(SCHEMA_ID),
                 payloadJson.getString(SUBTYPE),
-                true);
+                true, contextLogger);
 
         //Verify top level fields are retained.
         assertTrue(strippedOffJson.containsKey("appName"));
@@ -1136,7 +1136,7 @@ public class BaseElasticsearchClientTest {
                         storedFields,
                         null,
                         payloadJson.getString(SCHEMA_ID),
-                        payloadJson.getString(SUBTYPE), true);
+                        payloadJson.getString(SUBTYPE), true, contextLogger);
 
 
         //Verify top level fields are retained.
@@ -1177,7 +1177,7 @@ public class BaseElasticsearchClientTest {
                         storedFields,
                         null,
                         payloadJson.getString(SCHEMA_ID),
-                        payloadJson.getString(SUBTYPE), true);
+                        payloadJson.getString(SUBTYPE), true, contextLogger);
 
 
         //Verify top level fields are retained.

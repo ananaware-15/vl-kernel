@@ -1313,6 +1313,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                             indexType, apiVersion,
                                             this.restHighLevelClient, dnpContextRx)
                                             .map(mappingResult -> {
+                                                contextLogger.info("TL-72648 payload after "
+                                                        + " validatePayloadAgainstESMapping: {}", mappingResult);
                                                 validationResult
                                                         .setResult(JsonObject.fromJson(mappingResult));
                                                 return validationResult;

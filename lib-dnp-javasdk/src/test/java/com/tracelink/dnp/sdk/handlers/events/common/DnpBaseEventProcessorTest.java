@@ -36,8 +36,6 @@ import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
-import com.tracelink.wv.utils.common.schema.SchemaType;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -112,7 +110,6 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
         AwsHub mockAwsHub = Mockito.mock(AwsHub.class);
         PowerMockito.mockStatic(AwsHub.class);
         PowerMockito.when(AwsHub.getInstance(any(),any(),any())).thenReturn(mockAwsHub);
-        Mockito.when(mockAwsHub.getSchemaValidator(SchemaType.S3)).thenReturn(new ClientSchemaManager(SchemaType.S3));
 
         Whitebox.setInternalState(MPFConfigRetriever.getInstance(), "initialized", true);
         mockTLDBClientRxInit();

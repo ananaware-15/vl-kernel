@@ -65,7 +65,6 @@ public class GlobalConstants {
     public static final String PARTITIONER_CLASS = "partitioner.class";
     public static final int MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT = 5;
     public static final String EXPECTED_TIMEOUT_ERROR_MESSAGE = "Timeout executing %s:handleMessage";
-    public static final String POLYGLOT_CODE_SOURCE_NAME = "TL_POLY_SOURCE_CODE";
     public static final String SEPARATE_CONSUMERS_PER_TOPIC = "separateConsumerPerTopic";
     public static final boolean SEPARATE_CONSUMERS_PER_TOPIC_DEFAULT = false;
     public static final String TL_23634_STRIP_OFF_NON_INDEXED_FIELDS = "TL_23634_strip_off_non_indexed_fields";

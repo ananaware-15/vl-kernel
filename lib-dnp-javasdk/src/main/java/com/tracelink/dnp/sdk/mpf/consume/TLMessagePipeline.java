@@ -248,11 +248,14 @@ public class TLMessagePipeline {
     public Completable start() {
         getLogger().debug("Message pipeline config: {}", config);
         getLogger().debug("Consumer config: {}", consumerConfig);
-        MPFController mpfController = new MPFController(this, consumerConfig);
 
-        return shouldStartParallelConsumer()
-                ? startParallelConsumer(mpfController)
-                : startPipelineLegacy(mpfController);
+        if (shouldStartParallelConsumer()) {
+            return startParallelConsumer(new MPFController(this, consumerConfig
+                    .withMaxMessageProcessingTimeInMins(config.getParallelConsumer()
+                            .getMaxMessageProcessingTimeInMins())));
+        }
+
+        return startPipelineLegacy(new MPFController(this, consumerConfig));
     }
 
     /**

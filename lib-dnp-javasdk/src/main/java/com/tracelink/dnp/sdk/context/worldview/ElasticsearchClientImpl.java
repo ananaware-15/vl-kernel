@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.util.json.JsonUtils;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
@@ -143,7 +144,13 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
             BulkRequest request = new BulkRequest();
 
             Map<Boolean, List<ElasticsearchValidationResult>> toJson = payload.stream()
-                    .map(input -> validateDoc(input, opType).blockingGet())
+                    .map(input -> {
+                        try {
+                            return validateDoc(JsonUtils.fromString(input), opType).blockingGet();
+                        } catch (Exception e) {
+                            throw new RuntimeException(e);
+                        }
+                    })
                     .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
 
             List<ElasticsearchValidationResult> successes = toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());

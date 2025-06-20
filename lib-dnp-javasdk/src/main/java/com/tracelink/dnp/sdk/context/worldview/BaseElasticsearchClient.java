@@ -192,7 +192,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             List<String> documentList,
             DocWriteRequest.OpType opType) {
         return Observable.fromIterable(documentList)
-                .flatMapSingle(input -> validateDoc(input, opType))
+                .flatMapSingle(input -> validateDoc(JsonUtils.fromString(input), opType))
                 .toList();
     }
 
@@ -201,12 +201,14 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * The string is expected to contain a "schemaId" field.
      * This field will be used to lookup the schema against which to validate.
      *
-     * @param doc json document in string format
+     * @param jsonNode json document in string format
      * @param opType {@link DocWriteRequest.OpType} Elasticsearch write operation type
      * @return {@link ElasticsearchValidationResult}
      */
-    protected Single<ElasticsearchValidationResult> validateDoc(String doc, DocWriteRequest.OpType opType) {
-        return Single.fromCallable(() -> JsonObject.fromJson(doc))
+    protected Single<ElasticsearchValidationResult> validateDoc(JsonNode jsonNode, DocWriteRequest.OpType opType) {
+        return Single.fromCallable(() -> JsonObject.fromJson(Json.IMPL.getMapper()
+                                .writerWithDefaultPrettyPrinter()
+                        .writeValueAsString(jsonNode)))
                 .flatMap(jsonObject -> getSchema(jsonObject).map(
                         schema -> {
                             try {
@@ -220,7 +222,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                 if (docMap.get(SUBTYPE) != null) {
                                     subTypeFromPayload = docMap.get(SUBTYPE).toString();
                                 }
-                                clientSchemaManager.validateData(schema, JsonUtils.fromString(doc),
+                                clientSchemaManager.validateData(schema, jsonNode,
                                         false, true, getSolutionId(),
                                         List.of(Pair.of(schemaIdFromPayload,
                                                 subTypeFromPayload))).get();
@@ -253,7 +255,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                     }
                                 }
 
-                                return new ElasticsearchValidationResult(doc,
+                                return new ElasticsearchValidationResult(Json.IMPL.getMapper()
+                                                .writerWithDefaultPrettyPrinter()
+                                        .writeValueAsString(jsonNode),
                                         jsonObject,
                                         docMap.get(SCHEMA_ID).toString(),
                                         (Integer) docMap.get(SCHEMA_VERSION),
@@ -263,12 +267,16 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                         propertiesNode.get(CURRENT_STATE) != null,
                                         docId);
                             } catch (Throwable t) {
-                                return new ElasticsearchValidationResult(doc, Try.failure(t), null,
+                                return new ElasticsearchValidationResult(Json.IMPL.getMapper()
+                                        .writerWithDefaultPrettyPrinter()
+                                        .writeValueAsString(jsonNode), Try.failure(t), null,
                                         0, null, Collections.emptySet(),
                                         false, false, null);
                             }
                         }))
-                .onErrorReturn(t -> new ElasticsearchValidationResult(doc, Try.failure(t), null,
+                .onErrorReturn(t -> new ElasticsearchValidationResult(Json.IMPL.getMapper()
+                                .writerWithDefaultPrettyPrinter()
+                        .writeValueAsString(jsonNode), Try.failure(t), null,
                         0, null, Collections.emptySet(),
                         false, false, null));
     }

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
@@ -38,6 +39,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.util.Guid;
+import com.tracelink.wv.utils.util.json.JsonUtils;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Completable;
@@ -1298,24 +1300,28 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     clientSchemaManager, jsonObj)
                             .andThen(Single.just(jsonObj));
                 })
-                .flatMapSingle(currentPayload ->
-                        validateDoc(currentPayload, opType)
-                                .flatMap(validationResult -> {
-                                    if (validationResult.getResult().isSuccess()) {
-                                        contextLogger.info("TL-72648 payload sent " 
-                                                + "to validatePayloadAgainstESMapping: {}", currentPayload);
-                                        return validatePayloadAgainstESMapping(currentPayload, indexType, apiVersion,
-                                                this.restHighLevelClient, dnpContextRx)
-                                                .map(mappingResult -> {
-                                                    validationResult
-                                                            .setResult(JsonObject.fromJson(mappingResult));
-                                                    return validationResult;
-                                                });
-                                    } else {
-                                        return Single.just(validationResult);
-                                    }
-                                })
-                )
+                .flatMapSingle(currentPayload -> {
+                    JsonNode payloadBeingModified = JsonUtils.fromString(currentPayload);
+                    return validateDoc(payloadBeingModified, opType)
+                            .flatMap(validationResult -> {
+                                if (validationResult.getResult().isSuccess()) {
+                                    contextLogger.info("TL-72648 payload sent "
+                                            + "to validatePayloadAgainstESMapping: {}", payloadBeingModified);
+                                    return validatePayloadAgainstESMapping(Json.IMPL.getMapper()
+                                                    .writerWithDefaultPrettyPrinter()
+                                                    .writeValueAsString(payloadBeingModified),
+                                            indexType, apiVersion,
+                                            this.restHighLevelClient, dnpContextRx)
+                                            .map(mappingResult -> {
+                                                validationResult
+                                                        .setResult(JsonObject.fromJson(mappingResult));
+                                                return validationResult;
+                                            });
+                                } else {
+                                    return Single.just(validationResult);
+                                }
+                            });
+                })
                 .toList()
                 .map(x -> x.stream().collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess())))
                 .map(schemaValidationResult -> {

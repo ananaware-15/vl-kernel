@@ -115,6 +115,11 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         return Completable.fromRunnable(() -> messageHandlerRegistry.getDeciderHandlers().removeDeciderHandler(this));
     }
 
+    @Override
+    public String getFQN() {
+        return isDefaultHandler || disableRouting() ? getName() : getPrefix() + getName();
+    }
+
     protected abstract <T extends TLObject> Single<TLDeciderReturnV2> handleMessage(
             MPFIntermediateMessageV2 intermediateMessage, T payload);
 

@@ -10,12 +10,14 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
+import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
+import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -96,6 +98,8 @@ public class DnpBaseDeciderErrorMessageProcessorV2Test {
         protected DeciderErrorDeciderTestMessageProcessorV2(DnpMessageProcessorV2Builder builder, String name) {
             super(builder);
             this.name = name;
+
+            messageService = ((MessageScanRecord) builder.getScanRecord()).getHandlerInfo().getMessageService();
         }
 
         @Override
@@ -162,5 +166,30 @@ public class DnpBaseDeciderErrorMessageProcessorV2Test {
         fqn = dnpBaseDeciderErrorMessageProcessorV2.getFQN();
         Assert.assertEquals(fqn, messageService);
 
+    }
+
+    @Test
+    public void noPrefixDefaultHandlerTest() {
+        String msgSrv = "app-name:test-msg-srv";
+        MessageHandler messageHandler = new MessageHandler();
+        messageHandler.setMessageService(msgSrv);
+        DnpMessageProcessorV2Builder messageProcessorBuilder = (DnpMessageProcessorV2Builder)
+                new DnpMessageProcessorV2Builder()
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate(licensePlate)
+                        .withIsDefaultHandler(true)
+                        .withScanRecord(new MessageScanRecord(messageHandler))
+                        .withPipelineManager(pipelineManager);
+        DnpBaseDeciderErrorMessageProcessorV2 dnpBaseDeciderErrorMessageProcessorV2 =
+                new DeciderErrorDeciderTestMessageProcessorV2(messageProcessorBuilder, "e1");
+        PowerMockito.mockStatic(System.class);
+        PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("false");
+        String fqn = dnpBaseDeciderErrorMessageProcessorV2.getFQN();
+        String messageService = dnpBaseDeciderErrorMessageProcessorV2.getMessageService();
+        Assert.assertEquals(msgSrv, messageService);
+
+        Assert.assertEquals(fqn, messageService);
     }
 }

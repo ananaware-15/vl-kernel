@@ -140,10 +140,7 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
      */
     @Override
     public String getFQN() {
-        if (disableRouting() || isDefaultHandler) {
-            return messageService;
-        }
-        return getPrefix() + messageService;
+        return isDefaultHandler || disableRouting() ? messageService : getPrefix() + messageService;
     }
 
     @Override

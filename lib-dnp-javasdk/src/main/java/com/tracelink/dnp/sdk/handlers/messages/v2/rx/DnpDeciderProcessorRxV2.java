@@ -29,16 +29,14 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_CODE_T
  */
 public class DnpDeciderProcessorRxV2 extends DnpBaseDeciderProcessorV2 implements DnpMessageProcessorRxV2 {
 
-    protected boolean isDefaultHandler = false;
-
     /**
      * The constructor method for DnpDeciderProcessorRx
      *
      * @param builder   - DnpMessageProcessorBuilder
      */
     public DnpDeciderProcessorRxV2(DnpMessageProcessorV2Builder builder) {
-        super(builder);
 
+        super(builder);
         initMessageServiceAndType();
     }
 
@@ -71,18 +69,5 @@ public class DnpDeciderProcessorRxV2 extends DnpBaseDeciderProcessorV2 implement
                                     ? Single.error(new MPFBadRequestException("TLDeciderReturnV2 is empty"))
                                     : Single.just(response));
                 });
-    }
-
-    /**
-     * Get FQN for message handlers
-     *
-     * @return FQN(fullyQualifiedName)
-     */
-    @Override
-    public String getFQN() {
-        if (disableRouting() || isDefaultHandler) {
-            return getName();
-        }
-        return getPrefix() + getName();
     }
 }

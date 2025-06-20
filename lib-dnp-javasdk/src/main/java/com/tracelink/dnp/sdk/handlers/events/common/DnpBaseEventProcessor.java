@@ -243,7 +243,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     private void closeCircuitBreaker() {
         if (StringUtils.isNotEmpty(eventTopic)) {
-            circuitBreakerRegistry.getCircuitBreaker(eventTopic).close();
+            circuitBreakerRegistry.getCircuitBreakerIfPresent(eventTopic).ifPresent(TLCircuitBreaker::close);
         }
     }
 

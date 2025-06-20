@@ -41,6 +41,8 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
+import java.util.Objects;
+
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -99,7 +101,9 @@ public class DnpBaseDeciderErrorMessageProcessorV2Test {
             super(builder);
             this.name = name;
 
-            messageService = ((MessageScanRecord) builder.getScanRecord()).getHandlerInfo().getMessageService();
+            if (Objects.nonNull(builder.getScanRecord())) {
+                messageService = ((MessageScanRecord) builder.getScanRecord()).getHandlerInfo().getMessageService();
+            }
         }
 
         @Override

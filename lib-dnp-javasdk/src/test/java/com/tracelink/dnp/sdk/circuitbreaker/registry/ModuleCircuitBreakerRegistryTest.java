@@ -57,6 +57,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -173,6 +174,9 @@ public class ModuleCircuitBreakerRegistryTest {
         // Call get again, should return the same CB instance
         TLCircuitBreaker cb = registry.getCircuitBreaker(topic);
         assertThat(cb, is(circuitBreaker));
+
+        Optional<TLCircuitBreaker> cbOpt = registry.getCircuitBreakerIfPresent(topic);
+        assertThat(cbOpt.isPresent(), is(true));
     }
 
     @Test
@@ -185,6 +189,10 @@ public class ModuleCircuitBreakerRegistryTest {
 
         // Remove the breaker
         circuitBreaker.close();
+
+        // Breaker for topic should no longer be present
+        Optional<TLCircuitBreaker> cbOpt = registry.getCircuitBreakerIfPresent(topic);
+        assertThat(cbOpt.isPresent(), is(false));
 
         // Get again, should be a new instance
         TLCircuitBreaker cb = registry.getCircuitBreaker(topic);

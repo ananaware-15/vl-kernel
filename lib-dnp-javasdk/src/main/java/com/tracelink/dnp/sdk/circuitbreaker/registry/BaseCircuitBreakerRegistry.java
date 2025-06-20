@@ -48,6 +48,12 @@ abstract class BaseCircuitBreakerRegistry {
         return metricRegistry;
     }
 
+    protected void close() {
+        circuitBreakerMap.values().forEach(TLCircuitBreaker::close);
+        circuitBreakerMap.clear();
+        transitionMessages.clear();
+    }
+
     /**
      * Get the circuit breaker with the given name.  Will create a new circuit breaker if one does not exist.
      *
@@ -67,6 +73,10 @@ abstract class BaseCircuitBreakerRegistry {
                             (cb) -> removeCircuitBreaker(breakerName));
             return initializeCircuitBreaker(breaker);
         });
+    }
+
+    protected Optional<TLCircuitBreaker> getCircuitBreakerIfPresent(String breakerName) {
+        return Optional.ofNullable(circuitBreakerMap.get(breakerName));
     }
 
     private void removeCircuitBreaker(String breakerName) {

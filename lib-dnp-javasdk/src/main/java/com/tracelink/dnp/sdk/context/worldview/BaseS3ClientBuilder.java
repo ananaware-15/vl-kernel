@@ -4,10 +4,11 @@ import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -26,6 +27,8 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
     //fields specific to S3 Clients
     private WorldviewMetricRegistry worldviewMetricRegistry;
     private S3Client s3Client;
+    private S3ClientRx s3ClientRx;
+    private ElasticsearchClientRx elasticsearchClientRx;
     private S3AsyncClient s3AsyncClient;
     private WvFactGenerationConfig wvFactGenerationConfig;
     private SolutionClient solutionClient;
@@ -65,6 +68,17 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
         this.s3Client = awsS3Client;
         return (T) this;
     }
+
+    public T withS3RxClient(S3ClientRx awsS3Client) {
+        this.s3ClientRx = awsS3Client;
+        return (T) this;
+    }
+
+    public T withElasticsearchRxClient(ElasticsearchClientRx elasticsearchClientRx) {
+        this.elasticsearchClientRx = elasticsearchClientRx;
+        return (T) this;
+    }
+
 
     public T withS3AsyncClient(S3AsyncClient s3AsyncClient) {
         this.s3AsyncClient = s3AsyncClient;

@@ -624,7 +624,9 @@ public class EventUtils {
         DOWNLOAD_ATTACHMENT("download-attachment", false),
         ADD_ATTACHMENT("add-attachment", false),
         IMPORT("import", true),
-        EXPORT("export", true);
+        EXPORT("export", true),
+        CLONE("clone", true);
+
 
         private final String type;
         private final boolean isObjectOperation;

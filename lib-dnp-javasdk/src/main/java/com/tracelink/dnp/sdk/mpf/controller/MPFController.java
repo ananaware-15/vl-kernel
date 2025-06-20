@@ -84,7 +84,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_COU
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_PREFIX;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_TRANSACTION_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_MESSAGE_SERVICE;
@@ -979,7 +979,7 @@ public class MPFController {
                             messageAdapter.getMessageLogger().debug("Lookup default error handler for {}",
                                     messageHandlerFQN);
                             messageProcessorOptional = messageHandlersRepo
-                                    .getMessageHandler(DEFAULT_ERROR_DECIDER_PREFIX);
+                                    .getMessageHandler(DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
                         } else if (messageHandlersRepo instanceof TLTransactionWorkflowHandlersRepo) {
                             // look up if there is a transaction workflow handler
                             // (main goes to *, sub goes to specific service)

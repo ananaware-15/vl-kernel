@@ -353,6 +353,18 @@ public class ContextTestHelper {
                     any(DnpContextRx.class),
                     anyBoolean(),
                     any());
+            PowerMockito.doReturn(tls3ClientRx).when(DnpContextRxImpl.class,
+                    "getTLS3",
+                    any(Vertx.class),
+                    any(ModuleContext.class),
+                    any(TLAuthzTokenClient.class),
+                    any(RedisClient.class),
+                    any(S3ClientRxCacheAdapter.class),
+                    anyBoolean(),
+                    any(DnpContextRx.class),
+                    any(),
+                    any(),
+                    any());
             PowerMockito.doReturn(elasticsearchClientRx).when(DnpContextRxImpl.class,
                     "getElasticsearch",
                     any(Vertx.class),

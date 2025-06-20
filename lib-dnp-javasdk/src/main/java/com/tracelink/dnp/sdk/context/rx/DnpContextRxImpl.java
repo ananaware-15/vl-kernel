@@ -333,7 +333,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                             isLinking);
                     var tlS3Client = getTLS3(vertx, moduleContext,
                             tokenClient, redisClient, cacheAdapter,
-                            isLinking, s3ClientOwner, s3Client, esClient);
+                            isLinking, this, s3ClientOwner, s3Client, esClient);
                     var wvClientRx = WorldviewClientRxImpl.builder()
                             .withMemcached(memcachedClientRx)
                             .withS3(s3Client)
@@ -532,27 +532,28 @@ public class DnpContextRxImpl implements DnpContextRx {
         return new S3ClientRxFactory(bldr).createClient();
     }
 
-    private TLS3ClientRx getTLS3(Vertx vertx,
+    private static TLS3ClientRx getTLS3(Vertx vertx,
                                             ModuleContext moduleContext,
                                             TLAuthzTokenClient tokenClient,
                                             RedisClient redisClient,
                                             S3ClientRxCacheAdapter cacheAdapter,
                                             boolean isLinking,
+                                            DnpContextRx dnpContextRx,
                                             S3ClientOwner s3ClientOwner,
                                             S3ClientRx s3ClientRx,
                                             ElasticsearchClientRx elasticsearchClientRx) {
         TLS3ClientRxBuilder bldr = new TLS3ClientRxBuilder();
         bldr.withVertx(vertx)
-                .withDnpContextRx(this)
+                .withDnpContextRx(dnpContextRx)
                 .withModuleContext(moduleContext)
-                .withDnpHeaderData(DnpHeaderDataAdapter.from(this.headers().event()))
-                .withContextLogger(this.log())
-                .withPolicyClientRx(this.policy())
-                .withMessageClientRx(this.transport().messages())
+                .withDnpHeaderData(DnpHeaderDataAdapter.from(dnpContextRx.headers().event()))
+                .withContextLogger(dnpContextRx.log())
+                .withPolicyClientRx(dnpContextRx.policy())
+                .withMessageClientRx(dnpContextRx.transport().messages())
                 .withWvFactGenerationConfig(WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap()))
-                .withSolutionClient(this.solution())
+                .withSolutionClient(dnpContextRx.solution())
                 .withRedisClient(redisClient)
-                .withEventClientRx(this.transport().events())
+                .withEventClientRx(dnpContextRx.transport().events())
                 .withCacheAdapter(cacheAdapter)
                 .withS3ClientOwner(s3ClientOwner)
                 .withElasticsearchClientRx(elasticsearchClientRx)
@@ -560,10 +561,10 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         isLinking,
                         moduleContext.getLinkingOff(),
-                        this.log(),
+                        dnpContextRx.log(),
                         false));
 
-        return new TLS3ClientRxFactory(elasticsearchClientRx, s3ClientRx, this.log(),bldr).createClient();
+        return new TLS3ClientRxFactory(elasticsearchClientRx, s3ClientRx, dnpContextRx.log(),bldr).createClient();
     }
 
     /**

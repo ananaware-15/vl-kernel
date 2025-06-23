@@ -196,7 +196,8 @@ public class MPFController {
                                     .withConsumedFromTopic(consumerRecord.topic());
                         })
                         .flatMapSingle(decodedMessage -> MessageAdapterV2Impl.createAdapter(decodedMessage,
-                                pipelineManager, consumerClientId, consumerBatchId))))
+                                pipelineManager, consumerClientId, consumerBatchId,
+                                config.getMaxMessageProcessingTimeInMins()))))
                 .doOnError(err -> pipelineManager.getContextLogger().error("Error creating MessageAdapter. "
                         + "No version found for kafka message while decoding: "
                         + censorSensitiveData(consumerRecord.value()) + ". Error: ", err));
@@ -1039,10 +1040,13 @@ public class MPFController {
         String owner = messageAdapter.getContextualOwner();
         String messageType = messageAdapter.getMessageType();
         String messageService = messageAdapter.getMessageService();
-        return PropertiesUtils.disableRouting()
-                ? Single.just(Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageService, messageType), owner))
-                : Single.just(Pair.of(pipelineManager.getModuleContext().getMessageHandlerPrefix()
-                + StringUtils.joinWith(COLON_DELIMITER, messageService, messageType), owner));
+        String messageKey = StringUtils.joinWith(COLON_DELIMITER, messageService, messageType);
+        String prefix = PropertiesUtils.disableRouting()
+                ? ""
+                : pipelineManager.getModuleContext().getMessageHandlerPrefix();
+
+        return Single.just(Pair.of(prefix + messageKey, owner));
+
     }
 
     /**

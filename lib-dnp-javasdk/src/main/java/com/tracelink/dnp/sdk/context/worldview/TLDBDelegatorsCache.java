@@ -7,14 +7,16 @@ import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.common.model.tcp.DbConfig;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
+import io.reactivex.Observable;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.ObjectUtils;
+import org.apache.commons.lang3.StringUtils;
 
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import static java.util.Optional.ofNullable;
 
@@ -22,7 +24,7 @@ public class TLDBDelegatorsCache implements TLCache {
 
     private static final ContextLogger LOG = DnpLoggerFactory.builder().createLogger(TLDBDelegatorsCache.class);
     private static final TLDBDelegatorsCache INSTANCE = new TLDBDelegatorsCache();
-    private static final long TIMEOUT = 30000L;
+
     /**
      * The pair has dbName as left part, appName as right part.
      */
@@ -81,47 +83,42 @@ public class TLDBDelegatorsCache implements TLCache {
     }
     
     /**
-     * Remove all TLDBClients with appName being the given String appName
+     * Remove all TLDBClients with appName being the given String appName.
      *
      * @param appName - appName
+     * @return Completable
      */
-    public void removeClientsForApp(String appName) {
-        Try.run(() -> {
-            Set<DbConfig> keys = tldbClients.asMap().keySet();
-            for (DbConfig key : keys) {
-                if (key != null && key.getAppName() != null && key.getAppName().equals(appName)) {
-                    var client = tldbClients.getIfPresent(key);
-                    if (client != null) {
-                        client.flatMapCompletable(del -> {
-                            SchemasRepo.getInstance(vertx, LOG).removeListener(del);
-                            tldbClients.invalidate(key);
-                            return Completable.complete();
-                        }).blockingAwait(TIMEOUT, TimeUnit.MILLISECONDS);
-                    }
-                }
-            }
-        }).onFailure(ex -> LOG.error("Failed to remove TLDB clients for app " + appName, ex));
+    public Completable removeClientsForApp(String appName) {
+        var entries = tldbClients.asMap().entrySet().stream()
+                .filter(entry -> ObjectUtils.allNotNull(entry.getKey(), entry.getValue()))
+                .filter(entry -> StringUtils.equals(entry.getKey().getAppName(), appName))
+                .collect(Collectors.toList());
+
+        return Observable.fromIterable(entries)
+                .flatMapCompletable(entry -> entry.getValue().flatMapCompletable(delegate -> {
+                    SchemasRepo.getInstance(vertx, LOG).removeListener(delegate);
+                    tldbClients.invalidate(entry.getKey());
+                    return Completable.complete();
+                }));
     }
 
     /**
-     * Remove all TLDBClients with given dataspace name
+     * Remove all TLDBClients with given dataspace name.
+     *
      * @param dataspace - dataspace name
-     * @return Try of void
+     * @return Completable
      */
-    public Try<Void> removeClientsWithDataspace(String dataspace) {
-        return Try.run(() -> {
-            Set<DbConfig> keys = tldbClients.asMap().keySet();
-            for (DbConfig key : keys) {
-                if (key != null && key.getDataspace() != null && key.getDataspace().equals(dataspace)) {
-                    var client = tldbClients.getIfPresent(key);
-                    if (client != null) {
-                        client.doOnSuccess(del -> {
-                            SchemasRepo.getInstance(vertx, LOG).removeListener(del);
-                            tldbClients.invalidate(key);
-                        }).subscribe();
-                    }
-                }
-            }
-        });
+    public Completable removeClientsWithDataspace(String dataspace) {
+        var entries = tldbClients.asMap().entrySet().stream()
+                .filter(entry -> ObjectUtils.allNotNull(entry.getKey(), entry.getValue()))
+                .filter(entry -> StringUtils.equals(entry.getKey().getDataspace(), dataspace))
+                .collect(Collectors.toList());
+
+        return Observable.fromIterable(entries)
+                .flatMapCompletable(entry -> entry.getValue().flatMapCompletable(delegate -> {
+                    SchemasRepo.getInstance(vertx, LOG).removeListener(delegate);
+                    tldbClients.invalidate(entry.getKey());
+                    return Completable.complete();
+                }));
     }
 }

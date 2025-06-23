@@ -976,8 +976,7 @@ public class MPFController {
                                     .replace(messageType, DEFAULT_DECIDER_MESSAGE_TYPE);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultDeciderFQN);
                         } else if (messageHandlersRepo instanceof TLErrorHandlersRepo) {
-                            messageAdapter.getMessageLogger().debug("Lookup default error handler for {}",
-                                    messageHandlerFQN);
+                            messageAdapter.getMessageLogger().debug("Looking up default error handler");
                             messageProcessorOptional = messageHandlersRepo
                                     .getMessageHandler(DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
                         } else if (messageHandlersRepo instanceof TLTransactionWorkflowHandlersRepo) {

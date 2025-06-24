@@ -320,7 +320,7 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                                         contextLogger.debug("Upsert request paylaod for opensearch: {}",
                                                 jsonObject.toString());
                                         //Point 6 index into opensearch Also #27 and #30
-                                        return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum,
+                                        return indexIntoOpensearch(elasticsearchClientRx, ESIndexTypeEnum.MUTABLE,
                                                 jsonObject, res)
                                                 //point 7 decider request
                                                 .flatMap(result -> {
@@ -353,8 +353,8 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                                                     contextLogger.debug("Upsert request payload for OpenSearch: {}",
                                                             jsonObject);
                                                     //Point 28 index into opensearch
-                                                    return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum,
-                                                            jsonObject, res)
+                                                    return indexIntoOpensearch(elasticsearchClientRx,
+                                                            ESIndexTypeEnum.MUTABLE, jsonObject, res)
                                                             .doOnSuccess(success ->
                                                                     contextLogger.debug("Request successfully "
                                                                             + "executed for document type. "))
@@ -376,8 +376,8 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                                         contextLogger.debug("Upsert request paylaod for opensearch: {}",
                                                 jsonObject.toString());
                                         //Point 31
-                                        return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum, jsonObject,
-                                                res)
+                                        return indexIntoOpensearch(elasticsearchClientRx, ESIndexTypeEnum.MUTABLE,
+                                                jsonObject, res)
                                                 .doOnSuccess(success ->
                                                         contextLogger.debug("Request successfully "
                                                                 + "executed."))

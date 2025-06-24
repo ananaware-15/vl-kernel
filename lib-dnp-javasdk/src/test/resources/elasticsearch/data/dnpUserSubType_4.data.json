@@ -11,7 +11,7 @@
   "tlqe:dnpUser": {
     "ext_CustAttr": "cust",
     "ext_CustAttrInt": 44,
-    "username": "pulpit",
+    "username": "{\n \"user\":\"pul\" \n \"name\":\"pit\" \n}",
     "usernameTracelinkComplexRFTDataProperties": {
       "user": "pul",
       "name": "pit"

@@ -96,8 +96,8 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
         //All singletons, caches specific to this type are uninitialized here in this method
         return getModuleContext()
                 //removing tldb client from cache
-                .doOnSuccess(mdCtx ->
-                        TLDBDelegatorsCache.getInstance().removeClientsForApp(mdCtx.getApplicationName()))
+                .flatMap(mdCtx -> TLDBDelegatorsCache.getInstance().removeClientsForApp(mdCtx.getApplicationName())
+                        .toSingleDefault(mdCtx))
                 .doOnSuccess(mdCtx ->
                         defaultLogger.info("Application {} successfully removed tldb client from cache ... ",
                                 mdCtx.getApplicationName()))

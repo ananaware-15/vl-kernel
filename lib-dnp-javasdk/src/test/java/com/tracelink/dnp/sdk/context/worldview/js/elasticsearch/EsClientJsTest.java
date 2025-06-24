@@ -10,6 +10,7 @@ import com.tracelink.dnp.polyglot.config.js.JavaScriptOptions;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLS3ClientRxImpl;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.cfg.FeatureFlagCache;
 import com.tracelink.dnp.utils.parser.Json;
@@ -60,7 +61,7 @@ public class EsClientJsTest extends JsTestBase {
             return Single.just(searchResponse);
         });
 
-        mockAWSClientRx(Mockito.mock(S3ClientRx.class), esClientRx, Mockito.mock(MemcachedClientRxImpl.class));
+        mockAWSClientRx(Mockito.mock(S3ClientRx.class), esClientRx, Mockito.mock(MemcachedClientRxImpl.class), Mockito.mock(TLS3ClientRxImpl.class));
         super.beforeEach();
     }
 

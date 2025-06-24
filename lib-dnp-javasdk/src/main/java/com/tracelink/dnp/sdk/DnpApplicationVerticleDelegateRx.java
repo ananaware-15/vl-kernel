@@ -108,8 +108,8 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     Completable rxUnRegisterConsumers() {
         return getModuleContext()
                 //removing tldb client from cache
-                .doOnSuccess(mdCtx ->
-                        TLDBDelegatorsCache.getInstance().removeClientsForApp(mdCtx.getApplicationName()))
+                .flatMap(mdCtx -> TLDBDelegatorsCache.getInstance().removeClientsForApp(mdCtx.getApplicationName())
+                        .toSingleDefault(mdCtx))
                 .doOnSuccess(mdCtx ->
                         defaultLogger.info("Application {} successfully removed tldb client from cache ... ",
                                 mdCtx.getApplicationName()))

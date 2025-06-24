@@ -1286,11 +1286,21 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
     }
 
-    Single<BulkResponse> indexInternal(ESIndexTypeEnum indexType,
-                                       List<String> payload,
-                                       DocWriteRequest.OpType opType,
-                                       ESApiVersionEnum apiVersion,
-                                       Boolean isTLS3Request) {
+    /**
+     * Internal method to index list of JSON payloads into the specified OpenSearch index.
+     * @param indexType  type of ES index to write to
+     * @param payload    list of json documents (each as String), to be indexed
+     * @param opType     type of operation update or create
+     * @param apiVersion The version of WV ES API
+     * @param isTLS3Request    flag to identify if the request is coming from tls3 client
+     * @return A Single {@link BulkResponse} object containing the information returned by Amazon elasticsearch for
+     *      the index request.
+     */
+    public Single<BulkResponse> indexInternal(ESIndexTypeEnum indexType,
+                                              List<String> payload,
+                                              DocWriteRequest.OpType opType,
+                                              ESApiVersionEnum apiVersion,
+                                              Boolean isTLS3Request) {
 
         contextLogger.debug("received index request for {} with payload  {}", indexType, payload);
 

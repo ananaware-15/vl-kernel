@@ -3390,7 +3390,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
                     if (isPrimaryObjectType) {
                         rotProperties = SchemaUtils
-                                .getDefaultValuesAndRftAttachments(getSolutionId(),
+                                .getROTProperties(getSolutionId(),
                                         tlRedisClient,
                                         contextLogger, subType, tlrotSchemaInfoCache, schemaId);
                     }

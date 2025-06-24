@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
+import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
@@ -148,7 +149,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
                         try {
                             return validateDoc(JsonUtils.fromString(input), opType).blockingGet();
                         } catch (Exception e) {
-                            throw new RuntimeException(e);
+                            throw new InternalException(e);
                         }
                     })
                     .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));

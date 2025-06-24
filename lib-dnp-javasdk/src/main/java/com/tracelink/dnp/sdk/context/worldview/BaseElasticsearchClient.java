@@ -1169,7 +1169,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                              ESApiVersionEnum apiVersion,
                                                              RestHighLevelClient restHighLevelClient,
                                                              DnpContextRx dnpContextRx) {
-        contextLogger.info("WV ES API version : {} {}", apiVersion.toString(), payload);
+        contextLogger.debug("WV ES API version: {}", apiVersion.toString());
         return Single.fromCallable(() -> {
             JsonObject payloadJson = JsonObject.fromJson(payload).get();
             return Triple.of(payloadJson.getString(SCHEMA_ID),
@@ -1208,7 +1208,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                 + "you are attempting to index is incorrectly set or none of store attributes "
                                 + "are set to true. No data in the payload will be stored.");
                     }
-                    contextLogger.info("storedFields: " + storedFields);
+                    contextLogger.debug("storedFields: " + storedFields);
                     JsonObject payloadJson = JsonObject.fromJson(payload).get();
                     return stripOffAttributesFromPayload(payloadJson,
                             storedFields, null,
@@ -1405,12 +1405,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         fieldsToStripOffFromPayload
                 .stream()
                 .forEach(field -> {
-                    contextLogger.info("Stripping off field: " + field);
+                    contextLogger.debug("Stripping off field: " + field);
                     jsonObject.remove(field);
                 });
         customAttrToAddToPayloadWithESMappingPrefix.entrySet()
                 .stream().forEach(entry -> {
-                    contextLogger.info("jsonObject put on key {} with value {}: ",
+                    contextLogger.debug("jsonObject put on key {} with value {}: ",
                             entry.getKey(), entry.getValue());
                     jsonObject.put(entry.getKey(),
                             entry.getValue());

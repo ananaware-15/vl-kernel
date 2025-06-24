@@ -1305,7 +1305,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     return validateDoc(payloadBeingModified, opType)
                             .flatMap(validationResult -> {
                                 if (validationResult.getResult().isSuccess()) {
-                                    contextLogger.info("TL-72648 payload sent "
+                                    contextLogger.debug("payload sent "
                                             + "to validatePayloadAgainstESMapping: {}", payloadBeingModified);
                                     return validatePayloadAgainstESMapping(Json.IMPL.getMapper()
                                                     .writerWithDefaultPrettyPrinter()
@@ -1313,7 +1313,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                             indexType, apiVersion,
                                             this.restHighLevelClient, dnpContextRx)
                                             .map(mappingResult -> {
-                                                contextLogger.info("TL-72648 payload after "
+                                                contextLogger.debug("payload after "
                                                         + " validatePayloadAgainstESMapping: {}", mappingResult);
                                                 validationResult
                                                         .setResult(JsonObject.fromJson(mappingResult));

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.metrics;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.micrometer.core.instrument.Meter;
@@ -7,7 +8,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.Tags;
 import io.vertx.micrometer.backends.BackendRegistries;
-import org.apache.commons.compress.utils.Lists;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.AfterClass;

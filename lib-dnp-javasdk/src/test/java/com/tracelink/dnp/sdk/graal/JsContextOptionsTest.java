@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
-import org.apache.commons.compress.utils.Lists;
 import org.junit.Test;
 
 import java.util.Map;

@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Sets;
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
@@ -32,6 +33,9 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.SchemaType;
+import com.tracelink.wv.utils.common.util.schema.ROTProperties;
+import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
+import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.HttpHost;
@@ -41,10 +45,7 @@ import org.apache.http.client.CredentialsProvider;
 import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.client.RestClient;
-import org.junit.Assert;
-import org.junit.BeforeClass;
-import org.junit.Rule;
-import org.junit.Test;
+import org.junit.*;
 import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -66,13 +67,13 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SUBTYPE;
 import static org.junit.Assert.*;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.*;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
-ElasticsearchUtils.class, ElasticsearchClientRxImpl.class, SchemasRepo.class})
+ElasticsearchUtils.class, ElasticsearchClientRxImpl.class, SchemasRepo.class, SchemaUtils.class})
 public class BaseElasticsearchClientTest {
 
     @Rule
@@ -251,6 +252,29 @@ public class BaseElasticsearchClientTest {
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, appName, contextLogger))
                 .willReturn(testMapping);
         ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false);
+    }
+
+    @Before
+    public void setUp() throws Exception {
+        PowerMockito.mockStatic(SchemaUtils.class);
+
+        ROTProperties mockRotProps = new ROTProperties();
+        mockRotProps.setComplexRFTFields(List.of("/complexRft"));
+
+        PowerMockito.doReturn(mockRotProps).when(SchemaUtils.class, "getROTProperties",
+                anyString(),
+                nullable(TLRedisClient.class),
+                any(ContextLogger.class),
+                nullable(String.class),
+                any(TLROTSchemaInfoCache.class),
+                anyString());
+
+        PowerMockito.doCallRealMethod().when(SchemaUtils.class, "getAttachmentSchema");
+        PowerMockito.doCallRealMethod().when(SchemaUtils.class, "toCombinedKey", any());
+        PowerMockito.doCallRealMethod().when(SchemaUtils.class, "validateAndGetAttachmentsAtPath",
+                any(), any(), any(), any(), any(), any());
+        PowerMockito.doCallRealMethod().when(SchemaUtils.class, "isValidSchemaId", any());
+        PowerMockito.doCallRealMethod().when(SchemaUtils.class, "toCombinedKey", any(), anyInt());
     }
 
     @Test

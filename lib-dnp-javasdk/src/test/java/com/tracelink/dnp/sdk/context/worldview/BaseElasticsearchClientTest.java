@@ -256,7 +256,7 @@ public class BaseElasticsearchClientTest {
 
     @Before
     public void setUp() throws Exception {
-        PowerMockito.mockStatic(SchemaUtils.class);
+        PowerMockito.spy(SchemaUtils.class);
 
         ROTProperties mockRotProps = new ROTProperties();
         mockRotProps.setComplexRFTFields(List.of("/complexRft"));
@@ -268,13 +268,6 @@ public class BaseElasticsearchClientTest {
                 nullable(String.class),
                 any(TLROTSchemaInfoCache.class),
                 anyString());
-
-        PowerMockito.doCallRealMethod().when(SchemaUtils.class, "getAttachmentSchema");
-        PowerMockito.doCallRealMethod().when(SchemaUtils.class, "toCombinedKey", any());
-        PowerMockito.doCallRealMethod().when(SchemaUtils.class, "validateAndGetAttachmentsAtPath",
-                any(), any(), any(), any(), any(), any());
-        PowerMockito.doCallRealMethod().when(SchemaUtils.class, "isValidSchemaId", any());
-        PowerMockito.doCallRealMethod().when(SchemaUtils.class, "toCombinedKey", any(), anyInt());
     }
 
     @Test

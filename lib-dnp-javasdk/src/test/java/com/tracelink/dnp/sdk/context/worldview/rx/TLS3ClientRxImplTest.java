@@ -992,11 +992,9 @@ public class TLS3ClientRxImplTest {
     }
 
     /**
-     * Unit test to verify the upsert behavior when an existing S3 object has a COMPLETED status,
-     * and the incoming payload contains a document with IN_PROGRESS contentIndexStatus
-     * and same s3ObjectReference
-     * Verifies that the decider handler is invoked (document is being processed async)
-     * and the upsert operation completes successfully.
+     * Unit test to verify the upsert behavior when ESIndexType for documentType object is WRITE_ONCE then exception
+     * must be throwm
+     * Verifies that the exception is thrown
      */
     @Test
     public void testUpsertWithTLESIndexTypeAsWRITE_ONCE() throws Exception {

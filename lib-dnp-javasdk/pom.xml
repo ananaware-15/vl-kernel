@@ -126,7 +126,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-feature-toggle</artifactId>
-            <version>1.9.0</version>
+            <version>1.10.0-integration-TL-74925-ff-SNAPSHOT</version>
         </dependency>
 
         <dependency>

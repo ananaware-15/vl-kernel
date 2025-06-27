@@ -99,15 +99,6 @@ public class LaunchDarklyFeatureFlagClientTest {
     }
 
     @Test
-    public void testCheckJs() {
-        DnpContextJs contextJs = Mockito.mock(DnpContextJs.class);
-        Mockito.when(contextJs.contextRx()).thenReturn(contextRx);
-
-        boolean result = ((LaunchDarklyFeatureFlagClient) featureFlagClient).check(KEY, DEFAULT_VAL, contextJs);
-        assertThat(result, is(!DEFAULT_VAL));
-    }
-
-    @Test
     public void testIsExistRx() {
         featureFlagClient.isExistRx(contextRx, KEY)
                 .test()

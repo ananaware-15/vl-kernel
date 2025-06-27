@@ -90,19 +90,6 @@ public class LaunchDarklyFeatureFlagClient implements FeatureFlagClient {
         return checkKey(key, defaultValue, context);
     }
 
-    /**
-     * Check if provided feature flag is enabled or disabled.
-     *
-     * @param key          – The unique key of the feature flag
-     * @param defaultValue – The default value of the flag, to be used if the key is not found
-     * @param context      - DNP context
-     * @return variation value
-     */
-    @PolyglotHostAccess
-    public boolean check(String key, boolean defaultValue, DnpContextJs context) {
-        return checkKey(key, defaultValue, context.contextRx());
-    }
-
     private boolean checkKey(String key, boolean defaultValue, TLContext context) {
         LDUser ldUser = new LDUser
                 .Builder(context.headers().event().ownerId())

@@ -6,11 +6,13 @@ import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -117,6 +119,13 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     public TLDBClientRxImpl setWvFactGenerationConfig(WvFactGenerationConfig wvFactGenerationConfig) {
         this.wvFactGenerationConfig = wvFactGenerationConfig;
         return this;
+    }
+
+    private TLAuthzTokenClient getTokenClient() {
+        if (dnpContext instanceof DnpContextRxImpl) {
+            return ((DnpContextRxImpl) dnpContext).getTokenClient();
+        }
+        throw new RuntimeException("Dnp context is not a DnpContextRxImpl");
     }
 
     /**
@@ -826,20 +835,41 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> query(Query query, ReadContext readContext) {
+        setPartnerNodesInReadContext(readContext);
         var contextPack = packContext(readContext);
         return getCustomizationSchemasForQuery(dbRx, query,contextPack)
                 .flatMap(db -> dbRx.query(query, contextPack));
 
     }
 
+    private void setPartnerNodesInReadContext(ReadContext readContext) {
+        TLAuthzTokenClient tokenClient = getTokenClient();
+        List<ProcessNetworkMembership> memberships = tokenClient.getProcessNetworkMemberships();
+        List<String> partnerNodes = getPartnerNetworkNodeIdsFromProcessNetworkMemberships(memberships);
+        readContext.setPartnerNodesForOwner(partnerNodes);
+    }
+
+    private List<String> getPartnerNetworkNodeIdsFromProcessNetworkMemberships(
+            List<ProcessNetworkMembership> memberships) {
+        List<String> partnerNodes = new ArrayList<>();
+        memberships.forEach(membership -> {
+            String partnerNode = membership.processNetworkOwnerNetworkNodeId();//todo this is dummy call,
+            //todo @akarande replace above with new api to get partnerNetworkNodeIds
+            partnerNodes.add(partnerNode);
+        });
+        return partnerNodes;
+    }
+
     @Override
     public Single<ReadResult> queryAfterTransaction(Query query, long dbTxId, ReadContext readContext) {
+        setPartnerNodesInReadContext(readContext);
         return wrapInMetricsSingle(dbRx.queryAfterTransaction(query, dbTxId, packContext(readContext)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_QUERY_AFTER_TRANSACTION_REQUEST);
     }
 
     @Override
     public Single<ReadResult> queryLatest(Query query, ReadContext readContext) {
+        setPartnerNodesInReadContext(readContext);
         var contextPack = packContext(readContext);
         var customizationSchemaForQuery = getCustomizationSchemasForQuery(dbRx, query, contextPack)
                 .flatMap(db -> dbRx.queryLatest(query, contextPack));

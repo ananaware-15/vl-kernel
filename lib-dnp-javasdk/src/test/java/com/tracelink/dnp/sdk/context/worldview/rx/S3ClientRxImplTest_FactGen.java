@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
@@ -119,7 +120,8 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
                 wvAccessControls,
                 contextLogger, moduleContext,
                 cacheAdapterMock,
-                dnpContextRxMock);
+                dnpContextRxMock,
+                null);
 
         S3ClientRxImpl clientUnderTest = spy(client);
 

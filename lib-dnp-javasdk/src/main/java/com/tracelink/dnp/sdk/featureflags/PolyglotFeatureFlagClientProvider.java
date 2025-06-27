@@ -9,6 +9,7 @@ import com.tracelink.dnp.polyglot.annotations.PolyglotHostAccess;
 import com.tracelink.dnp.polyglot.js.EmptyPromise;
 import com.tracelink.dnp.polyglot.js.JavaScriptErrorUtils;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.Value;
 
 public class PolyglotFeatureFlagClientProvider {
@@ -20,6 +21,12 @@ public class PolyglotFeatureFlagClientProvider {
         provider = FeatureFlagClientRegistry.getProvider();
     }
 
+    /**
+     * Initialize the PolyglotFeatureFlagClientProvider.  To be called from JavaScript.
+     *
+     * @param context - Opus context
+     * @return An empty promise
+     */
     @PolyglotHostAccess
     public static Value initialize(DnpContextJs context) {
         var result = provider.createRx(context.contextRx())
@@ -41,7 +48,8 @@ public class PolyglotFeatureFlagClientProvider {
     public static boolean check(String key, boolean defaultValue, DnpContextJs context) {
         if (featureFlagClient == null) {
             var ex = new BadRequestException("Feature Flag client not initialized");
-            Value value = JavaScriptErrorUtils.javaExceptionToError(context.getPolyglotContext(), context.log(), ex, "");
+            var value = JavaScriptErrorUtils.javaExceptionToError(
+                    context.getPolyglotContext(), context.log(), ex, StringUtils.EMPTY);
             throw value.throwException();
         }
         return featureFlagClient.check(key, defaultValue, context.contextRx());

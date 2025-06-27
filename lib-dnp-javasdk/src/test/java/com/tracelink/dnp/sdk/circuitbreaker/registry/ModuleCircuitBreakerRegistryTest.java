@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
+import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -37,7 +38,6 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.compress.utils.Lists;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.AfterClass;

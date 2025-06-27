@@ -133,29 +133,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private final S3ClientRxCacheAdapter cacheAdapter;
     private static ServerSchemaManager serverSchemaManager;
     private static ObjectMapper objectMapper = Json.IMPL.getMapper();
-    private S3ClientOwner s3ClientOwner;
     ExecutorService executorService = Executors.newFixedThreadPool(4);
     private final S3ClientRxImplHelper s3ClientRxImplHelper;
 
-    /**
-     * Package-private Constructor. Use S3ClientRxBuilder with build() method
-     *
-     * @param vertx                   Vertx instance
-     * @param headers                 event headers
-     * @param clientConfig            {@link AwsClientConfiguration}
-     * @param s3Client                Aws S3 client
-     * @param s3AsyncClient           Aws S3 async client
-     * @param worldviewMetricRegistry S3 Metric Registry
-     * @param clientSchemaManager         ClientSchemaManager instance to validate modeled objects against
-     *                                   the provided schema
-     * @param policyClientRx          The policyClient to use when checking authz policies
-     * @param solutionClient          The solutionClientRx to get the solutionId
-     * @param redisClient             The redisClient to fetch the schemas, modes and business rules from Redis
-     * @param eventClientRx           The eventClientRx to fetch schemas, models and business rules from MDM
-     * @param wvFactGenerationConfig  Wv Fact Generation Config
-     * @param wvAccessControls        The access control parameters
-     * @param contextLogger           context logger {@link ContextLogger}
-     */
     S3ClientRxImpl(
             Vertx vertx,
             DnpHeaderData headers,
@@ -176,35 +156,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             S3ClientRxCacheAdapter cacheAdapter,
             DnpContextRx dnpContextRx,
             S3ClientOwner s3ClientOwner) {
-        this(vertx,headers,clientConfig,s3Client,s3AsyncClient,worldviewMetricRegistry,
-                clientSchemaManager,policyClientRx,solutionClient,redisClient,
-                 eventClientRx,messageClientRx,wvFactGenerationConfig,
-                wvAccessControls,contextLogger,moduleContext,cacheAdapter,dnpContextRx);
-        this.s3ClientOwner = s3ClientOwner;
-    }
-
-    S3ClientRxImpl(
-            Vertx vertx,
-            DnpHeaderData headers,
-            AwsClientConfiguration clientConfig,
-            S3Client s3Client,
-            S3AsyncClient s3AsyncClient,
-            WorldviewMetricRegistry worldviewMetricRegistry,
-            ClientSchemaManager clientSchemaManager,
-            PolicyClientRx policyClientRx,
-            SolutionClient solutionClient,
-            RedisClient redisClient,
-            EventClientRx eventClientRx,
-            MessageClientRx messageClientRx,
-            WvFactGenerationConfig wvFactGenerationConfig,
-            WvAccessControls wvAccessControls,
-            ContextLogger contextLogger,
-            ModuleContext moduleContext,
-            S3ClientRxCacheAdapter cacheAdapter,
-            DnpContextRx dnpContextRx) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, clientSchemaManager,
                 worldviewMetricRegistry, messageClientRx, redisClient, solutionClient, wvFactGenerationConfig,
-                wvAccessControls, moduleContext, eventClientRx, cacheAdapter, null, dnpContextRx);
+                wvAccessControls, moduleContext, eventClientRx, cacheAdapter, s3ClientOwner, dnpContextRx);
         this.policyClientRx = policyClientRx;
         this.solutionClient = solutionClient;
         this.eventClientRx = eventClientRx;

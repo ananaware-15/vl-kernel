@@ -229,7 +229,9 @@ public class TLS3ClientRxImplTest {
                 contextLogger1,
                 moduleContext,
                 Mockito.mock(S3ClientRxCacheAdapter.class),
-                dnpContextRxMock);
+                dnpContextRxMock,
+                null
+                );
 
         Field field = BaseWorldviewClient.class.getDeclaredField("clientSchemaManager");
         field.setAccessible(true);

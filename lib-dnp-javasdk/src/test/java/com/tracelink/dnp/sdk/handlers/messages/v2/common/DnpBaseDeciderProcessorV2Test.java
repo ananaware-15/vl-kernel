@@ -177,4 +177,27 @@ public class DnpBaseDeciderProcessorV2Test {
         Assert.assertEquals(fqn, name);
 
     }
+
+    @Test
+    public void noPrefixDefaultHandlerTest() {
+        DnpMessageProcessorV2Builder messageProcessorBuilder = (DnpMessageProcessorV2Builder)
+                new DnpMessageProcessorV2Builder()
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate(licensePlate)
+                        .withIsDefaultHandler(true)
+                        .withPipelineManager(pipelineManager);
+        DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor1 =
+                new DeciderTestProcessorV2(messageProcessorBuilder, "d1");
+        PowerMockito.mockStatic(System.class);
+        PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("false");
+        String prefix = dnpBaseDeciderProcessor1.getPrefix();
+        String fqn = dnpBaseDeciderProcessor1.getFQN();
+        String name = dnpBaseDeciderProcessor1.getName();
+
+        Assert.assertEquals(prefix, moduleContext.getMessageHandlerPrefix());
+        Assert.assertEquals(fqn, name);
+
+    }
 }

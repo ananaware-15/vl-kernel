@@ -80,9 +80,11 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_P
 public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV2<TLDeciderReturnV2> {
 
     protected static final String MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE = "decider";
+    protected final boolean isDefaultHandler;
 
     protected DnpBaseDeciderProcessorV2(DnpMessageProcessorV2Builder builder) {
         super(builder);
+        isDefaultHandler = builder.isDefaultHandler();
     }
 
     /**
@@ -111,6 +113,11 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     @Override
     public Completable unregister(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
         return Completable.fromRunnable(() -> messageHandlerRegistry.getDeciderHandlers().removeDeciderHandler(this));
+    }
+
+    @Override
+    public String getFQN() {
+        return isDefaultHandler || disableRouting() ? getName() : getPrefix() + getName();
     }
 
     protected abstract <T extends TLObject> Single<TLDeciderReturnV2> handleMessage(

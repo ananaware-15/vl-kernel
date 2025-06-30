@@ -1,6 +1,11 @@
 package com.tracelink.dnp.sdk.featureflags;
 
+import com.launchdarkly.sdk.server.LDClient;
+import com.launchdarkly.sdk.server.LDConfig;
 import com.tracelink.dnp.polyglot.annotations.PolyglotHostAccess;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+
+import java.util.function.BiFunction;
 
 /**
  * This class is LEGACY and only provided to interop with JavaScript library
@@ -13,6 +18,12 @@ public class FeatureFlagClientImpl extends LaunchDarklyFeatureFlagClient {
     @PolyglotHostAccess
     public FeatureFlagClientImpl(String sdkKey, String clientKey) {
         super(sdkKey, clientKey);
+    }
+
+    FeatureFlagClientImpl(String sdkKey,
+                          String clientKey,
+                          BiFunction<String, LDConfig, LDClient> ldClientFactory) {
+        super(sdkKey, clientKey, ldClientFactory);
     }
 
     /**
@@ -37,5 +48,17 @@ public class FeatureFlagClientImpl extends LaunchDarklyFeatureFlagClient {
     public static FeatureFlagClientImpl setInstance(FeatureFlagClientImpl instance) {
         INSTANCE = instance;
         return INSTANCE;
+    }
+
+    /**
+     * Check if provided feature flag is enabled or disabled.
+     *
+     * @param key          – The unique key of the feature flag
+     * @param defaultValue – The default value of the flag, to be used if the key is not found
+     * @param context      - DNP context
+     * @return variation value
+     */
+    public boolean check(String key, boolean defaultValue, DnpContextJs context) {
+        return super.check(key, defaultValue, context.contextRx());
     }
 }

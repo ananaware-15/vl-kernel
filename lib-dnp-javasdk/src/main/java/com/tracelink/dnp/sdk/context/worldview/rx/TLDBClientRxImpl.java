@@ -263,6 +263,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> getOne(String key, ReadContext readContext) {
+        setPartnerNodesInReadContext(readContext);
         tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE).increment();
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_TIME)
                 .record(() -> dbRx.getOne(key, packContext(readContext)));
@@ -270,18 +271,21 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> getOneAfterTransaction(String key, long dbTxId, ReadContext readContext) {
+        setPartnerNodesInReadContext(readContext);
         return wrapInMetricsSingle(dbRx.getOneAfterTransaction(key, dbTxId, packContext(readContext)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_AFTER_TRANSACTION_REQUEST);
     }
 
     @Override
     public Single<ReadResult> getOneLatest(String key, ReadContext readContext) {
+        setPartnerNodesInReadContext(readContext);
         return wrapInMetricsSingle(dbRx.getOneLatest(key, packContext(readContext)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_LATEST_REQUEST);
     }
 
     @Override
     public Single<ReadResult> getById(String id, Set<String> schemaIds, ReadContext context) {
+        setPartnerNodesInReadContext(context);
         return dbRx.getById(id, schemaIds, packContext(context));
     }
 
@@ -421,12 +425,14 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                                       Set<String> schemaIds,
                                                       long dbTxId,
                                                       ReadContext context) {
+        setPartnerNodesInReadContext(context);
         return wrapInMetricsSingle(dbRx.getByIdAfterTransaction(id, schemaIds, dbTxId, packContext(context)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_BY_ID_AFTER_TRANSACTION_REQUEST);
     }
 
     @Override
     public Single<ReadResult> getByIdLatest(String id, Set<String> schemaIds, ReadContext context) {
+        setPartnerNodesInReadContext(context);
         return wrapInMetricsSingle(dbRx.getByIdLatest(id, schemaIds, packContext(context)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_BY_ID_LATEST_REQUEST);
     }

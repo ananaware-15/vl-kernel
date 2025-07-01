@@ -58,6 +58,7 @@ public class FeatureFlagClientImpl extends LaunchDarklyFeatureFlagClient {
      * @param context      - DNP context
      * @return variation value
      */
+    @PolyglotHostAccess
     public boolean check(String key, boolean defaultValue, DnpContextJs context) {
         return super.check(key, defaultValue, context.contextRx());
     }

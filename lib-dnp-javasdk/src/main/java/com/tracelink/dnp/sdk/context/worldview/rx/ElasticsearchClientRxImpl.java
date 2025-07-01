@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
@@ -38,6 +39,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.util.Guid;
+import com.tracelink.wv.utils.util.json.JsonUtils;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Completable;
@@ -315,7 +317,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     .fetchSourceContext(new FetchSourceContext(
                                             true,
                                             new String[]{},
-                                            new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID, EXTRACTED_TERMS})))
+                                            new String[]{APP_NAME, DATASPACE,
+                                                    TIEBREAKER_ID,
+                                                    EXTRACTED_TERMS,
+                                                    COMPLEX_RFT_PROPERTIES_PATTERN})))
                             .forEach(request::add);
                     return request;
                 })
@@ -650,7 +655,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                          */
                         includeFieldsWithSubstitution.add(includeFields[index]);
                     }
-                    var defaultExcludeFields = new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID, EXTRACTED_TERMS};
+                    var defaultExcludeFields = new String[]{APP_NAME,
+                            DATASPACE, TIEBREAKER_ID, EXTRACTED_TERMS, COMPLEX_RFT_PROPERTIES_PATTERN};
                     var userExcludeFields = Optional.ofNullable(queryObject.getExcludeFields())
                             .orElse(new String[]{});
                     var excludeFields = ArrayUtils.addAll(defaultExcludeFields, userExcludeFields);
@@ -1280,11 +1286,21 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
     }
 
-    Single<BulkResponse> indexInternal(ESIndexTypeEnum indexType,
-                                       List<String> payload,
-                                       DocWriteRequest.OpType opType,
-                                       ESApiVersionEnum apiVersion,
-                                       Boolean isTLS3Request) {
+    /**
+     * Internal method to index list of JSON payloads into the specified OpenSearch index.
+     * @param indexType  type of ES index to write to
+     * @param payload    list of json documents (each as String), to be indexed
+     * @param opType     type of operation update or create
+     * @param apiVersion The version of WV ES API
+     * @param isTLS3Request    flag to identify if the request is coming from tls3 client
+     * @return A Single {@link BulkResponse} object containing the information returned by Amazon elasticsearch for
+     *      the index request.
+     */
+    public Single<BulkResponse> indexInternal(ESIndexTypeEnum indexType,
+                                              List<String> payload,
+                                              DocWriteRequest.OpType opType,
+                                              ESApiVersionEnum apiVersion,
+                                              Boolean isTLS3Request) {
 
         contextLogger.debug("received index request for {} with payload  {}", indexType, payload);
 
@@ -1294,22 +1310,30 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     clientSchemaManager, jsonObj)
                             .andThen(Single.just(jsonObj));
                 })
-                .flatMapSingle(currentPayload ->
-                        validateDoc(currentPayload, opType)
-                                .flatMap(validationResult -> {
-                                    if (validationResult.getResult().isSuccess()) {
-                                        return validatePayloadAgainstESMapping(currentPayload, indexType, apiVersion,
-                                                this.restHighLevelClient, dnpContextRx)
-                                                .map(mappingResult -> {
-                                                    validationResult
-                                                            .setResult(JsonObject.fromJson(mappingResult));
-                                                    return validationResult;
-                                                });
-                                    } else {
-                                        return Single.just(validationResult);
-                                    }
-                                })
-                )
+                .flatMapSingle(currentPayload -> {
+                    JsonNode payloadBeingModified = JsonUtils.fromString(currentPayload);
+                    return validateDoc(payloadBeingModified, opType)
+                            .flatMap(validationResult -> {
+                                if (validationResult.getResult().isSuccess()) {
+                                    contextLogger.debug("payload sent "
+                                            + "to validatePayloadAgainstESMapping: {}", payloadBeingModified);
+                                    return validatePayloadAgainstESMapping(Json.IMPL.getMapper()
+                                                    .writerWithDefaultPrettyPrinter()
+                                                    .writeValueAsString(payloadBeingModified),
+                                            indexType, apiVersion,
+                                            this.restHighLevelClient, dnpContextRx)
+                                            .map(mappingResult -> {
+                                                contextLogger.debug("payload after "
+                                                        + " validatePayloadAgainstESMapping: {}", mappingResult);
+                                                validationResult
+                                                        .setResult(JsonObject.fromJson(mappingResult));
+                                                return validationResult;
+                                            });
+                                } else {
+                                    return Single.just(validationResult);
+                                }
+                            });
+                })
                 .toList()
                 .map(x -> x.stream().collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess())))
                 .map(schemaValidationResult -> {

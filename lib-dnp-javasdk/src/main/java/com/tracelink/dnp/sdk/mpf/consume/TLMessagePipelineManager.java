@@ -90,6 +90,8 @@ public class TLMessagePipelineManager {
             .withMpfSqsPollIntervalInMs(DEFAULT_SQS_POLL_INTERVAL_IN_MS)
             .withMpfSqsResumeAfterEmptyPolls(DEFAULT_SQS_RESUME_AFTER_EMPTY_POLLS);
     private boolean isParallelConsumerEnabled = false;
+    private long configCheckTimerId = 0;
+    private long sqsPollTimerId = 0;
 
     /**
      * The constructor for TLMessagePipelineManager
@@ -191,7 +193,7 @@ public class TLMessagePipelineManager {
                                     }
                                 })
                                 .doOnComplete(() -> {
-                                    vertx.setTimer(CONFIG_CHECK_INTERVAL_MS, timerId ->
+                                    configCheckTimerId = vertx.setTimer(CONFIG_CHECK_INTERVAL_MS, timerId ->
                                             checkAndConfigChange(appName)
                                                     .doOnError(err -> contextLogger.error("Failed to check and "
                                                             + "apply pipeline config for " + appName, err))
@@ -200,7 +202,8 @@ public class TLMessagePipelineManager {
                                     contextLogger.info("Successfully started message pipeline manager for "
                                             + "app {}", appName);
                                     mpfSqsConfig = mpfSqsConfig == null ? DEFAULT_MPF_SQS_CONFIGURATION : mpfSqsConfig;
-                                    vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
+                                    sqsPollTimerId = vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(),
+                                            timerId -> pollSqs());
                                 })
                                 .doOnError(err -> {
                                     started.set(false);
@@ -243,11 +246,12 @@ public class TLMessagePipelineManager {
                 && (BooleanUtils.isNotTrue(pipeline.get().getConfig().getIsParallelConsumerEnabled())
                 || Objects.isNull(pipeline.get().getConfig().getParallelConsumer()))) {
             pollSqsAndResume(pipeline.get())
-                    .doFinally(() -> vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs()))
+                    .doFinally(() -> sqsPollTimerId =
+                            vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs()))
                     .subscribeOn(Schedulers.io())
                     .subscribe();
         } else {
-            vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
+            sqsPollTimerId = vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
         }
     }
 
@@ -278,16 +282,20 @@ public class TLMessagePipelineManager {
      * @return a Completable
      */
     public Completable stop() {
-        return Observable.fromIterable(messagePipelines.values())
-                .doOnSubscribe(disposable -> contextLogger.info("Starting to close Message Pipeline"))
+        vertx.cancelTimer(configCheckTimerId);
+        vertx.cancelTimer(sqsPollTimerId);
+        return Single.fromCallable(messagePipelines::values)
+                .observeOn(Schedulers.io())
+                .flatMapCompletable(pipelines ->
+                        Observable.fromIterable(messagePipelines.values())
+                                .doOnNext(pipeline -> contextLogger.info(
+                                        "Starting to close Message Pipeline {}", pipeline.getName()))
+                                .flatMapCompletable(this::shutdownAndDeleteMessagePipeline))
                 .doOnComplete(() -> {
                     parallelSqsConsumer.stop();
                     sqsPartitionQueueManager.stop();
-                    contextLogger.info("Completed Message Pipeline shutdown");
-                })
-                .subscribeOn(Schedulers.io())
-                .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
-
+                    contextLogger.info("Completed Message Pipeline Manager shutdown");
+                });
     }
 
     /**
@@ -370,9 +378,11 @@ public class TLMessagePipelineManager {
 
     private Completable shutdownAndDeleteMessagePipeline(TLMessagePipeline tlMessagePipeline) {
         return tlMessagePipeline.shutdown()
+                .doOnComplete(() -> contextLogger.info("Completed Message Pipeline shutdown {}",
+                        tlMessagePipeline.getName()))
                 .doOnError(err -> contextLogger.error("Failed to shutdown message pipeline {}",
                         tlMessagePipeline.getName()))
-                .doFinally(() -> messagePipelines.remove(tlMessagePipeline.getName()));
+                .doOnEvent(ex -> messagePipelines.remove(tlMessagePipeline.getName()));
     }
 
     /**
@@ -442,7 +452,7 @@ public class TLMessagePipelineManager {
                         return Completable.complete();
                     }
                 })
-                .doFinally(() -> vertx.setTimer(CONFIG_CHECK_INTERVAL_MS, timerId ->
+                .doFinally(() -> configCheckTimerId = vertx.setTimer(CONFIG_CHECK_INTERVAL_MS, timerId ->
                         checkAndConfigChange(appName)
                                 .doOnError(err -> contextLogger.error("Failed to check and apply "
                                         + "pipeline config for " + appName, err))

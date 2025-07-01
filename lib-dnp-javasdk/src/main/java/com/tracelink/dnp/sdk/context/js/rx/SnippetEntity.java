@@ -3,8 +3,8 @@ package com.tracelink.dnp.sdk.context.js.rx;
 import com.tracelink.dnp.polyglot.ApplicationEntity;
 import com.tracelink.dnp.polyglot.CachedFileSystem;
 import com.tracelink.dnp.polyglot.Language;
+import com.tracelink.dnp.polyglot.PolyglotConstants;
 import com.tracelink.dnp.polyglot.PolyglotSource;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 
 import java.nio.file.Path;
 
@@ -15,11 +15,14 @@ abstract class SnippetEntity extends ApplicationEntity<String> {
     private static final Path PATH = Path.of(".").toAbsolutePath();
     private final String contents;
     private final String functionName;
+    private final boolean cached;
+    private PolyglotSource polyglotSource;
 
-    SnippetEntity(Language language, String contents, String functionName) {
-        super(language, GlobalConstants.POLYGLOT_CODE_SOURCE_NAME, PATH, singletonList(functionName), String.class);
+    SnippetEntity(Language language, String contents, String functionName, boolean cached) {
+        super(language, PolyglotConstants.POLYGLOT_CODE_SOURCE_NAME, PATH, singletonList(functionName), String.class);
         this.contents = contents;
         this.functionName = functionName;
+        this.cached = cached;
     }
 
     public String getFunctionName() {
@@ -28,14 +31,17 @@ abstract class SnippetEntity extends ApplicationEntity<String> {
 
     @Override
     public PolyglotSource buildSource(CachedFileSystem fileSystem) {
-        return PolyglotSource.builder()
-                .withLanguage(getLanguage())
-                .withCharacters(contents)
-                .withName(getName())
-                .withCached(false)
-                .withInternal(false)
-                .withExports(singletonList(functionName))
-                .build();
+        if ((polyglotSource == null) || !cached) {
+            polyglotSource = PolyglotSource.builder()
+                    .withLanguage(getLanguage())
+                    .withCharacters(contents)
+                    .withName(getName())
+                    .withCached(cached)
+                    .withInternal(false)
+                    .withExports(singletonList(functionName))
+                    .build();
+        }
+        return polyglotSource;
     }
 
     @Override

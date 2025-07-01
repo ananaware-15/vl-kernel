@@ -45,6 +45,7 @@ import static com.tracelink.dnp.sdk.handlers.events.generic.GenericExportEventHa
 import static com.tracelink.dnp.sdk.handlers.events.generic.GenericExportEventHandlerRx.PAGE_SIZE_INVALID;
 import static com.tracelink.dnp.sdk.handlers.events.generic.GenericExportEventHandlerRx.QUERY_REQUIRED;
 import static com.tracelink.dnp.sdk.handlers.events.generic.GenericExportEventHandlerRx.RETURNED_FIELDS_REQUIRED;
+import static com.tracelink.dnp.sdk.handlers.events.generic.GenericExportEventHandlerRx.DEFAULT_RETURNED_FIELDS;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -313,6 +314,19 @@ public class GenericExportEventHandlerRxTest {
                         .withObjectIds(null))
                 .test()
                 .assertNoErrors()
+                .assertValue(fullPayload()
+                        .withObjectIds(null)
+                        .withReturnedFields(fullPayload().getReturnedFields()))
+                .dispose();
+
+        handler.validate(context, fullPayload()
+                        .withQueryString(null)
+                        .withReturnedFields(null))
+                .test()
+                .assertNoErrors()
+                .assertValue(fullPayload()
+                        .withQueryString(null)
+                        .withReturnedFields(DEFAULT_RETURNED_FIELDS))
                 .dispose();
     }
 
@@ -353,6 +367,13 @@ public class GenericExportEventHandlerRxTest {
         handler.validate(context, fullPayload()
                         .withObjectIds(null)
                         .withPageSize(1000F))
+                .test()
+                .assertNoErrors()
+                .dispose();
+
+        handler.validate(context, fullPayload()
+                        .withQueryString(null)
+                        .withPageSize(null))
                 .test()
                 .assertNoErrors()
                 .dispose();

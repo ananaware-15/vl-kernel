@@ -51,7 +51,6 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
-import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -147,6 +146,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_DOCKER_IMAGE;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_PASSWORD;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_USERNAME;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.COMPLEX_RFT_PROPERTIES_PATTERN;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE;
 import static org.junit.Assert.assertArrayEquals;
@@ -4851,6 +4851,77 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         assertEquals(2, searchResponse.getHits().getTotalHits().value);
         assertTrue(searchResponse.getHits().getHits()[0].getSourceAsString().contains("ext_CustAttr"));
         assertFalse(searchResponse.getHits().getHits()[0].getSourceAsString().contains("phone"));
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    /***
+     * Ensure that on search the complex rft type defs are excluded from being returned to the user
+     * even if they exist in ES.
+     * @throws Exception
+     */
+    @Test
+    public void testSearchWithExcludeFieldsForComplexAttributes() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        String redisResponse = ResourceUtils.loadResource("/redis/"
+                + "SMDM_CUSTOMIAZATION_TABLE-dnpUserSubType.json");
+        ObjectMapper objectMapper = new ObjectMapper();
+        ActionBatchGetSchemaDetailsSubTypesTypeDef actionBatchGetSchemaDetailsSubTypesTypeDef
+                = objectMapper.readValue(redisResponse, ActionBatchGetSchemaDetailsSubTypesTypeDef.class);
+        PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
+                .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_4.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("subType:ext_custom");
+
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .withIncludeFields("tlqe:dnpUser.ext_CustAttr")
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(1, searchResponse.getHits().getTotalHits().value);
+        assertTrue(!searchResponse.getHits().getHits()[0]
+                .getSourceAsString().matches(COMPLEX_RFT_PROPERTIES_PATTERN));
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    /***
+     * Ensure that on get the complex rft type defs are excluded from being returned to the user
+     * even if they exist in ES.
+     * @throws Exception
+     */
+    @Test
+    public void testSearchWithExcludeFieldsOnGetForComplexAttributes() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        String redisResponse = ResourceUtils.loadResource("/redis/"
+                + "SMDM_CUSTOMIAZATION_TABLE-dnpUserSubType.json");
+        ObjectMapper objectMapper = new ObjectMapper();
+        ActionBatchGetSchemaDetailsSubTypesTypeDef actionBatchGetSchemaDetailsSubTypesTypeDef
+                = objectMapper.readValue(redisResponse, ActionBatchGetSchemaDetailsSubTypesTypeDef.class);
+        PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
+                .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_4.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("subType:ext_custom");
+
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .withIncludeFields("tlqe:dnpUser.ext_CustAttr")
+                .build();
+        MultiGetResponse getResponse = defaultElasticsearchClientRx.get(ESIndexTypeEnum.MUTABLE,
+                        List.of("123456_tlqe_default_tlqe:dnpUser_123"))
+                .blockingGet();
+        //Assert
+        assertEquals(1, getResponse.getResponses().length);
+        assertTrue(!getResponse.getResponses()[0].getResponse().toString()
+                .matches(COMPLEX_RFT_PROPERTIES_PATTERN));
         deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
     }
 

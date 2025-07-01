@@ -168,6 +168,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -543,15 +544,16 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     private void mockAdapter(Message message) {
         when(MessageAdapterV2Impl.createAdapter(any(Message.class), any(TLMessagePipelineManager.class),
-                anyString(), anyString())).thenCallRealMethod();
+                anyString(), anyString(), anyInt())).thenCallRealMethod();
         MessageAdapterV2Impl adapterV2Object = (MessageAdapterV2Impl) MessageAdapterV2Impl
-                .createAdapter(message, pipelineManager, "consumerClientId", "consumerBatchId")
+                .createAdapter(message, pipelineManager, "consumerClientId", "consumerBatchId",
+                        MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
                 .blockingGet();
         adapterV2 = spy(adapterV2Object);
 
 
         when(MessageAdapterV2Impl.createAdapter(any(Message.class), any(TLMessagePipelineManager.class),
-                anyString(), anyString())).thenReturn(Single.just(adapterV2));
+                anyString(), anyString(), anyInt())).thenReturn(Single.just(adapterV2));
 
         doReturn(Single.just(new ArrayList<>())).when(adapterV2)
                 .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
@@ -647,7 +649,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
         verifyStatic(MessageAdapterV2Impl.class, times(1));
-        MessageAdapterV2Impl.createAdapter(any(), any(), eq(ccId), eq(cbId));
+        MessageAdapterV2Impl.createAdapter(any(), any(), eq(ccId), eq(cbId), eq(MAX_MESSAGE_PROCESSING_TIME_IN_MINS));
         assertEquals(ccIdFromMock, adapterV2.getMessageLogger().getBusinessContext().get(CONSUMER_CLIENT_ID_KEY));
         assertEquals(cbIdFromMock, adapterV2.getMessageLogger().getBusinessContext().get(CONSUMER_BATCH_ID_KEY));
     }
@@ -1701,11 +1703,11 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     @Test
     public void includePrefixForFqnForTransactionWorkflow_prefixTest() {
-        spiedController.includePrefixForFqnForTransactionWorkflow(adapterV2)
+        spiedController.getFqnForDefaultHandler(adapterV2)
                 .test()
                 .awaitCount(1)
                 .assertValue(rsp ->
-                    StringUtils.equals(rsp.getLeft(), "mockManifestId:tracelink:ammodule:ambuild:app-name:app-name:decider-service:v1:app-name:decider:v1")
+                    StringUtils.equals(rsp.getLeft(), "app-name:decider-service:v1:app-name:decider:v1")
                 );
     }
 

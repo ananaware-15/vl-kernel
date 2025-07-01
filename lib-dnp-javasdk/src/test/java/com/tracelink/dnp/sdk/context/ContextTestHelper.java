@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.featureflags.FeatureFlags;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
@@ -41,6 +42,7 @@ import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.worldview.MemcachedClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
+import com.tracelink.dnp.sdk.context.worldview.factory.TLS3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -330,13 +332,15 @@ public class ContextTestHelper {
         if (!manualAwsMocks) {
             mockAWSClientRx(PowerMockito.mock(S3ClientRx.class),
                     PowerMockito.mock(ElasticsearchClientRx.class),
-                    PowerMockito.mock(MemcachedClientRxImpl.class));
+                    PowerMockito.mock(MemcachedClientRxImpl.class),
+                    Mockito.mock(TLS3ClientRx.class));
         }
     }
 
     public static void mockAWSClientRx(S3ClientRx s3ClientRx,
                                        ElasticsearchClientRx elasticsearchClientRx,
-                                       MemcachedClientRxImpl memcachedClientRxImpl) {
+                                       MemcachedClientRxImpl memcachedClientRxImpl,
+                                       TLS3ClientRx tls3ClientRx) {
         manualAwsMocks = true;
         PowerMockito.spy(DnpContextRxImpl.class);
         Try.run(() -> {
@@ -368,6 +372,13 @@ public class ContextTestHelper {
                     any(TLAuthzTokenClient.class),
                     any(DnpContextRxImpl.class),
                     anyBoolean());
+
+            // To mock the TLS3ClientRx client.
+            TLS3ClientRxFactory mockFactory = mock(TLS3ClientRxFactory.class);
+            when(mockFactory.createClient()).thenReturn(tls3ClientRx);
+            PowerMockito.whenNew(TLS3ClientRxFactory.class)
+                    .withArguments(any(ElasticsearchClientRx.class), any(S3ClientRx.class), any(ContextLogger.class), any())
+                    .thenReturn(mockFactory);
         });
     }
 

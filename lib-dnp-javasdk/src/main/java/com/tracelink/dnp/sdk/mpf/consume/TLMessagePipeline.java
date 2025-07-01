@@ -42,6 +42,7 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang.StringUtils;
@@ -110,6 +111,7 @@ public class TLMessagePipeline {
     // Parallel Consumer Components
     private PartitionQueueManager partitionQueueManager;
     private BaseWorkQueueManager workQueueManager;
+    private BaseWorkQueueManager sqsWorkQueueManager;
     private OffsetManager offsetManager;
     private ProcessingManager processingManager;
     private RebalanceNotifier rebalanceNotifier;
@@ -286,10 +288,12 @@ public class TLMessagePipeline {
                 parallelConsumerConfig.getPartitionQueueResumePercentage(), consumerConfig.getConsumerGroupName(),
                 mpfKafkaClient, metricRegistry, consumerConfig.getTopicsToPoll(), pipelineManager.getVertx(),
                 getLogger().createChildLogger());
+        pipelineManager.getSqsPartitionQueueManager().init(config);
+        pipelineManager.getSqsConsumer().start(this);
         constructWorkQueueManager(parallelConsumerConfig, metricRegistry);
         offsetManager = new OffsetManager(pipelineManager.getVertx(), parallelConsumerConfig, mpfKafkaClient,
-                metricRegistry, consumerConfig.getConsumerGroupName(), getLogger().createChildLogger());
-        processingManager = new ProcessingManager(mpfController, workQueueManager, offsetManager,
+                mpfSqsClient, metricRegistry, consumerConfig.getConsumerGroupName(), getLogger().createChildLogger());
+        processingManager = new ProcessingManager(mpfController, workQueueManager, sqsWorkQueueManager, offsetManager,
                 parallelConsumerConfig, getLogger().createChildLogger(),
                 pipelineManager::handleSqsRateLimitError, metricRegistry, consumerConfig.getConsumerGroupName());
         parallelKafkaConsumer = new ParallelKafkaConsumer(config, partitionQueueManager, this, mpfKafkaClient,
@@ -311,10 +315,16 @@ public class TLMessagePipeline {
 
     private void constructWorkQueueManager(ParallelConsumer parallelConsumerConfig,
                                            DefaultMetricRegistry metricRegistry) {
+        // todo check if there is conflict of metrics for work queues and partition queues.
         if (parallelConsumerConfig.getClassificationType().equals(SIZE_BASED_CLASSIFICATION)) {
             this.workQueueManager = createSizeBasedWorkQueueManager(parallelConsumerConfig, metricRegistry);
+            this.sqsWorkQueueManager = createSizeBasedWorkQueueManager(parallelConsumerConfig, metricRegistry);
         } else {
             this.workQueueManager = new SimpleWorkQueueManager(partitionQueueManager,
+                    parallelConsumerConfig.getDefaultNumberOfProcessors(),
+                    parallelConsumerConfig, metricRegistry, pipelineManager.getVertx(),
+                    getLogger().createChildLogger());
+            this.sqsWorkQueueManager = new SimpleWorkQueueManager(partitionQueueManager,
                     parallelConsumerConfig.getDefaultNumberOfProcessors(),
                     parallelConsumerConfig, metricRegistry, pipelineManager.getVertx(),
                     getLogger().createChildLogger());
@@ -473,10 +483,50 @@ public class TLMessagePipeline {
      * @return Maximum number of messages that can be received in an SQS poll.
      */
     public int getMaxNumberSqsMessages() {
-        int maxPollSqsRecords = consumerConfig.isBatchProcessingEnabled()
-                ? consumerConfig.getBatchConsumerMaxConcurrentMessages()
-                : consumerConfig.getConsumerMaxPollRecords();
+        int maxPollSqsRecords;
+        if (BooleanUtils.isTrue(config.getIsParallelConsumerEnabled())
+                && Objects.nonNull(config.getParallelConsumer())) {
+            // Ensure max queue size won't be exceeded as could result in duplicate processing.
+            maxPollSqsRecords = Math.max(1, pipelineManager.getSqsPartitionQueueManager().getMaxQueueSize() / 2);
+        } else {
+            maxPollSqsRecords = consumerConfig.isBatchProcessingEnabled()
+                    ? consumerConfig.getBatchConsumerMaxConcurrentMessages()
+                    : consumerConfig.getConsumerMaxPollRecords();
+        }
         return Math.min(maxPollSqsRecords, 10);
+    }
+
+    /**
+     * Determine if messages can be consumed from SQS. False if message consumption should be paused for SQS and Kafka.
+     *
+     * @return True if messages can be consumed from SQS. False if message consumption should be paused.
+     */
+    public boolean canConsumeMessagesFromSqs() {
+        return activePauseTypes.stream().noneMatch(pt -> pt != PauseType.SQS_POLL);
+    }
+
+    /**
+     * Get the applicable SQS configuration from the message pipeline depending on whether parallel consumer is enabled
+     *
+     * @return Applicable SQS configuration for message pipeline
+     */
+    public MpfSqsConfigurationTypeDefinition getSqsConfig() {
+        if (BooleanUtils.isTrue(config.getIsParallelConsumerEnabled())) {
+            return Optional.ofNullable(config.getParallelConsumer()).map(ParallelConsumer::getMpfSqsConfiguration)
+                    .orElse(DEFAULT_MPF_SQS_CONFIGURATION);
+        } else {
+            return Optional.ofNullable(config.getMpfSqsConfiguration())
+                    .orElse(DEFAULT_MPF_SQS_CONFIGURATION);
+        }
+    }
+
+    /**
+     * Start up processing for partition of message received from SQS.
+     *
+     * @param partition partition seen for SQS message
+     */
+    public void onPartitionsSeenInSqs(TopicPartition partition) {
+        sqsWorkQueueManager.assignPartitions(Set.of(partition));
     }
 
     /**
@@ -559,6 +609,7 @@ public class TLMessagePipeline {
         return Completable.fromAction(() -> {
             processingManager.shutdown();
             workQueueManager.clearQueues();
+            sqsWorkQueueManager.clearQueues();
             partitionQueueManager.clearQueues();
         })
         .andThen(Completable.defer(offsetManager::shutdown))
@@ -580,6 +631,9 @@ public class TLMessagePipeline {
 
         if (Objects.nonNull(workQueueManager)) {
             workQueueManager.pauseWorkQueues();
+            if (pauseType != PauseType.SQS_POLL) {
+                sqsWorkQueueManager.pauseWorkQueues();
+            }
         }
 
         return Completable.mergeDelayError(mpfKafkaConsumers.stream()
@@ -612,6 +666,10 @@ public class TLMessagePipeline {
                 getLogger().info("Pause for: " + pt + " still active");
             }
         });
+
+        if (canConsumeMessagesFromSqs()) {
+            sqsWorkQueueManager.resumeWorkQueues();
+        }
 
         if (areConsumersPaused) {
             return Completable.complete();

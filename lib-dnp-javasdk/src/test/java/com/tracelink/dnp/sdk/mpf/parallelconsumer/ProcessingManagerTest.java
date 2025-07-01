@@ -147,7 +147,8 @@ public class ProcessingManagerTest {
                 .withProcessorPollingDelayMs(500)
                 .withRedisPartitionLockTimeoutMs(30000)
                 .withMaxMessageProcessingTimeInMins(2);
-        processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, parallelConsumerConfig, contextLogger,
+        processingManager = new ProcessingManager(controller, workQueueManager, workQueueManager, offsetManager,
+                parallelConsumerConfig, contextLogger,
                 records -> Completable.complete(), metricRegistry, consumerGroupName);
         simpleWorkClassification = new WorkClassification(SimpleWorkQueueManager.SIMPLE_CLASS_NAME,
                 defaultNumOfProcessors);
@@ -632,7 +633,7 @@ public class ProcessingManagerTest {
                 .thenReturn(Optional.empty());
         TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
         when(pipelineManager.handleSqsRateLimitError(anyList())).thenReturn(Completable.complete());
-        processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, parallelConsumerConfig, contextLogger,
+        processingManager = new ProcessingManager(controller, workQueueManager, workQueueManager, offsetManager, parallelConsumerConfig, contextLogger,
                 pipelineManager::handleSqsRateLimitError, metricRegistry, consumerGroupName);
         processingManager.startProcessing(Set.of(simpleWorkClassification));
 
@@ -651,7 +652,7 @@ public class ProcessingManagerTest {
                 .thenReturn(Optional.empty());
         TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
         when(pipelineManager.handleSqsRateLimitError(anyList())).thenReturn(Completable.error(SqsException.builder().build()));
-        processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, parallelConsumerConfig, contextLogger,
+        processingManager = new ProcessingManager(controller, workQueueManager, workQueueManager, offsetManager, parallelConsumerConfig, contextLogger,
                 pipelineManager::handleSqsRateLimitError, metricRegistry, consumerGroupName);
         processingManager.startProcessing(Set.of(simpleWorkClassification));
 
@@ -672,7 +673,7 @@ public class ProcessingManagerTest {
                 .thenReturn(Optional.of(record))
                 .thenReturn(Optional.empty());
         AtomicBoolean invoked = new AtomicBoolean(false);
-        processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, parallelConsumerConfig, contextLogger,
+        processingManager = new ProcessingManager(controller, workQueueManager, workQueueManager, offsetManager, parallelConsumerConfig, contextLogger,
                 records -> Completable.fromAction(() -> invoked.set(true)), metricRegistry, consumerGroupName);
         processingManager.startProcessing(Set.of(simpleWorkClassification));
 

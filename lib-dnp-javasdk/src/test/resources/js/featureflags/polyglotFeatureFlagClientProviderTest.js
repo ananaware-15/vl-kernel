@@ -10,6 +10,8 @@ async function handleEvent(context, event) {
             return initialize(context, event);
         case 'check':
             return check(context, event);
+        case 'isExist':
+            return isExist(context, event);
         default:
             throw new Error('Invalid test case: ' + event.test);
     }
@@ -35,6 +37,23 @@ function check(context, event) {
     const PolyglotFeatureFlagClientProvider = Java.type('com.tracelink.dnp.sdk.featureflags.PolyglotFeatureFlagClientProvider');
     try {
         const result = PolyglotFeatureFlagClientProvider.check(event.key, event.defaultValue, context);
+        return {
+            success: true,
+            result: result
+        };
+    } catch (err) {
+        return {
+            success: false,
+            name: err.name,
+            message: err.message
+        };
+    }
+}
+
+function isExist(context, event) {
+    const PolyglotFeatureFlagClientProvider = Java.type('com.tracelink.dnp.sdk.featureflags.PolyglotFeatureFlagClientProvider');
+    try {
+        const result = PolyglotFeatureFlagClientProvider.isExist(event.key, context);
         return {
             success: true,
             result: result

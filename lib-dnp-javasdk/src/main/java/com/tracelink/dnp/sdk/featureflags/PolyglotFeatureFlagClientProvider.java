@@ -55,6 +55,24 @@ public class PolyglotFeatureFlagClientProvider {
         return featureFlagClient.check(key, defaultValue, context.contextRx());
     }
 
+    /**
+     * Check if provided feature flag exists.
+     *
+     * @param key     – The unique key of the feature flag
+     * @param context - DNP context
+     * @return true, if exists, false otherwise
+     */
+    @PolyglotHostAccess
+    public static boolean isExist(String key, DnpContextJs context) {
+        if (featureFlagClient == null) {
+            var ex = new BadRequestException("Feature Flag client not initialized");
+            var value = JavaScriptErrorUtils.javaExceptionToError(
+                    context.getPolyglotContext(), context.log(), ex, StringUtils.EMPTY);
+            throw value.throwException();
+        }
+        return featureFlagClient.isExist(context.contextRx(), key);
+    }
+
     @VisibleForTesting
     static void setFeatureFlagClientProvider(FeatureFlagClientProvider clientProvider) {
         provider = clientProvider;

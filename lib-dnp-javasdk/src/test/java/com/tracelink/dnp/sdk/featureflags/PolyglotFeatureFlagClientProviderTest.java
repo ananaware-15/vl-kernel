@@ -24,6 +24,7 @@ public class PolyglotFeatureFlagClientProviderTest extends JsTestBase {
 
     private static final String SCRIPT_LOCATION = "src/test/resources/js/featureflags/polyglotFeatureFlagClientProviderTest.js";
     private static final String TEST_NAME_FIELD = "test";
+    private static final boolean IS_EXIST = true;
     private FeatureFlagClientProvider featureFlagClientProvider;
     private JsTestEntity jsEntity;
 
@@ -40,6 +41,7 @@ public class PolyglotFeatureFlagClientProviderTest extends JsTestBase {
             boolean value = inv.getArgument(1);
             return !value;
         });
+        Mockito.when(featureFlagClient.isExist(any(DnpContextRx.class), anyString())).thenReturn(IS_EXIST);
 
         featureFlagClientProvider = Mockito.mock(FeatureFlagClientProvider.class);
         Mockito.when(featureFlagClientProvider.createRx(any())).thenReturn(Single.just(featureFlagClient));
@@ -134,7 +136,49 @@ public class PolyglotFeatureFlagClientProviderTest extends JsTestBase {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
+    }
 
+    @Test
+    public void testIsExistSuccess() {
+        String testName = "isExist";
+        String flag = "feature-flag";
+        JsonObject jsonObject = new JsonObject()
+                .put(TEST_NAME_FIELD, testName)
+                .put("key", flag);
+
+        asyncExecute("initialize")
+                .flatMap(ign -> asyncExecute(jsonObject))
+                .map(json -> {
+                    assertThat(json.getBoolean("success"), is(true));
+                    assertThat(json.getBoolean("result"), is(IS_EXIST));
+                    return json;
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    /**
+     * Call to isExist() without first calling initialize()
+     */
+    @Test
+    public void testIsExistFailureNotInitialized() {
+        String testName = "isExist";
+        String flag = "feature-flag";
+        JsonObject jsonObject = new JsonObject()
+                .put(TEST_NAME_FIELD, testName)
+                .put("key", flag);
+
+        asyncExecute(jsonObject)
+                .map(json -> {
+                    assertThat(json.getBoolean("success"), is(false));
+                    assertThat(json.getString("name"), is("BadRequestException"));
+                    assertThat(json.getString("message"), is("Feature Flag client not initialized"));
+                    return json;
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
     }
 
     private Single<JsonObject> asyncExecute(String testName) {

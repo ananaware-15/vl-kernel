@@ -773,7 +773,11 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     public String determineCallerProcessingId() {
         MessageStackEntry latestStackEntry = getLatestMessageStackEntry(incomingMessage);
         if (Objects.isNull(latestStackEntry)) {
-            return "unknownCallerId";
+            String parentProcessingId = incomingMessage.getParentProcessingId();
+            if (StringUtils.isEmpty(parentProcessingId)) {
+                return "unknownCallerId";
+            }
+            return parentProcessingId;
         }
         return latestStackEntry.getMessageProcessingId();
     }

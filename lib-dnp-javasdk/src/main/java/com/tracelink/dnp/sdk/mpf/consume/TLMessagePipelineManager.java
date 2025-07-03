@@ -286,6 +286,7 @@ public class TLMessagePipelineManager {
      * @return a Completable
      */
     public Completable stopAndCancelTimers() {
+        contextLogger.info("Cancelling timers for TLMessagePipelineManager");
         vertx.cancelTimer(configCheckTimerId);
         vertx.cancelTimer(sqsPollTimerId);
         return stop();

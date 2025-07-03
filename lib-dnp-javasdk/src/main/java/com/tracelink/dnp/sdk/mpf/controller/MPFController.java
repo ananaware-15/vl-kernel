@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
+import com.tracelink.dnp.sdk.exceptions.MPFPoisonMessageException;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -313,6 +314,11 @@ public class MPFController {
             if (err instanceof MPFWaitCycleException) {
                 // bubble up error to retry with wait cycles
                 return Completable.error(err);
+            } else if (err instanceof MPFPoisonMessageException) {
+                Timer.Sample sample = Timer.start();
+                return updateAndReturnMessageForError(messageAdapter, err, Timer.start())
+                        .flatMapCompletable(messages -> uploadAndPublishMessages(messageAdapter, messages, consumerRecord, true, sample))
+                        .andThen(Completable.defer(messageAdapter::setMessageStateInRedis));
             }
             messageAdapter.setErrorMessageState();
             messageAdapter.getMessageLogger().error("Error occurred while processing message with key "

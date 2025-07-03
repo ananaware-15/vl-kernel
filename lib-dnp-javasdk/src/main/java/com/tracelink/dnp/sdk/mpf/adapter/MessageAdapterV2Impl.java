@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.exceptions.MPFPoisonMessageException;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
@@ -560,6 +561,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                             incomingMessage.getMessageClass());
                                     setSkipMessage(true);
                                 }
+                            } else if (msgState.contains(MPFMessageState.POISON.toString())) {
+                                messageLogger.info("Message with id {} has POISON message state, throwing a non-retryable exception.", messageProcessingIdToCheck);
+                                throw new MPFPoisonMessageException(String.format("POISON message state detected for message with id: %s", messageProcessingIdToCheck));
                             }
                             return skipMessage;
                         }));

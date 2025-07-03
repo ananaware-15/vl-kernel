@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.context.worldview.NoOpCacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBaseAC;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
@@ -123,7 +124,8 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
                 contextLogger,
                 moduleContext,
                 cacheAdapterMock,
-                dnpContextRxMock);
+                dnpContextRxMock,
+                null);
 
         S3ClientRxImpl clientUnderTest = PowerMockito.spy(s3ClientRx);
 

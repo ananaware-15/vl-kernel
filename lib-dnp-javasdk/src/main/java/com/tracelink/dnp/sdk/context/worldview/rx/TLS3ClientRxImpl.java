@@ -245,6 +245,10 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                     }
                     //Point 2 check document details presence in schema
                     if (isDocument) {
+                        if (!ESIndexTypeEnum.MUTABLE.equals(esIndexTypeEnum)) {
+                            throw new BadRequestException("Persisting document type object is not supported for"
+                                    + " non-mutable index types.");
+                        }
                         String status = null;
                         String s3ObjectReferenceAlreadySaved = null;
                         JsonObject data = null;
@@ -353,8 +357,8 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                                                     contextLogger.debug("Upsert request payload for OpenSearch: {}",
                                                             jsonObject);
                                                     //Point 28 index into opensearch
-                                                    return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum,
-                                                            jsonObject, res)
+                                                    return indexIntoOpensearch(elasticsearchClientRx,
+                                                            esIndexTypeEnum, jsonObject, res)
                                                             .doOnSuccess(success ->
                                                                     contextLogger.debug("Request successfully "
                                                                             + "executed for document type. "))
@@ -376,8 +380,8 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                                         contextLogger.debug("Upsert request paylaod for opensearch: {}",
                                                 jsonObject.toString());
                                         //Point 31
-                                        return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum, jsonObject,
-                                                res)
+                                        return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum,
+                                                jsonObject, res)
                                                 .doOnSuccess(success ->
                                                         contextLogger.debug("Request successfully "
                                                                 + "executed."))

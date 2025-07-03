@@ -42,6 +42,7 @@ public abstract class DnpMessageProcessorBuilderBase {
     protected ScanRecord scanRecord;
     protected TLMessagePipelineManager pipelineManager;
     private ApplicationCoordinator applicationCoordinator;
+    private boolean isDefaultHandler = false;
 
     /**
      * Pass Vertx to message processor
@@ -164,6 +165,15 @@ public abstract class DnpMessageProcessorBuilderBase {
 
     public ApplicationCoordinator getApplicationCoordinator() {
         return applicationCoordinator;
+    }
+
+    public DnpMessageProcessorBuilderBase withIsDefaultHandler(boolean isDefaultHandler) {
+        this.isDefaultHandler = isDefaultHandler;
+        return this;
+    }
+
+    public boolean isDefaultHandler() {
+        return isDefaultHandler;
     }
 
     /**

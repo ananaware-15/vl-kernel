@@ -202,7 +202,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         DnpContextRxImpl.registerFunctionsForLibAdminUtil(baseLogger);
 
         return this.initialize()
-                .andThen(Completable.defer(FeatureFlagClientProviderImpl::initialize))
+                .andThen(Completable.defer(() -> FeatureFlagClientProviderImpl.initialize(baseLogger)))
                 .andThen(Completable.defer(this::registerConsumers))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
                 .andThen(Completable.defer(this::onStartup));

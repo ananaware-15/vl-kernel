@@ -11,6 +11,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement.OffsetManager;
+import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -91,6 +92,7 @@ public class OffsetManagerTest {
     private ContextLogger contextLogger;
     private OffsetManager offsetManager;
     private MPFKafkaClient mpfKafkaClient;
+    private MPFSqsClient mpfSqsClient;
     private DefaultMetricRegistry metricRegistry;
     private DistributionSummary summary;
     private Vertx vertx;
@@ -141,11 +143,14 @@ public class OffsetManagerTest {
         metricRegistry = mock(DefaultMetricRegistry.class);
         when(mpfKafkaClient.commitOffsets(commitCaptor.capture())).thenReturn(Completable.complete());
         when(mpfKafkaClient.closeKafkaConsumer()).thenReturn(Completable.complete());
+        mpfSqsClient = mock(MPFSqsClient.class);
+        when(mpfSqsClient.deleteSqsMessages(anyList())).thenReturn(Completable.complete());
         offsetManager = new OffsetManager(vertx, new ParallelConsumer()
                 .withRedisCommitIntervalMessages(5)
                 .withRedisCommitIntervalMs(500)
                 .withKafkaCommitIntervalMessages(50)
-                .withKafkaCommitIntervalMs(1000), mpfKafkaClient, metricRegistry, consumerGroupName, contextLogger);
+                .withKafkaCommitIntervalMs(1000),
+                mpfKafkaClient, mpfSqsClient, metricRegistry, consumerGroupName, contextLogger);
         offsetManager.init();
         verify(vertx).setTimer(eq(1000L), any());
         verify(vertx).setTimer(eq(500L), any());
@@ -171,12 +176,9 @@ public class OffsetManagerTest {
     @Test
     public void testOnCompletedProcessingSkipsRevokedPartition() throws Exception {
         RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
-        KafkaConsumerRecord<String, String> record = mock(KafkaConsumerRecord.class);
         TopicPartition topicPartition = new TopicPartition("test-topic", 0);
-        when(record.topic()).thenReturn(topicPartition.getTopic());
-        when(record.partition()).thenReturn(topicPartition.getPartition());
-        when(record.offset()).thenReturn(10L);
-
+        KafkaConsumerRecord<String, String> record =
+                getConsumerRecord(topicPartition.getTopic(), topicPartition.getPartition(), 10L);
         offsetManager.partitionsRevoked(Collections.singleton(topicPartition));
 
         offsetManager.onCompletedProcessing(record);
@@ -210,11 +212,10 @@ public class OffsetManagerTest {
 
     @Test
     public void testPartitionRevokedAndReassignedBeforeCommit() throws Exception {
+        RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
         TopicPartition topicPartition = new TopicPartition("test-topic", 0);
-        KafkaConsumerRecord<String, String> record = mock(KafkaConsumerRecord.class);
-        when(record.topic()).thenReturn(topicPartition.getTopic());
-        when(record.partition()).thenReturn(topicPartition.getPartition());
-        when(record.offset()).thenReturn(10L);
+        KafkaConsumerRecord<String, String> record =
+                getConsumerRecord(topicPartition.getTopic(), topicPartition.getPartition(), 10L);
 
         // Revoke the partition
         offsetManager.partitionsRevoked(Collections.singleton(topicPartition));
@@ -232,7 +233,7 @@ public class OffsetManagerTest {
         offsetManager.partitionsAssigned(Collections.singleton(topicPartition));
 
         // Process another record for the reassigned partition
-        when(record.offset()).thenReturn(11L);
+        record = getConsumerRecord(topicPartition.getTopic(), topicPartition.getPartition(), 11L);
         offsetManager.onCompletedProcessing(record);
 
         // Verify that the offset is now tracked
@@ -348,7 +349,8 @@ public class OffsetManagerTest {
                 .withRedisCommitIntervalMs(2000)
                 .withRedisCommitIntervalMessages(5)
                 .withKafkaCommitIntervalMessages(1)
-                .withKafkaCommitIntervalMs(10000), mpfKafkaClient, metricRegistry, consumerGroupName, contextLogger);
+                .withKafkaCommitIntervalMs(10000),
+                mpfKafkaClient, mpfSqsClient, metricRegistry, consumerGroupName, contextLogger);
         offsetManager.onCompletedProcessing(getConsumerRecord("topic", 0, 1));
         offsetManager.init();
         Whitebox.setInternalState(offsetManager, "kafkaPollingTimerId", 1234L, OffsetManager.class);
@@ -426,7 +428,8 @@ public class OffsetManagerTest {
                 .withRedisCommitIntervalMs(2000)
                 .withRedisCommitIntervalMessages(1)
                 .withKafkaCommitIntervalMessages(10)
-                .withKafkaCommitIntervalMs(10000), mpfKafkaClient, metricRegistry, consumerGroupName, contextLogger);
+                .withKafkaCommitIntervalMs(10000),
+                mpfKafkaClient, mpfSqsClient, metricRegistry, consumerGroupName, contextLogger);
         offsetManager.init();
         offsetManager.onCompletedProcessing(getConsumerRecord("topic", 0, 1));
         Whitebox.setInternalState(offsetManager, "redisPollingTimerId", 1234L, OffsetManager.class);

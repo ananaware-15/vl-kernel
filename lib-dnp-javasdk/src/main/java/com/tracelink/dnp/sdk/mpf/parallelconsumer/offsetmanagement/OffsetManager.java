@@ -11,6 +11,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MPFKafkaClient;
+import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -39,6 +40,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
+import static com.tracelink.dnp.sdk.mpf.kafka.OffsetTracker.PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER;
+import static com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient.isMessageFromSqs;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_REDIS_COMMIT_SIZE;
@@ -53,9 +58,11 @@ public class OffsetManager {
     private final Map<TopicPartition, Long> offsetTracker = new ConcurrentHashMap<>();
     private final Map<TopicPartition, Long> kafkaCommittedOffsets = new ConcurrentHashMap<>();
     private final Map<String, Long> redisCommittedOffsets = new ConcurrentHashMap<>();
+    private final Set<KafkaConsumerRecord<String, String>> sqsMessageTracker = new ConcurrentHashSet<>();
     private final Vertx vertx;
     private final ContextLogger logger;
     private final MPFKafkaClient mpfKafkaClient;
+    private final MPFSqsClient mpfSqsClient;
     private final long kafkaCommitIntervalMs;
     private final int kafkaCommitIntervalMessages;
     private final long redisCommitIntervalMs;
@@ -81,12 +88,14 @@ public class OffsetManager {
      * @param vertx             Vertx instance
      * @param consumerConfig    ParallelConsumer configuration
      * @param mpfKafkaClient    MPF Kafka Client
+     * @param mpfSqsClient      MPF SQS Client
      * @param metricRegistry    Default Metric Registry
      * @param consumerGroupName Consumer group name
      * @param contextLogger     Context logger
      */
     public OffsetManager(Vertx vertx, ParallelConsumer consumerConfig, MPFKafkaClient mpfKafkaClient,
-                         DefaultMetricRegistry metricRegistry, String consumerGroupName, ContextLogger contextLogger) {
+                         MPFSqsClient mpfSqsClient, DefaultMetricRegistry metricRegistry, String consumerGroupName,
+                         ContextLogger contextLogger) {
         this.vertx = vertx;
         this.logger = contextLogger;
         this.kafkaCommitIntervalMs = consumerConfig.getKafkaCommitIntervalMs();
@@ -94,6 +103,7 @@ public class OffsetManager {
         this.redisCommitIntervalMs = consumerConfig.getRedisCommitIntervalMs();
         this.redisCommitIntervalMessages = consumerConfig.getRedisCommitIntervalMessages();
         this.mpfKafkaClient = mpfKafkaClient;
+        this.mpfSqsClient = mpfSqsClient;
         this.metricRegistry = metricRegistry;
         this.consumerGroupName = consumerGroupName;
         this.offsetHashKey = OFFSET_HASH_KEY_PREFIX + consumerGroupName;
@@ -119,7 +129,11 @@ public class OffsetManager {
     public void onCompletedProcessing(KafkaConsumerRecord<String, String> record) {
         TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
         long offsetToCommit = record.offset() + 1;
-        if (revokedPartitions.contains(topicPartition)) {
+        if (isMessageFromSqs(record)) {
+            if (!wasMessageSentToSqs(record)) {
+                sqsMessageTracker.add(record);
+            }
+        } else if (revokedPartitions.contains(topicPartition)) {
             logger.info("Commit of offset {} for partition {} to Kafka will be skipped because the partition has"
                     + " been revoked. Offset will be committed to Redis", offsetToCommit, topicPartition);
             if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
@@ -135,6 +149,17 @@ public class OffsetManager {
                 incrementMessageBuffers(topicPartition);
             }
         }
+    }
+
+    /**
+     * Return true if record encountered an exception during processing that caused it to be sent to SQS.
+     *
+     * @param record Kafka consumer record
+     * @return True if record was sent to SQS, otherwise false.
+     */
+    private boolean wasMessageSentToSqs(KafkaConsumerRecord<String, String> record) {
+        return doesConsumerRecordContainHeader(record, S3_EXCEPTION_ENCOUNTERED_HEADER)
+                || !doesConsumerRecordContainHeader(record, PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER);
     }
 
     /**
@@ -169,8 +194,31 @@ public class OffsetManager {
                 .flatMapCompletable(offsetTrackerIsEmpty -> offsetTrackerIsEmpty
                         ? Completable.complete()
                         : commitLatestOffsetsToRedis())
+                .andThen(deleteCompletedSqsMessages())
                 .doOnEvent(this::handleCompletedRedisCommit)
                 .subscribeOn(Schedulers.io()).subscribe();
+    }
+
+    /**
+     * Delete the completed SQS messages from SQS.
+     */
+    protected Completable deleteCompletedSqsMessages() {
+        return Single.fromCallable(() -> !sqsMessageTracker.isEmpty())
+                .flatMapCompletable(sqsTrackerIsNotEmpty -> {
+                    if (sqsTrackerIsNotEmpty) {
+                        List<KafkaConsumerRecord<String, String>> sqsMessagesToDelete;
+                        synchronized (sqsMessageTracker) {
+                            sqsMessagesToDelete = new ArrayList<>(sqsMessageTracker);
+                            sqsMessageTracker.clear();
+                        }
+                        return mpfSqsClient.deleteSqsMessages(sqsMessagesToDelete);
+                    }
+                    return Completable.complete();
+                })
+                .onErrorComplete(err -> {
+                    logger.error("Error deleting completed SQS messages", err);
+                    return true;
+                });
     }
 
     /**

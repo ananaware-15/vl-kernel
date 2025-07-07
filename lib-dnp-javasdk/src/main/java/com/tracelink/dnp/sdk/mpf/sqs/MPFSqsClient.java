@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -74,6 +74,7 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEA
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlateIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_RETRY_COUNT_TAG;
@@ -267,6 +268,8 @@ public class MPFSqsClient {
             return Completable.complete();
         }
         return Observable.fromIterable(kafkaConsumerRecords)
+                .distinct(record -> new String(record.getDelegate().record().headers()
+                        .lastHeader(MESSAGE_ID_HEADER).value()))
                 .map(record -> {
                     int initialDelay = Integer.parseInt(new String(record.getDelegate().record().headers()
                             .lastHeader(INITIAL_DELAY_HEADER).value()));
@@ -292,23 +295,67 @@ public class MPFSqsClient {
                 .flatMapSingle(changeVisibilityRequest ->
                         RxUtils.fromFuture(sqsClient.changeMessageVisibilityBatch(changeVisibilityRequest)))
                 .toList()
-                .doOnSuccess(responses -> {
-                    List<BatchResultErrorEntry> failures = responses.stream()
-                            .filter(resp -> resp.hasFailed() && !resp.failed().isEmpty())
-                            .map(ChangeMessageVisibilityBatchResponse::failed)
-                            .flatMap(List::stream)
-                            .collect(Collectors.toList());
-                    if (failures.isEmpty()) {
-                        getLogger().debug(() -> "Successfully updated visibility timeout for "
-                                + kafkaConsumerRecords.size() + " messages in SQS");
-                    } else {
-                        getLogger().warn("Failed to update visibility timeout for {} of {} messages in SQS. "
-                                + "Errors: {}", failures.size(), kafkaConsumerRecords.size(), failures);
-                    }
-                })
+                .doOnSuccess(this::logChangeMessageVisibilityBatchResponse)
                 .doOnError(err -> getLogger().warn("Failed to update message visibility timeout in SQS", err))
                 .ignoreElement()
                 .onErrorComplete();
+    }
+
+    /**
+     * Change visibility timeout of a batch of messages if it has a receiptHandle (message already exists in sqs).
+     *
+     * @param kafkaConsumerRecords    records to update visibility timeout of.
+     * @param visibilityTimeoutInMins Visibility timeout in minutes to update for the given records.
+     * @return Completable
+     */
+    public Completable changeMessageVisibilityBatch(List<KafkaConsumerRecord<String, String>> kafkaConsumerRecords,
+                                                    int visibilityTimeoutInMins) {
+        if (PropertiesUtils.isLocal() || CollectionUtils.isEmpty(kafkaConsumerRecords)) {
+            return Completable.complete();
+        }
+        return Observable.fromIterable(kafkaConsumerRecords)
+                .distinct(record -> new String(record.getDelegate().record().headers()
+                        .lastHeader(MESSAGE_ID_HEADER).value()))
+                .map(record -> ChangeMessageVisibilityBatchRequestEntry.builder()
+                        .receiptHandle(new String(record.getDelegate().record().headers()
+                                .lastHeader(RECEIPT_HANDLE_HEADER).value()))
+                        .visibilityTimeout(Math.min(VISIBILITY_TIMEOUT_SEC_MAX,
+                                visibilityTimeoutInMins * 60))
+                        .id(new String(record.getDelegate().record().headers()
+                                .lastHeader(MESSAGE_ID_HEADER).value()))
+                        .build())
+                .buffer(MAX_SQS_BATCH_REQUEST_SIZE)
+                .map(changeVisibilityEntries -> ChangeMessageVisibilityBatchRequest.builder()
+                        .queueUrl(sqsQueueUrl)
+                        .entries(changeVisibilityEntries)
+                        .build())
+                .flatMapSingle(changeVisibilityRequest ->
+                        RxUtils.fromFuture(sqsClient.changeMessageVisibilityBatch(changeVisibilityRequest)))
+                .toList()
+                .doOnSuccess(this::logChangeMessageVisibilityBatchResponse)
+                .doOnError(err -> getLogger().warn("Failed to update message visibility timeout in SQS", err))
+                .ignoreElement()
+                .onErrorComplete();
+    }
+
+    /**
+     * Common logging of the response for changing message visibility
+     *
+     * @param responses Responses to log
+     */
+    private void logChangeMessageVisibilityBatchResponse(List<ChangeMessageVisibilityBatchResponse> responses) {
+        List<BatchResultErrorEntry> failures = responses.stream()
+                .filter(resp -> resp.hasFailed() && !resp.failed().isEmpty())
+                .map(ChangeMessageVisibilityBatchResponse::failed)
+                .flatMap(List::stream)
+                .collect(Collectors.toList());
+        if (failures.isEmpty()) {
+            getLogger().debug(() -> "Successfully updated visibility timeout for "
+                    + responses.size() + " messages in SQS");
+        } else {
+            getLogger().warn("Failed to update visibility timeout for {} of {} messages in SQS. "
+                    + "Errors: {}", failures.size(), responses.size(), failures);
+        }
     }
 
     /**
@@ -667,6 +714,16 @@ public class MPFSqsClient {
     }
 
     /**
+     * Determine if the given Kafka record was received from SQS (true) or Kafka (false)
+     *
+     * @param record Kafka record
+     * @return True if given Kafka record was received from SQS. False if received from Kafka.
+     */
+    public static boolean isMessageFromSqs(KafkaConsumerRecord<String, String> record) {
+        return doesConsumerRecordContainHeader(record, RECEIPT_HANDLE_HEADER);
+    }
+
+    /**
      * Determine if the given SQS queue url has the given name
      *
      * @param url  SQS queue url
@@ -744,7 +801,7 @@ public class MPFSqsClient {
      */
     private String calculateVisibilityTimeout(ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig) {
         return String.valueOf(Math.min(VISIBILITY_TIMEOUT_SEC_MAX,
-                TimeUnit.MINUTES.toSeconds(messagePipelineConfig.getMaxMessageProcessingTimeInMins())));
+                TimeUnit.MINUTES.toSeconds(messagePipelineConfig.getMaxMessageProcessingTimeInMins() * 2)));
     }
 
     /**

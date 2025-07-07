@@ -497,9 +497,9 @@ public class TLMessagePipelineManager {
      * @param appName app name for which to get pipeline configs
      * @return latest pipeline configs from REDIS
      */
-    private Single<Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef>> getPipelineLatestConfig(
+    private Maybe<Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef>> getPipelineLatestConfig(
             String appName) {
-        return getMessagePipelineConfigs(appName).toSingle()
+        return getMessagePipelineConfigs(appName)
                 .map(messagePipeConfigs -> {
                     Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef> latestConfigs =
                             new HashMap<>();
@@ -647,7 +647,7 @@ public class TLMessagePipelineManager {
      *
      * @return ParallelSqsConsumer
      */
-    public ParallelSqsConsumer getSqsConsumer() {
+    public ParallelSqsConsumer getParallelSqsConsumer() {
         return parallelSqsConsumer;
     }
 

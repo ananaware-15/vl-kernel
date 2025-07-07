@@ -99,7 +99,7 @@ public class MPFSqsClient {
     static final long MPF_SQS_POLL_INTERVAL_MS_DEFAULT = 10000L;
     static final int MPF_SQS_RESUME_AFTER_EMPTY_POLLS_DEFAULT = 5;
     private static final int MPF_SQS_DELAY_MULTIPLIER = 2;
-    private static final int MAX_SQS_BATCH_REQUEST_SIZE = 10;
+    public static final int MAX_SQS_BATCH_REQUEST_SIZE = 10;
 
     private static final int LIST_QUEUES_MAX_RESULTS = 1000;
 

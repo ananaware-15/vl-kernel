@@ -35,6 +35,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
@@ -66,15 +67,20 @@ public class OffsetManager {
     private final int kafkaCommitIntervalMessages;
     private final long redisCommitIntervalMs;
     private final int redisCommitIntervalMessages;
+    private final long sqsCommitIntervalMs;
+    private final int sqsCommitIntervalMessages;
     private Long kafkaPollingTimerId;
     private Long redisPollingTimerId;
+    private Long sqsPollingTimerId;
     private final AtomicInteger kafkaMessageBufferSize = new AtomicInteger(0);
     private final Map<TopicPartition, AtomicInteger> kafkaBufferSizePerPartition = new ConcurrentHashMap<>();
     private final AtomicInteger redisMessageBufferSize = new AtomicInteger(0);
     private final Map<String, AtomicInteger> redisBufferSizePerPartition = new ConcurrentHashMap<>();
+    private final AtomicInteger sqsMessageBufferSize = new AtomicInteger(0);
     private final AtomicBoolean isStarted = new AtomicBoolean(false);
     private final AtomicBoolean kafkaTimerIsSet = new AtomicBoolean(false);
     private final AtomicBoolean redisTimerIsSet = new AtomicBoolean(false);
+    private final AtomicBoolean sqsTimerIsSet = new AtomicBoolean(false);
     private final Set<TopicPartition> revokedPartitions = new ConcurrentHashSet<>();
     private final DefaultMetricRegistry metricRegistry;
     private final String consumerGroupName;
@@ -101,6 +107,10 @@ public class OffsetManager {
         this.kafkaCommitIntervalMessages = consumerConfig.getKafkaCommitIntervalMessages();
         this.redisCommitIntervalMs = consumerConfig.getRedisCommitIntervalMs();
         this.redisCommitIntervalMessages = consumerConfig.getRedisCommitIntervalMessages();
+        // Ensure completed sqs messages are deleted before their visibility timeout expires
+        this.sqsCommitIntervalMs = Math.min(redisCommitIntervalMs,
+                TimeUnit.MINUTES.toMillis(consumerConfig.getMaxMessageProcessingTimeInMins()));
+        this.sqsCommitIntervalMessages = MPFSqsClient.MAX_SQS_BATCH_REQUEST_SIZE;
         this.mpfKafkaClient = mpfKafkaClient;
         this.mpfSqsClient = mpfSqsClient;
         this.metricRegistry = metricRegistry;
@@ -117,6 +127,7 @@ public class OffsetManager {
             if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
                 setRedisCommitTimer();
             }
+            setSqsCommitTimer();
         }
     }
 
@@ -130,7 +141,7 @@ public class OffsetManager {
         long offsetToCommit = record.offset() + 1;
         if (isMessageFromSqs(record)) {
             if (!wasMessageSentToSqs(record)) {
-                sqsMessageTracker.add(record);
+                incrementSqsMessageBuffer(record);
             }
         } else if (revokedPartitions.contains(topicPartition)) {
             logger.info("Commit of offset {} for partition {} to Kafka will be skipped because the partition has"
@@ -158,7 +169,7 @@ public class OffsetManager {
      */
     private boolean wasMessageSentToSqs(KafkaConsumerRecord<String, String> record) {
         return doesConsumerRecordContainHeader(record, S3_EXCEPTION_ENCOUNTERED_HEADER)
-                || !doesConsumerRecordContainHeader(record, PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER);
+                || doesConsumerRecordContainHeader(record, PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER);
     }
 
     /**
@@ -193,31 +204,21 @@ public class OffsetManager {
                 .flatMapCompletable(offsetTrackerIsEmpty -> offsetTrackerIsEmpty
                         ? Completable.complete()
                         : commitLatestOffsetsToRedis())
-                .andThen(deleteCompletedSqsMessages())
                 .doOnEvent(this::handleCompletedRedisCommit)
                 .subscribeOn(Schedulers.io()).subscribe();
     }
 
     /**
-     * Delete the completed SQS messages from SQS.
+     * Performs a commit to SQS if there are any messages to commit and then sets a timer to commit again.
      */
-    protected Completable deleteCompletedSqsMessages() {
-        return Single.fromCallable(() -> !sqsMessageTracker.isEmpty())
-                .flatMapCompletable(sqsTrackerIsNotEmpty -> {
-                    if (sqsTrackerIsNotEmpty) {
-                        List<KafkaConsumerRecord<String, String>> sqsMessagesToDelete;
-                        synchronized (sqsMessageTracker) {
-                            sqsMessagesToDelete = new ArrayList<>(sqsMessageTracker);
-                            sqsMessageTracker.clear();
-                        }
-                        return mpfSqsClient.deleteSqsMessages(sqsMessagesToDelete);
-                    }
-                    return Completable.complete();
-                })
-                .onErrorComplete(err -> {
-                    logger.error("Error deleting completed SQS messages", err);
-                    return true;
-                });
+    private void commitToSqsIfNeeded() {
+        Single.fromCallable(sqsMessageTracker::isEmpty)
+                .flatMapCompletable(messageTrackerIsEmpty -> messageTrackerIsEmpty
+                        ? Completable.complete()
+                        : deleteCompletedSqsMessages())
+                .doOnEvent(this::handleCompletedSqsCommit)
+                .onErrorComplete()
+                .subscribeOn(Schedulers.io()).subscribe();
     }
 
     /**
@@ -266,7 +267,7 @@ public class OffsetManager {
     }
 
     /**
-     * Commit the latest offsets for all partitions to Redis.
+     * Commit the latest offsets for all partitions to Redis and deletes completed SQS messages from SQS.
      *
      * @return Completable
      */
@@ -336,6 +337,24 @@ public class OffsetManager {
     }
 
     /**
+     * Delete the completed SQS messages from SQS.
+     *
+     * @return Completable
+     */
+    private Completable deleteCompletedSqsMessages() {
+        if (sqsMessageTracker.isEmpty()) {
+            return Completable.complete();
+        }
+        List<KafkaConsumerRecord<String, String>> sqsMessagesToDelete;
+        synchronized (sqsMessageTracker) {
+            sqsMessagesToDelete = new ArrayList<>(sqsMessageTracker);
+            sqsMessageTracker.clear();
+            sqsMessageBufferSize.addAndGet(-1 * sqsMessagesToDelete.size());
+        }
+        return mpfSqsClient.deleteSqsMessages(sqsMessagesToDelete);
+    }
+
+    /**
      * Handle completing a commit. If no error, set the timer for the next commit. If an error occurred, and it is not a
      * WakeupException, increment the commit failure count and log a warning. If the number of consecutive commit
      * failures reaches the threshold, mark the Kafka consumer for restart.
@@ -357,7 +376,7 @@ public class OffsetManager {
     }
 
     /**
-     * Set redis commit timer and log an encountered errors from the previous commit.
+     * Set redis commit timer and log any encountered errors from the previous commit.
      *
      * @param err Error to log
      */
@@ -368,6 +387,18 @@ public class OffsetManager {
         if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
             setRedisCommitTimer();
         }
+    }
+
+    /**
+     * Set sqs commit timer and log any encountered errors from the previous commit.
+     *
+     * @param err Error to log
+     */
+    private void handleCompletedSqsCommit(Throwable err) {
+        if (Objects.nonNull(err)) {
+            logger.error("Error occurred during SQS commit.", err);
+        }
+        setSqsCommitTimer();
     }
 
     /**
@@ -402,7 +433,7 @@ public class OffsetManager {
     }
 
     /**
-     * Set timer to commit to Kafka.
+     * Set timer to commit to Redis.
      */
     private synchronized void setRedisCommitTimer() {
         if (redisTimerIsSet.compareAndSet(false, true)) {
@@ -410,6 +441,19 @@ public class OffsetManager {
             redisPollingTimerId = vertx.setTimer(redisCommitIntervalMs, id -> {
                 redisTimerIsSet.set(false);
                 commitToRedisIfNeeded();
+            });
+        }
+    }
+
+    /**
+     * Set timer to commit to SQS.
+     */
+    private synchronized void setSqsCommitTimer() {
+        if (sqsTimerIsSet.compareAndSet(false, true)) {
+            logger.debug(() -> "Setting SQS commit timer for " + sqsCommitIntervalMs + " ms");
+            sqsPollingTimerId = vertx.setTimer(sqsCommitIntervalMs, id -> {
+                sqsTimerIsSet.set(false);
+                commitToSqsIfNeeded();
             });
         }
     }
@@ -425,6 +469,25 @@ public class OffsetManager {
         incrementKafkaMessageBuffer(completables, partition);
         if (!completables.isEmpty()) {
             Completable.mergeDelayError(completables).subscribeOn(Schedulers.io()).subscribe();
+        }
+    }
+
+    /**
+     * Increment the sqs commit buffer and call to delete messages from sqs if the buffer's size is reached.
+     *
+     * @param record Sqs message kafka record to add to buffer to delete from sqs
+     */
+    private synchronized void incrementSqsMessageBuffer(KafkaConsumerRecord<String, String> record) {
+        sqsMessageTracker.add(record);
+        int sqsBufferSize = sqsMessageBufferSize.incrementAndGet();
+        if (sqsBufferSize >= sqsCommitIntervalMessages) {
+            if (Objects.nonNull(sqsPollingTimerId)) {
+                vertx.cancelTimer(sqsPollingTimerId);
+                sqsTimerIsSet.set(false);
+            }
+            logger.debug(() -> "SQS buffer has reached size of " + sqsBufferSize + ". Deleting messages from sqs");
+            deleteCompletedSqsMessages().doOnEvent(this::handleCompletedSqsCommit)
+                    .onErrorComplete().subscribeOn(Schedulers.io()).subscribe();
         }
     }
 
@@ -534,7 +597,7 @@ public class OffsetManager {
                 vertx.cancelTimer(kafkaPollingTimerId);
             }
         }).andThen(Completable.defer(() -> Completable.mergeDelayError(List.of(commitLatestOffsetsToKafka(),
-                        commitLatestOffsetsToRedis()))))
+                        commitLatestOffsetsToRedis(), deleteCompletedSqsMessages()))))
                 .andThen(Completable.defer(mpfKafkaClient::closeKafkaConsumer).onErrorComplete(err -> {
                     if (err instanceof WakeupException) {
                         logger.warn("Ignoring wakeup exception during parallel consumer shutdown", err);

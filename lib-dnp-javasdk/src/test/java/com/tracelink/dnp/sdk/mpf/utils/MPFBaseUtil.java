@@ -25,6 +25,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ThrottlingOptOutTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
@@ -447,6 +448,19 @@ public class MPFBaseUtil {
                 .withApplicationType(APPLICATION_TYPE);
     }
 
+    public static ActionFetchAppMessageInfoAppMessageInfoTypeDef getMockAppMessageInfo(
+            ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline) {
+        List<ActionFetchAppMessageInfoMessagePipelineTypeDef> messagePipelines = new ArrayList<>();
+        messagePipelines.add(messagePipeline);
+
+        return new ActionFetchAppMessageInfoAppMessageInfoTypeDef()
+                .withMessagePipelineList(messagePipelines)
+                .withApplicationName(APP_NAME)
+                .withDeadLetterQueue(DEAD_LETTER_QUEUE)
+                .withProvider(PROVIDER)
+                .withApplicationType(APPLICATION_TYPE);
+    }
+
     public static ActionFetchAppMessageInfoAppMessageInfoTypeDef getMockAppMessageInfoNoSqs() {
         List<ActionFetchAppMessageInfoMessagePipelineTypeDef> messagePipelines = new ArrayList<>();
         messagePipelines.add(getMockMessagePipeline().withMpfSqsConfiguration(null));
@@ -481,6 +495,23 @@ public class MPFBaseUtil {
                         .withMpfSqsPollIntervalInMs(1000L)
                         .withMpfSqsResumeAfterEmptyPolls(3))
                 .withIsParallelConsumerEnabled(false);
+    }
+
+    public static ActionFetchAppMessageInfoMessagePipelineTypeDef getMockMessagePipelineWithPCEnabled() {
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
+        messagePipelineConfig.setIsParallelConsumerEnabled(true);
+        int partitionQueueSize = 20;
+        ParallelConsumer parallelConsumerConfig = new ParallelConsumer()
+                .withPartitionQueueSize(partitionQueueSize)
+                .withPartitionQueueResumePercentage(50)
+                .withDefaultNumberOfProcessors(25)
+                .withWorkQueuePollingDelayMs(500)
+                .withProcessorPollingDelayMs(500)
+                .withWaitCycleInterval(5000)
+                .withMaxMessageProcessingTimeInMins(7)
+                .withClassificationType("SIMPLE");
+        messagePipelineConfig.setParallelConsumer(parallelConsumerConfig);
+        return messagePipelineConfig;
     }
 
     public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeaderV2() {
@@ -1201,7 +1232,7 @@ public class MPFBaseUtil {
 
     public static List<KafkaConsumerRecord<String, String>> getMockKafkaConsumerRecordsWithReceiveCount(ContextLogger logger, String receiveCount) {
         String receiptHandle = "ReceiptHandle";
-        String messageId = "MessageID";
+        String messageId = "MessageID:" + uuid();
         return getMockKafkaConsumerRecords(logger).stream()
                 .peek(record -> {
                     Headers headers = record.getDelegate().record().headers();

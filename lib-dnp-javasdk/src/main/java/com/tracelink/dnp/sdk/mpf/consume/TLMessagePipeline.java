@@ -292,7 +292,7 @@ public class TLMessagePipeline {
                 mpfKafkaClient, metricRegistry, consumerConfig.getTopicsToPoll(), pipelineManager.getVertx(),
                 getLogger().createChildLogger());
         pipelineManager.getSqsPartitionQueueManager().init(config);
-        pipelineManager.getSqsConsumer().start(this);
+        pipelineManager.getParallelSqsConsumer().start(this);
         constructWorkQueueManager(parallelConsumerConfig, metricRegistry);
         offsetManager = new OffsetManager(pipelineManager.getVertx(), parallelConsumerConfig, mpfKafkaClient,
                 mpfSqsClient, metricRegistry, consumerConfig.getConsumerGroupName(), getLogger().createChildLogger());
@@ -514,8 +514,9 @@ public class TLMessagePipeline {
      * @return Applicable SQS configuration for message pipeline
      */
     public MpfSqsConfigurationTypeDefinition getSqsConfig() {
-        if (BooleanUtils.isTrue(config.getIsParallelConsumerEnabled())) {
-            return Optional.ofNullable(config.getParallelConsumer()).map(ParallelConsumer::getMpfSqsConfiguration)
+        if (BooleanUtils.isTrue(config.getIsParallelConsumerEnabled())
+                && Objects.nonNull(config.getParallelConsumer())) {
+            return Optional.ofNullable(config.getParallelConsumer().getMpfSqsConfiguration())
                     .orElse(DEFAULT_MPF_SQS_CONFIGURATION);
         } else {
             return Optional.ofNullable(config.getMpfSqsConfiguration())
@@ -529,7 +530,8 @@ public class TLMessagePipeline {
      * @param partition partition seen for SQS message
      */
     public void onPartitionsSeenInSqs(TopicPartition partition) {
-        sqsWorkQueueManager.assignPartitions(Set.of(partition));
+        Optional.ofNullable(sqsWorkQueueManager)
+                .ifPresent(sqsWorkQueue -> sqsWorkQueue.assignPartitions(Set.of(partition)));
     }
 
     /**
@@ -670,7 +672,7 @@ public class TLMessagePipeline {
             }
         });
 
-        if (canConsumeMessagesFromSqs()) {
+        if (Objects.nonNull(sqsWorkQueueManager) && canConsumeMessagesFromSqs()) {
             sqsWorkQueueManager.resumeWorkQueues();
         }
 

@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement.OffsetManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SimpleWorkQueueManager;

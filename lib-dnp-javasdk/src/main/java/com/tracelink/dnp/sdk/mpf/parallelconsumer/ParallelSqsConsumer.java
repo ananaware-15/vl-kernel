@@ -15,7 +15,6 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
-import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
@@ -82,6 +81,7 @@ public class ParallelSqsConsumer {
         this.messagePipeline = messagePipeline;
         if (pollingDisposable == null || pollingDisposable.isDisposed()) {
             consecutiveEmptyPollResponses.set(messagePipeline.getSqsConfig().getMpfSqsRetries());
+            this.pollIntervalMs = messagePipeline.getSqsConfig().getMpfSqsPollIntervalInMs();
             pollingDisposable = poll().subscribeOn(Schedulers.io())
                     .doOnSubscribe(ign -> logger.info("Started SQS polling"))
                     .doOnComplete(() -> logger.info("Completed SQS polling"))
@@ -185,7 +185,7 @@ public class ParallelSqsConsumer {
     }
 
     /**
-     * Polls sqs for every consumer in the pipeline then processes received messages.
+     * Polls sqs then adds received messages to sqs partition queues.
      *
      * @return Single of number of messages is the receive message response
      */
@@ -199,7 +199,7 @@ public class ParallelSqsConsumer {
                     }
                     if (!messagePipeline.canConsumeMessagesFromSqs() || !pausedPartitions.isEmpty()) {
                         logger.debug("Consumer is paused, not polling SQS");
-                        return resumeSqsPollingIfNeeded()
+                        return Completable.fromAction(this::resumeSqsPollingIfNeeded)
                                 .toSingleDefault(-1)
                                 .toMaybe();
                     }
@@ -214,7 +214,7 @@ public class ParallelSqsConsumer {
      */
     private Single<Integer> receiveSqsMessages() {
         return mpfSqsClient.receiveMessagesInMpfSqsQueue(messagePipeline.getMaxNumberSqsMessages())
-                .flatMap(response -> {
+                .map(response -> {
                     logger.trace("Received response from SQS receiveMessage with {} messages",
                             response.messages().size());
                     List<Pair<MPFSqsMessage, Message>> messages = response.messages().stream()
@@ -256,26 +256,27 @@ public class ParallelSqsConsumer {
                             seenPartitions.add(topicPartition);
                         }
                     }
-                    return resumeSqsPollingIfNeeded()
-                            .andThen(Single.fromCallable(messages::size));
+                    resumeSqsPollingIfNeeded();
+                    return messages.size();
                 });
     }
 
     /**
      * Resumes polling from SQS if all SQS partition queue sizes have gone back below the resume threshold.
-     *
-     * @return Completable
      */
-    private Completable resumeSqsPollingIfNeeded() {
+    private void resumeSqsPollingIfNeeded() {
         if (!pausedPartitions.isEmpty()) {
-            return Observable.fromIterable(pausedPartitions)
-                    .filter(partitionQueueManager::canContinueQueue)
-                    .flatMapCompletable(partition -> {
-                        logger.info("Resuming partition {} for SQS polling", partition);
-                        return Completable.fromAction(() -> pausedPartitions.remove(partition));
-                    });
-        } else {
-            return Completable.complete();
+            Set<TopicPartition> partitionsToResume = new HashSet<>();
+            for (TopicPartition partition : pausedPartitions) {
+                if (partitionQueueManager.canContinueQueue(partition)) {
+                    partitionsToResume.add(partition);
+                }
+            }
+            if (!partitionsToResume.isEmpty()) {
+                pausedPartitions.removeAll(partitionsToResume);
+                logger.info("Resuming partitions {} for SQS polling. Partitions {} are still paused",
+                        partitionsToResume, pausedPartitions);
+            }
         }
     }
 }

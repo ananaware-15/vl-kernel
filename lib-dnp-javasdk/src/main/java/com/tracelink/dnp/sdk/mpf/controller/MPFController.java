@@ -667,6 +667,7 @@ public class MPFController {
      * Increment failure metrics and call adapter to prepare message for the DLQ.
      *
      * @param messageAdapter    Message Adapter
+     * @param consumerRecord    Kafka consumer record
      * @param err               Encountered error
      * @param sample            Timer Sample
      * @return Single List of MPFPayloadBase

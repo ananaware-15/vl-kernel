@@ -318,7 +318,8 @@ public class MPFErrorHandlingUtil {
                     + "so will be unable to retry or notify caller. Will send message to DLQ.");
             return Single.error(err);
         }
-        if (!messageInErrorMessageStack.isEmpty()
+        if (messageInErrorMessageStack != null
+                && !messageInErrorMessageStack.isEmpty()
                 && "message-service-manager:submit-message-timer".equals(
                         messageInErrorMessageStack.get(messageInErrorMessageStack.size() - 1).getMessageType())
                 && !shouldFailImmediately(err, moduleContext)

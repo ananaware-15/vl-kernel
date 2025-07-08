@@ -34,6 +34,7 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.kafka.OffsetTracker;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLErrorHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -184,7 +185,7 @@ public class MPFController {
      * @param consumerBatchId   Consumer batch id for logging
      * @return Single of MessageAdapter
      */
-    private Single<MessageAdapter> decodeMessageAndCreateAdapter(KafkaConsumerRecord<String, String> consumerRecord,
+    protected Single<MessageAdapter> decodeMessageAndCreateAdapter(KafkaConsumerRecord<String, String> consumerRecord,
                                                                  String consumerClientId, String consumerBatchId) {
         return Completable.fromAction(() -> pipelineManager.getContextLogger().debug(() -> "Decoding input record: "
                         + censorSensitiveData(consumerRecord.value())))
@@ -225,21 +226,16 @@ public class MPFController {
         }
     }
 
-    /**
-     * This version of processConsumerRecord is used by the Parallel Consumer Implementation.
-     * Decoding of the adapter has been moved into the controller to decouple this behavior from the consumer.
-     *
-     * @param consumerRecord Consumer Record to process
-     * @param consumerClientId  Consumer client id for logging
-     * @param consumerBatchId   Consumer batch id for logging
-     * @return Completable
-     */
-    public Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord,
+    public Completable processConsumerRecord(MessageHolder messageHolder,
                                              String consumerClientId, String consumerBatchId) {
-        return decodeMessageAndCreateAdapter(consumerRecord, consumerClientId, consumerBatchId)
-                .flatMapCompletable(adapter -> processConsumerRecord(consumerRecord, adapter)
-                        .doOnEvent(err -> onFinishProcessing(consumerRecord, adapter, err))
-                        .doOnDispose(() -> onFinishProcessing(consumerRecord, adapter, null)));
+        return decodeMessageAndCreateAdapter(messageHolder.getConsumerRecord(), consumerClientId, consumerBatchId)
+                .map(messageHolder::withMessageAdapter)
+                .flatMapCompletable(holder ->
+                        processConsumerRecord(messageHolder)
+                                .doOnEvent(err -> onFinishProcessing(messageHolder.getConsumerRecord(),
+                                        holder.getMessageAdapter(), err))
+                                .doOnDispose(() -> onFinishProcessing(messageHolder.getConsumerRecord(),
+                                        holder.getMessageAdapter(), null)));
     }
 
     /**
@@ -249,12 +245,12 @@ public class MPFController {
      * to all relevant processors, uploads the message to s3, creates the kafka message
      * to be saved in kafka. Either the Kafka Producer or Kafka Consumer will commit the message.
      *
-     * @param consumerRecord incoming consumer record from MPFKafkaConsumer
-     * @param messageAdapter MessageAdapter for polled message
+     * @param messageHolder The message Holder
      * @return Completable
      */
-    private Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord,
-                                             MessageAdapter messageAdapter) {
+    private Completable processConsumerRecord(MessageHolder messageHolder) {
+        MessageAdapter messageAdapter = messageHolder.getMessageAdapter();
+        KafkaConsumerRecord<String, String> consumerRecord = messageHolder.getConsumerRecord();
         return Completable.fromAction(() -> {
             messageAdapter.getMessageLogger().debug(() -> "Kafka message is from topic "
                     + consumerRecord.topic() + " and partition " + consumerRecord.partition() + " and is "
@@ -290,17 +286,19 @@ public class MPFController {
                                                 + " message to kafka with s3 object id: {}",
                                         messageAdapter.getS3ObjectId()));
                     } else if (messageAdapter.isInconclusiveTransactionConfig()) {
-                        return messageAdapter.setMessageStateInRedis()
+                        return setMessageStateInRedis(messageHolder)
                                 .doOnComplete(() -> messageAdapter.getMessageLogger()
                                         .info("Successfully processed message with s3 object id: {}",
                                                 messageAdapter.getS3ObjectId()));
                     } else {
                         return messageAdapter.retrievePayload()
-                                .andThen(Completable.defer(() -> processRecord(messageAdapter, consumerRecord, null)
-                                        .andThen(Completable.defer(messageAdapter::setMessageStateInRedis))
-                                        .doOnComplete(() ->  messageAdapter.getMessageLogger()
-                                                .info("Successfully processed message with s3 object id: {}",
-                                                        messageAdapter.getS3ObjectId()))
+                                .andThen(Completable.defer(() -> processRecord(messageHolder, null)
+                                        .andThen(Completable.defer(() -> setMessageStateInRedis(messageHolder)))
+                                        .doOnComplete(() ->  {
+                                            messageAdapter.getMessageLogger().info("Successfully processed message with"
+                                                            + " s3 object id: {}", messageAdapter.getS3ObjectId());
+                                            trimMessageHolder(messageHolder);
+                                        })
                                         .onErrorResumeNext(err -> {
                                             messageAdapter.getMessageLogger().error("Failed to process message."
                                                             + " Something went wrong, sending message to SQS to retry.",
@@ -335,11 +333,15 @@ public class MPFController {
     public Completable processConsumerRecordWithBatchProcessing(KafkaConsumerRecord<String, String> consumerRecord,
                                                                 OffsetTracker offsetTracker,
                                                                 String consumerClientId, String consumerBatchId) {
+        MessageHolder messageHolder = new MessageHolder(consumerRecord);
         return decodeMessageAndCreateAdapter(consumerRecord, consumerClientId, consumerBatchId)
-                .flatMapCompletable(adapter ->
-                        processConsumerRecordWithBatchProcessing(consumerRecord, adapter, offsetTracker)
-                                .doOnEvent(err -> onFinishProcessing(consumerRecord, adapter, err))
-                                .doOnDispose(() -> onFinishProcessing(consumerRecord, adapter, null)));
+                .map(messageHolder::withMessageAdapter)
+                .flatMapCompletable(holder ->
+                        processConsumerRecordWithBatchProcessing(messageHolder, offsetTracker)
+                                .doOnEvent(err ->
+                                        onFinishProcessing(consumerRecord, messageHolder.getMessageAdapter(), err))
+                                .doOnDispose(() ->
+                                        onFinishProcessing(consumerRecord, messageHolder.getMessageAdapter(), null)));
     }
 
     /**
@@ -349,15 +351,15 @@ public class MPFController {
      * to all relevant processors, uploads the message to s3, creates the kafka message
      * to be saved in kafka. Either the Kafka Producer or Kafka Consumer will commit the message.
      *
-     * @param consumerRecord incoming consumer record from MPFKafkaConsumer
-     * @param messageAdapter MessageAdapter for polled message
+     * @param messageHolderr    The message holder
      * @param offsetTracker track which messages eligible for commit
      * @return Completable
      */
-    private Completable processConsumerRecordWithBatchProcessing(KafkaConsumerRecord<String, String> consumerRecord,
-                                                                MessageAdapter messageAdapter,
+    private Completable processConsumerRecordWithBatchProcessing(MessageHolder messageHolderr,
                                                                 OffsetTracker offsetTracker) {
         AtomicReference<Timer.Sample> sample = new AtomicReference<>();
+        MessageAdapter messageAdapter = messageHolderr.getMessageAdapter();
+        KafkaConsumerRecord<String, String> consumerRecord = messageHolderr.getConsumerRecord();
         return Completable.fromAction(() -> {
             messageAdapter.getMessageLogger().debug(() -> "Kafka message is from topic "
                     + consumerRecord.topic() + " and partition " + consumerRecord.partition() + " and is "
@@ -408,8 +410,7 @@ public class MPFController {
                     } else {
                         sample.set(Timer.start());
                         return messageAdapter.retrievePayload()
-                                .andThen(Completable.defer(() -> processRecord(messageAdapter, consumerRecord,
-                                        offsetTracker)
+                                .andThen(Completable.defer(() -> processRecord(messageHolderr, offsetTracker)
                                         .doOnComplete(() ->
                                                 offsetTracker.setMessageAdapterOnMessageTracker(consumerRecord,
                                                         messageAdapter))
@@ -439,6 +440,20 @@ public class MPFController {
                     .record(time, TimeUnit.NANOSECONDS);
         })
         .observeOn(Schedulers.io());
+    }
+
+    /**
+     * Call the message adapter to set the state in redis.
+     *
+     * @param messageHolder The Message Holder
+     * @return Completable
+     */
+    protected Completable setMessageStateInRedis(MessageHolder messageHolder) {
+        return messageHolder.getMessageAdapter().setMessageStateInRedis();
+    }
+
+    protected void trimMessageHolder(MessageHolder messageHolder) {
+        messageHolder.withMessageAdapter(null);
     }
 
     /**
@@ -618,18 +633,17 @@ public class MPFController {
      * uploads the message to s3, creates the kafka message to be saved in kafka. Either the Kafka Producer
      * or Kafka Consumer will commit the message.
      *
-     * @param messageAdapter message adapter
-     * @param consumerRecord incoming kafka consumer message.
+     * @param messageHolder The message holder
      * @return Completable
      */
-    private Completable processRecord(MessageAdapter messageAdapter,
-                                          KafkaConsumerRecord<String, String> consumerRecord,
-                                          OffsetTracker offsetTracker) {
+    private Completable processRecord(MessageHolder messageHolder, OffsetTracker offsetTracker) {
         Timer.Sample sample = Timer.start();
         // Clone the input message for processing.
         // If any error happens later, the original message will be put to the configured dead letter queue
+        MessageAdapter messageAdapter = messageHolder.getMessageAdapter();
+        KafkaConsumerRecord<String, String> consumerRecord = messageHolder.getConsumerRecord();
         return Single.fromCallable(messageAdapter::cloneMessage)
-                .flatMap(payload -> getMessageProcessors(messageAdapter, payload))
+                .flatMap(payload -> getMessageProcessors(payload, messageHolder))
                 .flatMap(map -> {
                     if (offsetTracker != null) {
                         return offsetTracker.setHandlers(consumerRecord, map);
@@ -887,6 +901,11 @@ public class MPFController {
                         return Single.just(map);
                     });
         }
+    }
+
+    protected Single<Map<TLMessageProcessor, MPFPayloadBase>> getMessageProcessors(MPFPayloadBase message,
+                                                                                MessageHolder messageHolder) {
+        return getMessageProcessors(messageHolder.getMessageAdapter(), message);
     }
 
     /**

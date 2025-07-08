@@ -11,6 +11,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MPFKafkaClient;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import io.reactivex.Completable;
@@ -58,9 +59,9 @@ public class OffsetManager {
     private final Map<TopicPartition, Long> offsetTracker = new ConcurrentHashMap<>();
     private final Map<TopicPartition, Long> kafkaCommittedOffsets = new ConcurrentHashMap<>();
     private final Map<String, Long> redisCommittedOffsets = new ConcurrentHashMap<>();
+    protected final Vertx vertx;
+    protected final ContextLogger logger;
     private final Set<KafkaConsumerRecord<String, String>> sqsMessageTracker = new ConcurrentHashSet<>();
-    private final Vertx vertx;
-    private final ContextLogger logger;
     private final MPFKafkaClient mpfKafkaClient;
     private final MPFSqsClient mpfSqsClient;
     private final long kafkaCommitIntervalMs;
@@ -126,7 +127,8 @@ public class OffsetManager {
      *
      * @param record    Record to record offset for
      */
-    public void onCompletedProcessing(KafkaConsumerRecord<String, String> record) {
+    public void onCompletedProcessing(MessageHolder messageHolder) {
+        KafkaConsumerRecord<String, String> record = messageHolder.getConsumerRecord();
         TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
         long offsetToCommit = record.offset() + 1;
         if (isMessageFromSqs(record)) {

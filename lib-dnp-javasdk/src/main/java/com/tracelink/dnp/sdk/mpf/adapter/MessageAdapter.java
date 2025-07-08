@@ -110,6 +110,13 @@ public interface MessageAdapter {
     boolean isInconclusiveTransactionConfig();
 
     /**
+     * Get the messageProcessingId of the input message.
+     *
+     * @return Message Processing ID
+     */
+    String getMessageProcessingId();
+
+    /**
      * Getter for the input message type.
      *
      * @return input message type

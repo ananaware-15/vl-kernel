@@ -23,6 +23,8 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MPFKafkaClient;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.controller.MPFBatchController;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement.BatchOffsetManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement.OffsetManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ParallelKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
@@ -158,6 +160,10 @@ public class TLMessagePipeline {
         }
     }
 
+    public MPFSqsClient getMpfSqsClient() {
+        return mpfSqsClient;
+    }
+
     /**
      * Creates a map of String topic name to Set of partition group names that are opted out.
      *
@@ -252,9 +258,18 @@ public class TLMessagePipeline {
         getLogger().debug("Consumer config: {}", consumerConfig);
 
         if (shouldStartParallelConsumer()) {
-            return startParallelConsumer(new MPFController(this, consumerConfig
-                    .withMaxMessageProcessingTimeInMins(config.getParallelConsumer()
-                            .getMaxMessageProcessingTimeInMins())));
+            consumerConfig.withMaxMessageProcessingTimeInMins(config.getParallelConsumer()
+                    .getMaxMessageProcessingTimeInMins());
+
+            MPFController controller;
+            if (config.getParallelConsumer().getIsBatchProcessingEnabled()) {
+                getLogger().info("Parallel Consumer starting WITH batch processing enabled");
+                controller = new MPFBatchController(this, consumerConfig);
+            } else {
+                getLogger().info("Parallel Consumer starting WITHOUT batch processing enabled");
+                controller = new MPFController(this, consumerConfig);
+            }
+            return startParallelConsumer(controller);
         }
 
         return startPipelineLegacy(new MPFController(this, consumerConfig));
@@ -294,8 +309,7 @@ public class TLMessagePipeline {
         pipelineManager.getSqsPartitionQueueManager().init(config);
         pipelineManager.getSqsConsumer().start(this);
         constructWorkQueueManager(parallelConsumerConfig, metricRegistry);
-        offsetManager = new OffsetManager(pipelineManager.getVertx(), parallelConsumerConfig, mpfKafkaClient,
-                mpfSqsClient, metricRegistry, consumerConfig.getConsumerGroupName(), getLogger().createChildLogger());
+        constructOffsetManager(parallelConsumerConfig, mpfKafkaClient, metricRegistry);
         processingManager = new ProcessingManager(mpfController, workQueueManager, sqsWorkQueueManager, offsetManager,
                 parallelConsumerConfig, getLogger().createChildLogger(),
                 pipelineManager::handleSqsRateLimitError, metricRegistry, consumerConfig.getConsumerGroupName());
@@ -314,6 +328,17 @@ public class TLMessagePipeline {
                     offsetManager.init();
                     getLogger().info("Successfully started message pipeline with parallel consumer");
                 });
+    }
+
+    private void constructOffsetManager(ParallelConsumer parallelConsumerConfig, MPFKafkaClient mpfKafkaClient,
+                                        DefaultMetricRegistry metricRegistry) {
+        if (parallelConsumerConfig.getIsBatchProcessingEnabled()) {
+            offsetManager = new BatchOffsetManager(this, mpfKafkaClient, metricRegistry);
+        } else {
+            offsetManager = new OffsetManager(pipelineManager.getVertx(), parallelConsumerConfig, mpfKafkaClient,
+                    mpfSqsClient, metricRegistry, consumerConfig.getConsumerGroupName(),
+                    getLogger().createChildLogger());
+        }
     }
 
     private void constructWorkQueueManager(ParallelConsumer parallelConsumerConfig,
@@ -625,7 +650,7 @@ public class TLMessagePipeline {
      * @param pauseType Type of the pause to pause for
      * @return Completable
      */
-    Completable pauseAllConsumers(PauseType pauseType) {
+    public Completable pauseAllConsumers(PauseType pauseType) {
         activePauseTypes.add(pauseType);
         areConsumersPaused = true;
 
@@ -651,7 +676,7 @@ public class TLMessagePipeline {
      * @param pauseType Type of the pause to resume from
      * @return Completable
      */
-    Completable resumeAllConsumers(PauseType pauseType) {
+    public Completable resumeAllConsumers(PauseType pauseType) {
         activePauseTypes
                 .forEach(pt -> {
                     if (pt == pauseType) {
@@ -833,9 +858,10 @@ public class TLMessagePipeline {
         areConsumersPaused = !activePauseTypes.isEmpty();
     }
 
-    enum PauseType {
+    public enum PauseType {
         HEALTH_CHECK,
         DEPLOYMENT,
-        SQS_POLL
+        SQS_POLL,
+        BATCH_PROCESSING_BACKPRESSURE
     }
 }

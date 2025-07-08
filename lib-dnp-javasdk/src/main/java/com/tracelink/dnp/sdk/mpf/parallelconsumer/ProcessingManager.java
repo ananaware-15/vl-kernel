@@ -201,16 +201,17 @@ public class ProcessingManager {
      * @return Completable
      */
     private Completable processRecord(KafkaConsumerRecord<String, String> record) {
-        TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
+        MessageHolder messageHolder = new MessageHolder(record);
+        TopicPartition topicPartition = messageHolder.getTopicPartition();
         if (!isMessageFromSqs(record)) {
             // Only track active kafka partitions
             activePartitions.add(topicPartition);
             logger.debug(() -> "Processing record from topicPartition " + topicPartition + ". Currently there are "
                     + activePartitions.size() + " active partitions");
         }
-        return controller.processConsumerRecord(record, "pc_no_consumer_id", "pc_no_batch_id")
-                .onErrorResumeNext(err -> handleProcessingError(err, record, topicPartition))
-                .doOnEvent(err -> handleCompletedProcessing(record, topicPartition, err))
+        return controller.processConsumerRecord(messageHolder, "pc_no_consumer_id", "pc_no_batch_id")
+                .onErrorResumeNext(err -> handleProcessingError(err, messageHolder))
+                .doOnEvent(err -> handleCompletedProcessing(messageHolder, err))
                 .onErrorComplete()
                 .subscribeOn(Schedulers.io());
     }
@@ -219,12 +220,13 @@ public class ProcessingManager {
      * Handle the successful or error result from processing a record. In either case, update the offset and clear the
      * record from the work queue and remove partition from active partitions.
      *
-     * @param record            Record that was processed
-     * @param topicPartition    Partition record was consumed from
+     * @param messageHolder     The message holder
      * @param err               Error encountered during processing
      */
-    private void handleCompletedProcessing(KafkaConsumerRecord<String, String> record, TopicPartition topicPartition,
+    private void handleCompletedProcessing(MessageHolder messageHolder,
                                            Throwable err) {
+        KafkaConsumerRecord<String, String> record = messageHolder.getConsumerRecord();
+        TopicPartition topicPartition = messageHolder.getTopicPartition();
         if (Objects.nonNull(err)) {
             if (err instanceof MPFWaitCycleException) {
                 getWorkQueueManager(record).onThrottledProcessing(record);
@@ -236,7 +238,7 @@ public class ProcessingManager {
         } else {
             logger.debug(() -> "Completed processing record from topicPartition " + topicPartition);
         }
-        offsetManager.onCompletedProcessing(record);
+        offsetManager.onCompletedProcessing(messageHolder);
         getWorkQueueManager(record).onCompletedProcessing(record);
         if (!isMessageFromSqs(record)) {
             activePartitions.remove(topicPartition);
@@ -248,23 +250,21 @@ public class ProcessingManager {
      * Catch any errors that occur as part of message processing and send them to the backoff function.
      *
      * @param err               Encountered error
-     * @param record            Record that encountered the error
-     * @param topicPartition    Partition record was consumed from
+     * @param messageHolder     The message holder
      * @return Completable
      */
-    private Completable handleProcessingError(Throwable err, KafkaConsumerRecord<String, String> record,
-                                              TopicPartition topicPartition) {
+    private Completable handleProcessingError(Throwable err, MessageHolder messageHolder) {
         if (err instanceof MPFWaitCycleException) {
             return Completable.error(err);
         }
         logger.error("Processor encountered an error while processing a record from partition "
-                + topicPartition, err);
+                + messageHolder.getTopicPartition(), err);
         if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
             s3ThrottlingExceptionCounter.increment();
         }
-        record.getDelegate().record().headers().add(S3_EXCEPTION_ENCOUNTERED_HEADER,
+        messageHolder.getConsumerRecord().getDelegate().record().headers().add(S3_EXCEPTION_ENCOUNTERED_HEADER,
                 TRUE.toString().getBytes(StandardCharsets.UTF_8));
-        return backoffFunction.apply(List.of(record));
+        return backoffFunction.apply(List.of(messageHolder.getConsumerRecord()));
     }
 
     /**

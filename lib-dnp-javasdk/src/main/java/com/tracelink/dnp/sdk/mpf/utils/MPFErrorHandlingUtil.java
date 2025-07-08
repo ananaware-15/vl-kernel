@@ -321,9 +321,9 @@ public class MPFErrorHandlingUtil {
         if (!messageInErrorMessageStack.isEmpty()
                 && "message-service-manager:submit-message-timer".equals(
                         messageInErrorMessageStack.get(messageInErrorMessageStack.size() - 1).getMessageType())
+                && messageV2.getMessage().getMessageError().isRetryableError()
         ) {
-            boolean isOriginalErrorRetryable = messageV2.getMessage().getMessageError().isRetryableError();
-            return Single.error(new MPFSubmitTimerException(err.getMessage(), isOriginalErrorRetryable));
+            return Single.error(new MPFSubmitTimerException(err.getMessage()));
         }
         return Single.fromCallable(() -> {
             messageV2.getContextLogger().info("Handling error from message with key: {}",

@@ -694,9 +694,7 @@ public class MPFController {
                     .map(MpfSqsConfigurationTypeDefinition::getMpfSqsRetries)
                     .orElse(MPF_SQS_RETRIES_DEFAULT);
 
-            boolean isOriginalErrorRetryable = ((MPFSubmitTimerException) err).isOriginalErrorRetryable();
-
-            if (isOriginalErrorRetryable && receiveCount < maxRetries) {
+            if (receiveCount < maxRetries) {
                 return Single.error(err);
             }
         }

@@ -323,7 +323,7 @@ public class MPFErrorHandlingUtil {
                         messageInErrorMessageStack.get(messageInErrorMessageStack.size() - 1).getMessageType())
                 && !shouldFailImmediately(err, moduleContext)
         ) {
-            return Single.error(new MPFSubmitTimerException(err.getMessage()));
+            return Single.error(new MPFSubmitTimerException(err.getMessage()).initCause(err));
         }
         return Single.fromCallable(() -> {
             messageV2.getContextLogger().info("Handling error from message with key: {}",

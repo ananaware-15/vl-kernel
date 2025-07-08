@@ -70,6 +70,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
@@ -552,6 +553,17 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         powerMockTlMessagePipelineManager.stop().test().awaitTerminalEvent(5, TimeUnit.SECONDS);
         verifyPrivate(powerMockTlMessagePipelineManager, times(1))
                 .invoke("shutdownAndDeleteMessagePipeline", any());
+        verify(vertx, never()).cancelTimer(anyLong());
+    }
+
+    @Test
+    public void stopAndCancelTimersPipelineManagerTest() throws Exception {
+        powerMockTlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName()).blockingAwait();
+        powerMockTlMessagePipelineManager.stopAndCancelTimers().test().awaitCount(1).assertNoErrors();
+        verifyPrivate(powerMockTlMessagePipelineManager, times(1))
+                .invoke("shutdownAndDeleteMessagePipeline", any());
+        verify(vertx, times(2)).cancelTimer(anyLong());
+        verify(powerMockTlMessagePipelineManager).stop();
     }
 
     @Test

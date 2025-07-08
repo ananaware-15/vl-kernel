@@ -282,8 +282,6 @@ public class TLMessagePipelineManager {
      * @return a Completable
      */
     public Completable stop() {
-        vertx.cancelTimer(configCheckTimerId);
-        vertx.cancelTimer(sqsPollTimerId);
         return Single.fromCallable(messagePipelines::values)
                 .observeOn(Schedulers.io())
                 .flatMapCompletable(pipelines ->
@@ -296,6 +294,18 @@ public class TLMessagePipelineManager {
                     sqsPartitionQueueManager.stop();
                     contextLogger.info("Completed Message Pipeline Manager shutdown");
                 });
+    }
+
+    /**
+     * The method to stop TLMessagePipelineManager and cancel its timers.
+     *
+     * @return a Completable
+     */
+    public Completable stopAndCancelTimers() {
+        contextLogger.info("Cancelling timers for TLMessagePipelineManager");
+        vertx.cancelTimer(configCheckTimerId);
+        vertx.cancelTimer(sqsPollTimerId);
+        return stop();
     }
 
     /**

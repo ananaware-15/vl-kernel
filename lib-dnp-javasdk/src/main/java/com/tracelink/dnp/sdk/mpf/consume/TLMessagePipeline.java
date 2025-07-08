@@ -490,6 +490,7 @@ public class TLMessagePipeline {
         if (BooleanUtils.isTrue(config.getIsParallelConsumerEnabled())
                 && Objects.nonNull(config.getParallelConsumer())) {
             // Ensure max queue size won't be exceeded as could result in duplicate processing.
+            // TODO should this be a function of resume percentage instead of just /2?
             maxPollSqsRecords = Math.max(1, pipelineManager.getSqsPartitionQueueManager().getMaxQueueSize() / 2);
         } else {
             maxPollSqsRecords = consumerConfig.isBatchProcessingEnabled()

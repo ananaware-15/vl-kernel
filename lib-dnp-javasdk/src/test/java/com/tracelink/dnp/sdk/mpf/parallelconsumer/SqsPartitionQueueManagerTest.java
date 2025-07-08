@@ -6,25 +6,29 @@
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
-import com.tracelink.dnp.adminutils.redis.exception.RedisTimeoutException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroupRangeTypeDefinition;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.TestScheduler;
 import io.vavr.collection.Stream;
 import io.vertx.core.Handler;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -40,8 +44,11 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_TEST_TOPIC;
@@ -56,13 +63,15 @@ import static com.tracelink.kafka.client.util.TLMPFKafkaUtils.convertMPFTopicFQN
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -82,20 +91,21 @@ import static org.powermock.api.mockito.PowerMockito.spy;
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
     private SqsPartitionQueueManager sqsPartitionQueueManager;
+    private TLMessagePipelineManager pipelineManager;
     private Vertx vertx;
     private final int maxSize = 5;
-    private final int queueResumePercent = 50;
     private ContextLogger contextLogger;
     private DefaultMetricRegistry metricRegistry;
     private MPFKafkaClient mpfKafkaClient;
+    private MPFSqsClient mpfSqsClient;
     private DistributionSummary summary;
     private static final String TOPIC_ONE = "test-app.test-topic-one";
     private static final String TOPIC_TWO = "test-app.test-topic-two";
     private static final String TOPIC_THREE = "test-app.test-topic-three";
-    private final String consumerGroupName = "dummyConsumerGroup";
     private final Set<String> topicToPoll = Set.of(
             TLMPFKafkaUtils.convertMPFTopicFQNToKafkaTopic(MPF_TEST_TOPIC),
             TLMPFKafkaUtils.convertMPFTopicFQNToKafkaTopic(MPF_TEST_TOPIC2));
+    private final AtomicInteger partitionQueueSizeSummaryInvocationCount = new AtomicInteger(0);
 
     @BeforeClass
     public static void before() {
@@ -120,16 +130,28 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
         summary = mock(DistributionSummary.class);
         mpfKafkaClient = mock(MPFKafkaClient.class);
         when(mpfKafkaClient.getLatestOffsets(anySet())).thenReturn(Single.just(Map.of()));
+        mpfSqsClient = mock(MPFSqsClient.class);
+        when(mpfSqsClient.changeMessageVisibilityBatch(anyList(), anyInt())).thenReturn(Completable.complete());
         doNothing().when(summary).record(anyDouble());
-        metricRegistry = mock(DefaultMetricRegistry.class);
-        when(metricRegistry.summary(any(Class.class), eq(PC_PARTITION_QUEUE_SIZE), anyList()))
-                .thenReturn(summary);
-        TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
+        metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        doAnswer(inv -> {
+            partitionQueueSizeSummaryInvocationCount.incrementAndGet();
+            return summary;
+        }).when(metricRegistry).summary(eq(SqsPartitionQueueManager.class), eq(PC_PARTITION_QUEUE_SIZE), anyList());
+        pipelineManager = mock(TLMessagePipelineManager.class);
         when(pipelineManager.getVertx()).thenReturn(vertx);
         when(pipelineManager.getContextLogger()).thenReturn(contextLogger);
         when(pipelineManager.getModuleContext()).thenReturn(moduleContext);
+        when(pipelineManager.getMpfSqsClient()).thenReturn(mpfSqsClient);
         sqsPartitionQueueManager = new SqsPartitionQueueManager(pipelineManager);
         sqsPartitionQueueManager.init(getMockMessagePipelineWithPCEnabled());
+    }
+
+    @After
+    public void afterEach() {
+        if (Objects.nonNull(sqsPartitionQueueManager)) {
+            sqsPartitionQueueManager.stop();
+        }
     }
 
     @Test
@@ -187,52 +209,6 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
         assertEquals(Optional.of(15L), sqsPartitionQueueManager.peekRecord(t3p0).map(KafkaConsumerRecord::offset));
     }
 
-    @Test
-    public void testSeekToLatestOffsetsError() {
-        TopicPartition t1p0 = new TopicPartition(TOPIC_ONE, 0);
-        TopicPartition t1p1 = new TopicPartition(TOPIC_ONE, 1);
-        TopicPartition t2p0 = new TopicPartition(TOPIC_TWO, 0);
-        TopicPartition t3p0 = new TopicPartition(TOPIC_THREE, 0);
-
-        sqsPartitionQueueManager.partitionsAssigned(Set.of(t1p0, t1p1, t2p0, t3p0));
-        getConsumerRecords(t1p0, 0, 10).forEach(sqsPartitionQueueManager::addRecord);
-        getConsumerRecords(t1p1, 7, 5).forEach(sqsPartitionQueueManager::addRecord);
-
-        assertEquals(Optional.of(0L), sqsPartitionQueueManager.peekRecord(t1p0).map(KafkaConsumerRecord::offset));
-        assertEquals(Optional.of(7L), sqsPartitionQueueManager.peekRecord(t1p1).map(KafkaConsumerRecord::offset));
-
-        when(mpfKafkaClient.getLatestOffsets(Set.of(t1p0, t1p1)))
-                .thenReturn(Single.error(new RedisTimeoutException("Failed to get redis offsets")));
-        sqsPartitionQueueManager.seekToLatestOffsets(Set.of(t1p0, t1p1))
-                .test()
-                .assertComplete();
-        assertEquals(Optional.of(0L), sqsPartitionQueueManager.peekRecord(t1p0).map(KafkaConsumerRecord::offset));
-        assertEquals(Optional.of(7L), sqsPartitionQueueManager.peekRecord(t1p1).map(KafkaConsumerRecord::offset));
-    }
-
-    @Test
-    public void testSeekToLatestOffsetsEmpty() {
-        TopicPartition t1p0 = new TopicPartition(TOPIC_ONE, 0);
-        TopicPartition t1p1 = new TopicPartition(TOPIC_ONE, 1);
-
-        sqsPartitionQueueManager.partitionsAssigned(Set.of(t1p0, t1p1));
-        getConsumerRecords(t1p0, 0, 10).forEach(sqsPartitionQueueManager::addRecord);
-        getConsumerRecords(t1p1, 7, 5).forEach(sqsPartitionQueueManager::addRecord);
-
-        assertEquals(Optional.of(0L), sqsPartitionQueueManager.peekRecord(t1p0).map(KafkaConsumerRecord::offset));
-        assertEquals(Optional.of(7L), sqsPartitionQueueManager.peekRecord(t1p1).map(KafkaConsumerRecord::offset));
-
-        sqsPartitionQueueManager.seekToLatestOffsets(Set.copyOf(List.of()))
-                .test()
-                .assertComplete();
-        sqsPartitionQueueManager.seekToLatestOffsets(null)
-                .test()
-                .assertComplete();
-        assertEquals(Optional.of(0L), sqsPartitionQueueManager.peekRecord(t1p0).map(KafkaConsumerRecord::offset));
-        assertEquals(Optional.of(7L), sqsPartitionQueueManager.peekRecord(t1p1).map(KafkaConsumerRecord::offset));
-        verify(mpfKafkaClient, never()).getLatestOffsets(anySet());
-    }
-
     private List<KafkaConsumerRecord<String, String>> getConsumerRecords(TopicPartition partition,
                                                                          long startOffset,
                                                                          int numRecords) {
@@ -260,38 +236,44 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
 
     @Test
     public void testAddRecordToQueueAboveMaxSize() {
-        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(2, queueResumePercent,
-                consumerGroupName, mpfKafkaClient, metricRegistry, topicToPoll, vertx, contextLogger);
+        ActionFetchAppMessageInfoMessagePipelineTypeDef config = getMockMessagePipelineWithPCEnabled();
+        config.getParallelConsumer().setPartitionQueueSize(2);
+        SqsPartitionQueueManager sqsPartitionQueueManager = new SqsPartitionQueueManager(pipelineManager);
+        sqsPartitionQueueManager.init(config);
 
         KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecords(contextLogger).get(0);
         int partition = record.getDelegate().partition();
         String topic = record.getDelegate().topic();
 
         TopicPartition topicPartition = new TopicPartition(topic, partition);
-        partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
+        sqsPartitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
-        Optional<TopicPartition> result = partitionQueueManager.addRecord(record);
+        Optional<TopicPartition> result = sqsPartitionQueueManager.addRecord(record);
         assertTrue(result.isEmpty());
-        result = partitionQueueManager.addRecord(record);
+        result = sqsPartitionQueueManager.addRecord(record);
         assertTrue(result.isPresent());
         assertEquals(topicPartition, result.get());
         verify(contextLogger).debug(eq("Queue for partition TopicPartition{topic=topic, partition=0} has reached "
                 + "size of 2 which is greater than or equal to max size of 2"));
+        sqsPartitionQueueManager.stop();
     }
 
     @Test
     public void testAddRecordToQueueDoesNotExist() {
-        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(2, queueResumePercent,
-                consumerGroupName, mpfKafkaClient, metricRegistry, topicToPoll, vertx, contextLogger);
+        ActionFetchAppMessageInfoMessagePipelineTypeDef config = getMockMessagePipelineWithPCEnabled();
+        config.getParallelConsumer().setPartitionQueueSize(2);
+        SqsPartitionQueueManager sqsPartitionQueueManager = new SqsPartitionQueueManager(pipelineManager);
+        sqsPartitionQueueManager.init(config);
 
         KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecords(contextLogger).get(0);
         int partition = record.getDelegate().partition();
         String topic = record.getDelegate().topic();
         TopicPartition topicPartition = new TopicPartition(topic, partition);
 
-        Optional<TopicPartition> result = partitionQueueManager.addRecord(record);
+        Optional<TopicPartition> result = sqsPartitionQueueManager.addRecord(record);
         assertTrue(result.isEmpty());
-        assertTrue(partitionQueueManager.peekRecord(topicPartition).isEmpty());
+        assertTrue(sqsPartitionQueueManager.peekRecord(topicPartition).isEmpty());
+        sqsPartitionQueueManager.stop();
     }
 
     @Test
@@ -317,32 +299,35 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
 
     @Test
     public void testAddRecordToPreviouslyFullQueue() {
-        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(2, queueResumePercent,
-                consumerGroupName, mpfKafkaClient, metricRegistry, topicToPoll, vertx, contextLogger);
+        ActionFetchAppMessageInfoMessagePipelineTypeDef config = getMockMessagePipelineWithPCEnabled();
+        config.getParallelConsumer().setPartitionQueueSize(2);
+        SqsPartitionQueueManager sqsPartitionQueueManager = new SqsPartitionQueueManager(pipelineManager);
+        sqsPartitionQueueManager.init(config);
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
-        partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
+        sqsPartitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
         KafkaConsumerRecord<String, String> record1 = getConsumerRecord(TOPIC_ONE, 0);
         KafkaConsumerRecord<String, String> record2 = getConsumerRecord(TOPIC_ONE, 0);
         KafkaConsumerRecord<String, String> record3 = getConsumerRecord(TOPIC_ONE, 0);
 
         // Fill the queue
-        Optional<TopicPartition> result1 = partitionQueueManager.addRecord(record1);
-        Optional<TopicPartition> result2 = partitionQueueManager.addRecord(record2);
+        Optional<TopicPartition> result1 = sqsPartitionQueueManager.addRecord(record1);
+        Optional<TopicPartition> result2 = sqsPartitionQueueManager.addRecord(record2);
 
         assertTrue(result1.isEmpty());
         assertTrue(result2.isPresent());
         assertEquals(topicPartition, result2.get());
 
         // Remove two records to make space
-        partitionQueueManager.takeRecord(topicPartition);
-        partitionQueueManager.takeRecord(topicPartition);
+        sqsPartitionQueueManager.takeRecord(topicPartition);
+        sqsPartitionQueueManager.takeRecord(topicPartition);
 
         // Add a new record to the queue that now has space
-        Optional<TopicPartition> result3 = partitionQueueManager.addRecord(record3);
+        Optional<TopicPartition> result3 = sqsPartitionQueueManager.addRecord(record3);
 
         assertTrue(result3.isEmpty());
-        assertEquals(1, partitionQueueManager.getAssignedPartitions().size());
+        assertEquals(1, sqsPartitionQueueManager.getAssignedPartitions().size());
+        sqsPartitionQueueManager.stop();
     }
 
     @Test
@@ -491,73 +476,87 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
     @Test
     public void testCanContinueQueueWhenSizeIsBelowThreshold() {
         int maxSize = 10;
-        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(maxSize, queueResumePercent,
-                consumerGroupName, mpfKafkaClient, metricRegistry, topicToPoll, vertx, contextLogger);
+        ActionFetchAppMessageInfoMessagePipelineTypeDef config = getMockMessagePipelineWithPCEnabled();
+        config.getParallelConsumer().setPartitionQueueSize(maxSize);
+        SqsPartitionQueueManager sqsPartitionQueueManager = new SqsPartitionQueueManager(pipelineManager);
+        sqsPartitionQueueManager.init(config);
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
-        partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
+        sqsPartitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
         // Add records to the queue until it's just below the threshold
-        int recordsToAdd = partitionQueueManager.getQueueResumeThreshold() - 1;
+        int recordsToAdd = sqsPartitionQueueManager.getQueueResumeThreshold() - 1;
         for (int i = 0; i < recordsToAdd; i++) {
             KafkaConsumerRecord<String, String> record = getConsumerRecord(TOPIC_ONE, 0);
-            partitionQueueManager.addRecord(record);
+            sqsPartitionQueueManager.addRecord(record);
         }
 
-        assertTrue(partitionQueueManager.canContinueQueue(topicPartition));
+        assertTrue(sqsPartitionQueueManager.canContinueQueue(topicPartition));
         verify(contextLogger).debug("Queue for partition TopicPartition{topic=test-app.test-topic-one, partition=0}"
                 + " has been reduced to size of 4 which is equal to or less than the resume threshold of 5");
+        sqsPartitionQueueManager.stop();
     }
 
     @Test
     public void testCanContinueQueueThresholdIsZero() {
         int maxSize = 5;
-        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(maxSize, 0,
-                consumerGroupName, mpfKafkaClient, metricRegistry, topicToPoll, vertx, contextLogger);
+        ActionFetchAppMessageInfoMessagePipelineTypeDef config = getMockMessagePipelineWithPCEnabled();
+        config.getParallelConsumer().setPartitionQueueSize(maxSize);
+        config.getParallelConsumer().setPartitionQueueResumePercentage(0);
+        SqsPartitionQueueManager sqsPartitionQueueManager = new SqsPartitionQueueManager(pipelineManager);
+        sqsPartitionQueueManager.init(config);
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
-        partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
+        sqsPartitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
-        partitionQueueManager.addRecord(getConsumerRecord(TOPIC_ONE, 0));
-        assertFalse(partitionQueueManager.canContinueQueue(topicPartition));
+        sqsPartitionQueueManager.addRecord(getConsumerRecord(TOPIC_ONE, 0));
+        assertFalse(sqsPartitionQueueManager.canContinueQueue(topicPartition));
 
-        partitionQueueManager.takeRecord(topicPartition);
+        sqsPartitionQueueManager.takeRecord(topicPartition);
 
-        assertTrue(partitionQueueManager.canContinueQueue(topicPartition));
+        assertTrue(sqsPartitionQueueManager.canContinueQueue(topicPartition));
+        sqsPartitionQueueManager.stop();
     }
 
     @Test
     public void testCanContinueQueueWhenSizeIsSlightlyAboveThreshold() {
         int maxSize = 10;
-        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(maxSize, queueResumePercent,
-                consumerGroupName, mpfKafkaClient, metricRegistry, topicToPoll, vertx, contextLogger);
+        ActionFetchAppMessageInfoMessagePipelineTypeDef config = getMockMessagePipelineWithPCEnabled();
+        config.getParallelConsumer().setPartitionQueueSize(maxSize);
+        SqsPartitionQueueManager sqsPartitionQueueManager = new SqsPartitionQueueManager(pipelineManager);
+        sqsPartitionQueueManager.init(config);
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
-        partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
+        sqsPartitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
         // Add records to the queue until it's just above the threshold
-        int recordsToAdd = partitionQueueManager.getQueueResumeThreshold() + 1;
+        int recordsToAdd = sqsPartitionQueueManager.getQueueResumeThreshold() + 1;
         for (int i = 0; i < recordsToAdd; i++) {
             KafkaConsumerRecord<String, String> record = getConsumerRecord(TOPIC_ONE, 0);
-            partitionQueueManager.addRecord(record);
+            sqsPartitionQueueManager.addRecord(record);
         }
         reset(contextLogger);
-        assertFalse(partitionQueueManager.canContinueQueue(topicPartition));
+        assertFalse(sqsPartitionQueueManager.canContinueQueue(topicPartition));
         verify(contextLogger, never()).debug(anyString());
+        sqsPartitionQueueManager.stop();
     }
 
     @Test
     public void testCanContinueQueueWhenQueueIsNull() {
         int maxSize = 10;
-        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(maxSize, queueResumePercent,
-                consumerGroupName, mpfKafkaClient, metricRegistry,  topicToPoll, vertx, contextLogger);
-        partitionQueueManager.partitionsAssigned(Set.of(new TopicPartition(TOPIC_ONE, 0)));
+        ActionFetchAppMessageInfoMessagePipelineTypeDef config = getMockMessagePipelineWithPCEnabled();
+        config.getParallelConsumer().setPartitionQueueSize(maxSize);
+        SqsPartitionQueueManager sqsPartitionQueueManager = new SqsPartitionQueueManager(pipelineManager);
+        sqsPartitionQueueManager.init(config);
+        sqsPartitionQueueManager.partitionsAssigned(Set.of(new TopicPartition(TOPIC_ONE, 0)));
 
         TopicPartition unassignedPartition = new TopicPartition(TOPIC_TWO, 0);
-        assertFalse(partitionQueueManager.canContinueQueue(unassignedPartition));
+        assertFalse(sqsPartitionQueueManager.canContinueQueue(unassignedPartition));
         verify(contextLogger).warn(eq("PartitionQueueManager does not have a queue for partition {}. Queue "
                 + "cannot be continued"), eq(unassignedPartition));
+        sqsPartitionQueueManager.stop();
     }
 
     @Test
     public void testRecordMetricTimer() {
+        int summaryInvocationCountBefore = partitionQueueSizeSummaryInvocationCount.get();
         TopicPartition topicPartition = new TopicPartition(MPF_TEST_TOPIC, 0);
         TopicPartition topicPartition1 = new TopicPartition(MPF_TEST_TOPIC, 1);
         sqsPartitionQueueManager.partitionsAssigned(Set.of(topicPartition, topicPartition1));
@@ -570,35 +569,39 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
         verify(vertx).setPeriodic(eq(1000L), eq(5000L), timerHandlerCaptor.capture());
         verify(metricRegistry, never()).summary(eq(PartitionQueueManager.class), eq(PC_PARTITION_QUEUE_SIZE), anyList());
         timerHandlerCaptor.getValue().handle(1234L);
-        verify(metricRegistry, times(2)).summary(eq(SqsPartitionQueueManager.class), eq(PC_PARTITION_QUEUE_SIZE), anyList());
+        assertEquals(2, partitionQueueSizeSummaryInvocationCount.get() - summaryInvocationCountBefore);
+
         verify(summary).record(2.0);
         verify(summary).record(1.0);
     }
 
     @Test
     public void testResumePartitionTimerMetric() {
-        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(maxSize, 90,
-                consumerGroupName, mpfKafkaClient, metricRegistry, topicToPoll, vertx, contextLogger);
+        ActionFetchAppMessageInfoMessagePipelineTypeDef config = getMockMessagePipelineWithPCEnabled();
+        config.getParallelConsumer().setPartitionQueueResumePercentage(90);
+        config.getParallelConsumer().setPartitionQueueSize(maxSize);
+        SqsPartitionQueueManager sqsPartitionQueueManager = new SqsPartitionQueueManager(pipelineManager);
+        sqsPartitionQueueManager.init(config);
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
-        partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
+        sqsPartitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
         // Add records to the queue until it's just above the threshold
         int recordsToAdd = maxSize + 1;
         for (int i = 0; i < recordsToAdd; i++) {
             KafkaConsumerRecord<String, String> record = getConsumerRecord(TOPIC_ONE, 0);
-            partitionQueueManager.addRecord(record);
+            sqsPartitionQueueManager.addRecord(record);
         }
         reset(contextLogger);
-        assertFalse(partitionQueueManager.canContinueQueue(topicPartition));
+        assertFalse(sqsPartitionQueueManager.canContinueQueue(topicPartition));
         verify(contextLogger, never()).debug(anyString());
 
-        partitionQueueManager.takeRecord(topicPartition);
-        partitionQueueManager.takeRecord(topicPartition);
+        sqsPartitionQueueManager.takeRecord(topicPartition);
+        sqsPartitionQueueManager.takeRecord(topicPartition);
 
-        when(metricRegistry.timer(eq(PartitionQueueManager.class), eq(PC_PARTITION_PAUSE_TIMER), anyList()))
-                .thenReturn(mock(Timer.class));
-        assertTrue(partitionQueueManager.canContinueQueue(topicPartition));
-        verify(metricRegistry).timer(eq(PartitionQueueManager.class), eq(PC_PARTITION_PAUSE_TIMER), anyList());
+        doReturn(mock(Timer.class)).when(metricRegistry).timer(eq(SqsPartitionQueueManager.class), eq(PC_PARTITION_PAUSE_TIMER), anyList());
+        assertTrue(sqsPartitionQueueManager.canContinueQueue(topicPartition));
+        verify(metricRegistry).timer(eq(SqsPartitionQueueManager.class), eq(PC_PARTITION_PAUSE_TIMER), anyList());
+        sqsPartitionQueueManager.stop();
     }
 
     @Test
@@ -626,8 +629,11 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
                                                         .withStartIndex(6)
                                                         .withEndIndex(9)))
                                 ))));
-
-        PartitionQueueManager pgMan = new PartitionQueueManager(maxSize, queueResumePercent, consumerGroupName, mpfKafkaClient, metricRegistry, topicToPoll, vertx, contextLogger);
+        ActionFetchAppMessageInfoMessagePipelineTypeDef config = getMockMessagePipelineWithPCEnabled();
+        config.getParallelConsumer().setPartitionQueueSize(maxSize);
+        config.setTopicsToPoll(List.copyOf(topicToPoll));
+        SqsPartitionQueueManager sqsPgMan = new SqsPartitionQueueManager(pipelineManager);
+        sqsPgMan.init(config);
         TopicPartition tp0 = new TopicPartition();
         tp0.setPartition(0);
         tp0.setTopic(convertMPFTopicFQNToKafkaTopic(MPF_TEST_TOPIC));
@@ -647,12 +653,109 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
         tp5.setPartition(6);
         tp5.setTopic(convertMPFTopicFQNToKafkaTopic(MPF_TEST_TOPIC));
 
-        assertEquals("group1", pgMan.getPartitionGroupNameFromTopicPartition(tp0));
-        assertEquals("group1", pgMan.getPartitionGroupNameFromTopicPartition(tp1));
-        assertEquals("group2", pgMan.getPartitionGroupNameFromTopicPartition(tp2));
-        assertEquals(DEFAULT_PARTITION_GROUP, pgMan.getPartitionGroupNameFromTopicPartition(tp3));
-        assertEquals(DEFAULT_PARTITION_GROUP, pgMan.getPartitionGroupNameFromTopicPartition(tp4));
-        assertEquals(DEFAULT_PARTITION_GROUP, pgMan.getPartitionGroupNameFromTopicPartition(tp5));
+        assertEquals("group1", sqsPgMan.getPartitionGroupNameFromTopicPartition(tp0));
+        assertEquals("group1", sqsPgMan.getPartitionGroupNameFromTopicPartition(tp1));
+        assertEquals("group2", sqsPgMan.getPartitionGroupNameFromTopicPartition(tp2));
+        assertEquals(DEFAULT_PARTITION_GROUP, sqsPgMan.getPartitionGroupNameFromTopicPartition(tp3));
+        assertEquals(DEFAULT_PARTITION_GROUP, sqsPgMan.getPartitionGroupNameFromTopicPartition(tp4));
+        assertEquals(DEFAULT_PARTITION_GROUP, sqsPgMan.getPartitionGroupNameFromTopicPartition(tp5));
+        sqsPgMan.stop();
+    }
+
+    @Test
+    public void testMaxQueueSize() {
+        ActionFetchAppMessageInfoMessagePipelineTypeDef config = getMockMessagePipelineWithPCEnabled();
+        config.getParallelConsumer().setPartitionQueueSize(maxSize);
+        SqsPartitionQueueManager sqsPgMan = new SqsPartitionQueueManager(pipelineManager);
+        sqsPgMan.init(config);
+        assertEquals(maxSize, sqsPgMan.getMaxQueueSize());
+
+        config.getParallelConsumer().setPartitionQueueSize(20);
+        sqsPgMan = new SqsPartitionQueueManager(pipelineManager);
+        sqsPgMan.init(config);
+        assertEquals(20, sqsPgMan.getMaxQueueSize());
+
+        config.getParallelConsumer().setMaxMessageProcessingTimeInMins(60);
+        sqsPgMan = new SqsPartitionQueueManager(pipelineManager);
+        sqsPgMan.init(config);
+        assertEquals(11, sqsPgMan.getMaxQueueSize());
+        sqsPgMan.stop();
+    }
+
+    @Test
+    public void testRefreshVisibilityTimeout() {
+        TestScheduler testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+
+        ActionFetchAppMessageInfoMessagePipelineTypeDef config = getMockMessagePipelineWithPCEnabled();
+        sqsPartitionQueueManager = new SqsPartitionQueueManager(pipelineManager);
+        sqsPartitionQueueManager.init(config);
+
+        TopicPartition tp1 = new TopicPartition(TOPIC_ONE, 0);
+        TopicPartition tp2 = new TopicPartition(TOPIC_TWO, 0);
+        sqsPartitionQueueManager.partitionsAssigned(Set.of(tp1, tp2));
+
+        KafkaConsumerRecord<String, String> record1 = getConsumerRecord(TOPIC_ONE, 0);
+        KafkaConsumerRecord<String, String> record2 = getConsumerRecord(TOPIC_TWO, 0);
+        KafkaConsumerRecord<String, String> record3 = getConsumerRecord(TOPIC_ONE, 0);
+        KafkaConsumerRecord<String, String> record4 = getConsumerRecord(TOPIC_TWO, 0);
+        KafkaConsumerRecord<String, String> record5 = getConsumerRecord(TOPIC_TWO, 0);
+
+        sqsPartitionQueueManager.addRecord(record1);
+        sqsPartitionQueueManager.addRecord(record2);
+        sqsPartitionQueueManager.addRecord(record3);
+        sqsPartitionQueueManager.addRecord(record4);
+        sqsPartitionQueueManager.addRecord(record5);
+
+        int processingTimeout = getMockMessagePipelineWithPCEnabled().getParallelConsumer().getMaxMessageProcessingTimeInMins(); // 7
+        verify(mpfSqsClient, never()).changeMessageVisibilityBatch(anyList(), anyInt());
+
+        testScheduler.advanceTimeBy(processingTimeout, TimeUnit.MINUTES);
+        ArgumentCaptor<List<KafkaConsumerRecord<String, String>>> refreshListCaptor = ArgumentCaptor.forClass(List.class);
+        verify(mpfSqsClient, times(1)).changeMessageVisibilityBatch(refreshListCaptor.capture(), eq(processingTimeout * 2));
+        List<KafkaConsumerRecord<String, String>> refreshedRecords = refreshListCaptor.getValue();
+        assertEquals(5, refreshedRecords.size());
+        assertTrue(refreshedRecords.containsAll(List.of(record1, record2, record3, record4, record5)));
+
+        sqsPartitionQueueManager.takeRecord(tp1);
+        sqsPartitionQueueManager.takeRecord(tp1);
+        sqsPartitionQueueManager.takeRecord(tp2);
+        sqsPartitionQueueManager.takeRecord(tp2);
+
+        testScheduler.advanceTimeBy(processingTimeout, TimeUnit.MINUTES);
+        verify(mpfSqsClient, times(1)).changeMessageVisibilityBatch(List.of(record5), processingTimeout * 2);
+
+        testScheduler.advanceTimeBy(3, TimeUnit.MINUTES);
+        verify(mpfSqsClient, times(1)).changeMessageVisibilityBatch(List.of(record5), processingTimeout * 2);
+        config.getParallelConsumer().setPartitionQueueSize(20);
+        sqsPartitionQueueManager.init(config);
+        assertEquals(20, sqsPartitionQueueManager.getMaxQueueSize());
+        testScheduler.advanceTimeBy(4, TimeUnit.MINUTES);
+        verify(mpfSqsClient, times(2)).changeMessageVisibilityBatch(List.of(record5), processingTimeout * 2);
+
+        when(mpfSqsClient.changeMessageVisibilityBatch(anyList(), anyInt()))
+                .thenReturn(Completable.error(new RuntimeException("Mock SQS error")))
+                .thenReturn(Completable.complete());
+        testScheduler.advanceTimeBy(processingTimeout * 2L, TimeUnit.MINUTES);
+        verify(mpfSqsClient, times(4)).changeMessageVisibilityBatch(List.of(record5), processingTimeout * 2);
+
+        testScheduler.advanceTimeBy(3, TimeUnit.MINUTES);
+        verify(mpfSqsClient, times(4)).changeMessageVisibilityBatch(List.of(record5), processingTimeout * 2);
+        processingTimeout = 720;
+        config.getParallelConsumer().setMaxMessageProcessingTimeInMins(processingTimeout);
+        sqsPartitionQueueManager.init(config);
+        verify(mpfSqsClient, times(0)).changeMessageVisibilityBatch(List.of(record5), 720);
+        testScheduler.advanceTimeBy(4, TimeUnit.MINUTES);
+        verify(mpfSqsClient, times(0)).changeMessageVisibilityBatch(List.of(record5), 720);
+        testScheduler.advanceTimeBy(3, TimeUnit.MINUTES);
+        verify(mpfSqsClient, times(0)).changeMessageVisibilityBatch(List.of(record5), 720);
+        testScheduler.advanceTimeBy(353, TimeUnit.MINUTES);
+        verify(mpfSqsClient, times(1)).changeMessageVisibilityBatch(List.of(record5), 720);
+
+        sqsPartitionQueueManager.stop();
+        testScheduler.advanceTimeBy(360, TimeUnit.MINUTES);
+        verify(mpfSqsClient, times(1)).changeMessageVisibilityBatch(List.of(record5), 720);
+        RxJavaPlugins.reset();
     }
 
     /* Utility Methods */

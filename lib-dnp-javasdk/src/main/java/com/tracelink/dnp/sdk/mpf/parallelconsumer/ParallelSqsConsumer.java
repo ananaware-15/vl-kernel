@@ -81,6 +81,7 @@ public class ParallelSqsConsumer {
     public void start(TLMessagePipeline messagePipeline) {
         this.messagePipeline = messagePipeline;
         if (pollingDisposable == null || pollingDisposable.isDisposed()) {
+            consecutiveEmptyPollResponses.set(messagePipeline.getSqsConfig().getMpfSqsRetries());
             pollingDisposable = poll().subscribeOn(Schedulers.io())
                     .doOnSubscribe(ign -> logger.info("Started SQS polling"))
                     .doOnComplete(() -> logger.info("Completed SQS polling"))

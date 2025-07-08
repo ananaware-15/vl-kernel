@@ -93,7 +93,7 @@ public class MPFSqsClient {
     static final int DELAY_SECONDS_MAX = 900;
     static final int VISIBILITY_TIMEOUT_SEC_MAX = 43200;
     static final int RECEIVE_MESSAGE_WAIT_TIME_SECONDS_MAX = 20;
-    static final int MPF_SQS_RETRIES_DEFAULT = 3;
+    public static final int MPF_SQS_RETRIES_DEFAULT = 3;
     static final int MPF_SQS_INITIAL_DELAY_SECONDS_DEFAULT = 10;
     static final long MPF_SQS_POLL_INTERVAL_MS_DEFAULT = 10000L;
     static final int MPF_SQS_RESUME_AFTER_EMPTY_POLLS_DEFAULT = 5;

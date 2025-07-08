@@ -15,11 +15,13 @@ import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
+import com.tracelink.dnp.sdk.exceptions.MPFSubmitTimerException;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -65,8 +67,10 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.WAIT_CYCLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
+import static com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient.MPF_SQS_RETRIES_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.censorSensitiveData;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isTransactionWorkflowClass;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
@@ -267,7 +271,7 @@ public class MPFController {
                 .onErrorResumeNext(err -> {
                     messageAdapter.setInconclusiveTransactionConfig(true);
                     Timer.Sample sample = Timer.start();
-                    return updateAndReturnMessageForError(messageAdapter, err, sample)
+                    return updateAndReturnMessageForError(messageAdapter, consumerRecord, err, sample)
                             .flatMapCompletable(messages -> uploadAndPublishMessages(
                                     messageAdapter, messages, consumerRecord, true, sample))
                             .andThen(Single.defer(() -> Single.just("")));
@@ -372,7 +376,7 @@ public class MPFController {
                 .onErrorResumeNext(err -> {
                     messageAdapter.setInconclusiveTransactionConfig(true);
                     sample.set(Timer.start());
-                    return updateAndReturnMessageForError(messageAdapter, err, sample.get())
+                    return updateAndReturnMessageForError(messageAdapter, consumerRecord, err, sample.get())
                             .flatMapCompletable(messages -> uploadAndPublishMessages(
                                     messageAdapter, messages, consumerRecord, true, sample.get()))
                             .andThen(Single.defer(() -> Single.just("")));
@@ -460,7 +464,7 @@ public class MPFController {
                     }
                     Timer.Sample sample = Timer.start();
                     messageAdapter.setSkipMessage(true);
-                    return updateAndReturnMessageForError(messageAdapter, throttlingError, sample)
+                    return updateAndReturnMessageForError(messageAdapter, record, throttlingError, sample)
                             .flatMapCompletable(messages -> uploadAndPublishMessages(messageAdapter, messages, record,
                                     true, sample))
                             .andThen(Completable.defer(messageAdapter::setMessageStateInRedis));
@@ -654,7 +658,7 @@ public class MPFController {
                     return result;
                 })
                 .onErrorResumeNext(err -> {
-                    return updateAndReturnMessageForError(messageAdapter, err, sample).toObservable();
+                    return updateAndReturnMessageForError(messageAdapter, consumerRecord, err, sample).toObservable();
                 }).flatMapCompletable(messages -> uploadAndPublishMessages(messageAdapter, messages, consumerRecord,
                         true, sample));
     }
@@ -668,7 +672,8 @@ public class MPFController {
      * @return Single List of MPFPayloadBase
      */
     private Single<List<MPFPayloadBase>> updateAndReturnMessageForError(MessageAdapter messageAdapter,
-                                                                        Throwable err, Timer.Sample sample) {
+                                                                    KafkaConsumerRecord<String, String> consumerRecord,
+                                                                    Throwable err, Timer.Sample sample) {
         Optional.ofNullable(errorCounters.get(messageAdapter.getMessageClass()))
                 .ifPresent(Counter::increment);
         // If exception happened, mark the message with error message type and return message to send to DLQ
@@ -680,6 +685,20 @@ public class MPFController {
                 .record(time, TimeUnit.NANOSECONDS);
         if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
             return Single.error(err);
+        }
+        if (MPFErrorHandlingUtil.isMPFSubmitTimerException(err)) {
+            int receiveCount = Integer.parseInt(new String(consumerRecord.getDelegate().record().headers()
+                    .lastHeader(RECEIVE_COUNT_HEADER).value()));
+
+            int maxRetries = Optional.ofNullable(pipeline.getConfig().getMpfSqsConfiguration())
+                    .map(MpfSqsConfigurationTypeDefinition::getMpfSqsRetries)
+                    .orElse(MPF_SQS_RETRIES_DEFAULT);
+
+            boolean isOriginalErrorRetryable = ((MPFSubmitTimerException) err).isOriginalErrorRetryable();
+
+            if (isOriginalErrorRetryable && receiveCount < maxRetries) {
+                return Single.error(err);
+            }
         }
         return messageAdapter.updateAndReturnMessageForError(err, config).map(List::of);
     }
@@ -705,7 +724,8 @@ public class MPFController {
                 .onErrorResumeNext(err -> {
                     if (isFirstCall) {
                         return handlePreOrPostMessageProcessingError(adapter, err)
-                                .onErrorResumeNext(error -> updateAndReturnMessageForError(adapter, error, sample))
+                                .onErrorResumeNext(error -> updateAndReturnMessageForError(
+                                        adapter, consumerRecord, error, sample))
                                 .flatMapCompletable(errorMsgs -> uploadAndPublishMessages(adapter, errorMsgs,
                                         consumerRecord, false, sample));
                     } else {

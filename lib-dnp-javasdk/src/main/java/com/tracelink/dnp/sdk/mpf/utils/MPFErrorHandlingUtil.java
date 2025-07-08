@@ -40,6 +40,7 @@ import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
+import com.tracelink.dnp.sdk.exceptions.MPFSubmitTimerException;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -217,6 +218,10 @@ public class MPFErrorHandlingUtil {
         return exception instanceof S3Exception && ((S3Exception) exception).isThrottlingException();
     }
 
+    public static boolean isMPFSubmitTimerException(Throwable exception) {
+        return exception instanceof MPFSubmitTimerException;
+    }
+
     /**
      * Returns true if the throwable is an exception thrown by MPF indicating the message was memory throttled.
      *
@@ -308,9 +313,17 @@ public class MPFErrorHandlingUtil {
             return Single.error(err);
         }
         if (StringUtils.isEmpty(messageV2.getMessage().getPayload())) {
-            messageV2.getContextLogger().info("Message was not retrieved from S3 before encountering error "
+            messageV2.getContextLogger().info(
+                    "Message was not retrieved from S3 before encountering error "
                     + "so will be unable to retry or notify caller. Will send message to DLQ.");
             return Single.error(err);
+        }
+        if (!messageInErrorMessageStack.isEmpty()
+                && "message-service-manager:submit-message-timer".equals(
+                        messageInErrorMessageStack.get(messageInErrorMessageStack.size() - 1).getMessageType())
+        ) {
+            boolean isOriginalErrorRetryable = messageV2.getMessage().getMessageError().isRetryableError();
+            return Single.error(new MPFSubmitTimerException(err.getMessage(), isOriginalErrorRetryable));
         }
         return Single.fromCallable(() -> {
             messageV2.getContextLogger().info("Handling error from message with key: {}",

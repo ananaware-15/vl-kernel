@@ -674,18 +674,6 @@ public class MPFController {
     private Single<List<MPFPayloadBase>> updateAndReturnMessageForError(MessageAdapter messageAdapter,
                                                                     KafkaConsumerRecord<String, String> consumerRecord,
                                                                     Throwable err, Timer.Sample sample) {
-        Optional.ofNullable(errorCounters.get(messageAdapter.getMessageClass()))
-                .ifPresent(Counter::increment);
-        // If exception happened, mark the message with error message type and return message to send to DLQ
-        messageAdapter.getMessageLogger().error("Marking message failed", err);
-        mpfMetricRegistry.getFailureCounter("message.process.consumer.record.failure.counter", err)
-                .increment(1);
-        long time = sample.stop(mpfMetricRegistry.getTimer("message.process.consumer.record.failure"));
-        mpfMetricRegistry.getFailureTimer("message.process.consumer.record.failure", err)
-                .record(time, TimeUnit.NANOSECONDS);
-        if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
-            return Single.error(err);
-        }
         if (MPFErrorHandlingUtil.isMPFSubmitTimerException(err)) {
             int receiveCount = Integer.parseInt(new String(consumerRecord.getDelegate().record().headers()
                     .lastHeader(RECEIVE_COUNT_HEADER).value()));
@@ -697,6 +685,18 @@ public class MPFController {
             if (receiveCount < maxRetries) {
                 return Single.error(err);
             }
+        }
+        Optional.ofNullable(errorCounters.get(messageAdapter.getMessageClass()))
+                .ifPresent(Counter::increment);
+        // If exception happened, mark the message with error message type and return message to send to DLQ
+        messageAdapter.getMessageLogger().error("Marking message failed", err);
+        mpfMetricRegistry.getFailureCounter("message.process.consumer.record.failure.counter", err)
+                .increment(1);
+        long time = sample.stop(mpfMetricRegistry.getTimer("message.process.consumer.record.failure"));
+        mpfMetricRegistry.getFailureTimer("message.process.consumer.record.failure", err)
+                .record(time, TimeUnit.NANOSECONDS);
+        if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+            return Single.error(err);
         }
         return messageAdapter.updateAndReturnMessageForError(err, config).map(List::of);
     }

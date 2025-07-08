@@ -164,6 +164,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .withModuleInfo(moduleContext)
                 .withFileSystem(fileSystem)
                 .withLogger(baseLogger)
+                .withAdditionalAllowedClasses(List.of(
+                        "com.tracelink.dnp.sdk.featureflags.FeatureFlagClientImpl",
+                        "com.tracelink.dnp.sdk.featureflags.PolyglotFeatureFlagClientProvider"))
                 .build()
                 .onSuccess(this::setApplicationCoordinator)
                 .onSuccess(coordinator -> ModuleCollection.addItems(moduleContext, coordinator))

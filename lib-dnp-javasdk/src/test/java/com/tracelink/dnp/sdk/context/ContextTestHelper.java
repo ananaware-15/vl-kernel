@@ -105,6 +105,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -265,6 +266,7 @@ public class ContextTestHelper {
                 .withModuleInfo(moduleContext)
                 .withFileSystem(fileSystem)
                 .withLogger(altLogger)
+                .withAdditionalAllowedClasses(List.of("com.tracelink.dnp.sdk.featureflags.PolyglotFeatureFlagClientProvider"))
                 .build()
                 .get();
     }

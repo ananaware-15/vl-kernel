@@ -1,24 +1,30 @@
 package com.tracelink.dnp.sdk.featureflags;
 
-import com.launchdarkly.sdk.LDUser;
-import com.launchdarkly.sdk.server.Components;
 import com.launchdarkly.sdk.server.LDClient;
 import com.launchdarkly.sdk.server.LDConfig;
-import com.launchdarkly.sdk.server.integrations.DynamoDb;
-import com.tracelink.dnp.api.context.DnpContext;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.featureflags.FeatureFlagClient;
+import com.tracelink.dnp.polyglot.annotations.PolyglotHostAccess;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import org.graalvm.polyglot.HostAccess;
 
-import static com.tracelink.dnp.sdk.featureflags.FeatureFlagClientProviderImpl.CLIENT_PREFIX;
-import static com.tracelink.dnp.sdk.featureflags.FeatureFlagClientProviderImpl.DELIMITER;
-import static com.tracelink.dnp.sdk.featureflags.FeatureFlagClientProviderImpl.TABLE_NAME_SUFFIX;
+import java.util.function.BiFunction;
 
-public class FeatureFlagClientImpl implements FeatureFlagClient {
+/**
+ * This class is LEGACY and only provided to interop with JavaScript library
+ * {@code @tracelink/lib-feature-toggle} (lib-js-feature-toggle) 1.9.0 and before.
+ */
+public class FeatureFlagClientImpl extends LaunchDarklyFeatureFlagClient {
 
-    private final LDClient ldClient;
     private static FeatureFlagClientImpl INSTANCE;
+
+    @PolyglotHostAccess
+    public FeatureFlagClientImpl(String sdkKey, String clientKey) {
+        super(sdkKey, clientKey);
+    }
+
+    FeatureFlagClientImpl(String sdkKey,
+                          String clientKey,
+                          BiFunction<String, LDConfig, LDClient> ldClientFactory) {
+        super(sdkKey, clientKey, ldClientFactory);
+    }
 
     /**
      * Helper method to save client
@@ -26,7 +32,7 @@ public class FeatureFlagClientImpl implements FeatureFlagClient {
      *
      * @return FeatureFlagClientImpl
      */
-    @HostAccess.Export
+    @PolyglotHostAccess
     public static FeatureFlagClientImpl getInstance() {
         return INSTANCE;
     }
@@ -38,98 +44,22 @@ public class FeatureFlagClientImpl implements FeatureFlagClient {
      * @param instance FeatureFlagClientImpl
      * @return FeatureFlagClientImpl
      */
-    @HostAccess.Export
+    @PolyglotHostAccess
     public static FeatureFlagClientImpl setInstance(FeatureFlagClientImpl instance) {
         INSTANCE = instance;
         return INSTANCE;
     }
 
     /**
-     * Constructor for FeatureFlagClientImpl
+     * Check if provided feature flag is enabled or disabled.
      *
-     * @param sdkKey    launchDarkly sdk key
-     * @param clientKey relay proxy client key
-     */
-    @HostAccess.Export
-    public FeatureFlagClientImpl(String sdkKey, String clientKey) {
-        String namespacePrefix = CLIENT_PREFIX + clientKey;
-        // relay proxy is using dynamoDB for accessing cached feature flags
-        // every environment will have its own table, example table name - devkubvir-devtest03-ld-relay
-        String tableName =  FeatureFlagUtils.getEnvironmentCluster() + DELIMITER
-                + FeatureFlagUtils.getEnvironmentNamespace() + DELIMITER + TABLE_NAME_SUFFIX;
-
-        LDConfig config = new LDConfig.Builder()
-                .dataSource(Components.externalUpdatesOnly())
-                .dataStore(Components.persistentDataStore(DynamoDb.dataStore(tableName)
-                        .prefix(namespacePrefix)))
-                .build();
-
-        this.ldClient = new LDClient(sdkKey, config);
-    }
-
-    /**
-     * Check if provided feature flag is enabled or disabled
-     *
-     * @param key          – The unique key of the feature flag.
-     * @param defaultValue – The default value of the flag, to be used if the value is not available from LaunchDarkly.
-     * @param context      - java dnp rx context
+     * @param key          – The unique key of the feature flag
+     * @param defaultValue – The default value of the flag, to be used if the key is not found
+     * @param context      - DNP context
      * @return variation value
      */
-    @Override
-    @HostAccess.Export
-    public boolean check(String key, boolean defaultValue, DnpContextRx context) {
-        LDUser ldUser = new LDUser
-                .Builder(context.headers().event().ownerId())
-                .name(context.headers().event().ownerId())
-                .build();
-        return this.ldClient.boolVariation(key, ldUser, defaultValue);
-    }
-
-    /**
-     * Check if provided feature flag is enabled or disabled
-     *
-     * @param key          – The unique key of the feature flag.
-     * @param defaultValue – The default value of the flag, to be used if the value is not available from LaunchDarkly.
-     * @param context      - java dnp context
-     * @return variation value
-     */
-    @Override
-    public boolean check(String key, boolean defaultValue, DnpContext context) {
-        LDUser ldUser = new LDUser
-                .Builder(context.headers().event().ownerId())
-                .name(context.headers().event().ownerId())
-                .build();
-        return this.ldClient.boolVariation(key, ldUser, defaultValue);
-    }
-
-    /**
-     * Check if provided feature flag is enabled or disabled
-     *
-     * @param key          – The unique key of the feature flag.
-     * @param defaultValue – The default value of the flag, to be used if the value is not available from LaunchDarkly.
-     * @param context      - js dnp context
-     * @return variation value
-     */
-    @HostAccess.Export
+    @PolyglotHostAccess
     public boolean check(String key, boolean defaultValue, DnpContextJs context) {
-        LDUser ldUser = new LDUser
-                .Builder(context.headers().event().ownerId())
-                .name(context.headers().event().ownerId())
-                .build();
-        return this.ldClient.boolVariation(key, ldUser, defaultValue);
-    }
-
-    /**
-     * Check if provided feature flag exists in LD or not
-     *
-     * @param context      - java dnp rx context
-     * @param key          – The unique key of the feature flag.
-     * @return true, if exists, false otherwise
-     */
-    @Override
-    @HostAccess.Export
-    public boolean isExist(DnpContextRx context, String key) {
-        context.log().debug("Checking if feature flag [{}] exists in LD", key);
-        return this.ldClient.isFlagKnown(key);
+        return super.check(key, defaultValue, context.contextRx());
     }
 }

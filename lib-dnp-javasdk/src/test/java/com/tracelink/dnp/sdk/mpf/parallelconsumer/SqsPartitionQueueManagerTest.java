@@ -272,7 +272,7 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
 
         Optional<TopicPartition> result = sqsPartitionQueueManager.addRecord(record);
         assertTrue(result.isEmpty());
-        assertTrue(sqsPartitionQueueManager.peekRecord(topicPartition).isEmpty());
+        assertTrue(sqsPartitionQueueManager.peekRecord(topicPartition).isPresent());
         sqsPartitionQueueManager.stop();
     }
 

@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.disposables.Disposable;
@@ -18,9 +19,12 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Class for managing SQS partition queues.
@@ -159,5 +163,25 @@ public class SqsPartitionQueueManager extends PartitionQueueManager {
     @Override
     public Completable seekToLatestOffsets(Set<TopicPartition> partitions) {
         return Completable.complete();
+    }
+
+    @Override
+    public Optional<TopicPartition> addRecord(KafkaConsumerRecord<String, String> record) {
+        TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
+        ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>> queue = partitionToQueue.get(topicPartition);
+        if (Objects.isNull(queue)) {
+            logger.info("Creating SQS partition queue: {}", topicPartition);
+            queue = partitionToQueue.computeIfAbsent(topicPartition, tp -> new ConcurrentLinkedDeque<>());
+        }
+        queue.add(record);
+        int queueSize = queue.size();
+        boolean queueIsAtCapacity = queueSize >= maxSize;
+        if (queueIsAtCapacity) {
+            logger.debug(() -> "Queue for partition " + topicPartition + " has reached size of " + queueSize
+                    + " which is greater than or equal to max size of " + maxSize);
+            partitionIdleRefMap.computeIfAbsent(topicPartition, tp -> new AtomicReference<>())
+                    .compareAndSet(null, Timer.start());
+        }
+        return queueIsAtCapacity ? Optional.of(topicPartition) : Optional.empty();
     }
 }

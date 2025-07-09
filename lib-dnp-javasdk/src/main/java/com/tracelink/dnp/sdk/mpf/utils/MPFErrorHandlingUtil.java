@@ -307,6 +307,7 @@ public class MPFErrorHandlingUtil {
                                                                   ModuleContext moduleContext,
                                                                   boolean disableTranslate, Throwable err,
                                                                   MPFS3Helper mpfS3Helper) {
+        messageV2.getContextLogger().info("handleMessageError AAAGHHHH!!!");
         messageV2.getMessage().setMessageState(MPFMessageState.ERROR);
         messageV2.setErrorMessageState();
         if (isS3ThrottlingException(err)) {
@@ -319,11 +320,16 @@ public class MPFErrorHandlingUtil {
             return Single.error(err);
         }
         if (messageInErrorMessageStack != null
+                && !messageInErrorMessageStack.isEmpty()) {
+            messageV2.getContextLogger().info("messageTypeeee: {}", messageInErrorMessageStack.get(messageInErrorMessageStack.size() - 1).getMessageType() + " " + String.valueOf(shouldFailImmediately(err, moduleContext)));
+        }
+        if (messageInErrorMessageStack != null
                 && !messageInErrorMessageStack.isEmpty()
                 && "message-service-manager:submit-message-timer".equals(
                         messageInErrorMessageStack.get(messageInErrorMessageStack.size() - 1).getMessageType())
                 && !shouldFailImmediately(err, moduleContext)
         ) {
+            messageV2.getContextLogger().info("HEREEEEEE MPFSubmitTimerException was thrownnnn");
             return Single.error(new MPFSubmitTimerException(err.getMessage()).initCause(err));
         }
         return Single.fromCallable(() -> {

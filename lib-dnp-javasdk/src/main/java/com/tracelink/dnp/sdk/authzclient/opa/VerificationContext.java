@@ -29,8 +29,9 @@ public class VerificationContext extends JsonObject {
         if (Objects.nonNull(this.eventHandler) && this.eventHandler instanceof GenericEventHandlerRx) {
             var genericEH = (GenericEventHandlerRx) eventHandler;
             var permissionName = genericEH.getEventType().getOperationPermissionName();
-            if (!StringUtils.isAnyBlank(genericEH.getDataObject(), permissionName)) {
-                return Pair.of(genericEH.getDataObject(), permissionName);
+            var objectTypeName = genericEH.getObjectTypeName();
+            if (!StringUtils.isAnyBlank(objectTypeName, permissionName)) {
+                return Pair.of(objectTypeName, permissionName);
             }
         }
         return null;

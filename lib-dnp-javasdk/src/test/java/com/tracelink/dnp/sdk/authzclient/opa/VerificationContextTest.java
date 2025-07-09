@@ -29,7 +29,7 @@ public class VerificationContextTest {
 
     @Test
     public void testGetGenericHandlerObjectTypeAndOperationPermission() {
-        String dataType = "testObjectType";
+        String dataType = "testapp:testObjectType";
         test(null, null);
         var nonNullTestingData = Map.ofEntries(
                 Map.entry(new GenericAddAttachmentEventHandlerRx(dataType), EventUtils.DataObjectEventType.ADD_ATTACHMENT.getOperationPermissionName()),
@@ -55,7 +55,7 @@ public class VerificationContextTest {
         if (StringUtils.isBlank(expectedOperationPermission)) {
             assertNull(resultPair);
         } else {
-            assertEquals(((GenericEventHandlerRx) handler).getDataObject(), resultPair.getLeft());
+            assertEquals(((GenericEventHandlerRx) handler).getObjectTypeName(), resultPair.getLeft());
             assertEquals(expectedOperationPermission, resultPair.getRight());
         }
     }

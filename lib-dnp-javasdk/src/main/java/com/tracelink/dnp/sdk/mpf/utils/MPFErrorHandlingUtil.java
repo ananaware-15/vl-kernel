@@ -319,16 +319,16 @@ public class MPFErrorHandlingUtil {
                     + "so will be unable to retry or notify caller. Will send message to DLQ.");
             return Single.error(err);
         }
-        if (messageInErrorMessageStack != null
-                && !messageInErrorMessageStack.isEmpty()) {
-            messageV2.getContextLogger().info("messageTypeeee: {}",
-                    messageInErrorMessageStack.get(messageInErrorMessageStack.size() - 1).getMessageType()
-                            + " " + String.valueOf(shouldFailImmediately(err, moduleContext)));
-        }
-        if (messageInErrorMessageStack != null
-                && !messageInErrorMessageStack.isEmpty()
-                && "message-service-manager:submit-message-timer".equals(
-                        messageInErrorMessageStack.get(messageInErrorMessageStack.size() - 1).getMessageType())
+//        if (messageInErrorMessageStack != null
+//                && !messageInErrorMessageStack.isEmpty()) {
+//            messageV2.getContextLogger().info("messageTypeeee: {}",
+//                    messageInErrorMessageStack.get(messageInErrorMessageStack.size() - 1).getMessageType()
+//                            + " " + String.valueOf(shouldFailImmediately(err, moduleContext)));
+//        }
+        messageV2.getContextLogger().info("messageTypeeee: {}",
+                messageV2.getMessage().getMessageType()
+                        + " " + String.valueOf(shouldFailImmediately(err, moduleContext)));
+        if (messageV2.getMessage().getMessageType().startsWith("message-service-manager:submit-message-timer")
                 && !shouldFailImmediately(err, moduleContext)
         ) {
             messageV2.getContextLogger().info("HEREEEEEE MPFSubmitTimerException was thrownnnn");

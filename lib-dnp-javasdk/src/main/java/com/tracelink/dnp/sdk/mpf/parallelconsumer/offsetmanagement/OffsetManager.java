@@ -136,7 +136,7 @@ public class OffsetManager {
     /**
      * Alert the offset manager that a record has finished processing.
      *
-     * @param record    Record to record offset for
+     * @param messageHolder Holder containing consumer record
      */
     public void onCompletedProcessing(MessageHolder messageHolder) {
         KafkaConsumerRecord<String, String> record = messageHolder.getConsumerRecord();

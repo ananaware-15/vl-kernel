@@ -860,8 +860,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                         .processConsumerRecordWithBatchProcessing(record, offsetTracker,
                                                 consumerClientId, consumerBatchId),
                                         "message.process.consumer.record")
-                                        : mpfController.processConsumerRecord(new MessageHolder(record), consumerClientId,
-                                        consumerBatchId), messageProcessingTimer)
+                                        : mpfController.processConsumerRecord(new MessageHolder(record),
+                                        consumerClientId, consumerBatchId), messageProcessingTimer)
                                 .subscribeOn(Schedulers.io())
                                 .andThen(Single.fromCallable(() -> Pair.of(record, Timer.start())))
                                 .onErrorResumeNext(throwable -> {

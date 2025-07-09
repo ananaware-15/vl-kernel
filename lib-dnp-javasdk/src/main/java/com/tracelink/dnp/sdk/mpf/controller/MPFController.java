@@ -226,6 +226,15 @@ public class MPFController {
         }
     }
 
+    /**
+     * Process the consumer record. Creates the adapter and then calls the processing logic. Removes the message from
+     * the memory map after processing.
+     *
+     * @param messageHolder     The message holder
+     * @param consumerClientId  Consumer client ID
+     * @param consumerBatchId   Consumer Batch ID
+     * @return  Completable
+     */
     public Completable processConsumerRecord(MessageHolder messageHolder,
                                              String consumerClientId, String consumerBatchId) {
         return decodeMessageAndCreateAdapter(messageHolder.getConsumerRecord(), consumerClientId, consumerBatchId)

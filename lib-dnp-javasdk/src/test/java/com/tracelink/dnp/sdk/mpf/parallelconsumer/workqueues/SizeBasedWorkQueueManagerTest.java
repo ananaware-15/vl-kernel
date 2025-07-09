@@ -41,8 +41,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SizeBasedWorkQueueManager.BYTES_IN_KB;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecordWithMessageSize;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getKafkaConsumerRecord;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getKafkaConsumerRecordWithMessageSize;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORKER_QUEUE_SIZE;
 import static junit.framework.TestCase.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -134,7 +134,7 @@ public class SizeBasedWorkQueueManagerTest {
     @Test
     public void testTakeRecordReturnsEmptyOptionalWhenPartitionQueueManagerReturnsEmpty() {
         TopicPartition topicPartition = new TopicPartition(TOPIC_NAME, 0);
-        KafkaConsumerRecord<String, String> expectedRecord = getConsumerRecord(TOPIC_NAME, 0);
+        KafkaConsumerRecord<String, String> expectedRecord = getKafkaConsumerRecord(TOPIC_NAME, 0);
         workQueueManager.assignPartitions(Set.of(topicPartition));
         workQueueManager.queuePartitionForProcessing(expectedRecord, topicPartition);
 
@@ -150,7 +150,7 @@ public class SizeBasedWorkQueueManagerTest {
     @Test
     public void testTakeRecordReturnNonEmptyOptional() {
         TopicPartition topicPartition = new TopicPartition(TOPIC_NAME, 0);
-        KafkaConsumerRecord<String, String> expectedRecord = getConsumerRecord(TOPIC_NAME, 0);
+        KafkaConsumerRecord<String, String> expectedRecord = getKafkaConsumerRecord(TOPIC_NAME, 0);
         workQueueManager.assignPartitions(Set.of(topicPartition));
 
         when(partitionQueueManager.takeRecord(topicPartition)).thenReturn(Optional.of(expectedRecord));
@@ -170,7 +170,7 @@ public class SizeBasedWorkQueueManagerTest {
     @Test
     public void testTakeRecordFromWhiteListedClass() {
         TopicPartition topicPartition = new TopicPartition(TOPIC_NAME, 0);
-        KafkaConsumerRecord<String, String> expectedRecord = getConsumerRecordWithMessageSize(TOPIC_NAME, 0, 100L);
+        KafkaConsumerRecord<String, String> expectedRecord = getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 0, 100L);
         workQueueManager.assignPartitions(Set.of(topicPartition));
 
         when(partitionQueueManager.takeRecord(topicPartition)).thenReturn(Optional.of(expectedRecord));
@@ -199,13 +199,13 @@ public class SizeBasedWorkQueueManagerTest {
         TopicPartition partition7 = new TopicPartition(TOPIC_NAME, 6);
 
         workQueueManager.assignPartitions(Set.of(partition1, partition2, partition3, partition4, partition5, partition6));
-        workQueueManager.queuePartitionForProcessing(getConsumerRecordWithMessageSize(TOPIC_NAME, 0, 59L * BYTES_IN_KB), partition1);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecordWithMessageSize(TOPIC_NAME, 1, 99999L), partition2);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecordWithMessageSize(TOPIC_NAME, 2, 100L * BYTES_IN_KB), partition3);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecordWithMessageSize(TOPIC_NAME, 3, 999999L), partition4);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecordWithMessageSize(TOPIC_NAME, 4, 1000L * BYTES_IN_KB), partition5);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecordWithMessageSize(TOPIC_NAME, 5, 3000L * BYTES_IN_KB), partition6);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 6), partition7);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 0, 59L * BYTES_IN_KB), partition1);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 1, 99999L), partition2);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 2, 100L * BYTES_IN_KB), partition3);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 3, 999999L), partition4);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 4, 1000L * BYTES_IN_KB), partition5);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 5, 3000L * BYTES_IN_KB), partition6);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 6), partition7);
 
         Map<WorkClassification, ConcurrentLinkedQueue<TopicPartition>> workQueueMap =
                 Whitebox.getInternalState(workQueueManager, "workQueueMap", SizeBasedWorkQueueManager.class);
@@ -229,11 +229,11 @@ public class SizeBasedWorkQueueManagerTest {
         workQueueManager.partitionToWaitCycleTimerId.put(partition5, 5L);
 
         workQueueManager.assignPartitions(Set.of(partition1, partition2, partition3, partition4, partition5));
-        workQueueManager.queuePartitionForProcessing(getConsumerRecordWithMessageSize(TOPIC_NAME, 0, 99L * BYTES_IN_KB), partition1);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecordWithMessageSize(TOPIC_NAME, 1, 200L * BYTES_IN_KB), partition2);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecordWithMessageSize(TOPIC_NAME, 2, 1001L * BYTES_IN_KB), partition3);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecordWithMessageSize(TOPIC_NAME, 3, 100L * BYTES_IN_KB), partition4);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecordWithMessageSize(TOPIC_NAME, 4, 3000L * BYTES_IN_KB), partition5);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 0, 99L * BYTES_IN_KB), partition1);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 1, 200L * BYTES_IN_KB), partition2);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 2, 1001L * BYTES_IN_KB), partition3);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 3, 100L * BYTES_IN_KB), partition4);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 4, 3000L * BYTES_IN_KB), partition5);
 
         Set<TopicPartition> revokedPartitions = Set.of(partition1, partition3, partition4);
         workQueueManager.partitionsRevoked(revokedPartitions);
@@ -277,10 +277,10 @@ public class SizeBasedWorkQueueManagerTest {
         TopicPartition t1p0 = new TopicPartition(TOPIC_NAME, 0);
         TopicPartition t1p1 = new TopicPartition(TOPIC_NAME, 1);
 
-        when(partitionQueueManager.takeRecord(t1p0)).thenReturn(Optional.of(getConsumerRecord(TOPIC_NAME, 0)));
-        when(partitionQueueManager.takeRecord(t1p1)).thenReturn(Optional.of(getConsumerRecord(TOPIC_NAME, 1)));
-        when(partitionQueueManager.peekRecord(t1p0)).thenReturn(Optional.of(getConsumerRecord(TOPIC_NAME, 0)));
-        when(partitionQueueManager.peekRecord(t1p1)).thenReturn(Optional.of(getConsumerRecord(TOPIC_NAME, 1)));
+        when(partitionQueueManager.takeRecord(t1p0)).thenReturn(Optional.of(getKafkaConsumerRecord(TOPIC_NAME, 0)));
+        when(partitionQueueManager.takeRecord(t1p1)).thenReturn(Optional.of(getKafkaConsumerRecord(TOPIC_NAME, 1)));
+        when(partitionQueueManager.peekRecord(t1p0)).thenReturn(Optional.of(getKafkaConsumerRecord(TOPIC_NAME, 0)));
+        when(partitionQueueManager.peekRecord(t1p1)).thenReturn(Optional.of(getKafkaConsumerRecord(TOPIC_NAME, 1)));
 
         workQueueManager.assignPartitions(Set.of(t1p0, t1p1));
 
@@ -307,10 +307,10 @@ public class SizeBasedWorkQueueManagerTest {
         TopicPartition partition4 = new TopicPartition(TOPIC_NAME, 3);
 
         workQueueManager.assignPartitions(Set.of(partition1, partition2, partition3));
-        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 0), partition1);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 1), partition2);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 2), partition3);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 3), partition4);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 0), partition1);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 1), partition2);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 2), partition3);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 3), partition4);
 
         ArgumentCaptor<Handler<Long>> timerHandlerCaptor = ArgumentCaptor.forClass(Handler.class);
         verify(vertx).setPeriodic(eq(5000L), timerHandlerCaptor.capture());

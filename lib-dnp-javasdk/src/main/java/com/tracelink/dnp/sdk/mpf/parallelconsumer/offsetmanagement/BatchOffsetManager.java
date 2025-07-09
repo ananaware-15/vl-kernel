@@ -52,14 +52,23 @@ import static java.lang.Boolean.TRUE;
  */
 public class BatchOffsetManager extends OffsetManager {
 
+    private static final int BACKPRESSURE_MULTIPLIER = 2;
     private final long batchIntervalMillisec;
     private final int batchMaxSize;
-    private final LinkedMap<TopicPartition, ConcurrentLinkedQueue<MessageHolder>> processedMessageQueueByPartition = new LinkedMap<>();
+    private final LinkedMap<TopicPartition, ConcurrentLinkedQueue<MessageHolder>> processedMessageQueueByPartition =
+            new LinkedMap<>();
     private final AtomicBoolean commitInProgress;
     private final AtomicBoolean isPausedForBackpressure;
     private final AtomicInteger messagesReadyToCommit;
     private final TLMessagePipeline messagePipeline;
 
+    /**
+     * Constructor.
+     *
+     * @param messagePipeline   The owning message pipeline
+     * @param mpfKafkaClient    Kafka client
+     * @param metricRegistry    Metric registry
+     */
     public BatchOffsetManager(TLMessagePipeline messagePipeline, MPFKafkaClient mpfKafkaClient,
                               DefaultMetricRegistry metricRegistry) {
         super(messagePipeline.getPipelineManager().getVertx(), messagePipeline.getConfig().getParallelConsumer(),
@@ -92,7 +101,7 @@ public class BatchOffsetManager extends OffsetManager {
         }
         if (messagesReadyToCommit.addAndGet(1) >= batchMaxSize) {
             batchCommitIfNeeded().subscribeOn(Schedulers.io()).subscribe();
-            if (messagesReadyToCommit.get() >= 2 * batchMaxSize
+            if (messagesReadyToCommit.get() >= BACKPRESSURE_MULTIPLIER * batchMaxSize
                     && isPausedForBackpressure.compareAndSet(false, true)) {
                 messagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.BATCH_PROCESSING_BACKPRESSURE)
                         .subscribeOn(Schedulers.io())
@@ -123,27 +132,28 @@ public class BatchOffsetManager extends OffsetManager {
             return Completable.complete();
         }
         return Single.fromCallable(() -> {
-                    List<MessageHolder> batch = pollMessageBatch();
-                    Map<TLMessageProcessor, List<MessageHolder>> messageMap = new ConcurrentHashMap<>();
-                    // Group messages by processor for preCommitHook
-                    batch.forEach(messageHolder -> messageHolder.getHandlers().forEach(processor ->
-                            messageMap.computeIfAbsent(processor, (proc) -> new ArrayList<>()).add(messageHolder)));
-                    logger.info("Executing batch commit for {} messages and {} handlers", batch.size(), messageMap.size());
-                    return Pair.of(batch, messageMap);
-                }).flatMap(recordListHandlerMapPair -> Observable.fromIterable(recordListHandlerMapPair.getRight().entrySet())
+            List<MessageHolder> batch = pollMessageBatch();
+            Map<TLMessageProcessor, List<MessageHolder>> messageMap = new ConcurrentHashMap<>();
+            // Group messages by processor for preCommitHook
+            batch.forEach(messageHolder -> messageHolder.getHandlers().forEach(processor ->
+                    messageMap.computeIfAbsent(processor, (proc) -> new ArrayList<>()).add(messageHolder)));
+            logger.info("Executing batch commit for {} messages and {} handlers", batch.size(), messageMap.size());
+            return Pair.of(batch, messageMap);
+        }).flatMap(recordListHandlerMapPair ->
+                Observable.fromIterable(recordListHandlerMapPair.getRight().entrySet())
                         // For each v2 processor, invoke preCommitHook
                         .filter(entry -> entry.getKey() instanceof DnpBaseMessageProcessorV2)
                         .map(entry -> Pair.of((DnpBaseMessageProcessorV2<?>) entry.getKey(), entry.getValue()))
                         .flatMapCompletable(entry -> invokePreCommitHook(entry.getKey(), entry.getValue()))
                         .toSingleDefault(recordListHandlerMapPair.getKey()))
-                // Send any s3-throttled messages to SQS
-                .flatMap(messageHolders -> sendFailedMessagesToSqs(messageHolders)
-                        .toSingleDefault(messageHolders))
-                .flatMapCompletable(messageHolders -> Observable.fromIterable(messageHolders)
-                        // Set message state in redis and mark as ready to commit
-                        .flatMapCompletable(messageHolder -> Optional.ofNullable(messageHolder.getMessageAdapter())
-                                .map(MessageAdapter::setMessageStateInRedis).orElse(Completable.complete())
-                                .doOnComplete(() -> markMessageAsReadyToCommit(messageHolder))));
+        // Send any s3-throttled messages to SQS
+        .flatMap(messageHolders -> sendFailedMessagesToSqs(messageHolders)
+                .toSingleDefault(messageHolders))
+        .flatMapCompletable(messageHolders -> Observable.fromIterable(messageHolders)
+                // Set message state in redis and mark as ready to commit
+                .flatMapCompletable(messageHolder -> Optional.ofNullable(messageHolder.getMessageAdapter())
+                        .map(MessageAdapter::setMessageStateInRedis).orElse(Completable.complete())
+                        .doOnComplete(() -> markMessageAsReadyToCommit(messageHolder))));
     }
 
     private void markMessageAsReadyToCommit(MessageHolder messageHolder) {

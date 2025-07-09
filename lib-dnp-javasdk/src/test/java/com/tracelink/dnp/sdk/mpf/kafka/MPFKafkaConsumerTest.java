@@ -32,6 +32,7 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.controller.MPFControllerTest;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
@@ -303,7 +304,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         controller = mock(MPFController.class);
         when(controller.wrapInMetricsCompletable(any(Completable.class), any())).thenReturn(Completable.complete());
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), nullable(String.class)))
+        when(controller.processConsumerRecord(any(MessageHolder.class), anyString(), nullable(String.class)))
                 .thenReturn(Completable.complete());
 
         KafkaConsumer mockKafkaConsumer = mock(KafkaConsumer.class);
@@ -461,7 +462,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
-        verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString());
+        verify(controller).processConsumerRecord(any(MessageHolder.class), anyString(), anyString());
         verify(kafkaConsumer, never()).rxCommit();
         verify(pollCompletionTimer).record(anyLong(), any(TimeUnit.class));
         verify(messageIdleTimer).record(anyLong(), any(TimeUnit.class));
@@ -497,7 +498,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(2)).rxSubscribe(anySet());
-        verify(controller, times(2)).processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString());
+        verify(controller, times(2)).processConsumerRecord(any(MessageHolder.class), anyString(), anyString());
         verify(kafkaConsumer, never()).rxCommit();
         verify(pollCompletionTimer, times(2)).record(anyLong(), any(TimeUnit.class));
         verify(messageIdleTimer, times(2)).record(anyLong(), any(TimeUnit.class));
@@ -631,7 +632,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     public void stopPollCloseAfterRepollWhileProcessingTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
         CountDownLatch latch = new CountDownLatch(1);
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString()))
+        when(controller.processConsumerRecord(any(MessageHolder.class), anyString(), anyString()))
                 .thenReturn(Completable.fromCallable(() -> {
                     testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
                     return true;
@@ -654,7 +655,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                     verify(kafkaConsumer, times(1)).resume();
                     verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
                     testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
-                    verify(controller, times(2)).processConsumerRecord(any(KafkaConsumerRecord.class),
+                    verify(controller, times(2)).processConsumerRecord(any(MessageHolder.class),
                             anyString(), anyString());
                 })
                 .test()
@@ -670,7 +671,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
         when(livenessStatus.getIsAlive()).thenReturn(false);
 
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString()))
+        when(controller.processConsumerRecord(any(MessageHolder.class), anyString(), anyString()))
                 .thenReturn(Completable.complete().delay(TIME_TO_SLEEP, TimeUnit.MILLISECONDS));
 
         spiedMpfKafkaConsumer.startPoll(true)
@@ -685,7 +686,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, times(1)).pause();
         verify(kafkaConsumer, never()).resume();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
-        verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString());
+        verify(controller).processConsumerRecord(any(MessageHolder.class), anyString(), anyString());
         verify(kafkaConsumerDelegate, never()).commit(anyMap());
     }
 
@@ -694,7 +695,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
         when(TLLauncher.isShutdownInProgress()).thenReturn(true);
 
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString()))
+        when(controller.processConsumerRecord(any(MessageHolder.class), anyString(), anyString()))
                 .thenReturn(Completable.complete().delay(TIME_TO_SLEEP, TimeUnit.MILLISECONDS));
 
         spiedMpfKafkaConsumer.startPoll(true)
@@ -709,7 +710,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, times(1)).pause();
         verify(kafkaConsumer, never()).resume();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
-        verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString());
+        verify(controller).processConsumerRecord(any(MessageHolder.class), anyString(), anyString());
         verify(kafkaConsumerDelegate, never()).commit(anyMap());
     }
 
@@ -717,7 +718,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     public void stopPollCloseAfterProcessingTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString()))
+        when(controller.processConsumerRecord(any(MessageHolder.class), anyString(), anyString()))
                 .thenReturn(Completable.fromCallable(() -> {
                     testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
                     return true;
@@ -735,7 +736,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                     verify(kafkaConsumer, never()).resume();
                     verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
                     testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
-                    verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString());
+                    verify(controller).processConsumerRecord(any(MessageHolder.class), anyString(), anyString());
                 })
                 .test()
                 .assertResult()
@@ -760,14 +761,14 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
-        verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString());
+        verify(controller).processConsumerRecord(any(MessageHolder.class), anyString(), anyString());
         verify(kafkaConsumerDelegate).commit(anyMap());
     }
 
     @Test
     public void isMessageConsumptionPausedNoProcessingTest() {
         spiedMpfKafkaConsumer.isMessageConsumptionPaused().test().assertResult(false);
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString()))
+        when(controller.processConsumerRecord(any(MessageHolder.class), anyString(), anyString()))
                 .thenReturn(Completable.complete().delay(TIME_TO_SLEEP, TimeUnit.MILLISECONDS));
 
 
@@ -784,7 +785,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     @Test
     public void isMessageConsumptionPausedWithProcessingTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString()))
+        when(controller.processConsumerRecord(any(MessageHolder.class), anyString(), anyString()))
                 .thenReturn(Completable.complete().delay(TIME_TO_SLEEP, TimeUnit.MILLISECONDS));
         when(kafkaConsumer.demand())
                 .thenReturn(Long.MAX_VALUE)
@@ -807,7 +808,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void resumeKafkaConsumerWhileProcessingTest() {
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString()))
+        when(controller.processConsumerRecord(any(MessageHolder.class), anyString(), anyString()))
                 .thenReturn(Completable.complete()
                         .delay(TIME_TO_SLEEP * 3, TimeUnit.MILLISECONDS, Schedulers.computation())
                         .doOnComplete(() -> contextLogger.info("Mock processing finished")));
@@ -835,7 +836,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                     verify(kafkaConsumer, never()).rxResume(anySet());
                     verify(kafkaConsumer, never()).rxSeek(any(io.vertx.kafka.client.common.TopicPartition.class), anyLong());
                     verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
-                    verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString());
+                    verify(controller).processConsumerRecord(any(MessageHolder.class), anyString(), anyString());
                 })
                 .test()
                 .awaitCount(1, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS))
@@ -1610,14 +1611,14 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
 
         verify(kafkaConsumerDelegate, never()).commit(anyMap());
-        verify(controller, never()).processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString());
+        verify(controller, never()).processConsumerRecord(any(MessageHolder.class), anyString(), anyString());
         verify(kafkaConsumer, never()).rxClose();
         verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
     }
 
     @Test
     public void testConsumerReBalancingAfterProcessing() throws Exception {
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString()))
+        when(controller.processConsumerRecord(any(MessageHolder.class), anyString(), anyString()))
                 .thenAnswer(invocationOnMock -> {
                     partitionsRevokedCapture.getValue().handle(Set.of());
                     return Completable.complete().doOnComplete(() -> {
@@ -1639,7 +1640,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
 
         verify(kafkaConsumerDelegate, never()).commit(anyMap());
-        verify(controller, times(1)).processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString());
+        verify(controller, times(1)).processConsumerRecord(any(MessageHolder.class), anyString(), anyString());
         verify(kafkaConsumer, never()).rxClose();
         verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
         PowerMockito.verifyPrivate(spiedMpfKafkaConsumer, times(1)).invoke("pollWithoutBatchProcessing");
@@ -1650,7 +1651,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         doAnswer(invocationOnMock -> {
             partitionsRevokedCapture.getValue().handle(Set.of());
             return Completable.complete();
-        }).when(controller).processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString());
+        }).when(controller).processConsumerRecord(any(MessageHolder.class), anyString(), anyString());
 
         when(kafkaConsumerDelegate.commit(anyMap()))
                 .thenReturn(Future.succeededFuture());
@@ -1665,7 +1666,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
 
         verify(kafkaConsumerDelegate, times(1)).commit(anyMap());
-        verify(controller, times(1)).processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString());
+        verify(controller, times(1)).processConsumerRecord(any(MessageHolder.class), anyString(), anyString());
         verify(kafkaConsumer, never()).rxClose();
         verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
         PowerMockito.verifyPrivate(spiedMpfKafkaConsumer, times(1)).invoke("pollWithoutBatchProcessing");
@@ -1765,6 +1766,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void throttleSuccessTest() {
+        ArgumentCaptor<MessageHolder> processConsumerRecordCaptor = ArgumentCaptor.forClass(MessageHolder.class);
         KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecord();
         KafkaConsumerRecord<String, String> record2 = getMockKafkaConsumerRecord();
         Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable = Observable.defer(() -> Observable.just(record));
@@ -1773,7 +1775,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), anyString()))
+        when(controller.processConsumerRecord(any(MessageHolder.class), anyString(), anyString()))
                 // First iteration one is let through, one is not
                 .thenReturn(Completable.complete())
                 .thenAnswer(inv -> processConsumerRecordWaitCycleAnswer(inv, 1))
@@ -1793,9 +1795,11 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
-        verify(controller, times(4)).processConsumerRecord(any(), anyString(), anyString());
-        verify(controller, times(1)).processConsumerRecord(eq(record), anyString(), anyString());
-        verify(controller, times(3)).processConsumerRecord(eq(record2), anyString(), anyString());
+        verify(controller, times(4)).processConsumerRecord(processConsumerRecordCaptor.capture(), anyString(), anyString());
+        List<MessageHolder> messageHolders = processConsumerRecordCaptor.getAllValues();
+        assertEquals(4, messageHolders.size());
+        assertEquals(1, messageHolders.stream().filter(holder -> record.equals(holder.getConsumerRecord())).count());
+        assertEquals(3, messageHolders.stream().filter(holder -> record2.equals(holder.getConsumerRecord())).count());
     }
 
     @Test
@@ -1989,7 +1993,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     public void processSqsMessageS3ErrorTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), anyString(), nullable(String.class)))
+        when(controller.processConsumerRecord(any(MessageHolder.class), anyString(), nullable(String.class)))
                 .thenReturn(Completable.error(getMockS3ThrottlingException()));
 
         spiedMpfKafkaConsumer.processSqsMessages(List.of(createMockKafkaConsumerRecord(), createMockKafkaConsumerRecord()))
@@ -2012,7 +2016,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         AtomicInteger currentWaitCycle = new AtomicInteger(0);
         // Normally error shouldn't keep getting returned from controller, but it is possible if error handling fails.
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(), any()))
+        when(controller.processConsumerRecord(any(MessageHolder.class), any(), any()))
                 .thenAnswer(inv -> {
                     KafkaConsumerRecord<String, String> record = inv.getArgument(0);
                     record.getDelegate().record().headers().add(WAIT_CYCLE_HEADER,

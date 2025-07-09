@@ -684,8 +684,10 @@ public class MPFController {
                     .orElse(MPF_SQS_RETRIES_DEFAULT);
 
             if (receiveCount < maxRetries) {
+                messageAdapter.getMessageLogger().info("RETRY SQSSSSSSS");
                 return Single.error(err);
             }
+            messageAdapter.getMessageLogger().info("DLQ!!!!!");
         }
         Optional.ofNullable(errorCounters.get(messageAdapter.getMessageClass()))
                 .ifPresent(Counter::increment);

@@ -318,12 +318,12 @@ public class MPFErrorHandlingUtil {
                     + "so will be unable to retry or notify caller. Will send message to DLQ.");
             return Single.error(err);
         }
-        if (messageInErrorMessageStack != null
-                && !messageInErrorMessageStack.isEmpty()
-                && "message-service-manager:submit-message-timer".equals(
-                        messageInErrorMessageStack.get(messageInErrorMessageStack.size() - 1).getMessageType())
+        if (messageV2.getMessage().getMessageType().startsWith("message-service-manager:submit-message-timer")
                 && !shouldFailImmediately(err, moduleContext)
         ) {
+            messageV2.getContextLogger().info(
+                    "Throwing an MPFSubmitTimerException since this is a retryable error "
+                            + "in the submit message timer handler flow");
             return Single.error(new MPFSubmitTimerException(err.getMessage()).initCause(err));
         }
         return Single.fromCallable(() -> {

@@ -684,8 +684,14 @@ public class MPFController {
                     .orElse(MPF_SQS_RETRIES_DEFAULT);
 
             if (receiveCount < maxRetries) {
+                messageAdapter.getMessageLogger().info(
+                        "MPFSubmitTimerException found, Retrying to submit the message timer via SQS since "
+                        + "the retries have not yet exceeded the maximum configured retries");
                 return Single.error(err);
             }
+            messageAdapter.getMessageLogger().info(
+                    "MPFSubmitTimerException found and the retires have exceeded the maximum configured number, "
+                            + "so sending it to DLQ");
         }
         Optional.ofNullable(errorCounters.get(messageAdapter.getMessageClass()))
                 .ifPresent(Counter::increment);

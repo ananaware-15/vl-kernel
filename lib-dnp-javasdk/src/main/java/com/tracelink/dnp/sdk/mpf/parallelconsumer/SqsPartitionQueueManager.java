@@ -18,6 +18,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -85,7 +86,7 @@ public class SqsPartitionQueueManager extends PartitionQueueManager {
     //       should visibility timeout be reset so that some other pod can pick it up? can count be reset?
     public void stop() {
         logger.info("Stopping SQS partition queue manager");
-        heartbeatDisposable.dispose();
+        Optional.ofNullable(heartbeatDisposable).ifPresent(Disposable::dispose);
     }
 
     /**

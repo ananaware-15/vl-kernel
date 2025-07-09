@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit;
 public class SqsPartitionQueueManager extends PartitionQueueManager {
     private Disposable heartbeatDisposable;
     private int maxMessageProcessingTimeInMins;
-    private int heartbeatIntervalInSecs;
+    private int heartbeatIntervalInMins;
     private int partitionQueueSize;
     private final TLMessagePipelineManager tlMessagePipelineManager;
     private static final int VISIBILITY_TIMEOUT_MIN_MAX = 720;
@@ -54,7 +54,6 @@ public class SqsPartitionQueueManager extends PartitionQueueManager {
     public void init(ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig) {
         this.maxMessageProcessingTimeInMins = messagePipelineConfig.getParallelConsumer()
                 .getMaxMessageProcessingTimeInMins();
-        this.heartbeatIntervalInSecs = getVisibilityTimeoutInMins() * 30;
         this.partitionQueueSize = messagePipelineConfig.getParallelConsumer().getPartitionQueueSize();
         int maxSize = calculateMaxQueueSize(maxMessageProcessingTimeInMins, partitionQueueSize);
         super.init(maxSize, messagePipelineConfig.getParallelConsumer().getPartitionQueueResumePercentage(),
@@ -69,18 +68,20 @@ public class SqsPartitionQueueManager extends PartitionQueueManager {
      */
     private void startHeartbeat() {
         if (heartbeatDisposable == null || heartbeatDisposable.isDisposed()) {
-            heartbeatDisposable = Observable.interval(heartbeatIntervalInSecs, TimeUnit.MINUTES)
+            this.heartbeatIntervalInMins = getVisibilityTimeoutInMins() / 2;
+            heartbeatDisposable = Observable.interval(heartbeatIntervalInMins, TimeUnit.MINUTES, Schedulers.io())
+                    .doOnNext(time -> logger.info("onNext {}", time))
                     .flatMapCompletable(ign -> refreshVisibilityTimeout().onErrorComplete())
                     .subscribeOn(Schedulers.io())
                     .doOnSubscribe(ign -> logger.info("Starting SQS partition queue manager heartbeat with interval"
-                            + " {} seconds", heartbeatIntervalInSecs))
+                            + " {} minutes", heartbeatIntervalInMins))
                     .subscribe();
         } else {
             onConfigChange(maxMessageProcessingTimeInMins, partitionQueueSize);
         }
     }
 
-    // todo: anything can be done about messages left in the queue when pipeline manager shuts down?
+    // todo: can anything be done about messages left in the queue when pipeline manager shuts down?
     //       should visibility timeout be reset so that some other pod can pick it up? can count be reset?
     public void stop() {
         logger.info("Stopping SQS partition queue manager");
@@ -95,10 +96,10 @@ public class SqsPartitionQueueManager extends PartitionQueueManager {
      */
     private void onConfigChange(int newMaxMessageProcessingTimeInMins, int newPartitionQueueSize) {
         maxMessageProcessingTimeInMins = newMaxMessageProcessingTimeInMins;
-        int newHeartbeatIntervalInSecs = getVisibilityTimeoutInMins() * 30;
-        if (heartbeatIntervalInSecs != newHeartbeatIntervalInSecs) {
+        int newHeartbeatIntervalInMins = getVisibilityTimeoutInMins() / 2;
+        if (heartbeatIntervalInMins != newHeartbeatIntervalInMins) {
             stop();
-            heartbeatIntervalInSecs = newHeartbeatIntervalInSecs;
+            heartbeatIntervalInMins = newHeartbeatIntervalInMins;
             startHeartbeat();
         }
         partitionQueueSize = newPartitionQueueSize;

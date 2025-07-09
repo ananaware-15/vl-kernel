@@ -507,9 +507,9 @@ public class TLMessagePipelineManager {
      * @param appName app name for which to get pipeline configs
      * @return latest pipeline configs from REDIS
      */
-    private Single<Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef>> getPipelineLatestConfig(
+    private Maybe<Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef>> getPipelineLatestConfig(
             String appName) {
-        return getMessagePipelineConfigs(appName).toSingle()
+        return getMessagePipelineConfigs(appName)
                 .map(messagePipeConfigs -> {
                     Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef> latestConfigs =
                             new HashMap<>();
@@ -657,7 +657,7 @@ public class TLMessagePipelineManager {
      *
      * @return ParallelSqsConsumer
      */
-    public ParallelSqsConsumer getSqsConsumer() {
+    public ParallelSqsConsumer getParallelSqsConsumer() {
         return parallelSqsConsumer;
     }
 
@@ -766,9 +766,9 @@ public class TLMessagePipelineManager {
         contextLogger.info("Max empty SQS poll responses exceeded. Resuming kafka message consumption");
         int emptyPolls = consecutiveEmptyPollResponses.get();
         return Completable.fromAction(() -> {
-                    sqsBackoffInProgress.set(false);
-                    consecutiveEmptyPollResponses.set(0);
-                }).andThen(Completable.defer(() -> Completable.mergeDelayError(messagePipelines.values().stream()
+            sqsBackoffInProgress.set(false);
+            consecutiveEmptyPollResponses.set(0);
+        }).andThen(Completable.defer(() -> Completable.mergeDelayError(messagePipelines.values().stream()
                         .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL))
                         .collect(Collectors.toList()))))
                 .doOnComplete(() -> {

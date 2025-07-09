@@ -307,7 +307,7 @@ public class TLMessagePipeline {
                 mpfKafkaClient, metricRegistry, consumerConfig.getTopicsToPoll(), pipelineManager.getVertx(),
                 getLogger().createChildLogger());
         pipelineManager.getSqsPartitionQueueManager().init(config);
-        pipelineManager.getSqsConsumer().start(this);
+        pipelineManager.getParallelSqsConsumer().start(this);
         constructWorkQueueManager(parallelConsumerConfig, metricRegistry);
         constructOffsetManager(parallelConsumerConfig, mpfKafkaClient, metricRegistry);
         processingManager = new ProcessingManager(mpfController, workQueueManager, sqsWorkQueueManager, offsetManager,
@@ -515,6 +515,7 @@ public class TLMessagePipeline {
         if (BooleanUtils.isTrue(config.getIsParallelConsumerEnabled())
                 && Objects.nonNull(config.getParallelConsumer())) {
             // Ensure max queue size won't be exceeded as could result in duplicate processing.
+            // TODO should this be a function of resume percentage instead of just /2?
             maxPollSqsRecords = Math.max(1, pipelineManager.getSqsPartitionQueueManager().getMaxQueueSize() / 2);
         } else {
             maxPollSqsRecords = consumerConfig.isBatchProcessingEnabled()
@@ -539,8 +540,9 @@ public class TLMessagePipeline {
      * @return Applicable SQS configuration for message pipeline
      */
     public MpfSqsConfigurationTypeDefinition getSqsConfig() {
-        if (BooleanUtils.isTrue(config.getIsParallelConsumerEnabled())) {
-            return Optional.ofNullable(config.getParallelConsumer()).map(ParallelConsumer::getMpfSqsConfiguration)
+        if (BooleanUtils.isTrue(config.getIsParallelConsumerEnabled())
+                && Objects.nonNull(config.getParallelConsumer())) {
+            return Optional.ofNullable(config.getParallelConsumer().getMpfSqsConfiguration())
                     .orElse(DEFAULT_MPF_SQS_CONFIGURATION);
         } else {
             return Optional.ofNullable(config.getMpfSqsConfiguration())
@@ -554,7 +556,8 @@ public class TLMessagePipeline {
      * @param partition partition seen for SQS message
      */
     public void onPartitionsSeenInSqs(TopicPartition partition) {
-        sqsWorkQueueManager.assignPartitions(Set.of(partition));
+        Optional.ofNullable(sqsWorkQueueManager)
+                .ifPresent(sqsWorkQueue -> sqsWorkQueue.assignPartitions(Set.of(partition)));
     }
 
     /**
@@ -695,7 +698,7 @@ public class TLMessagePipeline {
             }
         });
 
-        if (canConsumeMessagesFromSqs()) {
+        if (Objects.nonNull(sqsWorkQueueManager) && canConsumeMessagesFromSqs()) {
             sqsWorkQueueManager.resumeWorkQueues();
         }
 

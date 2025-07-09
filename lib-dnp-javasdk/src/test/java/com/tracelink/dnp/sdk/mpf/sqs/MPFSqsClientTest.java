@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -93,12 +93,14 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.controller.MPFControllerTest.getMockKafkaConsumerRecordWithSqsHeadersV2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecords;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecordsWithReceiveCount;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.LICENSE_PLATE_DELIMITER;
@@ -108,6 +110,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_RETRY_COUN
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_SUCCESS_COUNTER;
 import static java.lang.Boolean.TRUE;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -155,7 +159,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
 
     private static final int DEFAULT_PROCESSING_TIMEOUT_MIN = 2;
     private static final String DEFAULT_VISIBILITY_TIMEOUT_SECS =
-            String.valueOf(TimeUnit.MINUTES.toSeconds(DEFAULT_PROCESSING_TIMEOUT_MIN));
+            String.valueOf(TimeUnit.MINUTES.toSeconds(DEFAULT_PROCESSING_TIMEOUT_MIN * 2));
     private static final int DEFAULT_CONSUMER_POLL_INTERVAL_MS = 5000;
     private static final String DEFAULT_RECEIVE_MESSAGE_WAIT_TIME_SECS =
             String.valueOf(TimeUnit.MILLISECONDS.toSeconds(DEFAULT_CONSUMER_POLL_INTERVAL_MS));
@@ -716,8 +720,9 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
                 .assertNoErrors();
         long offset = 5;
         String encodedMessage = Json.encode(createMockDeciderMessage(logger)).get();
+        KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecordWithSqsHeadersV2(encodedMessage, offset);
         ArgumentCaptor<ChangeMessageVisibilityBatchRequest> changeMessageCaptor = ArgumentCaptor.forClass(ChangeMessageVisibilityBatchRequest.class);
-        mpfSqsClient.changeMessageVisibilityBatch(List.of(getMockKafkaConsumerRecordWithSqsHeadersV2(encodedMessage, offset),
+        mpfSqsClient.changeMessageVisibilityBatch(List.of(record, record,
                         getMockKafkaConsumerRecordWithSqsHeadersV2(encodedMessage, offset, 2, 15)))
                 .test()
                 .awaitCount(1)
@@ -734,6 +739,39 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         assertEquals(64, actualChangeMessages.entries().get(0).visibilityTimeout().intValue());
         verify(sqsErrorCounter, times(2)).increment();
         assertEquals(MPFSqsClient.VISIBILITY_TIMEOUT_SEC_MAX, actualChangeMessages.entries().get(1).visibilityTimeout().intValue());
+    }
+
+    @Test
+    public void testChangeMessageVisibilitySetTime() {
+        when(sqsClient.changeMessageVisibilityBatch(any(ChangeMessageVisibilityBatchRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(ChangeMessageVisibilityBatchResponse.builder().build()));
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getDefaultMessagePipelineConfig();
+        mpfSqsClient.defineSqsQueues(List.of(messagePipelineConfig))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        long offset = 5;
+        String encodedMessage = Json.encode(createMockDeciderMessage(logger)).get();
+        KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecordWithSqsHeadersV2(encodedMessage, offset);
+        ArgumentCaptor<ChangeMessageVisibilityBatchRequest> changeMessageCaptor = ArgumentCaptor.forClass(ChangeMessageVisibilityBatchRequest.class);
+        mpfSqsClient.changeMessageVisibilityBatch(List.of(record, record,
+                        getMockKafkaConsumerRecordWithSqsHeadersV2(encodedMessage, offset, 2, 15)),
+                        DEFAULT_PROCESSING_TIMEOUT_MIN * 2)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertResult();
+        verify(sqsClient, atLeastOnce()).changeMessageVisibilityBatch(changeMessageCaptor.capture());
+        List<ChangeMessageVisibilityBatchRequest> filteredCaptor = changeMessageCaptor.getAllValues().stream()
+                .filter(changeMessageRequest -> changeMessageRequest.queueUrl().equals(mockQueueUrl))
+                .collect(Collectors.toList());
+        ChangeMessageVisibilityBatchRequest actualChangeMessages = filteredCaptor.get(0);
+        assertEquals(1, filteredCaptor.size());
+        assertEquals(2, actualChangeMessages.entries().size());
+        // timeout = given timeout * 60
+        assertEquals(240, actualChangeMessages.entries().get(0).visibilityTimeout().intValue());
+        verify(sqsErrorCounter, times(0)).increment();
+        assertEquals(240, actualChangeMessages.entries().get(1).visibilityTimeout().intValue());
     }
 
     @Test
@@ -1053,7 +1091,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         verify(sqsClient, times(0)).createQueue(argThat((ArgumentMatcher<CreateQueueRequest>) argument ->
                 argument.queueName().contains(mockAppId)));
         Map<QueueAttributeName, String> expectedUpdates = new HashMap<>();
-        expectedUpdates.put(QueueAttributeName.VISIBILITY_TIMEOUT, "180");
+        expectedUpdates.put(QueueAttributeName.VISIBILITY_TIMEOUT, "360");
         expectedUpdates.put(QueueAttributeName.RECEIVE_MESSAGE_WAIT_TIME_SECONDS, "7");
         expectedUpdates.put(QueueAttributeName.REDRIVE_POLICY, "5");
         verifyQueueUpdate(expectedUpdates);
@@ -1078,7 +1116,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         verify(sqsClient, times(0)).createQueue(argThat((ArgumentMatcher<CreateQueueRequest>) argument ->
                 argument.queueName().contains(mockAppId)));
         Map<QueueAttributeName, String> expectedUpdates = new HashMap<>();
-        expectedUpdates.put(QueueAttributeName.VISIBILITY_TIMEOUT, "240");
+        expectedUpdates.put(QueueAttributeName.VISIBILITY_TIMEOUT, "480");
         expectedUpdates.put(QueueAttributeName.REDRIVE_POLICY, "6");
         verifyQueueUpdate(expectedUpdates);
     }
@@ -1304,6 +1342,16 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         verify(oneRetrySqsSuccessCounter, times(1)).increment(eq(0.0));
         verify(twoRetrySqsSuccessCounter, times(1)).increment(eq(0.0));
         verify(threeRetrySqsSuccessCounter, times(1)).increment(eq(0.0));
+    }
+
+    @Test
+    public void testIsMessageFromSqs() {
+        KafkaConsumerRecord<String, String> record = getConsumerRecord("topic", 1, 0L, false, false);
+        assertFalse(MPFSqsClient.isMessageFromSqs(record));
+        record.getDelegate().record().headers().add(S3_EXCEPTION_ENCOUNTERED_HEADER, Boolean.TRUE.toString().getBytes());
+        assertFalse(MPFSqsClient.isMessageFromSqs(record));
+        record.getDelegate().record().headers().add(RECEIPT_HANDLE_HEADER, "receiptHandle".getBytes());
+        assertTrue(MPFSqsClient.isMessageFromSqs(record));
     }
 
     /**

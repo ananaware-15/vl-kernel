@@ -11,6 +11,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.SqsPartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -163,12 +164,13 @@ public abstract class BaseWorkQueueManager {
 
     /**
      * Assign partitions for the WorkQueueManager to poll. Each partition must first be checked for a lock before
-     * being queued for processing
+     * being queued for processing Kafka messages. Sqs partitions do not need to acquire lock.
      *
      * @param topicPartitions Set of TopicPartitions to poll
      */
     public void assignPartitions(Set<TopicPartition> topicPartitions) {
-        if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
+        if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()
+                && !(partitionQueueManager instanceof SqsPartitionQueueManager)) {
             long timeNow = MessageUtils.getTimeNow();
             topicPartitions.forEach(partition -> lockedPartitionToAssignmentTimeMap.put(partition, timeNow));
             if (isLockedPartitionPollingPaused()) {

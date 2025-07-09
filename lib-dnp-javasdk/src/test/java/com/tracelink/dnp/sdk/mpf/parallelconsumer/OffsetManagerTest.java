@@ -146,6 +146,7 @@ public class OffsetManagerTest {
         mpfSqsClient = mock(MPFSqsClient.class);
         when(mpfSqsClient.deleteSqsMessages(anyList())).thenReturn(Completable.complete());
         offsetManager = new OffsetManager(vertx, new ParallelConsumer()
+                .withMaxMessageProcessingTimeInMins(5)
                 .withRedisCommitIntervalMessages(5)
                 .withRedisCommitIntervalMs(500)
                 .withKafkaCommitIntervalMessages(50)
@@ -153,7 +154,7 @@ public class OffsetManagerTest {
                 mpfKafkaClient, mpfSqsClient, metricRegistry, consumerGroupName, contextLogger);
         offsetManager.init();
         verify(vertx).setTimer(eq(1000L), any());
-        verify(vertx).setTimer(eq(500L), any());
+        verify(vertx, times(2)).setTimer(eq(500L), any());
 
         summary = mock(DistributionSummary.class);
         doNothing().when(summary).record(anyDouble());
@@ -269,8 +270,14 @@ public class OffsetManagerTest {
     @Test
     public void testShutDown() {
         KafkaConsumerRecord<String, String> record1 = getConsumerRecord("topic1", 0, 10);
+        KafkaConsumerRecord<String, String> sqsRecord1 = getConsumerRecord("topic1", 0, 11, true, false);
+        KafkaConsumerRecord<String, String> failedSqsRecord1 = getConsumerRecord("topic1", 0, 12, true, true);
+        KafkaConsumerRecord<String, String> failedKafkaRecord1 = getConsumerRecord("topic1", 1, 10, false, true);
 
         offsetManager.onCompletedProcessing(record1);
+        offsetManager.onCompletedProcessing(sqsRecord1);
+        offsetManager.onCompletedProcessing(failedSqsRecord1);
+        offsetManager.onCompletedProcessing(failedKafkaRecord1);
 
         Whitebox.setInternalState(offsetManager, "kafkaPollingTimerId", 1234L, OffsetManager.class);
 
@@ -282,7 +289,8 @@ public class OffsetManagerTest {
         verify(vertx).cancelTimer(anyLong());
         verify(mpfKafkaClient).commitOffsets(anyMap());
         verify(mpfKafkaClient).closeKafkaConsumer();
-        verify(mpfRedisClient).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY), eq(Map.of("topic1:0", "11")));
+        verify(mpfRedisClient).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY), eq(Map.of("topic1:0", "11", "topic1:1", "11")));
+        verify(mpfSqsClient).deleteSqsMessages(List.of(sqsRecord1));
     }
 
     @Test
@@ -290,8 +298,14 @@ public class OffsetManagerTest {
         when(mpfConfigRetriever.useRedisOffsetManagement())
                 .thenReturn(false);
         KafkaConsumerRecord<String, String> record1 = getConsumerRecord("topic1", 0, 10);
+        KafkaConsumerRecord<String, String> sqsRecord1 = getConsumerRecord("topic1", 0, 11, true, false);
+        KafkaConsumerRecord<String, String> failedSqsRecord1 = getConsumerRecord("topic1", 0, 12, true, true);
+        KafkaConsumerRecord<String, String> failedKafkaRecord1 = getConsumerRecord("topic1", 1, 10, false, true);
 
         offsetManager.onCompletedProcessing(record1);
+        offsetManager.onCompletedProcessing(sqsRecord1);
+        offsetManager.onCompletedProcessing(failedSqsRecord1);
+        offsetManager.onCompletedProcessing(failedKafkaRecord1);
 
         Whitebox.setInternalState(offsetManager, "kafkaPollingTimerId", 1234L, OffsetManager.class);
 
@@ -304,6 +318,7 @@ public class OffsetManagerTest {
         verify(mpfKafkaClient).commitOffsets(anyMap());
         verify(mpfKafkaClient).closeKafkaConsumer();
         verify(mpfRedisClient, never()).rxSetMultipleHashFields(anyString(), anyMap());
+        verify(mpfSqsClient).deleteSqsMessages(List.of(sqsRecord1));
     }
 
     @Test
@@ -346,6 +361,7 @@ public class OffsetManagerTest {
     public void testCommitFailureWakeupException() {
         when(mpfKafkaClient.commitOffsets(anyMap())).thenReturn(Completable.error(new WakeupException()));
         offsetManager = new OffsetManager(vertx, new ParallelConsumer()
+                .withMaxMessageProcessingTimeInMins(2)
                 .withRedisCommitIntervalMs(2000)
                 .withRedisCommitIntervalMessages(5)
                 .withKafkaCommitIntervalMessages(1)
@@ -399,8 +415,8 @@ public class OffsetManagerTest {
 
         // Capture the timer handler
         ArgumentCaptor<Handler<Long>> timerHandlerCaptor = ArgumentCaptor.forClass(Handler.class);
-        verify(vertx).setTimer(eq(500L), timerHandlerCaptor.capture());
-        Handler<Long> timerHandler = timerHandlerCaptor.getValue();
+        verify(vertx, times(2)).setTimer(eq(500L), timerHandlerCaptor.capture());
+        Handler<Long> timerHandler = timerHandlerCaptor.getAllValues().get(0);
 
         // Simulate timer firing twice
         timerHandler.handle(1L);
@@ -417,7 +433,47 @@ public class OffsetManagerTest {
         verify(metricRegistry).summary(any(Class.class), eq(PC_REDIS_COMMIT_SIZE), anyList());
 
         // Verify that the timer was set up again after each call
-        verify(vertx, times(3)).setTimer(eq(500L), any());
+        verify(vertx, times(4)).setTimer(eq(500L), any());
+    }
+
+    @Test
+    public void testCommitToSqsIfNeededCalledPeriodically() {
+        offsetManager = new OffsetManager(vertx, new ParallelConsumer()
+                .withMaxMessageProcessingTimeInMins(1)
+                .withRedisCommitIntervalMs(120000)
+                .withRedisCommitIntervalMessages(5)
+                .withKafkaCommitIntervalMessages(1)
+                .withKafkaCommitIntervalMs(10000),
+                mpfKafkaClient, mpfSqsClient, metricRegistry, consumerGroupName, contextLogger);
+        OffsetManager spiedOffsetManager = spy(offsetManager);
+        spiedOffsetManager.init();
+
+        // Capture the timer handler
+        ArgumentCaptor<Handler<Long>> timerHandlerCaptor = ArgumentCaptor.forClass(Handler.class);
+        verify(vertx).setTimer(eq(60000L), timerHandlerCaptor.capture());
+        Handler<Long> timerHandler = timerHandlerCaptor.getValue();
+
+        // Simulate timer firing twice
+        timerHandler.handle(1L);
+
+        TestUtils.sleep(1000);
+
+        KafkaConsumerRecord<String, String> record = getConsumerRecord("topic", 2, 10L, true, false);
+        spiedOffsetManager.onCompletedProcessing(record);
+
+        KafkaConsumerRecord<String, String> record2 = getConsumerRecord("topic", 2, 10L, true, true);
+        spiedOffsetManager.onCompletedProcessing(record2);
+
+        timerHandler.handle(2L);
+
+        TestUtils.sleep(1500);
+
+        verify(mpfRedisClient, never()).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY), eq(Map.of("topic:2", "1")));
+        verify(metricRegistry, never()).summary(any(Class.class), eq(PC_REDIS_COMMIT_SIZE), anyList());
+        verify(mpfSqsClient).deleteSqsMessages(List.of(record));
+
+        // Verify that the timer was set up again after each call
+        verify(vertx, times(3)).setTimer(eq(60000L), any());
     }
 
     @Test
@@ -425,6 +481,7 @@ public class OffsetManagerTest {
         when(mpfRedisClient.rxSetMultipleHashFields(anyString(), anyMap()))
                 .thenReturn(Completable.error(new ServiceUnavailableException()));
         offsetManager = new OffsetManager(vertx, new ParallelConsumer()
+                .withMaxMessageProcessingTimeInMins(2)
                 .withRedisCommitIntervalMs(2000)
                 .withRedisCommitIntervalMessages(1)
                 .withKafkaCommitIntervalMessages(10)
@@ -438,7 +495,7 @@ public class OffsetManagerTest {
         verify(mpfRedisClient).rxSetMultipleHashFields(anyString(), anyMap());
         verify(metricRegistry, never()).summary(any(Class.class), eq(PC_REDIS_COMMIT_SIZE), anyList());
         verify(contextLogger).error(eq("Error occurred during Redis commit."), any(Throwable.class));
-        verify(vertx, times(2)).setTimer(eq(2000L), any(Handler.class));
+        verify(vertx, times(3)).setTimer(eq(2000L), any(Handler.class));
     }
 
     @Test
@@ -486,7 +543,7 @@ public class OffsetManagerTest {
         verify(metricRegistry, never()).summary(any(Class.class), eq(PC_REDIS_COMMIT_SIZE), anyList());
         // Verify that the timers were set again
         verify(vertx).setTimer(eq(1000L), any());
-        verify(vertx).setTimer(eq(500L), any());
+        verify(vertx, times(2)).setTimer(eq(500L), any());
     }
 
     @Test
@@ -607,6 +664,24 @@ public class OffsetManagerTest {
 
         verify(vertx, atLeastOnce()).cancelTimer(123L);
         verify(mpfRedisClient, times(4)).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY), anyMap());
+    }
+
+    @Test
+    public void testIncrementSqsMessageBufferWhenBufferSizeReachesCommitInterval() {
+        OffsetManager spyOffsetManager = spy(offsetManager);
+        spyOffsetManager.init();
+        Whitebox.setInternalState(spyOffsetManager, "sqsPollingTimerId", 123L);
+        int numCommits = 4;
+        for (int i = 0; i < MPFSqsClient.MAX_SQS_BATCH_REQUEST_SIZE * numCommits; i++) {
+            spyOffsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, i, true, false));
+        }
+
+        TestUtils.sleep(500);
+
+        verify(vertx, atLeastOnce()).cancelTimer(123L);
+        ArgumentCaptor<List<KafkaConsumerRecord<String, String>>> listCaptor = ArgumentCaptor.forClass(List.class);
+        verify(mpfSqsClient, times(numCommits)).deleteSqsMessages(listCaptor.capture());
+        assertTrue(listCaptor.getAllValues().stream().allMatch(list -> list.size() == MPFSqsClient.MAX_SQS_BATCH_REQUEST_SIZE));
     }
 
     @Test

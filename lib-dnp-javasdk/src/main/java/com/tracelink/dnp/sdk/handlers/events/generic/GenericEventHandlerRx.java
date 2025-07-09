@@ -30,6 +30,10 @@ public abstract class GenericEventHandlerRx extends DnpEventHandlerRx<GenericTLO
         return dataObject;
     }
 
+    public String getObjectTypeName() {
+        return objectTypeName;
+    }
+
     public DataObjectEventType getEventType() {
         return eventType;
     }

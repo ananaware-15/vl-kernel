@@ -510,6 +510,7 @@ public class MPFBaseUtil {
                 .withProcessorPollingDelayMs(500)
                 .withWaitCycleInterval(5000)
                 .withMaxMessageProcessingTimeInMins(7)
+                .withIsBatchProcessingEnabled(false)
                 .withClassificationType("SIMPLE");
         messagePipelineConfig.setParallelConsumer(parallelConsumerConfig);
         return messagePipelineConfig;

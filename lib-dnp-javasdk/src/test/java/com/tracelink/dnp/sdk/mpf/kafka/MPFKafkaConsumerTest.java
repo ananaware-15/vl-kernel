@@ -1848,7 +1848,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
      * @return Completable error of wait cycle exception
      */
     private Completable processConsumerRecordWaitCycleAnswer(InvocationOnMock inv, int waitCycle) {
-        KafkaConsumerRecord<String, String> consumerRecord = inv.getArgument(0);
+        MessageHolder messageHolder = inv.getArgument(0);
+        KafkaConsumerRecord<String, String> consumerRecord = messageHolder.getConsumerRecord();
         consumerRecord.getDelegate().record().headers().add(WAIT_CYCLE_HEADER,
                 String.valueOf(waitCycle).getBytes());
         return Completable.error(new MPFWaitCycleException("Too large"));
@@ -2018,7 +2019,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         // Normally error shouldn't keep getting returned from controller, but it is possible if error handling fails.
         when(controller.processConsumerRecord(any(MessageHolder.class), any(), any()))
                 .thenAnswer(inv -> {
-                    KafkaConsumerRecord<String, String> record = inv.getArgument(0);
+                    MessageHolder messageHolder = inv.getArgument(0);
+                    KafkaConsumerRecord<String, String> record = messageHolder.getConsumerRecord();
                     record.getDelegate().record().headers().add(WAIT_CYCLE_HEADER,
                             String.valueOf(currentWaitCycle.incrementAndGet()).getBytes());
                     return Completable.error(new MPFWaitCycleException("Too large"));

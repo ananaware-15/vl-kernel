@@ -322,8 +322,8 @@ public class MPFErrorHandlingUtil {
         if (messageInErrorMessageStack != null
                 && !messageInErrorMessageStack.isEmpty()) {
             messageV2.getContextLogger().info("messageTypeeee: {}",
-                    messageInErrorMessageStack.get(messageInErrorMessageStack.size() - 1).getMessageType() +
-                    " " + String.valueOf(shouldFailImmediately(err, moduleContext)));
+                    messageInErrorMessageStack.get(messageInErrorMessageStack.size() - 1).getMessageType()
+                            + " " + String.valueOf(shouldFailImmediately(err, moduleContext)));
         }
         if (messageInErrorMessageStack != null
                 && !messageInErrorMessageStack.isEmpty()

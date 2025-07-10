@@ -685,7 +685,9 @@ public class MPFController {
 
             if (receiveCount < maxRetries) {
                 messageAdapter.getMessageLogger().info(
-                        "MPFSubmitTimerException found, Retrying to submit the message timer via SQS since "
+                        String.format("MPFSubmitTimerException found for message with key: %s, ",
+                                messageAdapter.getS3ObjectId())
+                                + "Retrying to submit the message timer via SQS since "
                                 + "the retries have not yet exceeded the "
                                 + String.format("maximum configured retries (Retry %d of %d)",
                                     receiveCount, maxRetries)
@@ -693,7 +695,9 @@ public class MPFController {
                 return Single.error(err);
             }
             messageAdapter.getMessageLogger().info(
-                        "MPFSubmitTimerException found and the retries have exceeded the "
+                        String.format("MPFSubmitTimerException found for message with key: %s, ",
+                                messageAdapter.getS3ObjectId())
+                                + " and the retries have exceeded the "
                                 + String.format("maximum configured number (Retry %d of %d), ",
                                     receiveCount, maxRetries
                                 )

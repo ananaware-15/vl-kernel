@@ -307,7 +307,6 @@ public class MPFErrorHandlingUtil {
                                                                   ModuleContext moduleContext,
                                                                   boolean disableTranslate, Throwable err,
                                                                   MPFS3Helper mpfS3Helper) {
-        messageV2.getContextLogger().info("handleMessageError AAAGHHHH!!!");
         messageV2.getMessage().setMessageState(MPFMessageState.ERROR);
         messageV2.setErrorMessageState();
         if (isS3ThrottlingException(err)) {
@@ -319,19 +318,12 @@ public class MPFErrorHandlingUtil {
                     + "so will be unable to retry or notify caller. Will send message to DLQ.");
             return Single.error(err);
         }
-//        if (messageInErrorMessageStack != null
-//                && !messageInErrorMessageStack.isEmpty()) {
-//            messageV2.getContextLogger().info("messageTypeeee: {}",
-//                    messageInErrorMessageStack.get(messageInErrorMessageStack.size() - 1).getMessageType()
-//                            + " " + String.valueOf(shouldFailImmediately(err, moduleContext)));
-//        }
-        messageV2.getContextLogger().info("messageTypeeee: {}",
-                messageV2.getMessage().getMessageType()
-                        + " " + String.valueOf(shouldFailImmediately(err, moduleContext)));
         if (messageV2.getMessage().getMessageType().startsWith("message-service-manager:submit-message-timer")
                 && !shouldFailImmediately(err, moduleContext)
         ) {
-            messageV2.getContextLogger().info("HEREEEEEE MPFSubmitTimerException was thrownnnn");
+            messageV2.getContextLogger().info(
+                    "Throwing an MPFSubmitTimerException since this is a retryable error "
+                            + "in the submit message timer handler flow");
             return Single.error(new MPFSubmitTimerException(err.getMessage()).initCause(err));
         }
         return Single.fromCallable(() -> {

@@ -672,7 +672,7 @@ public class MPFController {
      * @param sample            Timer Sample
      * @return Single List of MPFPayloadBase
      */
-    private Single<List<MPFPayloadBase>> updateAndReturnMessageForError(MessageAdapter messageAdapter,
+    private Single<List<MPFPayloadBase>>  updateAndReturnMessageForError(MessageAdapter messageAdapter,
                                                                     KafkaConsumerRecord<String, String> consumerRecord,
                                                                     Throwable err, Timer.Sample sample) {
         if (MPFErrorHandlingUtil.isMPFSubmitTimerException(err)) {
@@ -686,12 +686,20 @@ public class MPFController {
             if (receiveCount < maxRetries) {
                 messageAdapter.getMessageLogger().info(
                         "MPFSubmitTimerException found, Retrying to submit the message timer via SQS since "
-                        + "the retries have not yet exceeded the maximum configured retries");
+                                + "the retries have not yet exceeded the "
+                                + String.format("maximum configured retries (Retry %d of %d)",
+                                    receiveCount, maxRetries)
+                );
                 return Single.error(err);
             }
             messageAdapter.getMessageLogger().info(
-                    "MPFSubmitTimerException found and the retires have exceeded the maximum configured number, "
-                            + "so sending it to DLQ");
+                        "MPFSubmitTimerException found and "
+                                + "the retries have exceeded the "
+                                + String.format("maximum configured number (Retry %d of %d), ",
+                                    receiveCount, maxRetries
+                                )
+                                + "so sending it to DLQ"
+            );
         }
         Optional.ofNullable(errorCounters.get(messageAdapter.getMessageClass()))
                 .ifPresent(Counter::increment);

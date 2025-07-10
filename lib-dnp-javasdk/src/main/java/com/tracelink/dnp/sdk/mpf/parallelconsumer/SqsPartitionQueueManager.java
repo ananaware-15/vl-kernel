@@ -75,7 +75,6 @@ public class SqsPartitionQueueManager extends PartitionQueueManager {
         if (heartbeatDisposable == null || heartbeatDisposable.isDisposed()) {
             this.heartbeatIntervalInMins = getVisibilityTimeoutInMins() / 2;
             heartbeatDisposable = Observable.interval(heartbeatIntervalInMins, TimeUnit.MINUTES, Schedulers.io())
-                    .doOnNext(time -> logger.info("onNext {}", time))
                     .flatMapCompletable(ign -> refreshVisibilityTimeout().onErrorComplete())
                     .subscribeOn(Schedulers.io())
                     .doOnSubscribe(ign -> logger.info("Starting SQS partition queue manager heartbeat with interval"

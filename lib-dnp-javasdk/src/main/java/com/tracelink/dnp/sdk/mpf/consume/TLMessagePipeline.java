@@ -327,7 +327,7 @@ public class TLMessagePipeline {
                     parallelConsumerConfig.getDefaultNumberOfProcessors(),
                     parallelConsumerConfig, metricRegistry, pipelineManager.getVertx(),
                     getLogger().createChildLogger());
-            this.sqsWorkQueueManager = new SimpleWorkQueueManager(partitionQueueManager,
+            this.sqsWorkQueueManager = new SimpleWorkQueueManager(pipelineManager.getSqsPartitionQueueManager(),
                     parallelConsumerConfig.getDefaultNumberOfProcessors(),
                     parallelConsumerConfig, metricRegistry, pipelineManager.getVertx(),
                     getLogger().createChildLogger());

@@ -42,6 +42,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.module.ModuleStartupMonitor;
@@ -608,8 +609,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     /**
      * Mock parallel consumer components that would be created if pipeline started with parallel consumer was enabled.
-     *
-     * @return Message pipeline with parallel consumer enabled and its components mocked.
      */
     private void mockParallelConsumerComponents() {
         try {
@@ -620,8 +619,13 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
             workQueueManager = mock(SimpleWorkQueueManager.class);
             sqsWorkQueueManager = mock(SimpleWorkQueueManager.class);
             whenNew(SimpleWorkQueueManager.class)
-                    .withAnyArguments()
-                    .thenReturn(workQueueManager, sqsWorkQueueManager);
+                    .withArguments(eq(partitionQueueManager), anyInt(), any(ParallelConsumer.class),
+                            any(DefaultMetricRegistry.class), any(Vertx.class), any(ContextLogger.class))
+                    .thenReturn(workQueueManager);
+            whenNew(SimpleWorkQueueManager.class)
+                    .withArguments(eq(sqsPartitionQueueManager), anyInt(), any(ParallelConsumer.class),
+                            any(DefaultMetricRegistry.class), any(Vertx.class), any(ContextLogger.class))
+                    .thenReturn(sqsWorkQueueManager);
             offsetManager = mock(OffsetManager.class);
             when(offsetManager.shutdown()).thenReturn(Completable.complete());
             whenNew(OffsetManager.class)

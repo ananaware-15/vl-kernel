@@ -2,6 +2,7 @@
   "region": "us-east-1",
   "maxErrorRetry": 3,
   "connectionTimeout": 5000,
+  "socketTimeout": 300000,
   "baseDelay": 100,
   "throttledBaseDelay": 500,
   "maxBackoff": 20000,

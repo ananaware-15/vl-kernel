@@ -672,7 +672,7 @@ public class MPFController {
      * @param sample            Timer Sample
      * @return Single List of MPFPayloadBase
      */
-    private Single<List<MPFPayloadBase>>  updateAndReturnMessageForError(MessageAdapter messageAdapter,
+    private Single<List<MPFPayloadBase>> updateAndReturnMessageForError(MessageAdapter messageAdapter,
                                                                     KafkaConsumerRecord<String, String> consumerRecord,
                                                                     Throwable err, Timer.Sample sample) {
         if (MPFErrorHandlingUtil.isMPFSubmitTimerException(err)) {
@@ -693,8 +693,7 @@ public class MPFController {
                 return Single.error(err);
             }
             messageAdapter.getMessageLogger().info(
-                        "MPFSubmitTimerException found and "
-                                + "the retries have exceeded the "
+                        "MPFSubmitTimerException found and the retries have exceeded the "
                                 + String.format("maximum configured number (Retry %d of %d), ",
                                     receiveCount, maxRetries
                                 )

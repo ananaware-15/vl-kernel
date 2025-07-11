@@ -30,12 +30,16 @@ import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ApplicationManagerFetchAppMessageInfoResponseV6;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
+import com.tracelink.dnp.sdk.exceptions.MPFSubmitTimerException;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2;
@@ -77,6 +81,7 @@ import io.reactivex.exceptions.CompositeException;
 import io.vertx.core.json.Json;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordsImpl;
+import io.vertx.kafka.client.producer.KafkaHeader;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
@@ -85,6 +90,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.header.internals.RecordHeader;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -92,6 +98,8 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mockito;
+import org.mockito.MockitoAnnotations;
+import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -100,6 +108,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -206,7 +215,9 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     private static ContextLogger contextLogger;
 
+    @Spy
     private static MPFController spiedController;
+
     private static MPFKafkaProducer kafkaProducer;
     private static MessageAdapter adapterV2;
     private static OffsetTracker offsetTracker;
@@ -246,6 +257,11 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 DnpContextRx dnpContextRx, SingleMessage<TLJsonObject> singleMessage) {
             return null;
         }
+    }
+
+    @Before
+    public void setup() {
+        MockitoAnnotations.initMocks(this);
     }
 
     @TLMPFDeciderErrorHandler(
@@ -750,6 +766,56 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, times(2)).setErrorMessageState();
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(kafkaProducer).publishKafkaMessages(anyList(), any(), any(ContextLogger.class));
+    }
+
+    @Test
+    public void processConsumerRecordProcessMessageMPFSubmitTimerException_RetriesNotExceeded_SendToSQS() {
+        KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecordV2();
+
+        doReturn(Single.error(new MPFSubmitTimerException("submit timer exception")))
+                .when(adapterV2).processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
+
+        int currRetryCount = 3;
+        record.getDelegate().record().headers()
+                .add(new RecordHeader(RECEIVE_COUNT_HEADER, String.valueOf(currRetryCount).getBytes(StandardCharsets.UTF_8)));
+
+        int maxRetries = 6;
+        ActionFetchAppMessageInfoMessagePipelineTypeDef mockConfig = mock(ActionFetchAppMessageInfoMessagePipelineTypeDef.class);
+        when(pipeline.getConfig()).thenReturn(mockConfig);
+        when(mockConfig.getMpfSqsConfiguration()).thenReturn(new MpfSqsConfigurationTypeDefinition().withMpfSqsRetries(maxRetries));
+
+        spiedController.processConsumerRecord(record,"consumerClientId", "consumerBatchId")
+                .test()
+                .awaitCount(1)
+                .assertError(ex -> ex instanceof MPFSubmitTimerException);
+
+        // Should not go to DLQ since receiveCount is lesser than maxRetries
+        verify(adapterV2, never()).updateAndReturnMessageForError(any(), any());
+    }
+
+    @Test
+    public void processConsumerRecordProcessMessageMPFSubmitTimerException_RetriesExceeded_SendToDLQ() {
+        KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecordV2();
+
+        doReturn(Single.error(new MPFSubmitTimerException("submit timer exception")))
+                .when(adapterV2).processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
+
+        int currRetryCount = 8;
+        record.getDelegate().record().headers()
+                .add(new RecordHeader(RECEIVE_COUNT_HEADER, String.valueOf(currRetryCount).getBytes(StandardCharsets.UTF_8)));
+
+        int maxRetries = 6;
+        ActionFetchAppMessageInfoMessagePipelineTypeDef mockConfig = mock(ActionFetchAppMessageInfoMessagePipelineTypeDef.class);
+        when(pipeline.getConfig()).thenReturn(mockConfig);
+        when(mockConfig.getMpfSqsConfiguration()).thenReturn(new MpfSqsConfigurationTypeDefinition().withMpfSqsRetries(maxRetries));
+
+        spiedController.processConsumerRecord(record,"consumerClientId", "consumerBatchId")
+                .test()
+                .awaitCount(1)
+                .assertComplete();
+
+        // Should go to DLQ since receiveCount is greater than maxRetries
+        verify(adapterV2).updateAndReturnMessageForError(any(), any());
     }
 
     @Test

@@ -30,6 +30,7 @@ import io.reactivex.Single;
 import io.reactivex.exceptions.CompositeException;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
@@ -766,7 +767,7 @@ public class MPFSqsClient {
      * @return sqs retries
      */
     private int retrieveSqsRetries() {
-        return Optional.ofNullable(getMessagePipelineConfig().getMpfSqsConfiguration())
+        return getSqsConfig(getMessagePipelineConfig())
                 .map(MpfSqsConfigurationTypeDefinition::getMpfSqsRetries)
                 .orElse(MPF_SQS_RETRIES_DEFAULT);
     }
@@ -777,7 +778,7 @@ public class MPFSqsClient {
      * @return sqs delay seconds
      */
     private int calculateInitialSqsDelaySeconds() {
-        return Optional.ofNullable(getMessagePipelineConfig().getMpfSqsConfiguration())
+        return getSqsConfig(getMessagePipelineConfig())
                 .map(MpfSqsConfigurationTypeDefinition::getMpfSqsInitialDelayInSeconds)
                 .orElse(MPF_SQS_INITIAL_DELAY_SECONDS_DEFAULT);
     }
@@ -800,8 +801,17 @@ public class MPFSqsClient {
      * @return String of visibility timeout in seconds.
      */
     private String calculateVisibilityTimeout(ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig) {
+        int processingTimeoutMin;
+        if (BooleanUtils.isTrue(messagePipelineConfig.getIsParallelConsumerEnabled())
+                && Objects.nonNull(messagePipelineConfig.getParallelConsumer())) {
+            // Allow extra time for PC as may need to wait in partition queue before processing
+            processingTimeoutMin = messagePipelineConfig.getParallelConsumer().getMaxMessageProcessingTimeInMins() * 2;
+        } else {
+            processingTimeoutMin = messagePipelineConfig.getMaxMessageProcessingTimeInMins();
+        }
+
         return String.valueOf(Math.min(VISIBILITY_TIMEOUT_SEC_MAX,
-                TimeUnit.MINUTES.toSeconds(messagePipelineConfig.getMaxMessageProcessingTimeInMins() * 2)));
+                TimeUnit.MINUTES.toSeconds(processingTimeoutMin)));
     }
 
     /**
@@ -812,8 +822,16 @@ public class MPFSqsClient {
      */
     private String calculateReceiveMessageWaitTimeSeconds(
             ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig) {
+        int consumerPollIntervalMs;
+        if (BooleanUtils.isTrue(messagePipelineConfig.getIsParallelConsumerEnabled())
+                && Objects.nonNull(messagePipelineConfig.getParallelConsumer())) {
+            consumerPollIntervalMs = messagePipelineConfig.getParallelConsumer().getConsumerPollIntervalMs();
+        } else {
+            consumerPollIntervalMs = messagePipelineConfig.getConsumerPollIntervalMs();
+        }
+
         return String.valueOf(Math.min(RECEIVE_MESSAGE_WAIT_TIME_SECONDS_MAX,
-                TimeUnit.MILLISECONDS.toSeconds(messagePipelineConfig.getConsumerPollIntervalMs())));
+                TimeUnit.MILLISECONDS.toSeconds(consumerPollIntervalMs)));
     }
 
     /**
@@ -824,9 +842,24 @@ public class MPFSqsClient {
      * @return Maximum receive count based on mpfSqsRetries.
      */
     private Integer getMaxReceiveCount(ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig) {
-        return Optional.ofNullable(messagePipelineConfig.getMpfSqsConfiguration())
+        return getSqsConfig(messagePipelineConfig)
                 .map(MpfSqsConfigurationTypeDefinition::getMpfSqsRetries)
                 .orElse(MPF_SQS_RETRIES_DEFAULT);
+    }
+
+    /**
+     * Get the appropriate SQS configuration depending on whether parallel consumer is enabled.
+     *
+     * @param messagePipelineConfig Message pipeline config
+     * @return Optional of the SQS configuration to use from the pipeline config.
+     */
+    private static Optional<MpfSqsConfigurationTypeDefinition> getSqsConfig(
+            ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig) {
+        if (BooleanUtils.isTrue(messagePipelineConfig.getIsParallelConsumerEnabled())
+                && Objects.nonNull(messagePipelineConfig.getParallelConsumer())) {
+            return Optional.ofNullable(messagePipelineConfig.getParallelConsumer().getMpfSqsConfiguration());
+        }
+        return Optional.ofNullable(messagePipelineConfig.getMpfSqsConfiguration());
     }
 
     /**

@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.sqs;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -159,7 +160,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
 
     private static final int DEFAULT_PROCESSING_TIMEOUT_MIN = 2;
     private static final String DEFAULT_VISIBILITY_TIMEOUT_SECS =
-            String.valueOf(TimeUnit.MINUTES.toSeconds(DEFAULT_PROCESSING_TIMEOUT_MIN * 2));
+            String.valueOf(TimeUnit.MINUTES.toSeconds(DEFAULT_PROCESSING_TIMEOUT_MIN));
     private static final int DEFAULT_CONSUMER_POLL_INTERVAL_MS = 5000;
     private static final String DEFAULT_RECEIVE_MESSAGE_WAIT_TIME_SECS =
             String.valueOf(TimeUnit.MILLISECONDS.toSeconds(DEFAULT_CONSUMER_POLL_INTERVAL_MS));
@@ -266,6 +267,40 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         mockMessagePipelineConfig(messagePipelineConfig
                 .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
                         .withMpfSqsInitialDelayInSeconds(initialDelay)));
+        mpfSqsClient.defineSqsQueues(List.of(messagePipelineConfig))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        long offset = 5;
+        String encodedMessage = Json.encode(createMockDeciderMessage(logger)).get();
+        ArgumentCaptor<SendMessageBatchRequest> sendMessageCaptor = ArgumentCaptor.forClass(SendMessageBatchRequest.class);
+        mpfSqsClient.sendMessageBatchToSqs(List.of(MPFControllerTest.getMockKafkaConsumerRecordV2(encodedMessage, offset)), false)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertResult();
+        verify(sqsClient, atLeastOnce()).sendMessageBatch(sendMessageCaptor.capture());
+        List<SendMessageBatchRequest> filteredCaptor = sendMessageCaptor.getAllValues().stream()
+                .filter(sendMessageRequest -> sendMessageRequest.queueUrl().equals(mockQueueUrl))
+                .collect(Collectors.toList());
+        SendMessageBatchRequestEntry actualSendMessage = filteredCaptor.get(0).entries().get(0);
+        assertEquals(1, filteredCaptor.size());
+        assertEquals(1, filteredCaptor.get(0).entries().size());
+        assertEquals(initialDelay, actualSendMessage.delaySeconds().intValue());
+        MPFSqsMessage sqsMessage = Json.decodeValue(actualSendMessage.messageBody(), MPFSqsMessage.class).get();
+        assertEquals(TOPIC, sqsMessage.getTopic());
+        assertEquals(offset, sqsMessage.getOffset());
+        assertEquals(encodedMessage, sqsMessage.getValue());
+    }
+
+    @Test
+    public void testSendMessageToSqsQueuePcEnabled() {
+        when(sqsClient.sendMessageBatch(any(SendMessageBatchRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(SendMessageBatchResponse.builder().build()));
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getDefaultMessagePipelineConfigPcEnabled();
+        int initialDelay = 37;
+        messagePipelineConfig.getParallelConsumer().getMpfSqsConfiguration().setMpfSqsInitialDelayInSeconds(initialDelay);
+        mockMessagePipelineConfig(messagePipelineConfig);
         mpfSqsClient.defineSqsQueues(List.of(messagePipelineConfig))
                 .test()
                 .awaitCount(1)
@@ -982,6 +1017,30 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testDefineQueuesMaxValuesPcEnabled() {
+        when(sqsClient.listQueues(any(ListQueuesRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(ListQueuesResponse.builder().build()));
+
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline =
+                new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                        .withIsParallelConsumerEnabled(true)
+                        .withParallelConsumer(new ParallelConsumer()
+                                .withMaxMessageProcessingTimeInMins(800)
+                                .withConsumerPollIntervalMs(30000)
+                                .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
+                                        .withMpfSqsRetries(15)));
+        mpfSqsClient.defineSqsQueues(List.of(messagePipeline))
+                .test()
+                .assertNoErrors()
+                .assertResult();
+        verifyDlqCreation();
+        verifyQueueCreation(String.valueOf(MPFSqsClient.VISIBILITY_TIMEOUT_SEC_MAX),
+                String.valueOf(MPFSqsClient.RECEIVE_MESSAGE_WAIT_TIME_SECONDS_MAX), 15);
+        verify(sqsClient, times(0)).setQueueAttributes(argThat((ArgumentMatcher<SetQueueAttributesRequest>) arg ->
+                arg.queueUrl().contains(mockAppId)));
+    }
+
+    @Test
     public void testDefineQueuesExistingDlq() {
         when(sqsClient.listQueues(any(ListQueuesRequest.class)))
                 .thenReturn(CompletableFuture.completedFuture(ListQueuesResponse.builder().queueUrls(mockDlqUrl).build()));
@@ -1091,7 +1150,34 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         verify(sqsClient, times(0)).createQueue(argThat((ArgumentMatcher<CreateQueueRequest>) argument ->
                 argument.queueName().contains(mockAppId)));
         Map<QueueAttributeName, String> expectedUpdates = new HashMap<>();
-        expectedUpdates.put(QueueAttributeName.VISIBILITY_TIMEOUT, "360");
+        expectedUpdates.put(QueueAttributeName.VISIBILITY_TIMEOUT, "180");
+        expectedUpdates.put(QueueAttributeName.RECEIVE_MESSAGE_WAIT_TIME_SECONDS, "7");
+        expectedUpdates.put(QueueAttributeName.REDRIVE_POLICY, "5");
+        verifyQueueUpdate(expectedUpdates);
+    }
+
+    @Test
+    public void testUpdateAllQueueAttributesEnablePc() {
+        when(sqsClient.listQueues(any(ListQueuesRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(ListQueuesResponse.builder()
+                        .queueUrls(mockQueueUrl, mockDlqUrl).build()));
+
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline =
+                new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                        .withIsParallelConsumerEnabled(true)
+                        .withParallelConsumer(new ParallelConsumer()
+                                .withMaxMessageProcessingTimeInMins(2)
+                                .withConsumerPollIntervalMs(7000)
+                                .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
+                                        .withMpfSqsRetries(5)));
+        mpfSqsClient.defineSqsQueues(List.of(messagePipeline))
+                .test()
+                .assertNoErrors()
+                .assertResult();
+        verify(sqsClient, times(0)).createQueue(argThat((ArgumentMatcher<CreateQueueRequest>) argument ->
+                argument.queueName().contains(mockAppId)));
+        Map<QueueAttributeName, String> expectedUpdates = new HashMap<>();
+        expectedUpdates.put(QueueAttributeName.VISIBILITY_TIMEOUT, "240");
         expectedUpdates.put(QueueAttributeName.RECEIVE_MESSAGE_WAIT_TIME_SECONDS, "7");
         expectedUpdates.put(QueueAttributeName.REDRIVE_POLICY, "5");
         verifyQueueUpdate(expectedUpdates);
@@ -1116,7 +1202,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         verify(sqsClient, times(0)).createQueue(argThat((ArgumentMatcher<CreateQueueRequest>) argument ->
                 argument.queueName().contains(mockAppId)));
         Map<QueueAttributeName, String> expectedUpdates = new HashMap<>();
-        expectedUpdates.put(QueueAttributeName.VISIBILITY_TIMEOUT, "480");
+        expectedUpdates.put(QueueAttributeName.VISIBILITY_TIMEOUT, "240");
         expectedUpdates.put(QueueAttributeName.REDRIVE_POLICY, "6");
         verifyQueueUpdate(expectedUpdates);
     }
@@ -1530,6 +1616,21 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
                 .withMaxMessageProcessingTimeInMins(DEFAULT_PROCESSING_TIMEOUT_MIN)
                 .withConsumerPollIntervalMs(DEFAULT_CONSUMER_POLL_INTERVAL_MS)
                 .withConsumerMaxPollRecords(5);
+    }
+
+    /**
+     * Return a mock default message pipeline config with PC enabled
+     *
+     * @return mock message pipeline config with default values and PC enabled.
+     */
+    private ActionFetchAppMessageInfoMessagePipelineTypeDef getDefaultMessagePipelineConfigPcEnabled() {
+        return new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                .withIsParallelConsumerEnabled(true)
+                .withParallelConsumer(new ParallelConsumer()
+                        .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition())
+                        .withMaxMessageProcessingTimeInMins(DEFAULT_PROCESSING_TIMEOUT_MIN)
+                        .withConsumerPollIntervalMs(DEFAULT_CONSUMER_POLL_INTERVAL_MS)
+                        .withConsumerMaxPollRecords(5));
     }
 
     /**

@@ -33,6 +33,9 @@ public class AwsConfigSchema {
     private Integer connectionTimeout = null;
 
     @JsonProperty
+    private Integer socketTimeout = null;
+
+    @JsonProperty
     private Integer baseDelay = null;
 
     @JsonProperty
@@ -98,6 +101,14 @@ public class AwsConfigSchema {
 
     public void setConnectionTimeout(Integer connectionTimeout) {
         this.connectionTimeout = connectionTimeout;
+    }
+
+    public Integer getSocketTimeout() {
+        return socketTimeout;
+    }
+
+    public void setSocketTimeout(Integer socketTimeout) {
+        this.socketTimeout = socketTimeout;
     }
 
     public Integer getBaseDelay() {

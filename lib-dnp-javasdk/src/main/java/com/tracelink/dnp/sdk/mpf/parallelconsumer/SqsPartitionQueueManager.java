@@ -85,8 +85,9 @@ public class SqsPartitionQueueManager extends PartitionQueueManager {
         }
     }
 
-    // todo: can anything be done about messages left in the queue when pipeline manager shuts down?
-    //       should visibility timeout be reset so that some other pod can pick it up? can count be reset?
+    /**
+     * Stop the partition queue manager when the pod shuts down.
+     */
     public void stop() {
         logger.info("Stopping SQS partition queue manager");
         Optional.ofNullable(heartbeatDisposable).ifPresent(Disposable::dispose);

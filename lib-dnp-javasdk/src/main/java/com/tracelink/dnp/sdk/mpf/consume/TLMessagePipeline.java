@@ -318,7 +318,6 @@ public class TLMessagePipeline {
 
     private void constructWorkQueueManager(ParallelConsumer parallelConsumerConfig,
                                            DefaultMetricRegistry metricRegistry) {
-        // todo check if there is conflict of metrics for work queues and partition queues.
         if (parallelConsumerConfig.getClassificationType().equals(SIZE_BASED_CLASSIFICATION)) {
             this.workQueueManager = createSizeBasedWorkQueueManager(parallelConsumerConfig, metricRegistry);
             this.sqsWorkQueueManager = createSizeBasedWorkQueueManager(parallelConsumerConfig, metricRegistry);
@@ -489,8 +488,7 @@ public class TLMessagePipeline {
         int maxPollSqsRecords;
         if (BooleanUtils.isTrue(config.getIsParallelConsumerEnabled())
                 && Objects.nonNull(config.getParallelConsumer())) {
-            // Ensure max queue size won't be exceeded as could result in duplicate processing.
-            // TODO should this be a function of resume percentage instead of just /2?
+            // Try to ensure max queue size won't be exceeded as could result in duplicate processing.
             maxPollSqsRecords = Math.max(1, pipelineManager.getSqsPartitionQueueManager().getMaxQueueSize() / 2);
         } else {
             maxPollSqsRecords = consumerConfig.isBatchProcessingEnabled()

@@ -55,9 +55,10 @@ public class AwsClientConfigRegistry {
                 .map(ModuleContext::getAws)
                 .filter(StringUtils::isNotEmpty)
                 .recoverWith(throwable -> getDefaultAwsConfig())
-                .onSuccess(config -> contextLogger.trace("AWS Client Configuration: " + config))
+                .onSuccess(config -> contextLogger.info("AWS Client Configuration: " + config))
                 .onFailure(throwable -> contextLogger.error("Failed to load AWS Client Configuration"))
                 .flatMap(config -> Yaml.decodeValue(config, AwsConfigSchema.class))
+                .onSuccess(resp -> contextLogger.info("Decoded Value: " + resp))
                 .onFailure(throwable -> contextLogger.error("Failed to decode AWS Client Configuration"));
     }
 

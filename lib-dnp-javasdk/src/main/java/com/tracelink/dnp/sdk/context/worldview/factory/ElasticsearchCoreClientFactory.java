@@ -60,10 +60,6 @@ public interface ElasticsearchCoreClientFactory extends CoreClientFactory {
 
             return clientClass.cast(RestHighLevelClient.create(vertx,
                     RestClient.builder(HttpHost.create(esEndpoint))
-                            .setRequestConfigCallback(requestConfigCallbackBuilder ->
-                                    requestConfigCallbackBuilder
-                                            .setSocketTimeout(300000)
-                            )
                             .setHttpClientConfigCallback(httpAsyncClientBuilder ->
                                     httpAsyncClientBuilder
                                             .addInterceptorLast(interceptor)
@@ -77,10 +73,6 @@ public interface ElasticsearchCoreClientFactory extends CoreClientFactory {
             org.elasticsearch.client.RestHighLevelClient restHighLevelClient =
                     new org.elasticsearch.client.RestHighLevelClient(
                             RestClient.builder(HttpHost.create(esEndpoint))
-                                    .setRequestConfigCallback(requestConfigCallbackBuilder ->
-                                            requestConfigCallbackBuilder
-                                                    .setSocketTimeout(300000)
-                                    )
                                     .setHttpClientConfigCallback(httpAsyncClientBuilder ->
                                             httpAsyncClientBuilder
                                                     .addInterceptorLast(interceptor)

@@ -112,6 +112,7 @@ public class AwsClientConfiguration {
         private ElasticsearchConfiguration elasticsearchConfiguration = null;
         private Integer maxErrorRetry = null;
         private Integer connectionTimeout = null;
+        private Integer socketTimeout = null;
         private RetryCondition customRetryCondition = null;
         private BackoffStrategy customBackoffStrategy = null;
         private Integer baseDelay = null;
@@ -161,6 +162,7 @@ public class AwsClientConfiguration {
             this.elasticsearchConfiguration = config.getElasticsearchConfiguration();
             this.maxErrorRetry = config.getMaxErrorRetry();
             this.connectionTimeout = config.getConnectionTimeout();
+            this.socketTimeout = config.getSocketTimeout();
             this.baseDelay = config.getBaseDelay();
             this.throttledBaseDelay = config.getThrottledBaseDelay();
             this.maxBackoff = config.getMaxBackoff();

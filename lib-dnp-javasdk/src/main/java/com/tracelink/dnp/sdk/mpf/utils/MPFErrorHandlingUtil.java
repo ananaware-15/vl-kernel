@@ -36,11 +36,13 @@ import com.tracelink.dnp.pojos.mpfdlqmanager.indexdlqmessagetypedefv1.MpfDlqMana
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
+import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeMainHandlerV1;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
@@ -87,6 +89,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOrigina
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.unwrapMessageIfOutbound;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
+import static org.apache.commons.lang3.StringUtils.compare;
 import static org.apache.commons.lang3.StringUtils.split;
 
 public class MPFErrorHandlingUtil {
@@ -318,7 +321,7 @@ public class MPFErrorHandlingUtil {
             return messageV2.getMessage().withStack(messageInErrorMessageStack);
         }).flatMap(messageInError -> unwrapMessageIfOutbound(messageInError, mpfS3Helper, messageV2.getContextLogger()))
         .flatMap(messageInError -> updateWorkflowStatusIfNeeded(messageInError, mpfS3Helper,
-                moduleContext, err, messageV2.getContextLogger())
+                moduleContext, err, messageV2.getContextLogger(), messageV2.getContext())
                 .toSingleDefault(messageInError))
         .flatMap(messageInError ->
                 getErrorResponseMessage(messageV2, moduleContext, disableTranslate, err, mpfS3Helper, messageInError))
@@ -393,11 +396,12 @@ public class MPFErrorHandlingUtil {
      */
     private static Completable updateWorkflowStatusIfNeeded(Message messageInError, MPFS3Helper mpfS3Helper,
                                                                 ModuleContext moduleContext, Throwable error,
-                                                                ContextLogger logger) {
+                                                                ContextLogger logger, TLContext context) {
         return Single.fromCallable(() -> StringUtils.isNotBlank(messageInError.getTransactionObjectId()))
                 .flatMapCompletable(isTransactionWorkflow -> {
                     if (isTransactionWorkflow) {
-                        return getAndUpdateWorkflowStatus(messageInError, mpfS3Helper, moduleContext, error, logger);
+                        return getAndUpdateWorkflowStatus(
+                                messageInError, mpfS3Helper, moduleContext, error, logger, context);
                     } else {
                         return Completable.complete();
                     }
@@ -416,10 +420,10 @@ public class MPFErrorHandlingUtil {
      */
     private static Completable getAndUpdateWorkflowStatus(Message messageInError, MPFS3Helper mpfS3Helper,
                                                               ModuleContext moduleContext, Throwable error,
-                                                              ContextLogger logger) {
+                                                              ContextLogger logger, TLContext context) {
         return mpfS3Helper.getTransactionWorkflowObject(messageInError, moduleContext.getApplicationName())
                 .flatMapCompletable(workflowObject -> updateWorkflowStatus(messageInError, mpfS3Helper, moduleContext,
-                        error, workflowObject, logger)
+                        error, workflowObject, logger, context)
                 ).onErrorComplete(err -> {
                     logger.error("Error updating transactionWorkflow object with "
                             + "transactionWorkflowId: " + messageInError.getTransactionObjectId(), err);
@@ -440,7 +444,8 @@ public class MPFErrorHandlingUtil {
      */
     private static Completable updateWorkflowStatus(Message messageInError, MPFS3Helper mpfS3Helper,
                                                     ModuleContext moduleContext, Throwable error,
-                                                    JsonObject workflowObject, ContextLogger logger) {
+                                                    JsonObject workflowObject, ContextLogger logger,
+                                                    TLContext context) {
         JsonObject transactionDetails = workflowObject.at(TRANSACTION_DETAILS, JsonObject.class);
         String schemaId = workflowObject.getString(JsonAttributes.SCHEMA_ID);
         String schemaVersion = "v" + workflowObject.getInteger(JsonAttributes.SCHEMA_VERSION) + ".json";
@@ -467,9 +472,23 @@ public class MPFErrorHandlingUtil {
                         logger.debug("Error message info for transaction population skipped");
                         return Completable.complete();
                     }
+
                     transactionDetails.put(PROCESS_STATUS, status);
                     return mpfS3Helper.saveTransactionWorkflowObject(
-                            messageInError, moduleContext.getApplicationName(), workflowObject);
+                            messageInError, moduleContext.getApplicationName(), workflowObject)
+                            .andThen(Completable.defer(() -> {
+                                if (status.equals(TransactionProcessStatus.ERROR)
+                                        && context instanceof DnpContextRxImpl) {
+                                    TransactionWorkflowRuntimeMainHandlerV1 mainHandler =
+                                            new TransactionWorkflowRuntimeMainHandlerV1()
+                                                    .withRedisClient(((DnpContextRxImpl) context).getRedisClient());
+                                    return mainHandler.errorStatusInvokeFactMessage(
+                                            (DnpContextRxImpl) context, workflowObject)
+                                            .onErrorComplete();
+                                } else {
+                                    return Completable.complete();
+                                }
+                            }));
                 });
     }
 

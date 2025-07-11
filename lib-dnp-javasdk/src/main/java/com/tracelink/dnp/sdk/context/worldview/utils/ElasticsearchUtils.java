@@ -406,6 +406,8 @@ public class ElasticsearchUtils {
             PutMappingRequest request = new PutMappingRequest(BaseElasticsearchClient
                     .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
             request.source(mapping, XContentType.JSON);
+            request.setTimeout(TimeValue.timeValueSeconds(180));
+            request.setMasterTimeout(TimeValue.timeValueSeconds(60));
             var response = restHighLevelClient.indices().putMapping(request, RequestOptions.DEFAULT);
 
             GetMappingsRequest getMappingsRequest = new GetMappingsRequest()

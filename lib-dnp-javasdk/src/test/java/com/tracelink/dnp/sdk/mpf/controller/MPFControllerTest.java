@@ -794,7 +794,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void processConsumerRecordProcessMessageMPFSubmitTimerException_RetriesNotExceeded_SendToDLQ() {
+    public void processConsumerRecordProcessMessageMPFSubmitTimerException_RetriesExceeded_SendToDLQ() {
         KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecordV2();
 
         doReturn(Single.error(new MPFSubmitTimerException("submit timer exception")))

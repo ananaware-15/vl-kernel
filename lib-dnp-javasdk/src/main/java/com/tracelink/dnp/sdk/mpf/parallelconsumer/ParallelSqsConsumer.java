@@ -80,7 +80,7 @@ public class ParallelSqsConsumer {
     public void start(TLMessagePipeline messagePipeline) {
         this.messagePipeline = messagePipeline;
         if (pollingDisposable == null || pollingDisposable.isDisposed()) {
-            consecutiveEmptyPollResponses.set(messagePipeline.getSqsConfig().getMpfSqsRetries());
+            consecutiveEmptyPollResponses.set(messagePipeline.getSqsConfig().getMpfSqsResumeAfterEmptyPolls());
             this.pollIntervalMs = messagePipeline.getSqsConfig().getMpfSqsPollIntervalInMs();
             pollingDisposable = poll().subscribeOn(Schedulers.io())
                     .doOnSubscribe(ign -> logger.info("Started SQS polling"))
@@ -151,7 +151,9 @@ public class ParallelSqsConsumer {
             if (pollSize == 0) {
                 return resumeKafkaPollingIfNeeded();
             } else {
-                consecutiveEmptyPollResponses.set(0);
+                if (pollSize > 0) {
+                    consecutiveEmptyPollResponses.set(0);
+                }
                 if (pollSize >= messagePipeline.getMaxNumberSqsMessages()) {
                     return pollSqsAndResume();
                 }

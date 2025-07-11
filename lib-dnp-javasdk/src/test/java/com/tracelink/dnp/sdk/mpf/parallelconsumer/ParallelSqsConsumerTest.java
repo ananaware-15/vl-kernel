@@ -145,20 +145,22 @@ public class ParallelSqsConsumerTest {
 
     @Test
     public void testStartPoll() {
+        when(pipeline.canConsumeMessagesFromSqs())
+                .thenReturn(false, true);
         parallelSqsConsumer.start(pipeline);
         verify(mpfSqsClient, never()).receiveMessagesInMpfSqsQueue(anyInt());
         verify(pipelineManager, never()).resumePipelinesAfterSqsBackoff();
 
         testScheduler.advanceTimeBy(1, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient).receiveMessagesInMpfSqsQueue(10);
-        verify(pipelineManager).resumePipelinesAfterSqsBackoff();
+        verify(mpfSqsClient, never()).receiveMessagesInMpfSqsQueue(10);
+        verify(pipelineManager, never()).resumePipelinesAfterSqsBackoff();
 
         testScheduler.advanceTimeBy(pollIntervalMs, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(2)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(1)).receiveMessagesInMpfSqsQueue(10);
         verify(pipelineManager).resumePipelinesAfterSqsBackoff();
 
         testScheduler.advanceTimeBy(pollIntervalMs * 10, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(12)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(11)).receiveMessagesInMpfSqsQueue(10);
         verify(pipelineManager).resumePipelinesAfterSqsBackoff();
     }
 

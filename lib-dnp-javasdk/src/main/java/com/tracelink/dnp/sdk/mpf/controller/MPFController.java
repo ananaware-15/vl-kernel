@@ -680,10 +680,10 @@ public class MPFController {
                     .lastHeader(RECEIVE_COUNT_HEADER).value()));
 
             MpfSqsConfigurationTypeDefinition mpfSqsConfiguration;
-            if (pipeline.getConfig().getIsParallelConsumerEnabled() && pipeline.getConfig().getParallelConsumer() != null) {
+            if (pipeline.getConfig().getIsParallelConsumerEnabled()
+                    && pipeline.getConfig().getParallelConsumer() != null) {
                 mpfSqsConfiguration = pipeline.getConfig().getParallelConsumer().getMpfSqsConfiguration();
-            }
-            else {
+            } else {
                 mpfSqsConfiguration = pipeline.getConfig().getMpfSqsConfiguration();
             }
 

@@ -819,6 +819,34 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void processConsumerRecordProcessMessageMPFSubmitTimerException_PCEnabled_RetriesNotExceeded_SendToSQS() {
+        KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecordV2();
+
+        doReturn(Single.error(new MPFSubmitTimerException("submit timer exception")))
+                .when(adapterV2).processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
+
+        int currRetryCount = 4;
+        record.getDelegate().record().headers()
+                .add(new RecordHeader(RECEIVE_COUNT_HEADER, String.valueOf(currRetryCount).getBytes(StandardCharsets.UTF_8)));
+
+        int maxRetries = 3;
+        int maxRetriesPCConfig = 6;
+        ActionFetchAppMessageInfoMessagePipelineTypeDef mockConfig = mock(ActionFetchAppMessageInfoMessagePipelineTypeDef.class);
+        when(pipeline.getConfig()).thenReturn(mockConfig);
+        when(mockConfig.getMpfSqsConfiguration()).thenReturn(new MpfSqsConfigurationTypeDefinition().withMpfSqsRetries(maxRetries));
+        when(mockConfig.getIsParallelConsumerEnabled()).thenReturn(true);
+        when(mockConfig.getParallelConsumer().getMpfSqsConfiguration()).thenReturn(new MpfSqsConfigurationTypeDefinition().withMpfSqsRetries(maxRetriesPCConfig));
+
+        spiedController.processConsumerRecord(record,"consumerClientId", "consumerBatchId")
+                .test()
+                .awaitCount(1)
+                .assertError(ex -> ex instanceof MPFSubmitTimerException);
+
+        // Should not go to DLQ since receiveCount is lesser than maxRetries for the PC Config since we simulate PC enabled
+        verify(adapterV2, never()).updateAndReturnMessageForError(any(), any());
+    }
+
+    @Test
     public void processConsumerRecordProcessMessageS3ThrottlingException() {
         doReturn(Single.error(getMockS3ThrottlingException()))
                 .when(adapterV2).processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));

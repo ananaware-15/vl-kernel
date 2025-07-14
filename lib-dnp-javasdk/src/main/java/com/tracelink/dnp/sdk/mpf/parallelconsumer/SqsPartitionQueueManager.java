@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -37,6 +38,7 @@ public class SqsPartitionQueueManager extends PartitionQueueManager {
     private int heartbeatIntervalInMins;
     private int partitionQueueSize;
     private final TLMessagePipelineManager tlMessagePipelineManager;
+    private final AtomicBoolean isPipelineActive = new AtomicBoolean(false);
     private static final int VISIBILITY_TIMEOUT_MIN_MAX = 720;
 
     /**
@@ -64,6 +66,7 @@ public class SqsPartitionQueueManager extends PartitionQueueManager {
         super.init(maxSize, messagePipelineConfig.getParallelConsumer().getPartitionQueueResumePercentage(),
                 messagePipelineConfig.getMessagePipelineName(), Set.copyOf(messagePipelineConfig.getTopicsToPoll()));
         startHeartbeat();
+        isPipelineActive.set(true);
     }
 
 
@@ -75,7 +78,18 @@ public class SqsPartitionQueueManager extends PartitionQueueManager {
         if (heartbeatDisposable == null || heartbeatDisposable.isDisposed()) {
             this.heartbeatIntervalInMins = getVisibilityTimeoutInMins() / 2;
             heartbeatDisposable = Observable.interval(heartbeatIntervalInMins, TimeUnit.MINUTES, Schedulers.io())
-                    .flatMapCompletable(ign -> refreshVisibilityTimeout().onErrorComplete())
+                    .flatMapCompletable(ign -> {
+                        if (isPipelineActive.get()) {
+                            return refreshVisibilityTimeout().onErrorComplete();
+                        } else if (!partitionToQueue.isEmpty()) {
+                            return Completable.fromAction(() -> {
+                                logger.info("Pipeline with parallel consumer enabled is no longer active, clearing"
+                                        + " SQS partition queues");
+                                super.clearQueues();
+                            });
+                        }
+                        return Completable.complete();
+                    })
                     .subscribeOn(Schedulers.io())
                     .doOnSubscribe(ign -> logger.info("Starting SQS partition queue manager heartbeat with interval"
                             + " {} minutes", heartbeatIntervalInMins))
@@ -91,6 +105,14 @@ public class SqsPartitionQueueManager extends PartitionQueueManager {
     public void stop() {
         logger.info("Stopping SQS partition queue manager");
         Optional.ofNullable(heartbeatDisposable).ifPresent(Disposable::dispose);
+    }
+
+    /**
+     * Stop the partition queue manager when the pod shuts down.
+     */
+    public void onPipelineShutdown() {
+        logger.info("Temporarily stopping SQS partition queue manager heartbeat");
+        isPipelineActive.set(false);
     }
 
     /**
@@ -111,6 +133,11 @@ public class SqsPartitionQueueManager extends PartitionQueueManager {
         maxSize = calculateMaxQueueSize(maxMessageProcessingTimeInMins, partitionQueueSize);
     }
 
+    /**
+     * Get the visibility timeout in minutes for messages waiting in this partition queue.
+     *
+     * @return Visibility timeout for messages in this pipeline.
+     */
     private int getVisibilityTimeoutInMins() {
         return Math.min(VISIBILITY_TIMEOUT_MIN_MAX, maxMessageProcessingTimeInMins * 2);
     }

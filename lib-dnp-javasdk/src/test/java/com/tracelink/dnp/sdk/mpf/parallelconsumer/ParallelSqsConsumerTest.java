@@ -318,6 +318,41 @@ public class ParallelSqsConsumerTest {
     }
 
     @Test
+    public void testPollNotifiesNewPipelineOfSeenPartitions() {
+        when(mpfSqsClient.receiveMessagesInMpfSqsQueue(anyInt()))
+                .thenReturn(Single.just(getReceiveMessageResponse(getConsumerRecords(5, 1))))
+                .thenReturn(Single.just(getReceiveMessageResponse(getConsumerRecords(5, 1))))
+                .thenReturn(Single.just(getReceiveMessageResponse(List.of())));
+
+        parallelSqsConsumer.start(pipeline);
+        testScheduler.advanceTimeBy(1, TimeUnit.MILLISECONDS);
+        verify(mpfSqsClient, times(1)).receiveMessagesInMpfSqsQueue(10);
+        verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
+        verify(sqsPartitionQueueManager, times(5)).addRecord(any());
+        verify(pipeline).onPartitionsSeenInSqs(TP0);
+
+        parallelSqsConsumer.stop();
+        parallelSqsConsumer.start(pipeline);
+
+        testScheduler.advanceTimeBy(1, TimeUnit.MILLISECONDS);
+        verify(mpfSqsClient, times(2)).receiveMessagesInMpfSqsQueue(10);
+        verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
+        verify(sqsPartitionQueueManager, times(10)).addRecord(any());
+        verify(pipeline, times(2)).onPartitionsSeenInSqs(TP0);
+
+        testScheduler.advanceTimeBy(pollIntervalMs, TimeUnit.MILLISECONDS);
+        verify(mpfSqsClient, times(3)).receiveMessagesInMpfSqsQueue(10);
+        verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
+        verify(sqsPartitionQueueManager, times(10)).addRecord(any());
+
+        testScheduler.advanceTimeBy(pollIntervalMs * (resumeAfterEmptyPolls - 1), TimeUnit.MILLISECONDS);
+        verify(mpfSqsClient, times(resumeAfterEmptyPolls + 2)).receiveMessagesInMpfSqsQueue(10);
+        verify(pipelineManager, times(1)).resumePipelinesAfterSqsBackoff();
+        verify(sqsPartitionQueueManager, times(10)).addRecord(any());
+        verify(pipeline, times(2)).onPartitionsSeenInSqs(TP0);
+    }
+
+    @Test
     public void testPollResumePipelineAfterEmptyPolls() {
         when(mpfSqsClient.receiveMessagesInMpfSqsQueue(anyInt()))
                 .thenReturn(Single.just(getReceiveMessageResponse(getConsumerRecords(4, 1))))

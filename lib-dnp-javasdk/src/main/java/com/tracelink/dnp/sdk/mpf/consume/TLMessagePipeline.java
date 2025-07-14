@@ -27,9 +27,11 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.controller.MPFBatchController;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement.BatchOffsetManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement.OffsetManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ParallelKafkaConsumer;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.ParallelSqsConsumer;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.RebalanceNotifier;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.SqsPartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.SizeBasedWorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SimpleWorkQueueManager;
@@ -624,6 +626,11 @@ public class TLMessagePipeline {
             if (Objects.nonNull(parallelKafkaConsumer)) {
                 consumerStops.add(stopParallelConsumer());
             }
+
+            Optional.ofNullable(pipelineManager.getParallelSqsConsumer())
+                    .ifPresent(ParallelSqsConsumer::stop);
+            Optional.ofNullable(pipelineManager.getSqsPartitionQueueManager())
+                    .ifPresent(SqsPartitionQueueManager::onPipelineShutdown);
 
             return Completable.merge(consumerStops);
         });

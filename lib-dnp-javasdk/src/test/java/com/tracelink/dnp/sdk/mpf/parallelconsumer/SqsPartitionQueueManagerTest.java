@@ -758,6 +758,56 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
         RxJavaPlugins.reset();
     }
 
+    @Test
+    public void testStopRefreshingVisibilityTimeout() {
+        TestScheduler testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+
+        ActionFetchAppMessageInfoMessagePipelineTypeDef config = getMockMessagePipelineWithPCEnabled();
+        sqsPartitionQueueManager = new SqsPartitionQueueManager(pipelineManager);
+        sqsPartitionQueueManager.init(config);
+
+        TopicPartition tp1 = new TopicPartition(TOPIC_ONE, 0);
+        TopicPartition tp2 = new TopicPartition(TOPIC_TWO, 0);
+        sqsPartitionQueueManager.partitionsAssigned(Set.of(tp1, tp2));
+
+        KafkaConsumerRecord<String, String> record1 = getConsumerRecord(TOPIC_ONE, 0);
+        KafkaConsumerRecord<String, String> record5 = getConsumerRecord(TOPIC_TWO, 0);
+
+        sqsPartitionQueueManager.addRecord(record1);
+        sqsPartitionQueueManager.addRecord(record5);
+
+        int processingTimeout = getMockMessagePipelineWithPCEnabled().getParallelConsumer().getMaxMessageProcessingTimeInMins(); // 7
+        verify(mpfSqsClient, never()).changeMessageVisibilityBatch(anyList(), anyInt());
+
+        testScheduler.advanceTimeBy(processingTimeout, TimeUnit.MINUTES);
+        ArgumentCaptor<List<KafkaConsumerRecord<String, String>>> refreshListCaptor = ArgumentCaptor.forClass(List.class);
+        verify(mpfSqsClient, times(1)).changeMessageVisibilityBatch(refreshListCaptor.capture(), eq(processingTimeout * 2));
+        List<KafkaConsumerRecord<String, String>> refreshedRecords = refreshListCaptor.getValue();
+        assertEquals(2, refreshedRecords.size());
+        assertTrue(refreshedRecords.containsAll(List.of(record1, record5)));
+
+        sqsPartitionQueueManager.takeRecord(tp1);
+
+        testScheduler.advanceTimeBy(processingTimeout, TimeUnit.MINUTES);
+        verify(mpfSqsClient, times(1)).changeMessageVisibilityBatch(List.of(record5), processingTimeout * 2);
+
+        testScheduler.advanceTimeBy(3, TimeUnit.MINUTES);
+        verify(mpfSqsClient, times(1)).changeMessageVisibilityBatch(List.of(record5), processingTimeout * 2);
+        assertTrue(sqsPartitionQueueManager.peekRecord(tp2).isPresent());
+        sqsPartitionQueueManager.onPipelineShutdown();
+        testScheduler.advanceTimeBy(1, TimeUnit.MINUTES);
+        sqsPartitionQueueManager.init(config);
+        testScheduler.advanceTimeBy(3, TimeUnit.MINUTES);
+        verify(mpfSqsClient, times(2)).changeMessageVisibilityBatch(List.of(record5), processingTimeout * 2);
+        sqsPartitionQueueManager.onPipelineShutdown();
+        assertTrue(sqsPartitionQueueManager.peekRecord(tp2).isPresent());
+        testScheduler.advanceTimeBy(7, TimeUnit.MINUTES);
+        assertTrue(sqsPartitionQueueManager.peekRecord(tp2).isEmpty());
+        verify(mpfSqsClient, times(2)).changeMessageVisibilityBatch(List.of(record5), processingTimeout * 2);
+        RxJavaPlugins.reset();
+    }
+
     /* Utility Methods */
 
     private static Set<TopicPartition> getTopicPartitions(String topicName, int startIndex, int endIndex) {

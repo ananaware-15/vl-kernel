@@ -285,7 +285,7 @@ public class OffsetManagerTest {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        verify(vertx).cancelTimer(anyLong());
+        verify(vertx, times(3)).cancelTimer(anyLong());
         verify(mpfKafkaClient).commitOffsets(anyMap());
         verify(mpfKafkaClient).closeKafkaConsumer();
         verify(mpfRedisClient).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY), eq(Map.of("topic1:0", "11", "topic1:1", "11")));
@@ -296,6 +296,14 @@ public class OffsetManagerTest {
     public void testShutDownNoRedis() {
         when(mpfConfigRetriever.useRedisOffsetManagement())
                 .thenReturn(false);
+        offsetManager = new OffsetManager(vertx, new ParallelConsumer()
+                .withMaxMessageProcessingTimeInMins(5)
+                .withRedisCommitIntervalMessages(5)
+                .withRedisCommitIntervalMs(500)
+                .withKafkaCommitIntervalMessages(50)
+                .withKafkaCommitIntervalMs(1000),
+                mpfKafkaClient, mpfSqsClient, metricRegistry, consumerGroupName, contextLogger);
+        offsetManager.init();
         KafkaConsumerRecord<String, String> record1 = getConsumerRecord("topic1", 0, 10);
         KafkaConsumerRecord<String, String> sqsRecord1 = getConsumerRecord("topic1", 0, 11, true, false);
         KafkaConsumerRecord<String, String> failedSqsRecord1 = getConsumerRecord("topic1", 0, 12, true, true);
@@ -313,7 +321,7 @@ public class OffsetManagerTest {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        verify(vertx).cancelTimer(anyLong());
+        verify(vertx, times(2)).cancelTimer(anyLong());
         verify(mpfKafkaClient).commitOffsets(anyMap());
         verify(mpfKafkaClient).closeKafkaConsumer();
         verify(mpfRedisClient, never()).rxSetMultipleHashFields(anyString(), anyMap());
@@ -333,7 +341,7 @@ public class OffsetManagerTest {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        verify(vertx).cancelTimer(anyLong());
+        verify(vertx, times(3)).cancelTimer(anyLong());
         verify(mpfKafkaClient).commitOffsets(anyMap());
         verify(mpfKafkaClient).closeKafkaConsumer();
     }
@@ -351,7 +359,7 @@ public class OffsetManagerTest {
                 .awaitCount(1)
                 .assertError(RuntimeException.class);
 
-        verify(vertx).cancelTimer(anyLong());
+        verify(vertx, times(3)).cancelTimer(anyLong());
         verify(mpfKafkaClient).commitOffsets(anyMap());
         verify(mpfKafkaClient).closeKafkaConsumer();
     }

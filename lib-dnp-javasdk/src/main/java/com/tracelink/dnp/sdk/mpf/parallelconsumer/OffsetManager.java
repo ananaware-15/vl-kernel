@@ -596,6 +596,12 @@ public class OffsetManager {
             if (Objects.nonNull(kafkaPollingTimerId)) {
                 vertx.cancelTimer(kafkaPollingTimerId);
             }
+            if (Objects.nonNull(redisPollingTimerId)) {
+                vertx.cancelTimer(redisPollingTimerId);
+            }
+            if (Objects.nonNull(sqsPollingTimerId)) {
+                vertx.cancelTimer(sqsPollingTimerId);
+            }
         }).andThen(Completable.defer(() -> Completable.mergeDelayError(List.of(commitLatestOffsetsToKafka(),
                         commitLatestOffsetsToRedis(), deleteCompletedSqsMessages()))))
                 .andThen(Completable.defer(mpfKafkaClient::closeKafkaConsumer).onErrorComplete(err -> {

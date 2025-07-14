@@ -327,9 +327,6 @@ public class MPFErrorHandlingUtil {
         if (messageV2.getMessage().getMessageType().startsWith("message-service-manager:submit-message-timer")
                 && !shouldFailImmediately(err, moduleContext)
         ) {
-            messageV2.getContextLogger().info(
-                    "Throwing an MPFSubmitTimerException since this is a retryable error "
-                            + "in the submit message timer handler flow");
             return Single.error(new MPFSubmitTimerException(err.getMessage()).initCause(err));
         }
         return Single.fromCallable(() -> {

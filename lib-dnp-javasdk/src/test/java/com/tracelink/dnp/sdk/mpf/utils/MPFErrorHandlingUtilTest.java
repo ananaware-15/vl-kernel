@@ -52,6 +52,7 @@ import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
+import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeMainHandlerV1;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
@@ -194,6 +195,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     private MPFIntermediateMessageV2 responseIntermediateMessageV2;
     private Message parentDeciderMessage;
     private MPFS3Helper mpfS3Helper;
+    private TransactionWorkflowRuntimeMainHandlerV1 mainHandler;
     private ArgumentCaptor<Message> s3StaticMessageCaptor;
     private ArgumentCaptor<Message> s3TransferMessageCaptor;
     private ArgumentCaptor<JsonObject> jsonObjectCaptor;
@@ -257,6 +259,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         initTLBuilderMock(context, responseIntermediateMessageV2);
 
         mpfS3Helper = mock(MPFS3Helper.class);
+        mainHandler = mock(TransactionWorkflowRuntimeMainHandlerV1.class);
         when(mpfS3Helper.getAndDecodeS3File(eq(MessageUtils.getLatestMessageStackEntry(responseMessage)), anyBoolean(),
                 any(ContextLogger.class)))
                 .thenReturn(Single.just(parentDeciderMessage));
@@ -556,6 +559,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     @Test
     public void testHandleGetTwrError() {
         intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
+        when(mainHandler.errorStatusInvokeFactMessage(any(), any())).thenReturn(Completable.complete());
 
         when(mpfS3Helper.getTransactionWorkflowObject(any(Message.class), eq(APP_NAME)))
                 .thenReturn(Maybe.error(new RuntimeException()));

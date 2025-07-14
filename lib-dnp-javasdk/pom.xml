@@ -228,7 +228,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-route-manager</artifactId>
-            <version>4.15.0</version>
+            <version>4.17.0</version>
         </dependency>
 
         <dependency>
@@ -892,6 +892,7 @@
                         <param>schemas/types/workflow-manager:rebuildCacheMessage:v1</param>
                         <param>schemas/types/workflow-manager:actionRetrieveWorkflowResponse:v5</param>
                         <param>schemas/types/workflow-manager:repopulateWorkflowRequestData:v1</param>
+                        <param>schemas/types/workflow-manager:transactionWorkflowPauseMessagePayload:v1</param>
                         <param>schemas/types/health-monitor:moduleHealthData:v1</param>
                         <param>schemas/types/mpf-dlq-manager:indexDlqMessageTypeDef:v1</param>
                     </schemas>

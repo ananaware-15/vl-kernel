@@ -835,6 +835,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         when(pipeline.getConfig()).thenReturn(mockConfig);
         when(mockConfig.getMpfSqsConfiguration()).thenReturn(new MpfSqsConfigurationTypeDefinition().withMpfSqsRetries(maxRetries));
         when(mockConfig.getIsParallelConsumerEnabled()).thenReturn(true);
+        when(mockConfig.getParallelConsumer()).thenReturn(mock(ParallelConsumer.class));
         when(mockConfig.getParallelConsumer().getMpfSqsConfiguration()).thenReturn(new MpfSqsConfigurationTypeDefinition().withMpfSqsRetries(maxRetriesPCConfig));
 
         spiedController.processConsumerRecord(record,"consumerClientId", "consumerBatchId")

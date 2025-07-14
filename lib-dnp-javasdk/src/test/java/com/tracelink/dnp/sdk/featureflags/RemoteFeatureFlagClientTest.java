@@ -89,6 +89,7 @@ public class RemoteFeatureFlagClientTest {
     @After
     public void afterEach() {
         RedisServerForTest.flushDb();
+        RemoteFeatureFlagClient.reset();
     }
 
     /**

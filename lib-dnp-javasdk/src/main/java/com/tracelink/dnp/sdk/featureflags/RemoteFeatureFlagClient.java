@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.featureflags;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
@@ -24,9 +25,13 @@ public class RemoteFeatureFlagClient implements FeatureFlagClient {
     static final Boolean USE_AWS_APP_CONFIG_DEFAULT = Boolean.FALSE;
 
     private static final String CACHE_KEY = "cache_key";
+    private static final Cache<String, FeatureFlagClient> CLIENT_CACHE;
     private final TLRedisClientConfig redisClientConfig;
     private final Function<Boolean, FeatureFlagClientProvider> providerFactory;
-    private final Cache<String, FeatureFlagClient> clientCache;
+
+    static {
+        CLIENT_CACHE = CacheBuilder.newBuilder().expireAfterWrite(Duration.ofMinutes(5)).build();
+    }
 
     RemoteFeatureFlagClient() {
         this(new TLRedisClientConfig(), RemoteFeatureFlagClient::createProvider);
@@ -36,7 +41,6 @@ public class RemoteFeatureFlagClient implements FeatureFlagClient {
                             Function<Boolean, FeatureFlagClientProvider> providerFactory) {
         this.redisClientConfig = redisClientConfig;
         this.providerFactory = providerFactory;
-        this.clientCache = CacheBuilder.newBuilder().expireAfterWrite(Duration.ofMinutes(5)).build();
     }
 
     @Override
@@ -64,9 +68,14 @@ public class RemoteFeatureFlagClient implements FeatureFlagClient {
         return getDelegate(context).isExist(context, flag);
     }
 
+    @VisibleForTesting
+    static void reset() {
+        CLIENT_CACHE.invalidateAll();
+    }
+
     private FeatureFlagClient getDelegate(DnpContextRx context) {
         try {
-            return clientCache.get(CACHE_KEY, () -> getProvider(context.log())
+            return CLIENT_CACHE.get(CACHE_KEY, () -> getProvider(context.log())
                     .flatMap(provider -> provider.createRx(context))
                     .blockingGet());
         } catch (ExecutionException ex) {
@@ -76,7 +85,7 @@ public class RemoteFeatureFlagClient implements FeatureFlagClient {
 
     private FeatureFlagClient getDelegate(DnpContext context) {
         try {
-            return clientCache.get(CACHE_KEY, () -> getProvider(context.log())
+            return CLIENT_CACHE.get(CACHE_KEY, () -> getProvider(context.log())
                     .flatMap(provider -> provider.create(context).toSingle())
                     .blockingGet());
         } catch (ExecutionException ex) {

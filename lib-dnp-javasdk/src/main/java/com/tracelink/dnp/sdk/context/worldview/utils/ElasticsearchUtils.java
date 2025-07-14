@@ -459,6 +459,7 @@ public class ElasticsearchUtils {
             if (getTemplatesResponse.getIndexTemplates().size() == 1) {
                 var templateFromServer = getTemplatesResponse.getIndexTemplates().get(0);
                 PutIndexTemplateRequest putIndexTemplateRequest = new PutIndexTemplateRequest(indexTemplateName);
+                putIndexTemplateRequest.masterNodeTimeout(TimeValue.timeValueSeconds(300));
 
                 //A. Settings
                 Settings.Builder settingsBuilder = Settings.builder();

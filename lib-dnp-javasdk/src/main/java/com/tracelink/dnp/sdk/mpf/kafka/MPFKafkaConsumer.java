@@ -857,8 +857,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .flatMapSingle(record ->
                         wrapMetricInCompletable(config.isBatchProcessingEnabled()
                                         ? wrapInMetricsCompletable(mpfController
-                                        .processConsumerRecordWithBatchProcessing(record, offsetTracker,
-                                                consumerClientId, consumerBatchId),
+                                        .processConsumerRecordWithBatchProcessing(new MessageHolder(record),
+                                                offsetTracker, consumerClientId, consumerBatchId),
                                         "message.process.consumer.record")
                                         : mpfController.processConsumerRecord(new MessageHolder(record),
                                         consumerClientId, consumerBatchId), messageProcessingTimer)

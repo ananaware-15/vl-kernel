@@ -241,10 +241,8 @@ public class MPFController {
                 .map(messageHolder::withMessageAdapter)
                 .flatMapCompletable(holder ->
                         processConsumerRecord(messageHolder)
-                                .doOnEvent(err -> onFinishProcessing(messageHolder.getConsumerRecord(),
-                                        holder.getMessageAdapter(), err))
-                                .doOnDispose(() -> onFinishProcessing(messageHolder.getConsumerRecord(),
-                                        holder.getMessageAdapter(), null)));
+                                .doOnEvent(err -> onFinishProcessing(messageHolder, err))
+                                .doOnDispose(() -> onFinishProcessing(messageHolder, null)));
     }
 
     /**
@@ -303,11 +301,9 @@ public class MPFController {
                         return messageAdapter.retrievePayload()
                                 .andThen(Completable.defer(() -> processRecord(messageHolder, null)
                                         .andThen(Completable.defer(() -> setMessageStateInRedis(messageHolder)))
-                                        .doOnComplete(() ->  {
-                                            messageAdapter.getMessageLogger().info("Successfully processed message with"
-                                                            + " s3 object id: {}", messageAdapter.getS3ObjectId());
-                                            trimMessageHolder(messageHolder);
-                                        })
+                                        .doOnComplete(() ->  messageAdapter.getMessageLogger().info("Successfully "
+                                                        + "processed message with s3 object id: {}",
+                                                messageAdapter.getS3ObjectId()))
                                         .onErrorResumeNext(err -> {
                                             messageAdapter.getMessageLogger().error("Failed to process message."
                                                             + " Something went wrong, sending message to SQS to retry.",
@@ -333,24 +329,21 @@ public class MPFController {
     /**
      * Decodes the adapter and then processes the record with batch processing.
      *
-     * @param consumerRecord    Consumer Record to process
+     * @param messageHolder     The message holder
      * @param offsetTracker     Offset tracker for which messages eligible for commit
      * @param consumerClientId  Consumer client id for logging
      * @param consumerBatchId   Consumer batch id for logging
      * @return Completable
      */
-    public Completable processConsumerRecordWithBatchProcessing(KafkaConsumerRecord<String, String> consumerRecord,
+    public Completable processConsumerRecordWithBatchProcessing(MessageHolder messageHolder,
                                                                 OffsetTracker offsetTracker,
                                                                 String consumerClientId, String consumerBatchId) {
-        MessageHolder messageHolder = new MessageHolder(consumerRecord);
-        return decodeMessageAndCreateAdapter(consumerRecord, consumerClientId, consumerBatchId)
+        return decodeMessageAndCreateAdapter(messageHolder.getConsumerRecord(), consumerClientId, consumerBatchId)
                 .map(messageHolder::withMessageAdapter)
                 .flatMapCompletable(holder ->
                         processConsumerRecordWithBatchProcessing(messageHolder, offsetTracker)
-                                .doOnEvent(err ->
-                                        onFinishProcessing(consumerRecord, messageHolder.getMessageAdapter(), err))
-                                .doOnDispose(() ->
-                                        onFinishProcessing(consumerRecord, messageHolder.getMessageAdapter(), null)));
+                                .doOnEvent(err -> onFinishProcessing(messageHolder, err))
+                                .doOnDispose(() -> onFinishProcessing(messageHolder, null)));
     }
 
     /**
@@ -603,21 +596,21 @@ public class MPFController {
     /**
      * When a record finishes processing, remove it from the memory map and record its size if it was processed.
      *
-     * @param record         Kafka consumer record that finished processing
-     * @param messageAdapter Message adapter with decoded message for record
+     * @param messageHolder  The message holder
      * @param err            Throwable if message was not processed.
      */
-    private void onFinishProcessing(KafkaConsumerRecord<String, String> record, MessageAdapter messageAdapter,
+    private void onFinishProcessing(MessageHolder messageHolder,
                                     Throwable err) {
-        Message message = ((Message) messageAdapter.getMessage());
+        Message message = ((Message) messageHolder.getMessageAdapter().getMessage());
         String memoryMapKey = getMemoryMapKey(message);
         MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry
                 .getInstance();
         if (Objects.isNull(err)) {
-            recordMessageSize(message, memoryMapKey, record.topic());
+            recordMessageSize(message, memoryMapKey, messageHolder.getConsumerRecord().topic());
         }
 
         registry.removeMessageFromQueue(memoryMapKey);
+        trimMessageHolder(messageHolder);
     }
 
     /**

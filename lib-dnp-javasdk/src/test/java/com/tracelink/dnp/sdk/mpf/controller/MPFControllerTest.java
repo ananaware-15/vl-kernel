@@ -986,7 +986,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     public void processConsumerRecordWithBatchProcessingSuccess_v2() {
         when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
-        spiedController.processConsumerRecordWithBatchProcessing(getMockMessageHolderV2().getConsumerRecord(), offsetTracker,
+        spiedController.processConsumerRecordWithBatchProcessing(getMockMessageHolderV2(), offsetTracker,
                        "consumerClientId", "consumerBatchId")
                 .test()
                 .awaitCount(1)
@@ -1010,7 +1010,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         when(adapterV2.uploadMessagesToS3(anyList()))
                 .thenReturn(Single.just(Map.of("id", new Message())));
         adapterV2.getModuleContext().getConfigMap().put(IS_RETRYABLE_BY_DEFAULT, "true");
-        spiedController.processConsumerRecordWithBatchProcessing(getMockMessageHolderV2().getConsumerRecord(),
+        spiedController.processConsumerRecordWithBatchProcessing(getMockMessageHolderV2(),
                         offsetTracker,"consumerClientId", "consumerBatchId")
                 .test()
                 .awaitCount(1)
@@ -1032,7 +1032,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         KafkaConsumerRecord<String, String> record = getMockMessageHolderV2().getConsumerRecord();
         doReturn(Single.just(new Message())).when(adapterV2)
                 .updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
-        spiedController.processConsumerRecordWithBatchProcessing(record, offsetTracker,
+        spiedController.processConsumerRecordWithBatchProcessing(new MessageHolder(record), offsetTracker,
                        "consumerClientId", "consumerBatchId")
                 .test()
                 .awaitCount(1)
@@ -1054,7 +1054,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     public void processConsumerRecordBatchProcessingRetrievePayloadS3ThrottlingException() {
         when(adapterV2.retrievePayload()).thenReturn(Completable.error(getMockS3ThrottlingException()));
         KafkaConsumerRecord<String, String> record = getMockMessageHolderV2().getConsumerRecord();
-        spiedController.processConsumerRecordWithBatchProcessing(record, offsetTracker,"consumerClientId", "consumerBatchId")
+        spiedController.processConsumerRecordWithBatchProcessing(new MessageHolder(record), offsetTracker,"consumerClientId", "consumerBatchId")
                 .test()
                 .awaitCount(1)
                 .assertError(S3Exception.class);
@@ -1077,7 +1077,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 Single.error(new KeyNotFoundException("Key not found")));
         doReturn(Single.just(new Message())).when(adapterV2)
                 .updateAndReturnMessageForError(any(KeyNotFoundException.class), any(MPFKafkaConfig.class));
-        spiedController.processConsumerRecordWithBatchProcessing(getMockMessageHolderV2().getConsumerRecord(), offsetTracker,
+        spiedController.processConsumerRecordWithBatchProcessing(getMockMessageHolderV2(), offsetTracker,
                        "consumerClientId", "consumerBatchId")
                 .test()
                 .awaitCount(1)
@@ -1100,7 +1100,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 Single.error(new TLRedisClientException("Oops")));
         Map<String, Object> configMap = moduleContext.getConfigMap();
         configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
-        spiedController.processConsumerRecordWithBatchProcessing(getMockMessageHolderV2().getConsumerRecord(), offsetTracker,
+        spiedController.processConsumerRecordWithBatchProcessing(getMockMessageHolderV2(), offsetTracker,
                        "consumerClientId", "consumerBatchId")
                 .test()
                 .awaitCount(1)
@@ -1127,7 +1127,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                         .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
                         .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID)
                         .withS3VersionId(VERSION_ID).withOriginatingTLRegion(CURRENT_TL_REGION)));
-        spiedController.processConsumerRecordWithBatchProcessing(getMockMessageHolderV2().getConsumerRecord(), offsetTracker,
+        spiedController.processConsumerRecordWithBatchProcessing(getMockMessageHolderV2(), offsetTracker,
                        "consumerClientId", "consumerBatchId")
                 .test()
                 .awaitCount(1)
@@ -1391,8 +1391,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     @Test
     public void throttleWaitCyclesExceededBatchTest() {
-        KafkaConsumerRecord<String, String> consumerRecord = getMockMessageHolderRecord().getConsumerRecord();
-        KafkaConsumerRecord<String, String> consumerRecord2 = getMockMessageHolderRecord().getConsumerRecord();
+        MessageHolder consumerRecord = getMockMessageHolderRecord();
+        MessageHolder consumerRecord2 = getMockMessageHolderRecord();
         when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(Math.round(Runtime.getRuntime().maxMemory() * 0.2));
         when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any())).thenReturn(false);
         int waitCycles = 4;
@@ -1526,8 +1526,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         Message message = createMockDeciderMessage(contextLogger)
                 .withStepName("a".repeat(20000))
                 .withTotalMessageSize(500L);
-        KafkaConsumerRecord<String, String> consumerRecord = getMockMessageHolderV2(message).getConsumerRecord();
-        mockAdapter(consumerRecord);
+        MessageHolder consumerRecord = getMockMessageHolderV2(message);
+        mockAdapter(consumerRecord.getConsumerRecord());
 
         when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(1L);
         when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any())).thenReturn(false);
@@ -1736,7 +1736,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         doReturn(MPFMessageClass.TRANSACTION_REQUEST).when(adapterV2).getMessageClass();
         doReturn("wrong-message-service").when(adapterV2).getMessageService();
 
-        spiedController.processConsumerRecordWithBatchProcessing(getMockMessageHolderTransactionWorkflow().getConsumerRecord(), offsetTracker,"consumerClientId", "consumerBatchId")
+        spiedController.processConsumerRecordWithBatchProcessing(getMockMessageHolderTransactionWorkflow(), offsetTracker,"consumerClientId", "consumerBatchId")
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
@@ -1754,7 +1754,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         PowerMockito.when(mpfConfigRetriever.getConfigForTransactionWorkflowMessageServices(any()))
                 .thenReturn(Single.just(""));
 
-        spiedController.processConsumerRecordWithBatchProcessing(getMockMessageHolderTransactionWorkflow().getConsumerRecord(), offsetTracker,"consumerClientId", "consumerBatchId")
+        spiedController.processConsumerRecordWithBatchProcessing(getMockMessageHolderTransactionWorkflow(), offsetTracker,"consumerClientId", "consumerBatchId")
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
@@ -1776,7 +1776,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         doReturn(Single.just(new Message())).when(adapterV2)
                 .updateAndReturnMessageForError(any(MPFException.class), any(MPFKafkaConfig.class));
 
-        spiedController.processConsumerRecordWithBatchProcessing(getMockMessageHolderTransactionWorkflow().getConsumerRecord(), offsetTracker,"consumerClientId", "consumerBatchId")
+        spiedController.processConsumerRecordWithBatchProcessing(getMockMessageHolderTransactionWorkflow(), offsetTracker,"consumerClientId", "consumerBatchId")
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();

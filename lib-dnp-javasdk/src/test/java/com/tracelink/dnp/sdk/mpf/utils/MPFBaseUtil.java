@@ -1269,6 +1269,11 @@ public class MPFBaseUtil {
         return getMessageHolder(topic, partition, offset, isSqsMessage, wasMessageSentToSqs).getConsumerRecord();
     }
 
+
+    public static KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition) {
+        return getMessageHolder(topic, partition).getConsumerRecord();
+    }
+
     public static MessageHolder getMessageHolder(String topic, int partition, long offset,
                                                                        boolean isSqsMessage, boolean wasMessageSentToSqs) {
         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(topic, partition, offset, "{}", "{}");

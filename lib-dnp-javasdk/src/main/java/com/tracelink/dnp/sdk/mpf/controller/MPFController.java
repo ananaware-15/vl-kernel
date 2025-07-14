@@ -679,7 +679,15 @@ public class MPFController {
             int receiveCount = Integer.parseInt(new String(consumerRecord.getDelegate().record().headers()
                     .lastHeader(RECEIVE_COUNT_HEADER).value()));
 
-            int maxRetries = Optional.ofNullable(pipeline.getConfig().getMpfSqsConfiguration())
+            MpfSqsConfigurationTypeDefinition mpfSqsConfiguration;
+            if (pipeline.getConfig().getIsParallelConsumerEnabled() && pipeline.getConfig().getParallelConsumer() != null) {
+                mpfSqsConfiguration = pipeline.getConfig().getParallelConsumer().getMpfSqsConfiguration();
+            }
+            else {
+                mpfSqsConfiguration = pipeline.getConfig().getMpfSqsConfiguration();
+            }
+
+            int maxRetries = Optional.ofNullable(mpfSqsConfiguration)
                     .map(MpfSqsConfigurationTypeDefinition::getMpfSqsRetries)
                     .orElse(MPF_SQS_RETRIES_DEFAULT);
 

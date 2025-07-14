@@ -702,14 +702,15 @@ public class MPFController {
                 );
                 return Single.error(err);
             }
-            messageAdapter.getMessageLogger().info(
+            messageAdapter.getMessageLogger().error(
                         String.format("MPFSubmitTimerException found for message with key: %s, ",
                                 messageAdapter.getS3ObjectId())
                                 + " and the retries have exceeded the "
                                 + String.format("maximum configured number (Retry %d of %d), ",
                                     receiveCount, maxRetries
                                 )
-                                + "so sending it to DLQ"
+                                + "so sending it to DLQ",
+                        err
             );
         }
         Optional.ofNullable(errorCounters.get(messageAdapter.getMessageClass()))

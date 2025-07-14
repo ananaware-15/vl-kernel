@@ -9,7 +9,7 @@ package com.tracelink.dnp.sdk.exceptions;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
 
 /**
- * Exception thrown when we want to handle repeated exceptions on timer submissions
+ * Exception thrown when we want to handle retryable exceptions on timer submissions
  * <p>
  * created on 07JUL2025
  */

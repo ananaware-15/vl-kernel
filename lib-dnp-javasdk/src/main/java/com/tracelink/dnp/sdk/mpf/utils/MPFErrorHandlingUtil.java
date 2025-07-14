@@ -83,6 +83,7 @@ import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMess
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_USE_LINEAR_BACKOFF;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.MAX_BACKOFF_IN_SECONDS;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.USE_LINEAR_BACKOFF;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOriginatingTLRegionFromStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
@@ -324,7 +325,7 @@ public class MPFErrorHandlingUtil {
                     + "so will be unable to retry or notify caller. Will send message to DLQ.");
             return Single.error(err);
         }
-        if (messageV2.getMessage().getMessageType().startsWith("message-service-manager:submit-message-timer")
+        if (messageV2.getMessage().getMessageType().startsWith(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
                 && !shouldFailImmediately(err, moduleContext)
         ) {
             return Single.error(new MPFSubmitTimerException(err.getMessage()).initCause(err));

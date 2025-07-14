@@ -604,7 +604,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(offsetManager).shutdown();
         verify(parallelKafkaConsumer).stopPoll();
         verify(sqsPartitionQueueManager, never()).stop();
-        verify(parallelSqsConsumer, never()).stop();
+        verify(parallelSqsConsumer).stop();
+        verify(sqsPartitionQueueManager).onPipelineShutdown();
     }
 
     /**

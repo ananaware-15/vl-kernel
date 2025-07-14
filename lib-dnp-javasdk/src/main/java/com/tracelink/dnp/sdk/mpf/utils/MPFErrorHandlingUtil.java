@@ -218,6 +218,12 @@ public class MPFErrorHandlingUtil {
         return exception instanceof S3Exception && ((S3Exception) exception).isThrottlingException();
     }
 
+    /**
+     * Returns true if the throwable is an MPFSubmitTimerException
+     *
+     * @param exception Exception to check if it is a timer submission exception.
+     * @return True if exception is an MPFSubmitTimerException. False, otherwise.
+     */
     public static boolean isMPFSubmitTimerException(Throwable exception) {
         return exception instanceof MPFSubmitTimerException;
     }

@@ -22,7 +22,7 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
     private String processNetworkName;
     private String networkNodeId;
     private String processNetworkOwnerNetworkNodeId;
-    private List<String> partnerNetworkNodeIds;
+    private TLCollection<String> partnerNetworkNodeIds = new TLCollectionImpl<>(new ArrayList<>());
     private TLCollection<AccessRole> roles = new TLCollectionImpl<>(new ArrayList<>());
 
     /**
@@ -124,13 +124,20 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
     @Override
     @JsFunction(description = "Get the Process Teams Partner Network Node IDs",
             parameters = {},
-            returnType = @JsReturnType(type = List.class, description = "The Partner Network Node IDs"))
+            returnType = @JsReturnType(type = TLCollectionImpl.class,
+                    genericType = String.class,
+                    description = "The Partner Network Node IDs"))
     @HostAccess.Export
-    public List<String> partnerNetworkNodeIds() {
+    public TLCollection<String> partnerNetworkNodeIds() {
         return partnerNetworkNodeIds;
     }
 
     public ProcessNetworkMembershipImpl withPartnerNetworkNodeIds(List<String> partnerNetworkNodeIds) {
+        this.partnerNetworkNodeIds = new TLCollectionImpl<>(partnerNetworkNodeIds);
+        return this;
+    }
+
+    public ProcessNetworkMembershipImpl withPartnerNetworkNodeIds(TLCollection<String> partnerNetworkNodeIds) {
         this.partnerNetworkNodeIds = partnerNetworkNodeIds;
         return this;
     }

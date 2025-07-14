@@ -70,6 +70,7 @@ public class GlobalConstants {
     public static final String TL_23634_STRIP_OFF_NON_INDEXED_FIELDS = "TL_23634_strip_off_non_indexed_fields";
     public static final String MPF_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_TYPE =
             "opensearch-manager:document-object-message-type:v1";
+    public static final String CURRENT_STATE = "currentState";
 
     public enum WorkflowType {
         INTERACTIVE("interactive workflow"),

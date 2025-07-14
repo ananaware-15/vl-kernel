@@ -55,7 +55,7 @@ public class PartitionQueueManager {
     private MPFKafkaClient mpfKafkaClient;
     private final DefaultMetricRegistry metricRegistry;
     protected final ContextLogger logger;
-    private final Map<TopicPartition, AtomicReference<Timer.Sample>> partitionIdleRefMap = new ConcurrentHashMap<>();
+    protected final Map<TopicPartition, AtomicReference<Timer.Sample>> partitionIdleRefMap = new ConcurrentHashMap<>();
 
     /**
      * Construct a new PartitionQueueManager with the given maximum queue size and resume percentage.

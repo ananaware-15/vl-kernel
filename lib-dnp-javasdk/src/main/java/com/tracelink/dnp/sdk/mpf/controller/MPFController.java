@@ -676,42 +676,10 @@ public class MPFController {
                                                                     KafkaConsumerRecord<String, String> consumerRecord,
                                                                     Throwable err, Timer.Sample sample) {
         if (MPFErrorHandlingUtil.isMPFSubmitTimerException(err)) {
-            int receiveCount = Integer.parseInt(new String(consumerRecord.getDelegate().record().headers()
-                    .lastHeader(RECEIVE_COUNT_HEADER).value()));
-
-            MpfSqsConfigurationTypeDefinition mpfSqsConfiguration;
-            if (pipeline.getConfig().getIsParallelConsumerEnabled()
-                    && pipeline.getConfig().getParallelConsumer() != null) {
-                mpfSqsConfiguration = pipeline.getConfig().getParallelConsumer().getMpfSqsConfiguration();
-            } else {
-                mpfSqsConfiguration = pipeline.getConfig().getMpfSqsConfiguration();
-            }
-
-            int maxRetries = Optional.ofNullable(mpfSqsConfiguration)
-                    .map(MpfSqsConfigurationTypeDefinition::getMpfSqsRetries)
-                    .orElse(MPF_SQS_RETRIES_DEFAULT);
-
-            if (receiveCount < maxRetries) {
-                messageAdapter.getMessageLogger().info(
-                        String.format("MPFSubmitTimerException found for message with key: %s, ",
-                                messageAdapter.getS3ObjectId())
-                                + "Retrying to submit the message timer via SQS since "
-                                + "the retries have not yet exceeded the "
-                                + String.format("maximum configured retries (Retry %d of %d)",
-                                    receiveCount, maxRetries)
-                );
+            boolean shouldRetry = shouldRetryTimerSubmission(messageAdapter, consumerRecord, err);
+            if (shouldRetry) {
                 return Single.error(err);
             }
-            messageAdapter.getMessageLogger().error(
-                        String.format("MPFSubmitTimerException found for message with key: %s, ",
-                                messageAdapter.getS3ObjectId())
-                                + " and the retries have exceeded the "
-                                + String.format("maximum configured number (Retry %d of %d), ",
-                                    receiveCount, maxRetries
-                                )
-                                + "so sending it to DLQ",
-                        err
-            );
         }
         Optional.ofNullable(errorCounters.get(messageAdapter.getMessageClass()))
                 .ifPresent(Counter::increment);
@@ -726,6 +694,56 @@ public class MPFController {
             return Single.error(err);
         }
         return messageAdapter.updateAndReturnMessageForError(err, config).map(List::of);
+    }
+
+    /**
+     * Checks whether a message should be sent to SQS for backoff or DLQ when MPFSubmitTimerException is thrown
+     *
+     * @param messageAdapter    Message Adapter
+     * @param consumerRecord    Kafka consumer record
+     * @param err               Encountered error
+     * @return boolean value indicating whether it should be retried
+     */
+    private boolean shouldRetryTimerSubmission(MessageAdapter messageAdapter,
+                                               KafkaConsumerRecord<String, String> consumerRecord,
+                                               Throwable err) {
+        int receiveCount = Integer.parseInt(new String(consumerRecord.getDelegate().record().headers()
+                .lastHeader(RECEIVE_COUNT_HEADER).value()));
+
+        MpfSqsConfigurationTypeDefinition mpfSqsConfiguration;
+        if (pipeline.getConfig().getIsParallelConsumerEnabled()
+                && pipeline.getConfig().getParallelConsumer() != null) {
+            mpfSqsConfiguration = pipeline.getConfig().getParallelConsumer().getMpfSqsConfiguration();
+        } else {
+            mpfSqsConfiguration = pipeline.getConfig().getMpfSqsConfiguration();
+        }
+
+        int maxRetries = Optional.ofNullable(mpfSqsConfiguration)
+                .map(MpfSqsConfigurationTypeDefinition::getMpfSqsRetries)
+                .orElse(MPF_SQS_RETRIES_DEFAULT);
+
+        if (receiveCount < maxRetries) {
+            messageAdapter.getMessageLogger().info(
+                    String.format("MPFSubmitTimerException found for message with key: %s, ",
+                            messageAdapter.getS3ObjectId())
+                            + "Retrying to submit the message timer via SQS since "
+                            + "the retries have not yet exceeded the "
+                            + String.format("maximum configured retries (Retry %d of %d)",
+                            receiveCount, maxRetries)
+            );
+            return true;
+        }
+        messageAdapter.getMessageLogger().error(
+                String.format("MPFSubmitTimerException found for message with key: %s, ",
+                        messageAdapter.getS3ObjectId())
+                        + " and the retries have exceeded the "
+                        + String.format("maximum configured number (Retry %d of %d), ",
+                        receiveCount, maxRetries
+                )
+                        + "so sending it to DLQ",
+                err
+        );
+        return false;
     }
 
     /**

@@ -120,7 +120,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.92.0-integration-TL-74921-restrict-owner-query-SNAPSHOT</version>
+            <version>4.92.0-CB-PR-554-DRAFT-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -234,7 +234,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>2.84.0-integration-TL-75377-decideOwnerAccessOnProcessTeamMemberships-SNAPSHOT</version>
+            <version>2.84.0-CB-PR-302-DRAFT-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

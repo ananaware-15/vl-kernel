@@ -322,8 +322,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 })
                 .onErrorResumeNext(err -> {
                     String errMessage = err.getMessage();
-                    return getTransactionUpdateSaveS3(
-                            context, objectId, errMessage, TransitionPostActionStatus.PENDING.value());
+                    return Single.error(new NonRetryableException(errMessage));
                 })
                 .map(esResponse -> deciderMessage);
     }
@@ -335,12 +334,11 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 .flatMap(s3Response -> {
                     JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
                             transaction);
-                    throw new SchemaValidationException("Schema validation error.");
+                    throw new SchemaValidationException("Schema validation error from btpa.");
                 })
                 .onErrorResumeNext(err -> {
                     String errMessage = err.getMessage();
-                    return getTransactionUpdateSaveS3(
-                            context, objectId, errMessage, TransitionPostActionStatus.PENDING.value());
+                    return Single.error(new NonRetryableException(errMessage));
                 })
                 .map(esResponse -> deciderMessage);
     }

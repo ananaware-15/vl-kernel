@@ -40,6 +40,7 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1
 import com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.WorkflowManagerRebuildCacheMessageV1;
 import com.tracelink.dnp.pojos.workflowmanager.repopulateworkflowrequestdatav1.WorkflowManagerRepopulateWorkflowRequestDataV1;
 import com.tracelink.dnp.pojos.workflowmanager.actionretrieveworkflowresponsev5.WorkflowManagerActionRetrieveWorkflowResponseV5;
+import com.tracelink.dnp.pojos.workflowmanager.transactionworkflowpausemessagepayloadv1.WorkflowManagerTransactionWorkflowPauseMessagePayloadV1;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
@@ -974,6 +975,23 @@ public class WorldviewWorkflowHelper {
         String messageType = context.transport().messages().getMpfVersion() == MPFVersion.V1
                 ? TRANSITION_MESSAGE : TRANSITION_MESSAGE_V2;
         return context.transport().messages().publishFact(messageType, transitionMessage);
+    }
+
+    /**
+     * Invokes the handler responsible for processing a pause status message in the workflow.
+     *
+     * @param context             the execution context containing necessary dependencies and configurations
+     * @param pauseStatusMessage the pause status message that needs to be processed
+     * @param messageType         a string indicating the type/category of the pause message
+     * @return a {@link Completable} that completes when the message handling logic finishes;
+     *         emits an error if message processing fails
+     */
+    public static Completable invokePauseMessageHandler(
+            DnpContextRx context,
+            WorkflowManagerTransactionWorkflowPauseMessagePayloadV1 pauseStatusMessage, String messageType) {
+        context.log().debug("Workflow TLDBClientRxImpl invoking the pause processStatus message "
+                + "notification on messageType : " + messageType);
+        return context.transport().messages().publishFact(messageType, pauseStatusMessage);
     }
 
     /**

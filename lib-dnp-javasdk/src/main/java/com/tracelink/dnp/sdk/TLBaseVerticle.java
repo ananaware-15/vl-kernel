@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientSourceCache;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.synchronize.LeaderElectCollection;
+import com.tracelink.dnp.sdk.featureflags.FeatureFlagClientProviderImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.ApplicationCollection;
@@ -201,6 +202,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         DnpContextRxImpl.registerFunctionsForLibAdminUtil(baseLogger);
 
         return this.initialize()
+                .andThen(Completable.defer(FeatureFlagClientProviderImpl::initialize))
                 .andThen(Completable.defer(this::registerConsumers))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
                 .andThen(Completable.defer(this::onStartup));

@@ -12,6 +12,8 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.context.DnpContextImpl;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
@@ -121,11 +123,14 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         return this;
     }
 
-    private TLAuthzTokenClient getTokenClient() {
+    private TLAuthzTokenClient getTokenClient() throws InternalServerErrorException {
         if (dnpContext instanceof DnpContextRxImpl) {
             return ((DnpContextRxImpl) dnpContext).getTokenClient();
         }
-        throw new RuntimeException("Dnp context is not a DnpContextRxImpl");
+        else if (dnpContext instanceof DnpContextImpl) {
+            return ((DnpContextImpl) dnpContext).getTokenClient();
+        }
+        throw new InternalServerErrorException("Dnp context is not a DnpContextRxImpl");
     }
 
     /**
@@ -849,10 +854,16 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     private void setPartnerNodesInReadContext(ReadContext readContext) {
-        TLAuthzTokenClient tokenClient = getTokenClient();
-        List<ProcessNetworkMembership> memberships = tokenClient.getProcessNetworkMemberships();
-        List<String> partnerNodes = getPartnerNetworkNodeIdsFromProcessNetworkMemberships(memberships);
-        readContext.setPartnerNodesForOwner(partnerNodes);
+        TLAuthzTokenClient tokenClient = null;
+        try {
+            tokenClient = getTokenClient();
+            List<ProcessNetworkMembership> memberships = tokenClient.getProcessNetworkMemberships();
+            List<String> partnerNodes = getPartnerNetworkNodeIdsFromProcessNetworkMemberships(memberships);
+            readContext.setPartnerNodesForOwner(partnerNodes);
+        } catch (InternalServerErrorException e) {
+            getContextLogger().error("Failed to fetch partner nodes from process network memberships:\n" + e);
+        }
+
     }
 
     private List<String> getPartnerNetworkNodeIdsFromProcessNetworkMemberships(

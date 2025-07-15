@@ -214,7 +214,8 @@ public class PolicyVerifier {
         }
     }
 
-    static List<String> splitByNewLineAroundMaxLimit(String parsingString, int maxLimit) {
+    static List<String> splitByNewLineAroundMaxLimit(String parsingString, int originalMaxLimit) {
+        int maxLimit = originalMaxLimit - 1;
         List<String> result = new ArrayList<>();
         int lastMarkerIndexFromMaxLimit;
         while (StringUtils.length(parsingString) > maxLimit) {

@@ -41,6 +41,7 @@ import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
+import com.tracelink.dnp.sdk.exceptions.MPFSubmitTimerException;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeMainHandlerV1;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
@@ -84,6 +85,7 @@ import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMess
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_USE_LINEAR_BACKOFF;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.MAX_BACKOFF_IN_SECONDS;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.USE_LINEAR_BACKOFF;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOriginatingTLRegionFromStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
@@ -221,6 +223,16 @@ public class MPFErrorHandlingUtil {
     }
 
     /**
+     * Returns true if the throwable is an MPFSubmitTimerException
+     *
+     * @param exception Exception to check if it is a timer submission exception.
+     * @return True if exception is an MPFSubmitTimerException. False, otherwise.
+     */
+    public static boolean isMPFSubmitTimerException(Throwable exception) {
+        return exception instanceof MPFSubmitTimerException;
+    }
+
+    /**
      * Returns true if the throwable is an exception thrown by MPF indicating the message was memory throttled.
      *
      * @param exception Exception to check if it is for memory throttling
@@ -311,9 +323,15 @@ public class MPFErrorHandlingUtil {
             return Single.error(err);
         }
         if (StringUtils.isEmpty(messageV2.getMessage().getPayload())) {
-            messageV2.getContextLogger().info("Message was not retrieved from S3 before encountering error "
+            messageV2.getContextLogger().info(
+                    "Message was not retrieved from S3 before encountering error "
                     + "so will be unable to retry or notify caller. Will send message to DLQ.");
             return Single.error(err);
+        }
+        if (messageV2.getMessage().getMessageType().startsWith(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
+                && !shouldFailImmediately(err, moduleContext)
+        ) {
+            return Single.error(new MPFSubmitTimerException(err.getMessage()).initCause(err));
         }
         return Single.fromCallable(() -> {
             messageV2.getContextLogger().info("Handling error from message with key: {}",

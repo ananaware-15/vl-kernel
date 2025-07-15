@@ -228,7 +228,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-route-manager</artifactId>
-            <version>4.16.0</version>
+            <version>4.17.0</version>
         </dependency>
 
         <dependency>

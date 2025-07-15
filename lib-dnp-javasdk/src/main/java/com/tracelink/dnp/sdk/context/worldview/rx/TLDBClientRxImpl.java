@@ -858,11 +858,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     private List<String> getPartnerNetworkNodeIdsFromProcessNetworkMemberships(
             List<ProcessNetworkMembership> memberships) {
         List<String> partnerNodes = new ArrayList<>();
-        memberships.forEach(membership -> {
-            String partnerNode = membership.processNetworkOwnerNetworkNodeId();//todo this is dummy call,
-            //todo @akarande replace above with new api to get partnerNetworkNodeIds
-            partnerNodes.add(partnerNode);
-        });
+        memberships.forEach(membership -> membership.partnerNetworkNodeIds().forEach(partnerNodes::add));
         return partnerNodes;
     }
 

@@ -42,6 +42,7 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang.StringUtils;
@@ -80,7 +81,7 @@ public class TLMessagePipeline {
     private final int numberOfConsumers;
     private final long shutdownCheckMaxWaitingTime;
 
-    private final Set<PauseType> activePauseTypes = new HashSet<>();
+    private final ConcurrentHashSet<PauseType> activePauseTypes = new ConcurrentHashSet<>();
     private boolean areConsumersPaused;
     private long healthCheckTimerId;
     private static final String BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY = "bypassHealthCheckPause";

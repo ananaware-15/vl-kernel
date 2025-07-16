@@ -82,7 +82,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
         Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
 
-        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
         EventClientRx eventClientRxMock = Mockito.mock(EventClientRx.class);

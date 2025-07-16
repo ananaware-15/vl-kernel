@@ -925,7 +925,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
                     return Completable.complete();
                 });
 
-        tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
 
         messageClientRxFailingMock = Mockito.mock(MessageClientRx.class);

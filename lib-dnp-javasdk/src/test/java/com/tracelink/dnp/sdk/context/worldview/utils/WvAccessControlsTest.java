@@ -18,6 +18,7 @@ import org.junit.Test;
 import org.mockito.Mockito;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Set;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.*;
@@ -74,7 +75,7 @@ public class WvAccessControlsTest {
         accessControlField.put(SCHEMA_VERSION, 1);
 
         WvAccessControls wvAccessControls = WvAccessControls
-                .create(WorldviewClientTestUtil.mockOwnerMemberships(membershipOwnerId, appName, null),
+                .create(WorldviewClientTestUtil.mockOwnerMemberships(membershipOwnerId, appName, null, null),
                         isLinkingOn,
                         Sets.newHashSet(),
                         contextLogger);
@@ -104,7 +105,7 @@ public class WvAccessControlsTest {
         accessControlField.put(SCHEMA_VERSION, 1);
 
         WvAccessControls wvAccessControls = WvAccessControls
-                .create(WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, authorizedProcessNetworkId),
+                .create(WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, authorizedProcessNetworkId, null),
                         true,
                         Sets.newHashSet(),
                         contextLogger);
@@ -116,6 +117,73 @@ public class WvAccessControlsTest {
                 clientSchemaManager));
 
     }
+
+    @Test
+    public void testAppOwnerWithValidProcessNetworkIdMatchingProcessTeamsHasAccess() throws Exception {
+        String authorizedProcessNetworkId = "authorizedProcessNetworkId";
+        String authorizedPartnerNodeId = "authorizedPartnerNodeId";
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeaders.appName()).thenReturn(appName);
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+        Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
+        Mockito.when(eventHeaders.processNetworkId()).thenReturn(authorizedProcessNetworkId);
+
+        var accessControlField = new HashMap<String, Object>();
+        accessControlField.put(OWNER_ID, ownerId);
+        accessControlField.put(OBJECT_TYPE, objectType);
+        accessControlField.put(PROCESS_NETWORK_ID, authorizedProcessNetworkId);
+        accessControlField.put(SCHEMA_ID, "tlqe:dnpHike");
+        accessControlField.put(SCHEMA_VERSION, 1);
+        accessControlField.put(PARTNER_NETWORK_NODE_ID, authorizedPartnerNodeId);
+
+        WvAccessControls wvAccessControls = WvAccessControls
+                .create(WorldviewClientTestUtil.mockOwnerMemberships(ownerId,
+                                appName, authorizedProcessNetworkId, List.of(authorizedPartnerNodeId)),
+                        true,
+                        Sets.newHashSet(),
+                        contextLogger);
+
+        assertTrue(wvAccessControls.hasAccess("targetObject",
+                accessControlField,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                false,
+                clientSchemaManager));
+
+    }
+
+    @Test
+    public void testAppOwnerWithValidProcessNetworkIdNONMatchingProcessTeamsHasNoAccess() throws Exception {
+        String authorizedProcessNetworkId = "authorizedProcessNetworkId";
+        String authorizedPartnerNodeId = "authorizedPartnerNodeId";
+        String unAuthorizedPartnerNodeId = "unAuthorizedPartnerNodeId";
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeaders.appName()).thenReturn(appName);
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+        Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
+        Mockito.when(eventHeaders.processNetworkId()).thenReturn(authorizedProcessNetworkId);
+
+        var accessControlField = new HashMap<String, Object>();
+        accessControlField.put(OWNER_ID, ownerId);
+        accessControlField.put(OBJECT_TYPE, objectType);
+        accessControlField.put(PROCESS_NETWORK_ID, authorizedProcessNetworkId);
+        accessControlField.put(SCHEMA_ID, "tlqe:dnpHike");
+        accessControlField.put(SCHEMA_VERSION, 1);
+        accessControlField.put(PARTNER_NETWORK_NODE_ID, authorizedPartnerNodeId);
+
+        WvAccessControls wvAccessControls = WvAccessControls
+                .create(WorldviewClientTestUtil.mockOwnerMemberships(ownerId,
+                                appName, authorizedProcessNetworkId, List.of(unAuthorizedPartnerNodeId)),
+                        true,
+                        Sets.newHashSet(),
+                        contextLogger);
+
+        assertFalse(wvAccessControls.hasAccess("targetObject",
+                accessControlField,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                false,
+                clientSchemaManager));
+    }
+
 
     @Test
     public void testAppOwnerWithUnauthorizedProcessNetworkIdHasNoAccess() throws Exception {
@@ -136,7 +204,7 @@ public class WvAccessControlsTest {
         accessControlField.put(SCHEMA_VERSION, 1);
 
         WvAccessControls wvAccessControls = WvAccessControls
-                .create(WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, unauthorizedProcessNetworkId),
+                .create(WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, unauthorizedProcessNetworkId, null),
                         true,
                         Sets.newHashSet(),
                         contextLogger);
@@ -158,7 +226,7 @@ public class WvAccessControlsTest {
     }
     @Test
     public void testAppOwnerUpdateProcessNetworkIdWhenEmptyAllowed() throws Exception {
-        assertTrue(testUpdateProcessNetworkIdWhenEmpty(WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, processNetworkId), processNetworkId));
+        assertTrue(testUpdateProcessNetworkIdWhenEmpty(WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, processNetworkId, null), processNetworkId));
     }
 
     public boolean testUpdateProcessNetworkIdWhenEmpty(TLAuthzTokenClient tlAuthzTokenClient, String processNetworkId) throws Exception {
@@ -199,7 +267,7 @@ public class WvAccessControlsTest {
     @Test
     public void testAppOwnerUpdatePartnerNetworkNodeIdWhenEmptyAllowed() throws Exception {
         assertTrue(testUpdatePartnerNetworkNodeIdWhenEmpty(WorldviewClientTestUtil.mockOwnerMemberships(ownerId,
-                appName, null)));
+                appName, null, null)));
     }
 
     private boolean testUpdatePartnerNetworkNodeIdWhenEmpty(TLAuthzTokenClient tlAuthzTokenClient) throws Exception {

@@ -91,7 +91,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
         Mockito.when(dnpPolicyClientImplMock.verify("policy that returns false")).thenReturn(Try.success(false));
         Mockito.when(dnpContextMock.policy()).thenReturn(dnpPolicyClientImplMock);
 
-        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
 
         EventClient eventClientRxMock = Mockito.mock(EventClient.class);
         SolutionClient solutionClientRxMock = Mockito.mock(SolutionClient.class);

@@ -137,8 +137,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
                 .flatMapCompletable(ctx -> {
                     startupContext = ctx;
-                    messagePipelineManager.setTLContext(startupContext);
                     if (ctx instanceof DnpContextRx) {
+                        messagePipelineManager.setTLContext(startupContext);
                         MPFConfigRetriever.getInstance().setTlContext(startupContext);
                         return FeatureToggleClient.initialize((DnpContextRx) ctx);
                     } else {

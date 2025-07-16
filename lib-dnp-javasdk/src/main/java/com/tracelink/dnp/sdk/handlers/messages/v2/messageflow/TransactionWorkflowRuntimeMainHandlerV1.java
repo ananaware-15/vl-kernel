@@ -691,10 +691,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                             S3Options.builder().withEnableOptimisticLocking(true).build())
                     .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                             List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
-                    .onErrorResumeNext(err -> {
-                        String errMessage = err.getMessage();
-                        return Single.error(new NonRetryableException(errMessage));
-                    })
                     .map(putObjectResponse -> {
                         context.log().debug("Transaction moved to End state and object stored with ID: " + objectId);
                         return deciderMessage

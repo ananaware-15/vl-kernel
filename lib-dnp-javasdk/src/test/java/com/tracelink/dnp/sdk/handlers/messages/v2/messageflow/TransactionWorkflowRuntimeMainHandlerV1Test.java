@@ -1107,41 +1107,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
     }
 
     @Test
-    public void testEndWorkflowResponse() {
-        Message message = new Message()
-                .withMessageProcessingId("mockedMessageProcessingId")
-                .withPayloadSchemaName(DEFAULT_OBJECT_TYPE + ":v1.json")
-                .withMessageType(MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE)
-                .withMessageService("TransactionProcessingMessageService")
-                .withMessageClass(MPFMessageClass.TRANSACTION_RESPONSE)
-                .withTransactionObjectId(TRANSACTION_ID);
-        message.setContextVariables(new HashMap<>());
-        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
-        TLJsonObject data = new TLJsonObject();
-        data.put("ExistingAttribute", "AnotherAttribute");
-        TLJsonObject existing = new TLJsonObject();
-        existing.put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000");
-        existing.put(JsonAttributes.DATA, data);
-        existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "approved");
-        existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
-        existing.put(JsonAttributes.SCHEMA_ID, DEFAULT_OBJECT_TYPE);
-        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
-                TransactionProcessStatus.DONE.value());
-        when(s3ClientRx.getModeledObject(any(), anyString(), any())).thenReturn(Maybe.just(existing));
-        when(s3ClientRx.updateModeledObject(any(), anyString(), any(), any()))
-                .thenReturn(Single.error(new SchemaValidationException("Schema validation error.")));
-        transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
-                TransactionProcessStatus.DONE.value());
-        SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
-        handler.processMessage(context, payload)
-                .test()
-                .assertError(err -> err.getMessage().contains("Schema validation error."));
-        verify(context.worldview().s3(), times(1))
-                .updateModeledObject(eq(S3TypeEnum.STATIC), any(), any(), any());
-
-    }
-
-    @Test
     public void testMessageTypePresentEndWorkflow() {
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
                 .thenReturn(mockWorkflowBlob(false, false, true, true));

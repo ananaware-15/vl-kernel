@@ -192,7 +192,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             List<String> documentList,
             DocWriteRequest.OpType opType) {
         return Observable.fromIterable(documentList)
-                .flatMapSingle(input -> validateDoc(input, opType))
+                .flatMapSingle(input -> validateDoc(JsonUtils.fromString(input), opType))
                 .toList();
     }
 
@@ -201,12 +201,14 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * The string is expected to contain a "schemaId" field.
      * This field will be used to lookup the schema against which to validate.
      *
-     * @param doc json document in string format
+     * @param jsonNode json document in string format
      * @param opType {@link DocWriteRequest.OpType} Elasticsearch write operation type
      * @return {@link ElasticsearchValidationResult}
      */
-    protected Single<ElasticsearchValidationResult> validateDoc(String doc, DocWriteRequest.OpType opType) {
-        return Single.fromCallable(() -> JsonObject.fromJson(doc))
+    protected Single<ElasticsearchValidationResult> validateDoc(JsonNode jsonNode, DocWriteRequest.OpType opType) {
+        return Single.fromCallable(() -> JsonObject.fromJson(Json.IMPL.getMapper()
+                                .writerWithDefaultPrettyPrinter()
+                        .writeValueAsString(jsonNode)))
                 .flatMap(jsonObject -> getSchema(jsonObject).map(
                         schema -> {
                             try {
@@ -214,10 +216,17 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                     throw new NoSuchFieldException(
                                             "field id not found, required for elasticsearch update operation");
                                 }
-                                clientSchemaManager.validateData(schema, JsonUtils.fromString(doc),
-                                        false).get();
-                                String docId = null;
                                 var docMap = jsonObject.get().getMap();
+                                String subTypeFromPayload = null;
+                                String schemaIdFromPayload = docMap.get(SCHEMA_ID).toString();
+                                if (docMap.get(SUBTYPE) != null) {
+                                    subTypeFromPayload = docMap.get(SUBTYPE).toString();
+                                }
+                                clientSchemaManager.validateData(schema, jsonNode,
+                                        false, true, getSolutionId(),
+                                        List.of(Pair.of(schemaIdFromPayload,
+                                                subTypeFromPayload))).get();
+                                String docId = null;
                                 if (docMap.get("id") != null) {
                                     docId = generateDocId(docMap.get(SCHEMA_ID).toString(),
                                             docMap.get("id").toString());
@@ -246,7 +255,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                     }
                                 }
 
-                                return new ElasticsearchValidationResult(doc,
+                                return new ElasticsearchValidationResult(Json.IMPL.getMapper()
+                                                .writerWithDefaultPrettyPrinter()
+                                        .writeValueAsString(jsonNode),
                                         jsonObject,
                                         docMap.get(SCHEMA_ID).toString(),
                                         (Integer) docMap.get(SCHEMA_VERSION),
@@ -256,12 +267,16 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                         propertiesNode.get(CURRENT_STATE) != null,
                                         docId);
                             } catch (Throwable t) {
-                                return new ElasticsearchValidationResult(doc, Try.failure(t), null,
+                                return new ElasticsearchValidationResult(Json.IMPL.getMapper()
+                                        .writerWithDefaultPrettyPrinter()
+                                        .writeValueAsString(jsonNode), Try.failure(t), null,
                                         0, null, Collections.emptySet(),
                                         false, false, null);
                             }
                         }))
-                .onErrorReturn(t -> new ElasticsearchValidationResult(doc, Try.failure(t), null,
+                .onErrorReturn(t -> new ElasticsearchValidationResult(Json.IMPL.getMapper()
+                                .writerWithDefaultPrettyPrinter()
+                        .writeValueAsString(jsonNode), Try.failure(t), null,
                         0, null, Collections.emptySet(),
                         false, false, null));
     }
@@ -1154,7 +1169,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                              ESApiVersionEnum apiVersion,
                                                              RestHighLevelClient restHighLevelClient,
                                                              DnpContextRx dnpContextRx) {
-        contextLogger.debug("WV ES API version : {}", apiVersion.toString());
+        contextLogger.debug("WV ES API version: {}", apiVersion.toString());
         return Single.fromCallable(() -> {
             JsonObject payloadJson = JsonObject.fromJson(payload).get();
             return Triple.of(payloadJson.getString(SCHEMA_ID),
@@ -1193,13 +1208,13 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                 + "you are attempting to index is incorrectly set or none of store attributes "
                                 + "are set to true. No data in the payload will be stored.");
                     }
-
+                    contextLogger.debug("storedFields: " + storedFields);
                     JsonObject payloadJson = JsonObject.fromJson(payload).get();
                     return stripOffAttributesFromPayload(payloadJson,
                             storedFields, null,
                             payloadJson.getString(SCHEMA_ID),
                             payloadJson.getString(SUBTYPE),
-                            cacheEntry.isProviderNameSetForSubtype());
+                            cacheEntry.isProviderNameSetForSubtype(), contextLogger);
                 })
                 .map(JsonObject::toString);
     }
@@ -1218,7 +1233,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                               String parentField,
                                                               String basetypeName,
                                                               String subtypeName,
-                                                              Boolean isProviderNameSetForSubtype) {
+                                                              Boolean isProviderNameSetForSubtype,
+                                                              ContextLogger contextLogger) {
         Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
         Map<String, Object> customAttrToAddToPayloadWithESMappingPrefix = new HashMap<>();
         Set<String> fieldsToStripOffFromPayload = new HashSet<>();
@@ -1232,7 +1248,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                         absoluteField,
                         basetypeName,
                         subtypeName,
-                        isProviderNameSetForSubtype);
+                        isProviderNameSetForSubtype,
+                        contextLogger);
                 if (jsonObject.getJsonObject(field) != null
                         && jsonObject.getJsonObject(field).isEmpty()) {
                     fieldsToStripOffFromPayload.add(field);
@@ -1248,7 +1265,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                 absoluteField,
                                 basetypeName,
                                 subtypeName,
-                                isProviderNameSetForSubtype);
+                                isProviderNameSetForSubtype,
+                                contextLogger);
                         if (jsonArray.getJsonObject(i) != null
                                 && jsonArray.getJsonObject(i).isEmpty()) {
                             //if all elements of jsonArray are empty, only then we remove the jsonArray parent field.
@@ -1386,11 +1404,17 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         //so do the modifications out of the loop.
         fieldsToStripOffFromPayload
                 .stream()
-                .forEach(field -> jsonObject.remove(field));
+                .forEach(field -> {
+                    contextLogger.debug("Stripping off field: " + field);
+                    jsonObject.remove(field);
+                });
         customAttrToAddToPayloadWithESMappingPrefix.entrySet()
-                .stream().forEach(entry ->
-                        jsonObject.put(entry.getKey(),
-                                entry.getValue()));
+                .stream().forEach(entry -> {
+                    contextLogger.debug("jsonObject put on key {} with value {}: ",
+                            entry.getKey(), entry.getValue());
+                    jsonObject.put(entry.getKey(),
+                            entry.getValue());
+                });
         return jsonObject;
     }
 

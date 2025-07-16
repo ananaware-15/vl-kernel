@@ -330,4 +330,22 @@ public class MPFMessagePipelineManagerRegistryTest {
         verify(pipelineManager3, never()).disable();
         Whitebox.setInternalState(testRegistry, "tlMessagePipelineManagers", oldMap);
     }
+
+    @Test
+    public void testShutdown() {
+        MPFMessagePipelineManagerRegistry testRegistry = MPFMessagePipelineManagerRegistry.getInstance();
+        TLMessagePipelineManager pipelineManager1 = mock(TLMessagePipelineManager.class);
+        when(pipelineManager1.stopAndCancelTimers()).thenReturn(Completable.complete());
+        TLMessagePipelineManager pipelineManager2 = mock(TLMessagePipelineManager.class);
+        when(pipelineManager2.stopAndCancelTimers()).thenReturn(Completable.complete());
+        Map<String, TLMessagePipelineManager> pipelineManagerMap = new ConcurrentHashMap<>();
+        pipelineManagerMap.put("app1", pipelineManager1);
+        pipelineManagerMap.put("app3", pipelineManager2);
+        Whitebox.setInternalState(testRegistry, "tlMessagePipelineManagers", pipelineManagerMap);
+
+        testRegistry.shutdown().test().assertNoErrors();
+
+        verify(pipelineManager1).stopAndCancelTimers();
+        verify(pipelineManager2).stopAndCancelTimers();
+    }
 }

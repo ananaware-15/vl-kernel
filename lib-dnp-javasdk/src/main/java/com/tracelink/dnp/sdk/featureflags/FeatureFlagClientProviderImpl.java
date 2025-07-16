@@ -21,16 +21,15 @@ public class FeatureFlagClientProviderImpl implements FeatureFlagClientProvider 
      * @return Completable
      */
     public static synchronized Completable initialize() {
-        if (provider == null) {
-            if (PropertiesUtils.isLocal()) {
-                return Completable.fromAction(() -> provider = new LocalClientProvider());
-            } else {
-                // TODO: TL-74448 check Redis flag to know if AWS AppConfig or LD
-                return Completable.fromAction(() -> provider = new LaunchDarklyClientProvider());
+        return Completable.fromAction(() -> {
+            if (provider == null) {
+                if (PropertiesUtils.isLocal()) {
+                    provider = new LocalClientProvider();
+                } else {
+                    provider = new RemoteClientProvider();
+                }
             }
-        } else {
-            return Completable.complete();
-        }
+        });
     }
 
     @Override

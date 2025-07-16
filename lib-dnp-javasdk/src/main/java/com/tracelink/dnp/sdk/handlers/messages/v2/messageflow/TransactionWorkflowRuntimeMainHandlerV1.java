@@ -10,7 +10,6 @@ import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
-import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -321,7 +320,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 })
                 .onErrorResumeNext(err -> {
                     String errMessage = err.getMessage();
-                    return Single.error(new SchemaValidationException(errMessage));
+                    return Single.error(new NonRetryableException(errMessage));
                 })
                 .map(esResponse -> deciderMessage);
     }
@@ -574,7 +573,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     })
                     .onErrorResumeNext(err -> {
                         String errMessage = err.getMessage();
-                        return Single.error(new SchemaValidationException(errMessage));
+                        return Single.error(new NonRetryableException(errMessage));
                     })
                     .flatMap(esResponse -> Single.just(transaction));
         } else {
@@ -694,7 +693,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                             List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
                     .onErrorResumeNext(err -> {
                         String errMessage = err.getMessage();
-                        return Single.error(new SchemaValidationException(errMessage));
+                        return Single.error(new NonRetryableException(errMessage));
                     })
                     .map(putObjectResponse -> {
                         context.log().debug("Transaction moved to End state and object stored with ID: " + objectId);
@@ -845,7 +844,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 })
                 .onErrorResumeNext(err -> {
                     String errMessage = err.getMessage();
-                    return Single.error(new SchemaValidationException(errMessage));
+                    return Single.error(new NonRetryableException(errMessage));
                 })
                 .flatMap(resp -> WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(
                         context, transaction, redisClient, false))

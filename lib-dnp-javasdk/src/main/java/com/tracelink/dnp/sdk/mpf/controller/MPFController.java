@@ -720,7 +720,7 @@ public class MPFController {
 
         int maxRetries = Optional.ofNullable(mpfSqsConfiguration)
                 .map(MpfSqsConfigurationTypeDefinition::getMpfSqsRetries)
-                .orElse(MPF_SQS_RETRIES_DEFAULT);
+                .orElse(MPF_SQS_RETRIES_DEFAULT) - 1;
 
         if (receiveCount < maxRetries) {
             messageAdapter.getMessageLogger().info(

@@ -639,12 +639,14 @@ public class EventUtils {
          *         Otherwise, returns null
          */
         public static StandardEventNameInfo parse(String fqnEventName) {
-            String[] parts = fqnEventName.split(":");
-            if (parts.length >= 3) {
-                var objectTypeAndAction = DataObjectEventType.parseActionAndObjectType(parts[1]);
-                if (Objects.nonNull(objectTypeAndAction)) {
-                    return new StandardEventNameInfo(parts[0], objectTypeAndAction.getKey(),
-                            objectTypeAndAction.getValue(), parts[2]);
+            if (StringUtils.isNotBlank(fqnEventName)) {
+                String[] parts = fqnEventName.split(":");
+                if (parts.length >= 3) {
+                    var objectTypeAndAction = DataObjectEventType.parseActionAndObjectType(parts[1]);
+                    if (Objects.nonNull(objectTypeAndAction)) {
+                        return new StandardEventNameInfo(parts[0], objectTypeAndAction.getKey(),
+                                objectTypeAndAction.getValue(), parts[2]);
+                    }
                 }
             }
             return null;
@@ -720,8 +722,8 @@ public class EventUtils {
         }
 
         static Pair<String, DataObjectEventType> parseActionAndObjectType(String actionAndObjectType) {
-            var action = StringUtils.substringBefore(actionAndObjectType, "-");
-            var objectType = StringUtils.substringAfter(actionAndObjectType, "-");
+            var objectType = StringUtils.substringAfterLast(actionAndObjectType, "-");
+            var action = StringUtils.remove(actionAndObjectType, "-" + objectType);
             if (!StringUtils.equalsAny(actionAndObjectType, action, objectType)) {
                 var eventType = EVENTS_MAP.get(action);
                 if (Objects.nonNull(eventType)) {

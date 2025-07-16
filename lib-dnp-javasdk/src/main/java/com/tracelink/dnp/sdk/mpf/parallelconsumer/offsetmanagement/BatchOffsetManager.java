@@ -52,11 +52,10 @@ import static java.lang.Boolean.TRUE;
  */
 public class BatchOffsetManager extends OffsetManager {
 
-    private static final int BACKPRESSURE_MULTIPLIER = 2;
+    static final int BACKPRESSURE_MULTIPLIER = 2;
     private final long batchIntervalMillisec;
     private final int batchMaxSize;
-    private final LinkedMap<TopicPartition, ConcurrentLinkedQueue<MessageHolder>> processedMessageQueueByPartition =
-            new LinkedMap<>();
+    private final LinkedMap<TopicPartition, ConcurrentLinkedQueue<MessageHolder>> processedMessageQueueByPartition;
     private final AtomicBoolean commitInProgress;
     private final AtomicBoolean isPausedForBackpressure;
     private final AtomicInteger messagesReadyToCommit;
@@ -83,14 +82,16 @@ public class BatchOffsetManager extends OffsetManager {
         this.isPausedForBackpressure = new AtomicBoolean(false);
         this.messagesReadyToCommit = new AtomicInteger(0);
         this.messagePipeline = messagePipeline;
+        this.processedMessageQueueByPartition = new LinkedMap<>();
     }
 
     @Override
     public synchronized void init() {
         super.init();
 
-        vertx.setPeriodic(batchIntervalMillisec, id ->
-                batchCommitIfNeeded().subscribeOn(Schedulers.io()).subscribe());
+        vertx.setPeriodic(batchIntervalMillisec, id -> {
+            batchCommitIfNeeded().subscribeOn(Schedulers.io()).subscribe();
+        });
     }
 
     @Override
@@ -100,18 +101,21 @@ public class BatchOffsetManager extends OffsetManager {
                     (partition) -> new ConcurrentLinkedQueue<>()).add(messageHolder);
         }
         if (messagesReadyToCommit.addAndGet(1) >= batchMaxSize) {
-            batchCommitIfNeeded().subscribeOn(Schedulers.io()).subscribe();
             if (messagesReadyToCommit.get() >= BACKPRESSURE_MULTIPLIER * batchMaxSize
                     && isPausedForBackpressure.compareAndSet(false, true)) {
                 messagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.BATCH_PROCESSING_BACKPRESSURE)
+                        .doOnError(err -> {
+                            isPausedForBackpressure.compareAndSet(true, false);
+                            logger.error("Error pausing consumers for batch processing backpressure. Error will be"
+                                            + " swallowed and messages ready to commit will continue to build until pre"
+                                            + " commit hooks are executed, or consumers are paused successfully",
+                                    err);
+                        })
+                        .onErrorComplete()
                         .subscribeOn(Schedulers.io())
                         .subscribe();
             }
-        } else if (messagesReadyToCommit.get() < batchMaxSize
-                && isPausedForBackpressure.compareAndSet(true, false)) {
-            messagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.BATCH_PROCESSING_BACKPRESSURE)
-                    .subscribeOn(Schedulers.io())
-                    .subscribe();
+            batchCommitIfNeeded().subscribeOn(Schedulers.io()).subscribe();
         }
     }
 
@@ -120,11 +124,27 @@ public class BatchOffsetManager extends OffsetManager {
                         messagesReadyToCommit.get() > 0 && commitInProgress.compareAndSet(false, true)))
                 .flatMapCompletable(isCommitNeeded -> {
                     if (isCommitNeeded) {
-                        return executeBatch();
+                        return executeBatch().doFinally(() -> commitInProgress.set(false));
                     } else {
                         return Completable.complete();
                     }
-                }).doFinally(() -> commitInProgress.set(false));
+                })
+                .doOnComplete(() -> {
+                    if (messagesReadyToCommit.get() < batchMaxSize
+                            && isPausedForBackpressure.compareAndSet(true, false)) {
+                        messagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.BATCH_PROCESSING_BACKPRESSURE)
+                                .doOnError(err -> {
+                                    isPausedForBackpressure.compareAndSet(false, true);
+                                    logger.error("Error resuming consumers after batch "
+                                            + "processing backpressure pause. Consumers will attempt to resume again "
+                                            + "after " + batchIntervalMillisec
+                                            + " ms or after reaching batchMaxSize of " + batchMaxSize, err);
+                                })
+                                .subscribeOn(Schedulers.io())
+                                .subscribe();
+                    }
+                });
+                //.doFinally(() -> commitInProgress.set(false));
     }
 
     private Completable executeBatch() {
@@ -169,14 +189,22 @@ public class BatchOffsetManager extends OffsetManager {
     private List<MessageHolder> pollMessageBatch() {
         logger.info("Polling up to {} messages from message queues", batchMaxSize);
         List<MessageHolder> messageBatch = new ArrayList<>();
-        TopicPartition currentPartition = processedMessageQueueByPartition.firstKey();
-        ConcurrentLinkedQueue<MessageHolder> currentQueue = processedMessageQueueByPartition.get(currentPartition);
+        TopicPartition currentPartition;
+        ConcurrentLinkedQueue<MessageHolder> currentQueue;
+
+        synchronized (processedMessageQueueByPartition) {
+            currentPartition = processedMessageQueueByPartition.firstKey();
+            currentQueue = processedMessageQueueByPartition.get(currentPartition);
+        }
         // Synchronize on partitionToMessage map because will be (re)moving partition entries which may
         // have other messages that finished processing and will need to be added.
         int remainingBatchSize = batchMaxSize;
         while (remainingBatchSize > 0 && currentQueue != null) {
-            TopicPartition nextPartition = processedMessageQueueByPartition.nextKey(currentPartition);
-            processedMessageQueueByPartition.remove(currentPartition);
+            TopicPartition nextPartition;
+            synchronized (processedMessageQueueByPartition) {
+                nextPartition = processedMessageQueueByPartition.nextKey(currentPartition);
+                processedMessageQueueByPartition.remove(currentPartition);
+            }
             int currentQueueSize = currentQueue.size();
             if (currentQueueSize <= remainingBatchSize) {
                 logger.info("Polled all {} processed messages from {}", currentQueueSize, currentPartition);
@@ -195,14 +223,16 @@ public class BatchOffsetManager extends OffsetManager {
                         partiallyUsedQueue.addAll(queue);
                         return partiallyUsedQueue;
                     });
+                    processedMessageQueueByPartition.put(currentPartition, currentQueue);
                 }
-                processedMessageQueueByPartition.put(currentPartition, currentQueue);
             }
             currentPartition = nextPartition;
             if (currentPartition == null) {
                 break;
             }
-            currentQueue = processedMessageQueueByPartition.get(currentPartition);
+            synchronized (processedMessageQueueByPartition) {
+                currentQueue = processedMessageQueueByPartition.get(currentPartition);
+            }
             remainingBatchSize = batchMaxSize - messageBatch.size();
         }
         messagesReadyToCommit.getAndAdd(-1 * messageBatch.size());

@@ -34,6 +34,11 @@ public class MessageHolder {
         messageProcessors.addAll(handlers);
     }
 
+    public MessageHolder withHandlers(Set<TLMessageProcessor> handlers) {
+        messageProcessors.addAll(handlers);
+        return this;
+    }
+
     public Pair<String, String> getMessageProcessingIdTypePair() {
         return Pair.of(messageAdapter.getMessageProcessingId(), messageAdapter.getMessageType());
     }

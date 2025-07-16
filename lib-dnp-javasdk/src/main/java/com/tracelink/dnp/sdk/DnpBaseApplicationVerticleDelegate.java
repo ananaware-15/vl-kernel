@@ -138,8 +138,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .flatMapCompletable(ctx -> {
                     startupContext = ctx;
                     messagePipelineManager.setTLContext(startupContext);
-                    MPFConfigRetriever.getInstance().setTlContext(startupContext);
                     if (ctx instanceof DnpContextRx) {
+                        MPFConfigRetriever.getInstance().setTlContext(startupContext);
                         return FeatureToggleClient.initialize((DnpContextRx) ctx);
                     } else {
                         return Completable.complete();

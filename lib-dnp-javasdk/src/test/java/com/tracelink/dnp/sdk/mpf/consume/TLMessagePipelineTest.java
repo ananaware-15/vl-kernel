@@ -58,6 +58,7 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.RebalanceNotifier;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.SqsPartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SimpleWorkQueueManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SizeBasedWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsMessage;
@@ -112,6 +113,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.BATCH_CONSUMER_MAX_POLL_RECORDS_KEY;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.DEFAULT_MAX_WAIT_CYCLES;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SIZE_BASED_CLASSIFICATION;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager.DEFAULT_MPF_SQS_CONFIGURATION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.BATCH_MAX_SIZE;
@@ -142,6 +144,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -578,6 +581,62 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     @Test
     public void testStartPipelineParallelConsumer() {
         ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipelineWithPCEnabled();
+
+        TLMessagePipeline pipeline = new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
+        pipeline.start().test().awaitCount(1).assertNoErrors();
+
+        verify(parallelKafkaConsumer).init();
+        verify(parallelSqsConsumer).start(eq(pipeline));
+        verify(offsetManager).init();
+        verify(sqsPartitionQueueManager).init(eq(messagePipelineConfig));
+        verify(processingManager, never()).shutdown();
+        verify(workQueueManager, never()).clearQueues();
+        verify(sqsWorkQueueManager, never()).clearQueues();
+        verify(partitionQueueManager, never()).clearQueues();
+        verify(offsetManager, never()).shutdown();
+        verify(parallelKafkaConsumer, never()).stopPoll();
+
+        pipeline.shutdown()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        verify(processingManager).shutdown();
+        verify(workQueueManager).clearQueues();
+        verify(sqsWorkQueueManager).clearQueues();
+        verify(partitionQueueManager).clearQueues();
+        verify(offsetManager).shutdown();
+        verify(parallelKafkaConsumer).stopPoll();
+        verify(sqsPartitionQueueManager, never()).stop();
+        verify(parallelSqsConsumer).stop();
+        verify(sqsPartitionQueueManager).onPipelineShutdown();
+    }
+
+    @Test
+    public void testStartPipelineSizeBasedParallelConsumer() {
+        SizeBasedWorkQueueManager workQueueManager = mock(SizeBasedWorkQueueManager.class);
+        SizeBasedWorkQueueManager sqsWorkQueueManager = mock(SizeBasedWorkQueueManager.class);
+
+        try {
+            whenNew(SizeBasedWorkQueueManager.class)
+                    .withArguments(eq(partitionQueueManager), anyMap(), any(ParallelConsumer.class),
+                            any(DefaultMetricRegistry.class), any(Vertx.class), any(ContextLogger.class))
+                    .thenReturn(workQueueManager);
+            whenNew(SizeBasedWorkQueueManager.class)
+                    .withArguments(eq(sqsPartitionQueueManager), anyMap(), any(ParallelConsumer.class),
+                            any(DefaultMetricRegistry.class), any(Vertx.class), any(ContextLogger.class))
+                    .thenReturn(sqsWorkQueueManager);
+            RebalanceNotifier rebalanceNotifier = mock(RebalanceNotifier.class);
+            whenNew(RebalanceNotifier.class)
+                    .withArguments(eq(partitionQueueManager), eq(workQueueManager), eq(processingManager), eq(offsetManager),
+                            eq(parallelKafkaConsumer))
+                    .thenReturn(rebalanceNotifier);
+        } catch (Exception e) {
+            fail("Failed to mock sized based work queue manager: " + e.getMessage());
+        }
+
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipelineWithPCEnabled();
+        messagePipelineConfig.getParallelConsumer().setClassificationType(SIZE_BASED_CLASSIFICATION);
+        messagePipelineConfig.getParallelConsumer().setProcessorClassJson("[]");
 
         TLMessagePipeline pipeline = new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
         pipeline.start().test().awaitCount(1).assertNoErrors();

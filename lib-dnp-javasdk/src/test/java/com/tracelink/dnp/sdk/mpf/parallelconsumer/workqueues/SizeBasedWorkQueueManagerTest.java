@@ -139,6 +139,14 @@ public class SizeBasedWorkQueueManagerTest {
     }
 
     @Test
+    public void testTakeRecordReturnsWhenUsingDifferentWorkClassificationObject() {
+        Optional<KafkaConsumerRecord<String, String>> result =
+                workQueueManager.takeRecord(new SizeBasedWorkClassification(SMALL_WORK_CLASS, 5,
+                        List.of(), 0, true));
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
     public void testTakeRecordReturnsEmptyOptionalWhenPartitionQueueManagerReturnsEmpty() {
         TopicPartition topicPartition = new TopicPartition(TOPIC_NAME, 0);
         KafkaConsumerRecord<String, String> expectedRecord = getConsumerRecord(TOPIC_NAME, 0);

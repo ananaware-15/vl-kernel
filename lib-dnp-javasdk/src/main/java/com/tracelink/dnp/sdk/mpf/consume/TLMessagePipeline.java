@@ -90,7 +90,7 @@ public class TLMessagePipeline {
     public static final String BATCH_CONSUMER_MAX_POLL_RECORDS_KEY = "batchConsumerMaxPollRecords";
     public static final String BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY = "batchConsumerMaxConcurrentMessages";
     private static final boolean BYPASS_HEALTH_CHECK_PAUSE_DEFAULT = false;
-    private static final String SIZE_BASED_CLASSIFICATION = "SIZE_BASED";
+    static final String SIZE_BASED_CLASSIFICATION = "SIZE_BASED";
 
     private final MPFKafkaConfig consumerConfig;
     // List of mpfConsumers
@@ -321,8 +321,10 @@ public class TLMessagePipeline {
     private void constructWorkQueueManager(ParallelConsumer parallelConsumerConfig,
                                            DefaultMetricRegistry metricRegistry) {
         if (parallelConsumerConfig.getClassificationType().equals(SIZE_BASED_CLASSIFICATION)) {
-            this.workQueueManager = createSizeBasedWorkQueueManager(parallelConsumerConfig, metricRegistry);
-            this.sqsWorkQueueManager = createSizeBasedWorkQueueManager(parallelConsumerConfig, metricRegistry);
+            this.workQueueManager =
+                    createSizeBasedWorkQueueManager(parallelConsumerConfig, partitionQueueManager, metricRegistry);
+            this.sqsWorkQueueManager = createSizeBasedWorkQueueManager(parallelConsumerConfig,
+                    pipelineManager.getSqsPartitionQueueManager(), metricRegistry);
         } else {
             this.workQueueManager = new SimpleWorkQueueManager(partitionQueueManager,
                     parallelConsumerConfig.getDefaultNumberOfProcessors(),
@@ -336,6 +338,7 @@ public class TLMessagePipeline {
     }
 
     private BaseWorkQueueManager createSizeBasedWorkQueueManager(ParallelConsumer parallelConsumerConfig,
+                                                                 PartitionQueueManager partitionQueueManager,
                                                                  DefaultMetricRegistry metricRegistry) {
         List<?> decodedList = Json.decodeValue(parallelConsumerConfig.getProcessorClassJson(), ArrayList.class)
                 .orElseThrow(err -> new RuntimeException("Failed to decode processorClassJson to list for"

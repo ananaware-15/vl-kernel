@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
@@ -566,6 +567,39 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
     }
 
     @Test
+    public void testBtpaResponseWithInvalidPayload() {
+        TLJsonObject data = new TLJsonObject();
+        data.put("ExistingAttribute", "AnotherAttribute");
+        data.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS, TransitionPostActionStatus.PENDING.value());
+        TLJsonObject existing = new TLJsonObject();
+        existing.put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000");
+        existing.put(JsonAttributes.DATA, data);
+        existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
+        existing.put(JsonAttributes.SCHEMA_ID, "testSchema");
+        existing.put(JsonAttributes.DATA_VERSION, 1);
+        existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.ACTIVE.value());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.BASE_TRANSITION_POST_ACTION,
+                "aNewService|aNewType");
+        when(s3ClientRx.getModeledObject(any(), anyString(), any())).thenReturn(Maybe.just(existing));
+        when(s3ClientRx.updateModeledObject(any(), anyString(), any(), any()))
+                .thenReturn(Single.error(new SchemaValidationException("Schema validation error.")));
+        mpfIntermediateMessage.getMessage().setMessageType("fromBSTPAType");
+        transformablePayload.getJsonObject(JsonAttributes.DATA).put(
+                JsonAttributes.TRANSITION_POST_ACTION_STATUS, TransitionPostActionStatus.PENDING.value());
+        SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        handler.processMessage(context, payload)
+                .test()
+                .assertError(err -> err.getMessage().contains("Schema validation error."));
+
+        verify(context.worldview().s3(), times(1))
+                .updateModeledObject(eq(S3TypeEnum.STATIC), any(), any(), any());
+        verify(context.worldview().elasticsearch(), times(0))
+                .index(eq(ESIndexTypeEnum.MUTABLE), anyList(), any());
+    }
+
+    @Test
     public void testBtpaResponsePersistAndRepeatBreak() {
         TLJsonObject data = new TLJsonObject();
         data.put("ExistingAttribute", "AnotherAttribute");
@@ -947,6 +981,49 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
     }
 
     @Test
+    public void testCtpaResponsePayloadInvalidSchema() {
+        when(WorldviewWorkflowHelper.getTransitionJavascriptSnippet(any(),any(), any(), any(), any(), any()))
+                .thenReturn(Single.just(List.of(new SubWorkflowData.CodeSnippit("I am a snippet. Please don't execute me, I have a family.", List.of()))));
+        when(context.javaScript().execute(anyString(), anyString(), any(), any()))
+                .thenReturn(mockJavascriptResponse(true));
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob(false, true, true, true));
+        TLJsonObject data = new TLJsonObject();
+        data.put("ExistingAttribute", "AnotherAttribute");
+        TLJsonObject existing = new TLJsonObject();
+        existing.put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000");
+        existing.put(JsonAttributes.DATA, data);
+        existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
+        existing.put(JsonAttributes.WORKFLOW_SUB_STATE, "subNext");
+        existing.put(JsonAttributes.SCHEMA_ID, "testSchema");
+        existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.ACTIVE.value());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.BASE_TRANSITION_POST_ACTION,
+                "aNewService|aNewType");
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION,
+                "whatever,null:whatever,subNext");
+        when(s3ClientRx.getModeledObject(any(), anyString(), any())).thenReturn(Maybe.just(existing));
+        TLJsonObject updatedFromCtpa = existing.copy();
+        updatedFromCtpa.getJsonObject(JsonAttributes.DATA).put("updatedFromCtpa", "Definitely");
+        updatedFromCtpa.getJsonObject(JsonAttributes.DATA)
+                .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS, TransitionPostActionStatus.BTPA_COMPLETED.value());
+        when(WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(), any(), any()))
+                .thenReturn(Single.just(updatedFromCtpa));
+        when(s3ClientRx.updateModeledObject(any(), anyString(), any(), any()))
+                .thenReturn(Single.just(PutObjectResponse.builder().build()))
+                .thenReturn(Single.error(new SchemaValidationException("Schema validation error.")));
+        mpfIntermediateMessage.getMessage().setMessageType("fromBSTPAType");
+        SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        handler.processMessage(context, payload)
+                .test()
+                .assertError(err -> err.getMessage().contains("Schema validation error."));
+        verifyStatic(WorldviewWorkflowHelper.class, times(1));
+        WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(), any(), any());
+        verify(s3ClientRx, times(2)).updateModeledObject(any(), any(), any(), any());
+    }
+
+    @Test
     public void testCtpaPauseResponse() {
         when(WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(DnpContextRx.class), any(TLJsonObject.class), any(SubWorkflowData.CodeSnippit.class)))
                 .thenReturn(Single.just(transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
@@ -1027,6 +1104,41 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
                 .assertValue(response -> StringUtils.equals(
                         MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()));
+    }
+
+    @Test
+    public void testEndWorkflowResponse() {
+        Message message = new Message()
+                .withMessageProcessingId("mockedMessageProcessingId")
+                .withPayloadSchemaName(DEFAULT_OBJECT_TYPE + ":v1.json")
+                .withMessageType(MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE)
+                .withMessageService("TransactionProcessingMessageService")
+                .withMessageClass(MPFMessageClass.TRANSACTION_RESPONSE)
+                .withTransactionObjectId(TRANSACTION_ID);
+        message.setContextVariables(new HashMap<>());
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+        TLJsonObject data = new TLJsonObject();
+        data.put("ExistingAttribute", "AnotherAttribute");
+        TLJsonObject existing = new TLJsonObject();
+        existing.put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000");
+        existing.put(JsonAttributes.DATA, data);
+        existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "approved");
+        existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
+        existing.put(JsonAttributes.SCHEMA_ID, DEFAULT_OBJECT_TYPE);
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.DONE.value());
+        when(s3ClientRx.getModeledObject(any(), anyString(), any())).thenReturn(Maybe.just(existing));
+        when(s3ClientRx.updateModeledObject(any(), anyString(), any(), any()))
+                .thenReturn(Single.error(new SchemaValidationException("Schema validation error.")));
+        transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.DONE.value());
+        SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        handler.processMessage(context, payload)
+                .test()
+                .assertError(err -> err.getMessage().contains("Schema validation error."));
+        verify(context.worldview().s3(), times(1))
+                .updateModeledObject(eq(S3TypeEnum.STATIC), any(), any(), any());
+
     }
 
     @Test
@@ -1120,6 +1232,40 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         verify(context.worldview().s3(), times(1))
                 .updateModeledObject(eq(S3TypeEnum.STATIC), any(), eq(expectedTransaction), any());
         verify(context.worldview().elasticsearch(), times(1))
+                .index(eq(ESIndexTypeEnum.MUTABLE), anyList(), any());
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(0));
+        WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
+    }
+
+    @Test
+    public void testPauseTransactionWorkflowFromBtpaWithExceptionWhileSavingIntoS3() {
+        transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.PAUSED.value());
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob(false, false, true, false));
+        when(s3ClientRx.updateModeledObject(any(), anyString(), any(), any()))
+                .thenReturn(Single.error(new SchemaValidationException("Schema validation error.")));
+        SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        handler.processMessage(context, payload)
+                .test()
+                .assertError(err -> err.getMessage().contains("Schema validation error."));
+        TLJsonObject expectedTransaction = new TLJsonObject()
+                .put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000")
+                .put(JsonAttributes.DATA, new JsonObject().put("ExistingAttribute", "AnotherAttribute"))
+                .put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever")
+                .put(JsonAttributes.SCHEMA_ID, DEFAULT_OBJECT_TYPE)
+                .put(JsonAttributes.SCHEMA_VERSION, 1)
+                .put(JsonAttributes.DATA_VERSION, 5)
+                .put(JsonAttributes.TRANSACTION_DETAILS, new JsonObject()
+                        .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
+                        .put(JsonAttributes.MESSAGE_SERVICE, mpfIntermediateMessage.getMessage().getMessageService())
+                        .put(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID, "mockedMessageProcessingId"));
+
+        verify(context.javaScript(), times(0))
+                .execute(anyString(), anyString(), any(DnpContextRx.class), anyString());
+        verify(context.worldview().s3(), times(1))
+                .updateModeledObject(eq(S3TypeEnum.STATIC), any(), eq(expectedTransaction), any());
+        verify(context.worldview().elasticsearch(), times(0))
                 .index(eq(ESIndexTypeEnum.MUTABLE), anyList(), any());
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(0));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());

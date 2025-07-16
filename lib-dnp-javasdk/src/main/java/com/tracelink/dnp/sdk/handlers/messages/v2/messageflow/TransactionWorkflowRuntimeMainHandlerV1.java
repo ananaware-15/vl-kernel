@@ -36,7 +36,6 @@ import io.reactivex.subjects.PublishSubject;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
-import org.elasticsearch.action.bulk.BulkResponse;
 
 import java.util.List;
 import java.util.Map;
@@ -257,7 +256,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 String objectId = message.getPayloadWrapper().getTransactionObjectId();
                 context.log().debug("Writing transaction workflow to "
                         + objectId + " btpa with transaction: " + transaction);
-                return saveTransactionToS3ForBtpa(context, transaction, objectId, deciderMessage);
+                return saveTransactionToS3(context, transaction, objectId, deciderMessage);
             }
         } else {
             return Single.just(deciderMessage);
@@ -322,23 +321,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 })
                 .onErrorResumeNext(err -> {
                     String errMessage = err.getMessage();
-                    return Single.error(new NonRetryableException(errMessage));
-                })
-                .map(esResponse -> deciderMessage);
-    }
-
-    private Single<TLRequestMessageV2> saveTransactionToS3ForBtpa(
-            DnpContextRx context, TLJsonObject transaction, String objectId, TLRequestMessageV2 deciderMessage) {
-        return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction,
-                        S3Options.builder().withEnableOptimisticLocking(true).build())
-                .flatMap(s3Response -> {
-                    JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
-                            transaction);
-                    throw new SchemaValidationException("Schema validation error from btpa.");
-                })
-                .onErrorResumeNext(err -> {
-                    String errMessage = err.getMessage();
-                    return Single.error(new NonRetryableException(errMessage));
+                    return Single.error(new SchemaValidationException(errMessage));
                 })
                 .map(esResponse -> deciderMessage);
     }
@@ -591,8 +574,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     })
                     .onErrorResumeNext(err -> {
                         String errMessage = err.getMessage();
-                        return getTransactionUpdateSaveS3(
-                                context, objectId, errMessage, TransitionPostActionStatus.BTPA_COMPLETED.value());
+                        return Single.error(new SchemaValidationException(errMessage));
                     })
                     .flatMap(esResponse -> Single.just(transaction));
         } else {
@@ -710,6 +692,10 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                             S3Options.builder().withEnableOptimisticLocking(true).build())
                     .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                             List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
+                    .onErrorResumeNext(err -> {
+                        String errMessage = err.getMessage();
+                        return Single.error(new SchemaValidationException(errMessage));
+                    })
                     .map(putObjectResponse -> {
                         context.log().debug("Transaction moved to End state and object stored with ID: " + objectId);
                         return deciderMessage
@@ -831,31 +817,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 : message.getPayloadWrapper().getMessageService();
     }
 
-    private Single<BulkResponse> getTransactionUpdateSaveS3(
-            DnpContextRx context, String transactionObjectId, String errMessage, String transitionPostActionStatus) {
-        return context.worldview().s3().getModeledObject(
-                        S3TypeEnum.STATIC, transactionObjectId,
-                        S3Options.builder().withEnableOptimisticLocking(true).build())
-                .toSingle(new JsonObject())
-                .flatMap(jsonObject -> {
-                    TLJsonObject oldTransaction = TLJsonObject.of(jsonObject.getMap());
-                    oldTransaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                            .put(MPFErrorHandlingUtil.ERROR_MESSAGE, errMessage);
-                    oldTransaction.getJsonObject(JsonAttributes.DATA)
-                            .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
-                                    transitionPostActionStatus);
-                    return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
-                            transactionObjectId, oldTransaction,
-                            S3Options.builder().withEnableOptimisticLocking(true).build())
-                            .flatMap(s3Response -> {
-                                JsonObject json = WorldviewWorkflowHelper.getElasticSearchJson(context, oldTransaction);
-                                return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                                        List.of(json.toString()), ESApiVersionEnum.V2);
-                            });
-                })
-                .flatMap(updated -> Single.error(new NonRetryableException(errMessage)));
-    }
-
     /**
      * Pause transaction in S3.
      *
@@ -884,9 +845,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 })
                 .onErrorResumeNext(err -> {
                     String errMessage = err.getMessage();
-                    String transactionObjectId = message.getPayloadWrapper().getTransactionObjectId();
-                    return getTransactionUpdateSaveS3(
-                            context, transactionObjectId, errMessage, TransitionPostActionStatus.PENDING.value());
+                    return Single.error(new SchemaValidationException(errMessage));
                 })
                 .flatMap(resp -> WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(
                         context, transaction, redisClient, false))
@@ -896,14 +855,14 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 .flatMap(workflowData -> {
                     String pauseMessageType = workflowData.getPauseMessageFlowTypeFqn();
                     if (StringUtils.isNotEmpty(pauseMessageType)) {
-                        return pauseTransactionInvokeMessageHandler(context, transaction, pauseMessageType);
+                        return pauseTransactionInvokeMessageHandler(context, transaction, pauseMessageType)
+                                .onErrorResumeNext(err -> {
+                                    context.log().warn("Publishing the fact to app for pauseProcessStatus is failed. "
+                                            + "Continuing with legacy behaviour : " + err);
+                                    return Single.just(new TLRequestMessageV2()
+                                            .withMessageType(TRANSACTION_WORKFLOW_PAUSE_TYPE));
+                                });
                     }
-                    return Single.just(new TLRequestMessageV2()
-                            .withMessageType(TRANSACTION_WORKFLOW_PAUSE_TYPE));
-                })
-                .onErrorResumeNext(err -> {
-                    context.log().warn("Publishing the fact to app for pauseProcessStatus is failed. "
-                            + "Continuing with legacy behaviour : " + err);
                     return Single.just(new TLRequestMessageV2()
                             .withMessageType(TRANSACTION_WORKFLOW_PAUSE_TYPE));
                 });

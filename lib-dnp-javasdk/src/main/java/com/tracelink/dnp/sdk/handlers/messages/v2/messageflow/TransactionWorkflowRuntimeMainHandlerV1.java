@@ -318,10 +318,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                             List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2);
                 })
-                .onErrorResumeNext(err -> {
-                    String errMessage = err.getMessage();
-                    return Single.error(new NonRetryableException(errMessage));
-                })
+                .onErrorResumeNext(err -> Single.error(new NonRetryableException(err.getMessage(), err)))
                 .map(esResponse -> deciderMessage);
     }
 
@@ -571,10 +568,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                                 List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2);
                     })
-                    .onErrorResumeNext(err -> {
-                        String errMessage = err.getMessage();
-                        return Single.error(new NonRetryableException(errMessage));
-                    })
+                    .onErrorResumeNext(err -> Single.error(new NonRetryableException(err.getMessage())))
                     .flatMap(esResponse -> Single.just(transaction));
         } else {
             return Single.just(transaction);
@@ -838,10 +832,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                             List.of(json.toString()), ESApiVersionEnum.V2);
                 })
-                .onErrorResumeNext(err -> {
-                    String errMessage = err.getMessage();
-                    return Single.error(new NonRetryableException(errMessage));
-                })
+                .onErrorResumeNext(err -> Single.error(new NonRetryableException(err.getMessage(), err)))
                 .flatMap(resp -> WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(
                         context, transaction, redisClient, false))
                 .flatMap(subWorkflowVersionOwner -> WorldviewWorkflowHelper.getWorkflowData(

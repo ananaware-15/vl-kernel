@@ -11,6 +11,7 @@ import com.tracelink.dnp.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.polyglot.ApplicationEntity;
 import com.tracelink.dnp.polyglot.ApplicationEntityProvider;
 import com.tracelink.dnp.polyglot.config.js.JavaScriptOptions;
+import com.tracelink.dnp.sdk.authzclient.opa.HandlerVerificationContext;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -165,7 +166,9 @@ public class DnpEventProcessorJs
         if (handlerEnforcement) {
             return getContext(input.context())
                     .flatMap(ctx -> ctx.policy().nativeClient()
-                            .verify(PolicyVerifyUtils.normalizeForHandler(ctx.headers().event().eventTopic())))
+                            .verify(PolicyVerifyUtils.normalizeForHandler(ctx.headers().event().eventTopic()),
+                                    new HandlerVerificationContext()
+                                            .withEventHandlerName(ctx.headers().event().eventTopic())))
                     .doOnError(ex -> input.context().log().error("Policy verify failed ["
                             + input.context().headers().event().eventTopic() + "]", ex))
                     .flatMap(this::toForbiddenExceptionIfDenied);

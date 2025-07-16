@@ -8,7 +8,7 @@ import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
-import com.tracelink.dnp.sdk.authzclient.opa.VerificationContext;
+import com.tracelink.dnp.sdk.authzclient.opa.HandlerVerificationContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
@@ -127,7 +127,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
             return getContext(input.context())
                     .flatMap(ctx -> ctx.policy().verify(
                             PolicyVerifyUtils.normalizeForHandler(ctx.headers().event().eventTopic()),
-                            new VerificationContext().withEventHandler(handler)))
+                            new HandlerVerificationContext().withEventHandlerName(ctx.headers().event().eventTopic())))
                     .doOnError(ex -> input.context().log().error("Policy verify failed ["
                             + input.context().headers().event().eventTopic() + "]", ex))
                     .flatMap(this::toForbiddenExceptionIfDenied);

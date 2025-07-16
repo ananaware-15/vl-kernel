@@ -23,9 +23,10 @@ import org.junit.Test;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 
-public class VerificationContextTest {
+public class HandlerVerificationContextTest {
 
     @Test
     public void testGetGenericHandlerObjectTypeAndOperationPermission() {
@@ -50,13 +51,13 @@ public class VerificationContextTest {
     }
 
     private void test(DnpEventHandlerRx<? extends TLObject, ? extends TLObject> handler, String expectedOperationPermission) {
-        var verificationContext = new VerificationContext().withEventHandler(handler);
-        var resultPair = verificationContext.getGenericHandlerObjectTypeAndOperationPermission();
+        var eventNameInfo = EventUtils.StandardEventNameInfo.parse(((GenericEventHandlerRx)handler).getDataObject());
         if (StringUtils.isBlank(expectedOperationPermission)) {
-            assertNull(resultPair);
+            assertNull(eventNameInfo);
         } else {
-            assertEquals(((GenericEventHandlerRx) handler).getObjectTypeName(), resultPair.getLeft());
-            assertEquals(expectedOperationPermission, resultPair.getRight());
+            assertNotNull(eventNameInfo);
+            assertEquals(((GenericEventHandlerRx) handler).getObjectTypeName(), eventNameInfo.getObjectTypeName());
+            assertEquals(expectedOperationPermission, eventNameInfo.getEventType().getOperationPermissionName());
         }
     }
 }

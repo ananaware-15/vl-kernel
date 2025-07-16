@@ -21,6 +21,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 import java.io.IOException;
+import java.net.URI;
 
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
@@ -196,6 +197,10 @@ public class AppConfigFeatureFlagClientTest {
         Mockito.when(httpClient.execute(any(HttpUriRequest.class), any(ResponseHandler.class))).thenAnswer(inv -> {
             HttpUriRequest httpUriRequest = inv.getArgument(0);
             assertThat(httpUriRequest, is(instanceOf(HttpGet.class)));
+            URI uri = httpUriRequest.getURI();
+            assertThat(uri.getScheme(), is("http"));
+            assertThat(uri.getHost(), is("localhost"));
+            assertThat(uri.getPort(), is(2772));
             ResponseHandler<AppConfigFeatureFlagClient.AppConfigResponse> responseHandler = inv.getArgument(1);
             return responseHandler.handleResponse(httpResponse);
         });

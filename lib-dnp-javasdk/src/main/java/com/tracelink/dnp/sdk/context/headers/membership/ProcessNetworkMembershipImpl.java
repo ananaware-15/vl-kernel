@@ -22,6 +22,7 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
     private String processNetworkName;
     private String networkNodeId;
     private String processNetworkOwnerNetworkNodeId;
+    private TLCollection<String> partnerNetworkNodeIds = new TLCollectionImpl<>(new ArrayList<>());
     private TLCollection<AccessRole> roles = new TLCollectionImpl<>(new ArrayList<>());
 
     /**
@@ -40,6 +41,7 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
                 .withProcessNetworkName(authzPnMembership.getProcessNetworkName())
                 .withNetworkNodeId(authzPnMembership.getNetworkNodeId())
                 .withProcessNetworkOwnerNetworkNodeId(authzPnMembership.getProcessNetworkOwnerNetworkNodeId())
+                .withPartnerNetworkNodeIds(authzPnMembership.getPartnerNetworkNodeIds())
                 .withRoles(authzPnMembership.getRoles()
                         .stream()
                         .map(roleId -> roles.get(roleId).withId(roleId))
@@ -116,6 +118,27 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
 
     public ProcessNetworkMembershipImpl withProcessNetworkOwnerNetworkNodeId(String processNetworkOwnerNetworkNodeId) {
         this.processNetworkOwnerNetworkNodeId = processNetworkOwnerNetworkNodeId;
+        return this;
+    }
+
+    @Override
+    @JsFunction(description = "Get the Process Teams Partner Network Node IDs",
+            parameters = {},
+            returnType = @JsReturnType(type = TLCollectionImpl.class,
+                    genericType = String.class,
+                    description = "The Partner Network Node IDs"))
+    @HostAccess.Export
+    public TLCollection<String> partnerNetworkNodeIds() {
+        return partnerNetworkNodeIds;
+    }
+
+    public ProcessNetworkMembershipImpl withPartnerNetworkNodeIds(List<String> partnerNetworkNodeIds) {
+        this.partnerNetworkNodeIds = new TLCollectionImpl<>(partnerNetworkNodeIds);
+        return this;
+    }
+
+    public ProcessNetworkMembershipImpl withPartnerNetworkNodeIds(TLCollection<String> partnerNetworkNodeIds) {
+        this.partnerNetworkNodeIds = partnerNetworkNodeIds;
         return this;
     }
 

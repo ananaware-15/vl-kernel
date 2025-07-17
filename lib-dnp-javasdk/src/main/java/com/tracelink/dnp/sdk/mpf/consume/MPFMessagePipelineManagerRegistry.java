@@ -56,7 +56,7 @@ public class MPFMessagePipelineManagerRegistry {
      */
     public Completable shutdown() {
         List<Completable> toStop = tlMessagePipelineManagers.values().stream()
-                .map(TLMessagePipelineManager::stop)
+                .map(TLMessagePipelineManager::stopAndCancelTimers)
                 .collect(Collectors.toList());
 
         return Completable.mergeDelayError(toStop);

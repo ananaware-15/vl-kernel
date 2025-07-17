@@ -1,0 +1,14 @@
+{
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@tracelink/lib-commons": "^1.38.0"
+  },
+  "scripts": {
+  },
+  "keywords": [],
+  "author": "TraceLink",
+  "license": "ISC",
+  "name": "lib-dnp-javasdk",
+  "devDependencies": {}
+}

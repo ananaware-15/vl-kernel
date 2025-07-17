@@ -9,13 +9,15 @@ import com.tracelink.dnp.polyglot.annotations.PolyglotHostAccess;
 import com.tracelink.dnp.polyglot.js.EmptyPromise;
 import com.tracelink.dnp.polyglot.js.JavaScriptErrorUtils;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import io.reactivex.Completable;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.Value;
 
 public class PolyglotFeatureFlagClientProvider {
 
+    private static final Object LOCK = new Object();
     private static FeatureFlagClientProvider provider;
-    private static FeatureFlagClient featureFlagClient;
+    private static volatile FeatureFlagClient featureFlagClient;
 
     static {
         provider = FeatureFlagClientRegistry.getProvider();
@@ -29,9 +31,17 @@ public class PolyglotFeatureFlagClientProvider {
      */
     @PolyglotHostAccess
     public static Value initialize(DnpContextJs context) {
-        var result = provider.createRx(context.contextRx())
-                .doOnSuccess(client -> featureFlagClient = client)
-                .ignoreElement();
+        Completable result = Completable.complete();
+        if (featureFlagClient == null) {
+            synchronized (LOCK) {
+                if (featureFlagClient == null) {
+                    result = provider.createRx(context.contextRx())
+                            .doOnSuccess(client -> featureFlagClient = client)
+                            .ignoreElement();
+                }
+            }
+        }
+
         var promise = new EmptyPromise(context.getPolyglotContext(), context.log(), result);
         return promise.toPromise();
     }

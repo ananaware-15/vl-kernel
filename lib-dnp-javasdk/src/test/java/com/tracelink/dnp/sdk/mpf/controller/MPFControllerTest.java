@@ -801,7 +801,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         doReturn(Single.error(new MPFSubmitTimerException("submit timer exception")))
                 .when(adapterV2).processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
 
-        int currRetryCount = 8;
+        int currRetryCount = 5;
         record.getDelegate().record().headers()
                 .add(new RecordHeader(RECEIVE_COUNT_HEADER, String.valueOf(currRetryCount).getBytes(StandardCharsets.UTF_8)));
 
@@ -815,7 +815,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertComplete();
 
-        // Should go to DLQ since receiveCount is greater than maxRetries
+        // Should go to DLQ since receiveCount is equal to maxRetries - 1
+        // As per the code, the actual number of retries is one less than the value of maxRetries in the config
         verify(adapterV2).updateAndReturnMessageForError(any(), any());
     }
 

@@ -871,6 +871,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             tokenClient = getTokenClient();
             List<ProcessNetworkMembership> memberships = tokenClient.getProcessNetworkMemberships();
             List<String> partnerNodes = getPartnerNetworkNodeIdsFromProcessNetworkMemberships(memberships);
+            getContextLogger().debug("Partner nodes from process network memberships: " + partnerNodes);
             tldbContext.setPartnerNodesForOwner(partnerNodes);
         } catch (InternalServerErrorException e) {
             getContextLogger().error("Failed to fetch partner nodes from process network memberships:\n" + e);

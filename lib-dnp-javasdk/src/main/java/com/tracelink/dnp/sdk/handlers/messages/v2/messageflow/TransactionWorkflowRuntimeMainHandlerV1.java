@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -317,6 +318,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                             List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2);
                 })
+                .onErrorResumeNext(err -> Single.error(new NonRetryableException(err.getMessage(), err)))
                 .map(esResponse -> deciderMessage);
     }
 
@@ -566,6 +568,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                                 List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2);
                     })
+                    .onErrorResumeNext(err -> Single.error(new NonRetryableException(err.getMessage())))
                     .flatMap(esResponse -> Single.just(transaction));
         } else {
             return Single.just(transaction);
@@ -829,6 +832,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                             List.of(json.toString()), ESApiVersionEnum.V2);
                 })
+                .onErrorResumeNext(err -> Single.error(new NonRetryableException(err.getMessage(), err)))
                 .flatMap(resp -> WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(
                         context, transaction, redisClient, false))
                 .flatMap(subWorkflowVersionOwner -> WorldviewWorkflowHelper.getWorkflowData(
@@ -837,14 +841,14 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 .flatMap(workflowData -> {
                     String pauseMessageType = workflowData.getPauseMessageFlowTypeFqn();
                     if (StringUtils.isNotEmpty(pauseMessageType)) {
-                        return pauseTransactionInvokeMessageHandler(context, transaction, pauseMessageType);
+                        return pauseTransactionInvokeMessageHandler(context, transaction, pauseMessageType)
+                                .onErrorResumeNext(err -> {
+                                    context.log().warn("Publishing the fact to app for pauseProcessStatus is failed. "
+                                            + "Continuing with legacy behaviour : " + err);
+                                    return Single.just(new TLRequestMessageV2()
+                                            .withMessageType(TRANSACTION_WORKFLOW_PAUSE_TYPE));
+                                });
                     }
-                    return Single.just(new TLRequestMessageV2()
-                            .withMessageType(TRANSACTION_WORKFLOW_PAUSE_TYPE));
-                })
-                .onErrorResumeNext(err -> {
-                    context.log().warn("Publishing the fact to app for pauseProcessStatus is failed. "
-                            + "Continuing with legacy behaviour : " + err);
                     return Single.just(new TLRequestMessageV2()
                             .withMessageType(TRANSACTION_WORKFLOW_PAUSE_TYPE));
                 });

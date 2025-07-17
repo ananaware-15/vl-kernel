@@ -33,6 +33,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionv1.Predicate.LogicalOperator.TRUE;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.QUEUE_URL_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.kafka.OffsetTracker.PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SizeBasedWorkQueueManager.MPF_TOTAL_MESSAGE_SIZE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
@@ -95,6 +105,24 @@ public class MPFSqsMessageTest extends MPFTestBaseHelper {
         String messageSize = "12412";
         mockKafkaConsumerRecord.getDelegate().record().headers().add(MPF_TOTAL_MESSAGE_SIZE_HEADER,
                 messageSize.getBytes());
+        mockKafkaConsumerRecord.getDelegate().record().headers().add(MESSAGE_ID_HEADER,
+                "messageId".getBytes());
+        mockKafkaConsumerRecord.getDelegate().record().headers().add(RECEIVE_COUNT_HEADER,
+                "3".getBytes());
+        mockKafkaConsumerRecord.getDelegate().record().headers().add(RECEIPT_HANDLE_HEADER,
+                "receiptHandle".getBytes());
+        mockKafkaConsumerRecord.getDelegate().record().headers().add(QUEUE_URL_HEADER,
+                "queueUrl".getBytes());
+        mockKafkaConsumerRecord.getDelegate().record().headers().add(INITIAL_DELAY_HEADER,
+                "10".getBytes());
+        mockKafkaConsumerRecord.getDelegate().record().headers().add(SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER,
+                TRUE.toString().getBytes());
+        mockKafkaConsumerRecord.getDelegate().record().headers().add(SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER,
+                TRUE.toString().getBytes());
+        mockKafkaConsumerRecord.getDelegate().record().headers().add(S3_EXCEPTION_ENCOUNTERED_HEADER,
+                TRUE.toString().getBytes());
+        mockKafkaConsumerRecord.getDelegate().record().headers().add(PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER,
+                TRUE.toString().getBytes());
 
         MPFSqsMessage mpfSqsMessage = new MPFSqsMessage(mockKafkaConsumerRecord);
         assertEquals(offset, mpfSqsMessage.getOffset());

@@ -343,7 +343,7 @@ public class OffsetManager {
      */
     private Completable deleteCompletedSqsMessages() {
         if (sqsMessageTracker.isEmpty()) {
-            return Completable.complete();
+            return Completable.fromAction(() -> logger.trace(() -> "No messages to delete from SQS"));
         }
         List<KafkaConsumerRecord<String, String>> sqsMessagesToDelete;
         synchronized (sqsMessageTracker) {

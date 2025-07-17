@@ -9,8 +9,11 @@ package com.tracelink.dnp.sdk.mpf.sqs;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.kafka.common.record.TimestampType;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+
+import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SizeBasedWorkQueueManager.MPF_TOTAL_MESSAGE_SIZE_HEADER;
 
 /**
  * SQS message structure used by MPF. Serializable form of a corresponding KafkaConsumerRecord
@@ -25,6 +28,7 @@ public class MPFSqsMessage {
     private long offset;
     private long timestamp;
     private TimestampType timestampType;
+    private static final List<String> RETAINED_HEADERS = List.of(MPF_TOTAL_MESSAGE_SIZE_HEADER);
 
     /**
      * Default constructor to allow for serialization
@@ -45,8 +49,8 @@ public class MPFSqsMessage {
         this.timestamp = kafkaConsumerRecord.timestamp();
         this.timestampType = kafkaConsumerRecord.timestampType();
         this.headers = new ConcurrentHashMap<>();
-        kafkaConsumerRecord.headers().forEach(header ->
-                headers.put(header.key(), new String(header.value().getBytes())));
+        kafkaConsumerRecord.headers().stream().filter(header -> RETAINED_HEADERS.contains(header.key()))
+                .forEach(header -> headers.put(header.key(), new String(header.value().getBytes())));
     }
 
     /**

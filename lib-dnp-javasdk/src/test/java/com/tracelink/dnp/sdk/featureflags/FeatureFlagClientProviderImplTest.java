@@ -46,9 +46,9 @@ public class FeatureFlagClientProviderImplTest {
     }
 
     @Test
-    public void testInitializeLaunchDarkly() {
+    public void testInitializeRemote() {
         FeatureFlagClientProvider provider = initialize(false);
-        assertThat(provider, is(instanceOf(LaunchDarklyClientProvider.class)));
+        assertThat(provider, is(instanceOf(RemoteClientProvider.class)));
     }
 
     @Test
@@ -87,13 +87,13 @@ public class FeatureFlagClientProviderImplTest {
     }
 
     @Test
-    public void testCreateRxSuccessLD() {
+    public void testCreateRxSuccessRemote() {
         initialize(false);
         DnpContextRx context = createContextRx();
         featureFlagClientProvider.createRx(context)
                 .test()
                 .assertNoErrors()
-                .assertValue(client -> client instanceof LaunchDarklyFeatureFlagClient);
+                .assertValue(client -> client instanceof RemoteFeatureFlagClient);
     }
 
     @Test
@@ -107,18 +107,18 @@ public class FeatureFlagClientProviderImplTest {
     }
 
     @Test
-    public void testCreateSuccessLD() {
+    public void testCreateSuccessRemote() {
         initialize(false);
         DnpContext context = createContext();
         featureFlagClientProvider.create(context).toSingle()
                 .test()
                 .assertNoErrors()
-                .assertValue(client -> client instanceof LaunchDarklyFeatureFlagClient);
+                .assertValue(client -> client instanceof RemoteFeatureFlagClient);
     }
 
     private FeatureFlagClientProvider initialize(boolean isLocal) {
         System.setProperty("local", String.valueOf(isLocal));
-        FeatureFlagClientProviderImpl.initialize().test().assertNoErrors();
+        FeatureFlagClientProviderImpl.initialize().test().awaitCount(1).assertNoErrors();
         return FeatureFlagClientProviderImpl.getProvider();
     }
 

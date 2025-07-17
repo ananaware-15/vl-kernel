@@ -172,7 +172,7 @@ public class DnpOpaInput {
                         objectOperationSplit[1],
                         internalHeader.getOperationType());
             } else {
-                logger.error("BaseType/subType header does not follow pattern <appName>:<objectType>");
+                logger.error("BaseType/subType header " + objHeader + " doesn't follow pattern <appName>:<objectType>");
             }
         }
         return dataSection instanceof HandlerVerificationContext ? null : dataSection;

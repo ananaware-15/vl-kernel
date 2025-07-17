@@ -127,8 +127,6 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     private TLAuthzTokenClient getTokenClient() throws InternalServerErrorException {
         if (dnpContext instanceof DnpContextRxImpl) {
             return ((DnpContextRxImpl) dnpContext).getTokenClient();
-        } else if (dnpContext instanceof DnpContextImpl) {
-            return ((DnpContextImpl) dnpContext).getTokenClient();
         }
         throw new InternalServerErrorException("Dnp context is not a DnpContextRxImpl");
     }

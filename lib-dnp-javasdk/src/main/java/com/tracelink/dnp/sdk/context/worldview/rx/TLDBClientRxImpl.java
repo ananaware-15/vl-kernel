@@ -630,6 +630,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext, boolean bypassWorkflow) {
         setPartnerNodesInTLDBContext(writeContext);
+
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
                 packContext.getContextLogger());
@@ -869,9 +870,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         TLAuthzTokenClient tokenClient = null;
         try {
             tokenClient = getTokenClient();
+            String processNetworkId = getProcessNetworkId();
             List<ProcessNetworkMembership> memberships = tokenClient.getProcessNetworkMemberships();
-            List<String> partnerNodes = getPartnerNetworkNodeIdsFromProcessNetworkMemberships(memberships);
-            getContextLogger().debug("Partner nodes from process network memberships: " + partnerNodes);
+            List<String> partnerNodes = getPartnerNetworkNodeIdsFromProcessNetworkMemberships(processNetworkId,
+                    memberships);
+            dnpContext.log().debug("Partner nodes from process network memberships: " + partnerNodes);
             tldbContext.setPartnerNodesForOwner(partnerNodes);
         } catch (InternalServerErrorException e) {
             getContextLogger().error("Failed to fetch partner nodes from process network memberships:\n" + e);
@@ -880,10 +883,12 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     private List<String> getPartnerNetworkNodeIdsFromProcessNetworkMemberships(
-            List<ProcessNetworkMembership> memberships) {
-        List<String> partnerNodes = new ArrayList<>();
-        memberships.forEach(membership -> membership.partnerNetworkNodeIds().forEach(partnerNodes::add));
-        return partnerNodes;
+            String processNetworkId, List<ProcessNetworkMembership> memberships) {
+        dnpContext.log().debug("Fetching partners for processNetworkId:{}", processNetworkId);
+        return memberships.stream()
+                .filter(membership -> membership.processNetworkId().equals(processNetworkId))
+                .flatMap(membership -> membership.partnerNetworkNodeIds().stream())
+                .collect(Collectors.toList());
     }
 
     @Override

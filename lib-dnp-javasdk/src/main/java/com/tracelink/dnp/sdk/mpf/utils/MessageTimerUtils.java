@@ -57,12 +57,14 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.ERROR_RETRY_PARTITION_
  * Util class for message timers
  */
 public class MessageTimerUtils extends NotificationMessageUtils {
+    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE =
+            "message-service-manager:submit-message-timer";
 
     public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE =
-            "message-service-manager:submit-message-timer:v6";
+            MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE + ":" + "v6";
 
     public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE =
-            "message-service-manager:submit-message-timer:v5";
+            MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE + ":" + "v5";
 
     private static final String PAUSE_TIMER_NAME = "pauseDurationTimer-";
     private static final String TIMER_NAME_PATTERN = "^[a-zA-Z0-9_\\-]+$";

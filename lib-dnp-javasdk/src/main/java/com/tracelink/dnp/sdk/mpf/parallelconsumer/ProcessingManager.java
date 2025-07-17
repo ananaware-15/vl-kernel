@@ -23,7 +23,6 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Observable;
-import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.ConcurrentHashSet;
@@ -42,6 +41,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient.isMessageFromSqs;
@@ -170,6 +170,12 @@ public class ProcessingManager {
                                 }
                             })
                             .repeatWhen(completed -> completed.delay(1, TimeUnit.MILLISECONDS))
+                            .doOnComplete(() -> logger.info("Processor for [{}] completed",
+                                    workClassification.getWorkClassification()))
+                            .doOnCancel(() -> logger.info("Processor for [{}] was cancelled",
+                                    workClassification.getWorkClassification()))
+                            .doOnError(error -> logger.error("Processor for [{}] failed with error",
+                                    workClassification.getWorkClassification(), error))
             );
 
             processorFlowables.add(processor);
@@ -297,22 +303,48 @@ public class ProcessingManager {
                 || !MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
             return;
         }
-        Observable.fromIterable(revokedPartitions)
-                .filter(activePartitions::contains)
-                .flatMapSingle(this::acquirePartitionLock)
-                .ignoreElements()
+
+        acquireLockForActivePartitions(revokedPartitions)
                 .doOnComplete(this::startTimerToRefreshPartitionLocks)
                 .subscribeOn(Schedulers.io())
                 .subscribe();
     }
 
     /**
+     * Check set of partitions to determine if they are active in the processingManager or the offsetManager.
+     * If a partition is not active, but exists in revokedPartitionRefreshCountMap, remove it.
+     * If a partition is active, acquire the lock for it.
+     *
+     * @param partitionsToCheck Partitions to check if active
+     * @return Completable
+     */
+    private Completable acquireLockForActivePartitions(Set<TopicPartition> partitionsToCheck) {
+        Set<TopicPartition> offsetManagerActivePartitions = offsetManager.getActivePartitions();
+        Map<Boolean, Set<TopicPartition>> activeAndNotActivePartitions = partitionsToCheck.stream()
+                .collect(Collectors.groupingBy(
+                        partition -> activePartitions.contains(partition) || offsetManagerActivePartitions.contains(partition),
+                        Collectors.toSet()));
+
+        if (Objects.nonNull(activeAndNotActivePartitions.get(false))) {
+            activeAndNotActivePartitions.get(false)
+                    .stream().filter(revokedPartitionRefreshCountMap::containsKey)
+                    .forEach(revokedPartitionRefreshCountMap::remove);
+        }
+
+        if (Objects.nonNull(activeAndNotActivePartitions.get(true))) {
+            return Observable.fromIterable(activeAndNotActivePartitions.get(true))
+                    .flatMapCompletable(this::acquirePartitionLock, true);
+        }
+        return Completable.complete();
+    }
+
+    /**
      * Acquire lock for the given partition.
      *
      * @param partition Partition to acquire lock for
-     * @return True if able to acquire lock, false if unable after exhausting retries.
+     * @return Completable
      */
-    private Single<Boolean> acquirePartitionLock(TopicPartition partition) {
+    private Completable acquirePartitionLock(TopicPartition partition) {
         return MPFRedisClient.getInstance().acquireRevokedPartitionLock(partition,
                         consumerGroupName, partitionLockTimeoutMs + LOCK_EXPIRY_BUFFER_MS, logger)
                 .doOnSuccess(lockAcquired -> {
@@ -335,7 +367,7 @@ public class ProcessingManager {
                         logger.warn(() -> "Unable to acquire lock for revoked partition " + partition);
                         revokedPartitionRefreshCountMap.remove(partition);
                     }
-                });
+                }).ignoreElement();
     }
 
     /**
@@ -350,8 +382,7 @@ public class ProcessingManager {
                             && MPFConfigRetriever.getInstance().useRedisOffsetManagement())
                     .doOnEach(ign -> logger.debug(() -> "Refreshing locks for revoked partitions. Currently there are "
                             + revokedPartitionRefreshCountMap.size() + " revoked partitions still processing."))
-                    .flatMapCompletable(ign -> Observable.fromIterable(revokedPartitionRefreshCountMap.keySet())
-                            .flatMapCompletable(partition -> acquirePartitionLock(partition).ignoreElement()))
+                    .flatMapCompletable(ign -> acquireLockForActivePartitions(revokedPartitionRefreshCountMap.keySet()))
                     .subscribeOn(Schedulers.io())
                     .doOnComplete(() -> logger.debug(() -> "Completed refreshing locks for revoked partitions."))
                     .doOnDispose(() -> logger.debug(() -> "Stopped refreshing locks for revoked partitions."))

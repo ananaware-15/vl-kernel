@@ -134,6 +134,16 @@ public class OffsetManager {
     }
 
     /**
+     * Return any partitions that have not been committed but still have active processing.
+     * (Currently only relevant for batch processing)
+     *
+     * @return Set of active partitions
+     */
+    public Set<TopicPartition> getActivePartitions() {
+        return Collections.emptySet();
+    }
+
+    /**
      * Alert the offset manager that a record has finished processing.
      *
      * @param messageHolder Holder containing consumer record

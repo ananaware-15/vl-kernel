@@ -31,7 +31,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -60,6 +62,7 @@ public class BatchOffsetManager extends OffsetManager {
     private final AtomicBoolean isPausedForBackpressure;
     private final AtomicInteger messagesReadyToCommit;
     private final TLMessagePipeline messagePipeline;
+    private Long batchIntervalTimerId;
 
     /**
      * Constructor.
@@ -89,11 +92,22 @@ public class BatchOffsetManager extends OffsetManager {
     public synchronized void init() {
         super.init();
 
-        vertx.setPeriodic(batchIntervalMillisec, id -> {
+        batchIntervalTimerId = vertx.setPeriodic(batchIntervalMillisec, id -> {
             batchCommitIfNeeded().subscribeOn(Schedulers.io()).subscribe();
         });
     }
 
+    @Override
+    public Set<TopicPartition> getActivePartitions() {
+        return processedMessageQueueByPartition.keySet();
+    }
+
+    /**
+     * Add message to messagesReadyToCommit, but do not call super to commit offset to redis/kafka.
+     * Call batchCommitIfNeeded() if messagesReadyToCommit is larger than maxBatchSize
+     *
+     * @param messageHolder Holder containing consumer record
+     */
     @Override
     public void onCompletedProcessing(MessageHolder messageHolder) {
         synchronized (processedMessageQueueByPartition) {
@@ -315,5 +329,15 @@ public class BatchOffsetManager extends OffsetManager {
         } else {
             return messagePipeline.getPipelineManager().handleSqsRateLimitError(failedMessages);
         }
+    }
+
+    @Override
+    public Completable shutdown() {
+        return super.shutdown()
+                .andThen(Completable.fromAction(() -> {
+                    if (Objects.nonNull(batchIntervalTimerId)) {
+                        vertx.cancelTimer(batchIntervalTimerId);
+                    }
+                })).onErrorComplete();
     }
 }

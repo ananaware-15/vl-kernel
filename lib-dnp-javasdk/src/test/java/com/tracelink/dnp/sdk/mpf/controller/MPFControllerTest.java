@@ -34,7 +34,6 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ApplicationManagerFetchAppMessageInfoResponseV6;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -83,7 +82,6 @@ import io.reactivex.exceptions.CompositeException;
 import io.vertx.core.json.Json;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordsImpl;
-import io.vertx.kafka.client.producer.KafkaHeader;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
@@ -110,7 +108,6 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -772,13 +769,13 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     @Test
     public void processConsumerRecordProcessMessageMPFSubmitTimerException_RetriesNotExceeded_SendToSQS() {
-        KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecordV2();
+        MessageHolder record = getMockMessageHolderRecord();
 
         doReturn(Single.error(new MPFSubmitTimerException("submit timer exception")))
                 .when(adapterV2).processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
 
         int currRetryCount = 3;
-        record.getDelegate().record().headers()
+        record.getConsumerRecord().getDelegate().record().headers()
                 .add(new RecordHeader(RECEIVE_COUNT_HEADER, String.valueOf(currRetryCount).getBytes(StandardCharsets.UTF_8)));
 
         int maxRetries = 6;
@@ -797,13 +794,13 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     @Test
     public void processConsumerRecordProcessMessageMPFSubmitTimerException_RetriesExceeded_SendToDLQ() {
-        KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecordV2();
+        MessageHolder record = getMockMessageHolderRecord();
 
         doReturn(Single.error(new MPFSubmitTimerException("submit timer exception")))
                 .when(adapterV2).processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
 
         int currRetryCount = 8;
-        record.getDelegate().record().headers()
+        record.getConsumerRecord().getDelegate().record().headers()
                 .add(new RecordHeader(RECEIVE_COUNT_HEADER, String.valueOf(currRetryCount).getBytes(StandardCharsets.UTF_8)));
 
         int maxRetries = 6;
@@ -822,13 +819,13 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     @Test
     public void processConsumerRecordProcessMessageMPFSubmitTimerException_PCEnabled_RetriesNotExceeded_SendToSQS() {
-        KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecordV2();
+        MessageHolder record = getMockMessageHolderRecord();
 
         doReturn(Single.error(new MPFSubmitTimerException("submit timer exception")))
                 .when(adapterV2).processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
 
         int currRetryCount = 4;
-        record.getDelegate().record().headers()
+        record.getConsumerRecord().getDelegate().record().headers()
                 .add(new RecordHeader(RECEIVE_COUNT_HEADER, String.valueOf(currRetryCount).getBytes(StandardCharsets.UTF_8)));
 
         int maxRetries = 3;

@@ -71,6 +71,7 @@ import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -177,6 +178,7 @@ public class BatchOffsetManagerTest {
                 .thenReturn(Completable.complete());
 
         mpfKafkaClient = mock(MPFKafkaClient.class);
+        when(mpfKafkaClient.closeKafkaConsumer()).thenReturn(Completable.complete());
 
         summary = mock(DistributionSummary.class);
 
@@ -195,7 +197,6 @@ public class BatchOffsetManagerTest {
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(context));
         when(processor.preCommitHook(any(DnpContextRx.class), anyList()))
-//                .thenReturn(Completable.complete().delay(100, TimeUnit.MILLISECONDS));
                 .thenReturn(Completable.complete());
         when(processor.getBuilderType()).thenReturn(DnpContextBuilder.BuilderType.RX);
     }
@@ -424,6 +425,19 @@ public class BatchOffsetManagerTest {
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class));
         verify(processor, atLeastOnce()).preCommitHook(eq(context), preCommitHookCaptor.capture());
         verify(pipelineManager).handleSqsRateLimitError(anyList());
+    }
+
+    @Test
+    public void testShutdown() {
+        batchOffsetManager.init();
+
+        verify(vertx, times(3)).setTimer(anyLong(), any(Handler.class));
+        verify(vertx).setPeriodic(anyLong(), any(Handler.class));
+
+        batchOffsetManager.shutdown().test().awaitCount(1).assertNoErrors();
+
+        verify(vertx, times(4)).cancelTimer(anyLong());
+        verify(mpfKafkaClient).closeKafkaConsumer();
     }
 
     private MessageAdapter mockAdapter(String mpId) {

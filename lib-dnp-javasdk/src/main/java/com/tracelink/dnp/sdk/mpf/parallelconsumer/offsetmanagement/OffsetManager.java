@@ -346,7 +346,7 @@ public class OffsetManager {
      */
     private Completable deleteCompletedSqsMessages() {
         if (sqsMessageTracker.isEmpty()) {
-            return Completable.complete();
+            return Completable.fromAction(() -> logger.trace(() -> "No messages to delete from SQS"));
         }
         List<KafkaConsumerRecord<String, String>> sqsMessagesToDelete;
         synchronized (sqsMessageTracker) {
@@ -598,6 +598,12 @@ public class OffsetManager {
         return Completable.fromAction(() -> {
             if (Objects.nonNull(kafkaPollingTimerId)) {
                 vertx.cancelTimer(kafkaPollingTimerId);
+            }
+            if (Objects.nonNull(redisPollingTimerId)) {
+                vertx.cancelTimer(redisPollingTimerId);
+            }
+            if (Objects.nonNull(sqsPollingTimerId)) {
+                vertx.cancelTimer(sqsPollingTimerId);
             }
         }).andThen(Completable.defer(() -> Completable.mergeDelayError(List.of(commitLatestOffsetsToKafka(),
                         commitLatestOffsetsToRedis(), deleteCompletedSqsMessages()))))

@@ -28,11 +28,13 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.exceptions.CompositeException;
+import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
 import software.amazon.awssdk.services.sqs.model.BatchResultErrorEntry;
@@ -72,6 +74,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.QUEUE_URL_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER;
@@ -95,7 +98,7 @@ public class MPFSqsClient {
     static final int DELAY_SECONDS_MAX = 900;
     static final int VISIBILITY_TIMEOUT_SEC_MAX = 43200;
     static final int RECEIVE_MESSAGE_WAIT_TIME_SECONDS_MAX = 20;
-    static final int MPF_SQS_RETRIES_DEFAULT = 3;
+    public static final int MPF_SQS_RETRIES_DEFAULT = 3;
     static final int MPF_SQS_INITIAL_DELAY_SECONDS_DEFAULT = 10;
     static final long MPF_SQS_POLL_INTERVAL_MS_DEFAULT = 10000L;
     static final int MPF_SQS_RESUME_AFTER_EMPTY_POLLS_DEFAULT = 5;
@@ -378,6 +381,53 @@ public class MPFSqsClient {
                 .build();
         return RxUtils.fromFuture(sqsClient.receiveMessage(receiveMessageRequest))
                 .doOnError(err -> getLogger().error("Failed to receive messages from SQS", err));
+    }
+
+    /**
+     * Receive messages from the sqs queue and decode them to kafka records
+     *
+     * @param maxNumberMessages max messages to poll for
+     * @param initialDelayInSec initial delay to note in the kafka record headers
+     * @return Single list of kafka records.
+     */
+    public Single<List<KafkaConsumerRecord<String, String>>> receiveAndDecodeMessagesFromSqs(
+            Integer maxNumberMessages, Integer initialDelayInSec) {
+        return this.receiveMessagesInMpfSqsQueue(maxNumberMessages).map(response -> {
+            getLogger().trace("Received response from SQS receiveMessage with {} messages",
+                    response.messages().size());
+            List<Pair<MPFSqsMessage, software.amazon.awssdk.services.sqs.model.Message>> messages =
+                    response.messages().stream()
+                            .map(message -> Pair.of(Json.decodeValue(message.body(), MPFSqsMessage.class)
+                                            .orElseThrow(err ->
+                                                    new IllegalStateException("Failed to decode MPFSqsMessage", err)),
+                                    message))
+                            .collect(Collectors.toList());
+            List<KafkaConsumerRecord<String, String>> records = new ArrayList<>();
+            for (Pair<MPFSqsMessage, software.amazon.awssdk.services.sqs.model.Message> message : messages) {
+                ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(
+                        message.getLeft().getTopic(), message.getLeft().getPartition(),
+                        message.getLeft().getOffset(), message.getLeft().getKey(),
+                        message.getLeft().getValue());
+                message.getLeft().getHeaders().forEach((key, value) ->
+                        consumerRecord.headers().add(key, value.getBytes()));
+                consumerRecord.headers().add(RECEIPT_HANDLE_HEADER,
+                        message.getRight().receiptHandle().getBytes(StandardCharsets.UTF_8));
+                consumerRecord.headers().add(QUEUE_URL_HEADER,
+                        this.getSqsQueueUrl().getBytes(StandardCharsets.UTF_8));
+                consumerRecord.headers().add(INITIAL_DELAY_HEADER,
+                        initialDelayInSec.toString().getBytes(StandardCharsets.UTF_8));
+                consumerRecord.headers().add(RECEIVE_COUNT_HEADER,
+                        message.getRight().attributes()
+                                .get(MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT)
+                                .getBytes(StandardCharsets.UTF_8));
+                consumerRecord.headers().add(MESSAGE_ID_HEADER, message.getRight().messageId()
+                        .getBytes(StandardCharsets.UTF_8));
+                KafkaConsumerRecord<String, String> record = new KafkaConsumerRecord<>(
+                        new KafkaConsumerRecordImpl<>(consumerRecord));
+                records.add(record);
+            }
+            return records;
+        });
     }
 
     /**

@@ -2221,7 +2221,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         return new KafkaConsumerRecords<>(records);
     }
 
-    private KafkaConsumerRecord<String, String> getMockKafkaConsumerRecord() {
+    public static KafkaConsumerRecord<String, String> getMockKafkaConsumerRecord() {
         return getMockKafkaConsumerRecords(null).recordAt(0);
     }
 

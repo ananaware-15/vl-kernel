@@ -2,6 +2,9 @@ package com.tracelink.dnp.sdk.context.synchronize;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.synchronize.LeaderElectClient;
+import com.tracelink.dnp.api.context.synchronize.LeadershipAcquiredEventListener;
+import com.tracelink.dnp.api.context.synchronize.LeadershipEventListener;
+import com.tracelink.dnp.api.context.synchronize.LeadershipLostEventListener;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 
 import java.util.List;
@@ -9,7 +12,7 @@ import java.util.List;
 public class LeaderElectTestClient implements LeaderElectClient {
 
     private final String name;
-    private final List<ElectionListener> listeners = Lists.newArrayList();
+    private final List<LeadershipEventListener> listeners = Lists.newArrayList();
     private boolean isLeader = false;
 
     public LeaderElectTestClient(String name) {
@@ -27,7 +30,11 @@ public class LeaderElectTestClient implements LeaderElectClient {
 
     @Override
     public LeaderElectClient addElectionListener(ElectionListener electionListener) {
-        listeners.add(electionListener);
+        return addListener((LeadershipAcquiredEventListener) name -> electionListener.onElected());
+    }
+
+    public LeaderElectClient addListener(LeadershipEventListener listener) {
+        listeners.add(listener);
         return this;
     }
 
@@ -51,9 +58,20 @@ public class LeaderElectTestClient implements LeaderElectClient {
     }
 
     public void setLeader(boolean leader) {
-        if (leader) {
-            listeners.forEach(ElectionListener::onElected);
+        if (leader && !isLeader) {
+            // Was not leader but became leader
+            listeners.stream()
+                    .filter(listener -> listener instanceof LeadershipAcquiredEventListener)
+                    .map(LeadershipAcquiredEventListener.class::cast)
+                    .forEach(listener -> listener.onAcquired(name));
+        } else if (isLeader && !leader) {
+            // Was leader but lost leadership
+            listeners.stream()
+                    .filter(listener -> listener instanceof LeadershipLostEventListener)
+                    .map(LeadershipLostEventListener.class::cast)
+                    .forEach(listener -> listener.onLost(name));
         }
+
         isLeader = leader;
     }
 }

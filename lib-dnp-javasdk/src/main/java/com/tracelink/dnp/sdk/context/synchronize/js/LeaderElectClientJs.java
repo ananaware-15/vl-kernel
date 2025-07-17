@@ -1,6 +1,9 @@
 package com.tracelink.dnp.sdk.context.synchronize.js;
 
 import com.tracelink.dnp.api.context.synchronize.LeaderElectClient;
+import com.tracelink.dnp.api.context.synchronize.LeadershipAcquiredEventListener;
+import com.tracelink.dnp.api.context.synchronize.LeadershipEventListener;
+import com.tracelink.dnp.api.context.synchronize.LeadershipLostEventListener;
 import com.tracelink.dnp.polyglot.PolyglotContext;
 import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
@@ -11,6 +14,7 @@ import com.tracelink.dnp.sdk.models.js.JsEmptyCallbackToVoid;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 @JsClass(displayName = "LeaderElectClient")
 public class LeaderElectClientJs implements LeaderElectClient {
@@ -48,6 +52,24 @@ public class LeaderElectClientJs implements LeaderElectClient {
         }
 
         delegate.addElectionListener(new ElectionListenerJsImpl(electionListener, contextRef));
+        return this;
+    }
+
+    /**
+     * Adds a leadership event listener.
+     *
+     * @param listener - Leadership event listener.
+     * @return The current LeaderElectClient, for chaining
+     */
+    @Override
+    @HostAccess.Export
+    public LeaderElectClient addListener(LeadershipEventListener listener) {
+        if (refIncrement.compareAndSet(false, true)) {
+            // Only retain once even if multiple listeners are added
+            contextRef.retain();
+        }
+
+        delegate.addListener(new LeadershipEventListenerJsImpl(listener, contextRef));
         return this;
     }
 
@@ -119,6 +141,48 @@ public class LeaderElectClientJs implements LeaderElectClient {
                     context.leave();
                 }
             }
+        }
+    }
+
+    private static class LeadershipEventListenerJsImpl
+            implements LeadershipAcquiredEventListener, LeadershipLostEventListener {
+
+        private final LeadershipEventListener listener;
+        private final ReferenceCountedEnvelope<? extends PolyglotContext> contextRef;
+
+        LeadershipEventListenerJsImpl(LeadershipEventListener listener,
+                                      ReferenceCountedEnvelope<? extends PolyglotContext> contextRef) {
+            this.listener = listener;
+            this.contextRef = contextRef;
+        }
+
+        @Override
+        public void onAcquired(String name) {
+            if (listener instanceof LeadershipAcquiredEventListener) {
+                LeadershipAcquiredEventListener eventListener = (LeadershipAcquiredEventListener) listener;
+                invokeCallback(name, eventListener::onAcquired);
+            }
+        }
+
+        @Override
+        public void onLost(String name) {
+            if (listener instanceof LeadershipLostEventListener) {
+                LeadershipLostEventListener eventListener = (LeadershipLostEventListener) listener;
+                invokeCallback(name, eventListener::onLost);
+            }
+        }
+
+        private void invokeCallback(String name, Consumer<String> callback) {
+            if (contextRef.isActive()) {
+                var context = contextRef.contents();
+                context.enter();
+                try {
+                    callback.accept(name);
+                } finally {
+                    context.leave();
+                }
+            }
+
         }
     }
 }

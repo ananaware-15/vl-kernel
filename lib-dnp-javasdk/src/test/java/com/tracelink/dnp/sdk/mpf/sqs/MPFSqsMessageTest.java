@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -33,6 +33,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SizeBasedWorkQueueManager.MPF_TOTAL_MESSAGE_SIZE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
@@ -91,6 +92,9 @@ public class MPFSqsMessageTest extends MPFTestBaseHelper {
                 new KafkaConsumerRecordsImpl<>(consumerRecords);
         KafkaConsumerRecord<String, String> mockKafkaConsumerRecord =
                 new KafkaConsumerRecords<String, String>(records).recordAt(0);
+        String messageSize = "12412";
+        mockKafkaConsumerRecord.getDelegate().record().headers().add(MPF_TOTAL_MESSAGE_SIZE_HEADER,
+                messageSize.getBytes());
 
         MPFSqsMessage mpfSqsMessage = new MPFSqsMessage(mockKafkaConsumerRecord);
         assertEquals(offset, mpfSqsMessage.getOffset());
@@ -100,10 +104,12 @@ public class MPFSqsMessageTest extends MPFTestBaseHelper {
         assertEquals(timestampType, mpfSqsMessage.getTimestampType());
         assertEquals(KEY, mpfSqsMessage.getKey());
         assertEquals(encodedMessage, mpfSqsMessage.getValue());
+        assertEquals(Map.of(MPF_TOTAL_MESSAGE_SIZE_HEADER, messageSize), mpfSqsMessage.getHeaders());
     }
 
     @Test
     public void testSerializeMpfSqsMessage() {
+        String messageSize = "12412";
         MPFSqsMessage message = new MPFSqsMessage()
                 .withKey(KEY)
                 .withOffset(20)
@@ -111,6 +117,7 @@ public class MPFSqsMessageTest extends MPFTestBaseHelper {
                 .withPartition(PARTITION)
                 .withTimestamp(MessageUtils.getTimeNow())
                 .withTimestampType(TimestampType.LOG_APPEND_TIME)
+                .withHeaders(Map.of(MPF_TOTAL_MESSAGE_SIZE_HEADER, messageSize))
                 .withValue(Json.encode(createMockDeciderMessage(logger)).get());
         MPFSqsMessage messageAfterSerialization = Json.decodeValue(Json.encode(message).get(), MPFSqsMessage.class).get();
         assertEquals(message.getOffset(), messageAfterSerialization.getOffset());
@@ -120,5 +127,6 @@ public class MPFSqsMessageTest extends MPFTestBaseHelper {
         assertEquals(message.getValue(), messageAfterSerialization.getValue());
         assertEquals(message.getTimestamp(), messageAfterSerialization.getTimestamp());
         assertEquals(message.getTimestampType(), messageAfterSerialization.getTimestampType());
+        assertEquals(message.getHeaders(), messageAfterSerialization.getHeaders());
     }
 }

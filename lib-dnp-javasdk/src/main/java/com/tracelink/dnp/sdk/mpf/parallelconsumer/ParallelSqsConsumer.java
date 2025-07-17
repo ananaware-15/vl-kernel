@@ -10,36 +10,20 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
-import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsMessage;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.kafka.client.common.TopicPartition;
-import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
-import org.apache.commons.lang3.tuple.Pair;
-import org.apache.kafka.clients.consumer.ConsumerRecord;
-import software.amazon.awssdk.services.sqs.model.Message;
-import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
 
-import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.Collectors;
-
-import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_HEADER;
-import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
-import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.QUEUE_URL_HEADER;
-import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
-import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
 
 /**
  * Class for receiving messages from SQS when parallel consumer is enabled.
@@ -217,40 +201,12 @@ public class ParallelSqsConsumer {
      * @return Single of number of messages received from SQS
      */
     private Single<Integer> receiveSqsMessages() {
-        return mpfSqsClient.receiveMessagesInMpfSqsQueue(messagePipeline.getMaxNumberSqsMessages())
-                .map(response -> {
-                    logger.trace("Received response from SQS receiveMessage with {} messages",
-                            response.messages().size());
-                    List<Pair<MPFSqsMessage, Message>> messages = response.messages().stream()
-                            .map(message -> Pair.of(Json.decodeValue(message.body(),
-                                            MPFSqsMessage.class).orElseThrow(err ->
-                                            new IllegalStateException("Failed to decode MPFSqsMessage", err)),
-                                    message))
-                            .collect(Collectors.toList());
-                    for (Pair<MPFSqsMessage, Message> message : messages) {
-                        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(
-                                message.getLeft().getTopic(), message.getLeft().getPartition(),
-                                message.getLeft().getOffset(), message.getLeft().getKey(),
-                                message.getLeft().getValue());
-                        consumerRecord.headers().add(RECEIPT_HANDLE_HEADER,
-                                message.getRight().receiptHandle().getBytes(StandardCharsets.UTF_8));
-                        consumerRecord.headers().add(QUEUE_URL_HEADER,
-                                mpfSqsClient.getSqsQueueUrl().getBytes(StandardCharsets.UTF_8));
-                        consumerRecord.headers().add(INITIAL_DELAY_HEADER,
-                                messagePipeline.getSqsConfig().getMpfSqsInitialDelayInSeconds()
-                                        .toString().getBytes(StandardCharsets.UTF_8));
-                        consumerRecord.headers().add(RECEIVE_COUNT_HEADER,
-                                message.getRight().attributes()
-                                        .get(MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT)
-                                        .getBytes(StandardCharsets.UTF_8));
-                        String messageId = message.getRight().messageId();
-                        consumerRecord.headers().add(MESSAGE_ID_HEADER, messageId.getBytes(StandardCharsets.UTF_8));
-                        KafkaConsumerRecord<String, String> record = new KafkaConsumerRecord<>(
-                                new KafkaConsumerRecordImpl<>(consumerRecord));
+        return mpfSqsClient.receiveAndDecodeMessagesFromSqs(messagePipeline.getMaxNumberSqsMessages(),
+                        messagePipeline.getSqsConfig().getMpfSqsInitialDelayInSeconds())
+                .map(records -> {
+                    for (KafkaConsumerRecord<String, String> record : records) {
                         TopicPartition topicPartition = new TopicPartition(record.topic(),
                                 record.partition());
-                        logger.info("Received message {} for partition {} and offset {} from SQS",
-                                messageId, topicPartition, record.offset());
                         partitionQueueManager.addRecord(record).ifPresent(partition -> {
                             logger.info("Pausing SQS polling for partition {}", partition);
                             pausedPartitions.add(partition);
@@ -261,7 +217,7 @@ public class ParallelSqsConsumer {
                         }
                     }
                     resumeSqsPollingIfNeeded();
-                    return messages.size();
+                    return records.size();
                 });
     }
 

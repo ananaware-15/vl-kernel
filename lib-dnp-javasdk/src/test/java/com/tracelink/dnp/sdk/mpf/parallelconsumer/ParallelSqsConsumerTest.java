@@ -11,10 +11,8 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
-import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsMessage;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
-import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
@@ -32,24 +30,16 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import software.amazon.awssdk.services.sqs.model.Message;
-import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
-import software.amazon.awssdk.services.sqs.model.ReceiveMessageResponse;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
-import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -108,8 +98,8 @@ public class ParallelSqsConsumerTest {
         sqsPartitionQueueManager = mock(SqsPartitionQueueManager.class);
         when(sqsPartitionQueueManager.addRecord(any())).thenReturn(Optional.empty());
         mpfSqsClient = mock(MPFSqsClient.class);
-        when(mpfSqsClient.receiveMessagesInMpfSqsQueue(anyInt()))
-                .thenReturn(Single.just(ReceiveMessageResponse.builder().build()));
+        when(mpfSqsClient.receiveAndDecodeMessagesFromSqs(anyInt(), anyInt()))
+                .thenReturn(Single.just(List.of()));
         when(mpfSqsClient.getSqsQueueUrl()).thenReturn("sqsQueueUrl");
         MpfSqsConfigurationTypeDefinition config = getSqsConfig();
         pollIntervalMs = config.getMpfSqsPollIntervalInMs();
@@ -148,58 +138,61 @@ public class ParallelSqsConsumerTest {
         when(pipeline.canConsumeMessagesFromSqs())
                 .thenReturn(false, true);
         parallelSqsConsumer.start(pipeline);
-        verify(mpfSqsClient, never()).receiveMessagesInMpfSqsQueue(anyInt());
+        verify(mpfSqsClient, never()).receiveAndDecodeMessagesFromSqs(anyInt(), anyInt());
         verify(pipelineManager, never()).resumePipelinesAfterSqsBackoff();
 
         testScheduler.advanceTimeBy(1, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, never()).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, never()).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, never()).resumePipelinesAfterSqsBackoff();
 
         testScheduler.advanceTimeBy(pollIntervalMs, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(1)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(1)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager).resumePipelinesAfterSqsBackoff();
 
         testScheduler.advanceTimeBy(pollIntervalMs * 10, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(11)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(11)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager).resumePipelinesAfterSqsBackoff();
     }
 
     @Test
     public void testConfigChange() {
         parallelSqsConsumer.start(pipeline);
-        verify(mpfSqsClient, never()).receiveMessagesInMpfSqsQueue(anyInt());
+        verify(mpfSqsClient, never()).receiveAndDecodeMessagesFromSqs(anyInt(), anyInt());
         verify(pipelineManager, never()).resumePipelinesAfterSqsBackoff();
 
         testScheduler.advanceTimeBy(1, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager).resumePipelinesAfterSqsBackoff();
 
         testScheduler.advanceTimeBy(pollIntervalMs, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(2)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(2)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager).resumePipelinesAfterSqsBackoff();
 
         testScheduler.advanceTimeBy(pollIntervalMs / 2, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(2)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(2)).receiveAndDecodeMessagesFromSqs(10,10);
 
         when(pipeline.getMaxNumberSqsMessages()).thenReturn(5);
         parallelSqsConsumer.start(pipeline);
         testScheduler.advanceTimeBy(pollIntervalMs / 2, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(2)).receiveMessagesInMpfSqsQueue(10);
-        verify(mpfSqsClient, times(1)).receiveMessagesInMpfSqsQueue(5);
+        verify(mpfSqsClient, times(2)).receiveAndDecodeMessagesFromSqs(10,10);
+        verify(mpfSqsClient, times(1)).receiveAndDecodeMessagesFromSqs(5,10);
 
         testScheduler.advanceTimeBy(2500, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(1)).receiveMessagesInMpfSqsQueue(5);
+        verify(mpfSqsClient, times(1)).receiveAndDecodeMessagesFromSqs(5,10);
 
-        when(pipeline.getSqsConfig()).thenReturn(getSqsConfig().withMpfSqsPollIntervalInMs(10000L));
+        when(pipeline.getSqsConfig()).thenReturn(getSqsConfig()
+                .withMpfSqsPollIntervalInMs(10000L)
+                .withMpfSqsInitialDelayInSeconds(20));
         parallelSqsConsumer.start(pipeline);
         testScheduler.advanceTimeBy(1, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(2)).receiveMessagesInMpfSqsQueue(5);
+        verify(mpfSqsClient, times(1)).receiveAndDecodeMessagesFromSqs(5,10);
+        verify(mpfSqsClient, times(1)).receiveAndDecodeMessagesFromSqs(5,20);
 
         testScheduler.advanceTimeBy(7500, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(2)).receiveMessagesInMpfSqsQueue(5);
+        verify(mpfSqsClient, times(1)).receiveAndDecodeMessagesFromSqs(5,20);
 
         testScheduler.advanceTimeBy(2500, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(3)).receiveMessagesInMpfSqsQueue(5);
+        verify(mpfSqsClient, times(2)).receiveAndDecodeMessagesFromSqs(5,20);
 
         verify(pipelineManager).resumePipelinesAfterSqsBackoff();
     }
@@ -209,7 +202,7 @@ public class ParallelSqsConsumerTest {
         when(PropertiesUtils.isLocal()).thenReturn(true);
         parallelSqsConsumer.start(pipeline);
         testScheduler.advanceTimeBy(pollIntervalMs * 10, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, never()).receiveMessagesInMpfSqsQueue(anyInt());
+        verify(mpfSqsClient, never()).receiveAndDecodeMessagesFromSqs(anyInt(), anyInt());
         verify(pipelineManager).resumePipelinesAfterSqsBackoff();
     }
 
@@ -218,30 +211,30 @@ public class ParallelSqsConsumerTest {
         when(pipeline.canConsumeMessagesFromSqs()).thenReturn(false);
         parallelSqsConsumer.start(pipeline);
         testScheduler.advanceTimeBy(pollIntervalMs * 10, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, never()).receiveMessagesInMpfSqsQueue(anyInt());
+        verify(mpfSqsClient, never()).receiveAndDecodeMessagesFromSqs(anyInt(), anyInt());
         verify(pipelineManager, never()).resumePipelinesAfterSqsBackoff();
 
         when(pipeline.canConsumeMessagesFromSqs()).thenReturn(true);
         testScheduler.advanceTimeBy(pollIntervalMs * 10, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(10)).receiveMessagesInMpfSqsQueue(anyInt());
+        verify(mpfSqsClient, times(10)).receiveAndDecodeMessagesFromSqs(anyInt(), anyInt());
         verify(pipelineManager, times(1)).resumePipelinesAfterSqsBackoff();
     }
 
     @Test
     public void testPollError() {
-        when(mpfSqsClient.receiveMessagesInMpfSqsQueue(anyInt()))
+        when(mpfSqsClient.receiveAndDecodeMessagesFromSqs(anyInt(), anyInt()))
                 .thenReturn(Single.error(new RuntimeException("Test error")));
         parallelSqsConsumer.start(pipeline);
         testScheduler.advanceTimeBy(1, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(1)).receiveMessagesInMpfSqsQueue(eq(10));
+        verify(mpfSqsClient, times(1)).receiveAndDecodeMessagesFromSqs(10,10);
         testScheduler.advanceTimeBy(pollIntervalMs * 10, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(11)).receiveMessagesInMpfSqsQueue(eq(10));
+        verify(mpfSqsClient, times(11)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, never()).resumePipelinesAfterSqsBackoff();
 
-        when(mpfSqsClient.receiveMessagesInMpfSqsQueue(anyInt()))
-                .thenReturn(Single.just(ReceiveMessageResponse.builder().build()));
+        when(mpfSqsClient.receiveAndDecodeMessagesFromSqs(anyInt(), anyInt()))
+                .thenReturn(Single.just(List.of()));
         testScheduler.advanceTimeBy(pollIntervalMs, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(12)).receiveMessagesInMpfSqsQueue(eq(10));
+        verify(mpfSqsClient, times(12)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(1)).resumePipelinesAfterSqsBackoff();
     }
 
@@ -249,34 +242,34 @@ public class ParallelSqsConsumerTest {
     public void testStopPoll() {
         parallelSqsConsumer.start(pipeline);
         testScheduler.advanceTimeBy(pollIntervalMs * 10, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(11)).receiveMessagesInMpfSqsQueue(anyInt());
+        verify(mpfSqsClient, times(11)).receiveAndDecodeMessagesFromSqs(anyInt(), anyInt());
         verify(pipelineManager, times(1)).resumePipelinesAfterSqsBackoff();
 
         parallelSqsConsumer.stop();
         testScheduler.advanceTimeBy(pollIntervalMs * 10, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(11)).receiveMessagesInMpfSqsQueue(anyInt());
+        verify(mpfSqsClient, times(11)).receiveAndDecodeMessagesFromSqs(anyInt(), anyInt());
         verify(pipelineManager, times(1)).resumePipelinesAfterSqsBackoff();
     }
 
     @Test
     public void testPollWithEmptyOptionalFromAddRecord() {
-        when(mpfSqsClient.receiveMessagesInMpfSqsQueue(anyInt()))
-                .thenReturn(Single.just(getReceiveMessageResponse(getConsumerRecords(5, 1))))
-                .thenReturn(Single.just(getReceiveMessageResponse(List.of())));
+        when(mpfSqsClient.receiveAndDecodeMessagesFromSqs(anyInt(), anyInt()))
+                .thenReturn(Single.just(getConsumerRecords(5, 1)))
+                .thenReturn(Single.just(List.of()));
 
         parallelSqsConsumer.start(pipeline);
         testScheduler.advanceTimeBy(1, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(1)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(1)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
         verify(sqsPartitionQueueManager, times(5)).addRecord(any());
         verify(pipeline).onPartitionsSeenInSqs(TP0);
 
         testScheduler.advanceTimeBy(pollIntervalMs, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(2)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(2)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
 
         testScheduler.advanceTimeBy(pollIntervalMs * (resumeAfterEmptyPolls - 1), TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(resumeAfterEmptyPolls + 1)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(resumeAfterEmptyPolls + 1)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(1)).resumePipelinesAfterSqsBackoff();
         verify(sqsPartitionQueueManager, times(5)).addRecord(any());
         verify(pipeline).onPartitionsSeenInSqs(TP0);
@@ -284,31 +277,31 @@ public class ParallelSqsConsumerTest {
 
     @Test
     public void testPollContinuesAfterSuccessfulProcessing() {
-        when(mpfSqsClient.receiveMessagesInMpfSqsQueue(anyInt()))
-                .thenReturn(Single.just(getReceiveMessageResponse(getConsumerRecords(4, 2))))
-                .thenReturn(Single.just(getReceiveMessageResponse(getConsumerRecords(6, 2))))
-                .thenReturn(Single.just(getReceiveMessageResponse(List.of())));
+        when(mpfSqsClient.receiveAndDecodeMessagesFromSqs(anyInt(), anyInt()))
+                .thenReturn(Single.just((getConsumerRecords(4, 2))))
+                .thenReturn(Single.just((getConsumerRecords(6, 2))))
+                .thenReturn(Single.just((List.of())));
 
         parallelSqsConsumer.start(pipeline);
         testScheduler.advanceTimeBy(1, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(1)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(1)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
         verify(sqsPartitionQueueManager, times(4)).addRecord(any());
         verify(pipeline).onPartitionsSeenInSqs(TP0);
         verify(pipeline).onPartitionsSeenInSqs(TP1);
 
         testScheduler.advanceTimeBy(pollIntervalMs, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(2)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(2)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
         verify(sqsPartitionQueueManager, times(10)).addRecord(any());
 
         testScheduler.advanceTimeBy(pollIntervalMs, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(3)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(3)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
         verify(sqsPartitionQueueManager, times(10)).addRecord(any());
 
         testScheduler.advanceTimeBy(pollIntervalMs * (resumeAfterEmptyPolls - 1), TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(resumeAfterEmptyPolls + 2)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(resumeAfterEmptyPolls + 2)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(1)).resumePipelinesAfterSqsBackoff();
         verify(sqsPartitionQueueManager, times(10)).addRecord(any());
         verify(pipeline).onPartitionsSeenInSqs(TP0);
@@ -317,14 +310,14 @@ public class ParallelSqsConsumerTest {
 
     @Test
     public void testPollNotifiesNewPipelineOfSeenPartitions() {
-        when(mpfSqsClient.receiveMessagesInMpfSqsQueue(anyInt()))
-                .thenReturn(Single.just(getReceiveMessageResponse(getConsumerRecords(5, 1))))
-                .thenReturn(Single.just(getReceiveMessageResponse(getConsumerRecords(5, 1))))
-                .thenReturn(Single.just(getReceiveMessageResponse(List.of())));
+        when(mpfSqsClient.receiveAndDecodeMessagesFromSqs(anyInt(), anyInt()))
+                .thenReturn(Single.just((getConsumerRecords(5, 1))))
+                .thenReturn(Single.just((getConsumerRecords(5, 1))))
+                .thenReturn(Single.just((List.of())));
 
         parallelSqsConsumer.start(pipeline);
         testScheduler.advanceTimeBy(1, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(1)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(1)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
         verify(sqsPartitionQueueManager, times(5)).addRecord(any());
         verify(pipeline).onPartitionsSeenInSqs(TP0);
@@ -333,18 +326,18 @@ public class ParallelSqsConsumerTest {
         parallelSqsConsumer.start(pipeline);
 
         testScheduler.advanceTimeBy(1, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(2)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(2)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
         verify(sqsPartitionQueueManager, times(10)).addRecord(any());
         verify(pipeline, times(2)).onPartitionsSeenInSqs(TP0);
 
         testScheduler.advanceTimeBy(pollIntervalMs, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(3)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(3)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
         verify(sqsPartitionQueueManager, times(10)).addRecord(any());
 
         testScheduler.advanceTimeBy(pollIntervalMs * (resumeAfterEmptyPolls - 1), TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(resumeAfterEmptyPolls + 2)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(resumeAfterEmptyPolls + 2)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(1)).resumePipelinesAfterSqsBackoff();
         verify(sqsPartitionQueueManager, times(10)).addRecord(any());
         verify(pipeline, times(2)).onPartitionsSeenInSqs(TP0);
@@ -352,34 +345,34 @@ public class ParallelSqsConsumerTest {
 
     @Test
     public void testPollResumePipelineAfterEmptyPolls() {
-        when(mpfSqsClient.receiveMessagesInMpfSqsQueue(anyInt()))
-                .thenReturn(Single.just(getReceiveMessageResponse(getConsumerRecords(4, 1))))
-                .thenReturn(Single.just(getReceiveMessageResponse(List.of())));
+        when(mpfSqsClient.receiveAndDecodeMessagesFromSqs(anyInt(), anyInt()))
+                .thenReturn(Single.just((getConsumerRecords(4, 1))))
+                .thenReturn(Single.just((List.of())));
         when(pipeline.getSqsConfig()).thenReturn(getSqsConfig()
                 .withMpfSqsResumeAfterEmptyPolls(3));
         parallelSqsConsumer.start(pipeline);
         testScheduler.advanceTimeBy(1, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(1)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(1)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
         verify(sqsPartitionQueueManager, times(4)).addRecord(any());
         verify(pipeline).onPartitionsSeenInSqs(TP0);
 
         testScheduler.advanceTimeBy(pollIntervalMs, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(2)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(2)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
 
         testScheduler.advanceTimeBy(pollIntervalMs, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(3)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(3)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
 
         parallelSqsConsumer.onMessageSentToSqs();
         testScheduler.advanceTimeBy(pollIntervalMs * 2, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(5)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(5)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
 
 
         testScheduler.advanceTimeBy(pollIntervalMs, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(6)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(6)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(1)).resumePipelinesAfterSqsBackoff();
 
         verify(pipeline).onPartitionsSeenInSqs(TP0);
@@ -392,35 +385,35 @@ public class ParallelSqsConsumerTest {
                 .thenReturn(Optional.of(TP0))
                 .thenReturn(Optional.of(TP1));
         when(sqsPartitionQueueManager.canContinueQueue(any(TopicPartition.class))).thenReturn(false);
-        when(mpfSqsClient.receiveMessagesInMpfSqsQueue(anyInt()))
-                .thenReturn(Single.just(getReceiveMessageResponse(getConsumerRecords(2, 2))))
-                .thenReturn(Single.just(getReceiveMessageResponse(List.of())));
+        when(mpfSqsClient.receiveAndDecodeMessagesFromSqs(anyInt(), anyInt()))
+                .thenReturn(Single.just((getConsumerRecords(2, 2))))
+                .thenReturn(Single.just((List.of())));
 
         parallelSqsConsumer.start(pipeline);
         testScheduler.advanceTimeBy(1, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(1)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(1)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
         verify(sqsPartitionQueueManager, times(2)).addRecord(any());
         verify(pipeline).onPartitionsSeenInSqs(TP0);
         verify(pipeline).onPartitionsSeenInSqs(TP1);
 
         testScheduler.advanceTimeBy(pollIntervalMs, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(1)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(1)).receiveAndDecodeMessagesFromSqs(10,10);
 
         when(sqsPartitionQueueManager.canContinueQueue(TP1)).thenReturn(true);
         testScheduler.advanceTimeBy(pollIntervalMs, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(1)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(1)).receiveAndDecodeMessagesFromSqs(10,10);
 
         when(sqsPartitionQueueManager.canContinueQueue(TP0)).thenReturn(true);
         testScheduler.advanceTimeBy(pollIntervalMs * 2, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(2)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(2)).receiveAndDecodeMessagesFromSqs(10,10);
 
         testScheduler.advanceTimeBy(pollIntervalMs * (resumeAfterEmptyPolls - 2), TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(resumeAfterEmptyPolls)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(resumeAfterEmptyPolls)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
 
         testScheduler.advanceTimeBy(pollIntervalMs, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(resumeAfterEmptyPolls + 1)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(resumeAfterEmptyPolls + 1)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(1)).resumePipelinesAfterSqsBackoff();
 
         verify(sqsPartitionQueueManager, times(2)).addRecord(any());
@@ -430,49 +423,49 @@ public class ParallelSqsConsumerTest {
 
     @Test
     public void testPollImmediatelyWhenRecordsAreFull() {
-        when(mpfSqsClient.receiveMessagesInMpfSqsQueue(anyInt()))
-                .thenReturn(Single.just(getReceiveMessageResponse(getConsumerRecords(10, 1))))
-                .thenReturn(Single.just(getReceiveMessageResponse(getConsumerRecords(10, 1))))
-                .thenReturn(Single.just(getReceiveMessageResponse(getConsumerRecords(5, 1))))
-                .thenReturn(Single.just(getReceiveMessageResponse(getConsumerRecords(5, 1))))
-                .thenReturn(Single.just(getReceiveMessageResponse(List.of())))
-                .thenReturn(Single.just(getReceiveMessageResponse(getConsumerRecords(5, 1))))
-                .thenReturn(Single.just(getReceiveMessageResponse(getConsumerRecords(10, 1))))
-                .thenReturn(Single.just(getReceiveMessageResponse(List.of())));
+        when(mpfSqsClient.receiveAndDecodeMessagesFromSqs(anyInt(), anyInt()))
+                .thenReturn(Single.just((getConsumerRecords(10, 1))))
+                .thenReturn(Single.just((getConsumerRecords(10, 1))))
+                .thenReturn(Single.just((getConsumerRecords(5, 1))))
+                .thenReturn(Single.just((getConsumerRecords(5, 1))))
+                .thenReturn(Single.just((List.of())))
+                .thenReturn(Single.just((getConsumerRecords(5, 1))))
+                .thenReturn(Single.just((getConsumerRecords(10, 1))))
+                .thenReturn(Single.just((List.of())));
 
         parallelSqsConsumer.start(pipeline);
         testScheduler.advanceTimeBy(1, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(3)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(3)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
         verify(sqsPartitionQueueManager, times(25)).addRecord(any());
         verify(pipeline).onPartitionsSeenInSqs(TP0);
 
         testScheduler.advanceTimeBy(pollIntervalMs, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(4)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(4)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
         verify(sqsPartitionQueueManager, times(30)).addRecord(any());
 
         testScheduler.advanceTimeBy(pollIntervalMs, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(5)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(5)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
         verify(sqsPartitionQueueManager, times(30)).addRecord(any());
 
         testScheduler.advanceTimeBy(pollIntervalMs, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(6)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(6)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
         verify(sqsPartitionQueueManager, times(35)).addRecord(any());
 
         testScheduler.advanceTimeBy(pollIntervalMs, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(8)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(8)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
         verify(sqsPartitionQueueManager, times(45)).addRecord(any());
 
         testScheduler.advanceTimeBy(pollIntervalMs * (resumeAfterEmptyPolls - 2), TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(6 + resumeAfterEmptyPolls)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(6 + resumeAfterEmptyPolls)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(0)).resumePipelinesAfterSqsBackoff();
 
         testScheduler.advanceTimeBy(pollIntervalMs, TimeUnit.MILLISECONDS);
-        verify(mpfSqsClient, times(7 + resumeAfterEmptyPolls)).receiveMessagesInMpfSqsQueue(10);
+        verify(mpfSqsClient, times(7 + resumeAfterEmptyPolls)).receiveAndDecodeMessagesFromSqs(10,10);
         verify(pipelineManager, times(1)).resumePipelinesAfterSqsBackoff();
         verify(sqsPartitionQueueManager, times(45)).addRecord(any());
         verify(pipeline).onPartitionsSeenInSqs(TP0);
@@ -485,18 +478,6 @@ public class ParallelSqsConsumerTest {
             records.add(getConsumerRecord(TOPIC, partition));
         }
         return records;
-    }
-
-    private ReceiveMessageResponse getReceiveMessageResponse(List<KafkaConsumerRecord<String, String>> records) {
-        List<Message> messages = records.stream().map(record -> {
-            MPFSqsMessage mpfSqsMessage = new MPFSqsMessage(record);
-            Map<MessageSystemAttributeName, String> attributes = new HashMap<>();
-            attributes.put(MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT, "5");
-
-            return Message.builder().body(Json.encode(mpfSqsMessage).get())
-                    .receiptHandle("receiptHandle" + uuid()).messageId("messageId" + uuid()).attributes(attributes).build();
-        }).collect(Collectors.toList());
-        return ReceiveMessageResponse.builder().messages(messages).build();
     }
 
     private MpfSqsConfigurationTypeDefinition getSqsConfig() {

@@ -64,6 +64,7 @@ public class TLAuthzTokenClient {
     static final String APP_OWNER_NETWORK_NODE_ID = "applicationOwnerNetworkNodeId";
     static final String PROCESS_NETWORK_MEMBERSHIPS = "ProcessNetworkMemberships";
     static final String PROCESS_NETWORK_ID = "processNetworkId";
+    static final String ROLES = "Roles";
     private static final Cache<String, Claims> TOKEN_CLAIMS_CACHE = CacheBuilder.newBuilder()
             .maximumSize(200)
             .expireAfterWrite(18, TimeUnit.MINUTES)
@@ -298,7 +299,7 @@ public class TLAuthzTokenClient {
                                         new com.tracelink.dnp.pojos.authorization.tokenv4.ApplicationMembership[0]));
                                 claims.put(PROCESS_NETWORK_MEMBERSHIPS, tokenV4.getProcessNetworkMemberships().toArray(
                                         new com.tracelink.dnp.pojos.authorization.tokenv4.ProcessNetworkMembership[0]));
-                                claims.put("Roles", tokenV4.getRoles());
+                                claims.put(ROLES, tokenV4.getRoles());
                                 return claims;
                             })
                             .onSuccess(ign ->

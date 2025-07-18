@@ -200,16 +200,15 @@ public class DnpOpaInputTest {
         DnpOpaInput original = DnpOpaInput.generate(createTokenClaims(operationAuthzToken), headers, Map.of(), logger);
 
         //test no operation since the event handler is not a generic event handler.
-        DnpOpaInput noOperationInput = DnpOpaInput.generate(original, new VerificationContext().withEventHandler(new TestEventHandler()));
+        DnpOpaInput noOperationInput = DnpOpaInput.generate(original, new HandlerVerificationContext().withEventHandlerName("analytics:test-analyticsLot:v1"));
         var noOperationJson = noOperationInput.toJson("analytics:test-analyticsLot:v1");
         assertFalse(noOperationJson.getJsonObject("input").containsKey("processingOperationPermission"));
 
         //test search operation since the event handler is a generic browse event handler and the matched operation should be "search".
-        DnpOpaInput inputWithGeneratedOperation = DnpOpaInput.generate(original, new VerificationContext().withEventHandler(new GenericBrowseEventHandlerRx("analytics:analyticsLot:v1")));
+        DnpOpaInput inputWithGeneratedOperation = DnpOpaInput.generate(original, new HandlerVerificationContext().withEventHandlerName("analytics:browse-analyticsLot:v1"));
         var jsonWithGeneratedOperation = inputWithGeneratedOperation.toJson("analytics:browse-analyticsLot:v1");
         assertEquals("analytics:analyticsLot-search", jsonWithGeneratedOperation.at("input.processingOperationPermission", String.class));
-        //TODO remove the assertion below when the old member processingOperationsPermissions is removed
-        assertEquals("analytics:analyticsLot-search", jsonWithGeneratedOperation.at("input.processingOperationsPermissions[0]", String.class));
+        assertFalse(jsonWithGeneratedOperation.getJsonObject("input").containsKey("processingOperationsPermissions"));
     }
 
     @Test

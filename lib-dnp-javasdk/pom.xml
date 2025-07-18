@@ -26,7 +26,6 @@
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
         <lib.dnp.polyglot.version>1.17.0</lib.dnp.polyglot.version>
-        <skipTests>true</skipTests>
     </properties>
 
     <reporting>
@@ -229,7 +228,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-route-manager</artifactId>
-            <version>4.18.0-CB-PR-174-DRAFT-SNAPSHOT</version>
+            <version>4.18.0</version>
         </dependency>
 
         <dependency>

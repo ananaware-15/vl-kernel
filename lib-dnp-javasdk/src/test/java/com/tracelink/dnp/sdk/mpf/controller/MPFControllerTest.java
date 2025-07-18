@@ -220,9 +220,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     @Spy
     private static MPFController spiedController;
 
-    @Spy
-    private static MPFBatchController batchController;
-
     private static MPFKafkaProducer kafkaProducer;
     private static MessageAdapter adapterV2;
     private static OffsetTracker offsetTracker;
@@ -237,6 +234,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     private DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor1;
     private DnpBaseDeciderErrorMessageProcessorV2 dnpBaseDeciderErrorMessageProcessorV2;
     private MPFRedisClient mpfRedisClient;
+    private MPFBatchController batchController;
+    private MPFKafkaConfig consumerConfig;
 
     @TLMessageHandler(
             messageType = "app1:decider-message-type:v1",
@@ -511,7 +510,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
         Set<String> topicsToPoll = new HashSet<>(Collections.singletonList(TOPIC));
-        MPFKafkaConfig consumerConfig = new MPFKafkaConfig()
+        consumerConfig = new MPFKafkaConfig()
                 .withConsumerGroupName(CONSUMER_GROUP_NAME)
                 .withConsumerMaxPollRecords(CONSUMER_MAX_POLL_RECORDS)
                 .withConsumerPollIntervalMs(CONSUMER_POLL_INTERVAL_MS)
@@ -534,7 +533,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         mockMetrics();
         MPFController mpfController = new MPFController(pipeline, consumerConfig);
         spiedController = spy(mpfController);
-        batchController = new MPFBatchController(pipeline, consumerConfig);
         mockStatic(MessageAdapterV2Impl.class);
         mockAdapterV2();
     }
@@ -678,6 +676,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     @Test
     public void batchProcessConsumerRecordSuccess_v2() {
+        batchController = new MPFBatchController(pipeline, consumerConfig);
         when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
         String ccId = "ccId";
@@ -1945,6 +1944,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     @Test
     public void testTrimMessageHolder() {
+        batchController = new MPFBatchController(pipeline, consumerConfig);
         MessageHolder messageHolder = getMessageHolder(TOPIC, 0).withMessageAdapter(adapterV2);
 
         batchController.trimMessageHolder(messageHolder);
@@ -1956,6 +1956,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     @Test
     public void testGetMessageProcessors() {
+        batchController = new MPFBatchController(pipeline, consumerConfig);
         MessageHolder messageHolder = getMessageHolder(TOPIC, 0).withMessageAdapter(adapterV2);
 
         spiedController.processConsumerRecord(messageHolder, "ccId", "cbId")

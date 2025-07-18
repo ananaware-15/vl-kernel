@@ -10,6 +10,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.SqsPartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.SizeBasedWorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -43,6 +44,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SizeBasedWorkQueueManager.BYTES_IN_KB;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecordWithMessageSize;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_SQS_WORKER_QUEUE_SIZE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORKER_QUEUE_SIZE;
 import static junit.framework.TestCase.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -69,8 +71,10 @@ public class SizeBasedWorkQueueManagerTest {
     private Vertx vertx;
     private PartitionQueueManager partitionQueueManager;
     private SizeBasedWorkQueueManager workQueueManager;
+    private ParallelConsumer parallelConsumerConfig;
     private DefaultMetricRegistry metricRegistry;
     private DistributionSummary summary;
+    private DistributionSummary sqsSummary;
 
     private static final String TOPIC_NAME = "work-queue.topic";
     private static final String SMALL_WORK_CLASS = "SMALL";
@@ -104,7 +108,8 @@ public class SizeBasedWorkQueueManagerTest {
         metricRegistry = mock(DefaultMetricRegistry.class);
         partitionQueueManager = mock(PartitionQueueManager.class);
         summary = mock(DistributionSummary.class);
-        ParallelConsumer parallelConsumerConfig = new ParallelConsumer()
+        sqsSummary = mock(DistributionSummary.class);
+        parallelConsumerConfig = new ParallelConsumer()
                 .withWorkQueuePollingDelayMs(500)
                 .withWaitCycleInterval(500)
                 .withRedisPartitionLockTimeoutMs(30000)
@@ -113,6 +118,8 @@ public class SizeBasedWorkQueueManagerTest {
 
         when(metricRegistry.summary(eq(SizeBasedWorkQueueManager.class), eq(PC_WORKER_QUEUE_SIZE), anyList()))
                 .thenReturn(summary);
+        when(metricRegistry.summary(eq(SizeBasedWorkQueueManager.class), eq(PC_SQS_WORKER_QUEUE_SIZE), anyList()))
+                .thenReturn(sqsSummary);
 
         MPFConfigRetriever mpfConfigRetriever = PowerMockito.mock(MPFConfigRetriever.class);
         when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(false);
@@ -128,6 +135,14 @@ public class SizeBasedWorkQueueManagerTest {
     @Test
     public void testTakeRecordReturnsEmptyOptionalWhenWorkQueueIsEmpty() {
         Optional<KafkaConsumerRecord<String, String>> result = workQueueManager.takeRecord(small);
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
+    public void testTakeRecordReturnsWhenUsingDifferentWorkClassificationObject() {
+        Optional<KafkaConsumerRecord<String, String>> result =
+                workQueueManager.takeRecord(new SizeBasedWorkClassification(SMALL_WORK_CLASS, 5,
+                        List.of(), 0, true));
         assertTrue(result.isEmpty());
     }
 
@@ -318,5 +333,33 @@ public class SizeBasedWorkQueueManagerTest {
         timerHandlerCaptor.getValue().handle(1234L);
         verify(metricRegistry, times(3)).summary(eq(SizeBasedWorkQueueManager.class), eq(PC_WORKER_QUEUE_SIZE), anyList());
         verify(summary).record(4.0);
+    }
+
+    @Test
+    public void testSqsMetricSummaryRecording() {
+        partitionQueueManager = PowerMockito.mock(SqsPartitionQueueManager.class);
+        vertx = PowerMockito.mock(Vertx.class);
+        workQueueManager = spy(new SizeBasedWorkQueueManager(partitionQueueManager,
+                Map.of(SMALL_WORK_CLASS, small, MEDIUM_WORK_CLASS, medium, LARGE_WORK_CLASS, large),
+                parallelConsumerConfig, metricRegistry, vertx,
+                UnitTestUtils.createUnitTestLogger(SizeBasedWorkQueueManager.class)));
+        TopicPartition partition1 = new TopicPartition(TOPIC_NAME, 0);
+        TopicPartition partition2 = new TopicPartition(TOPIC_NAME, 1);
+        TopicPartition partition3 = new TopicPartition(TOPIC_NAME, 2);
+        TopicPartition partition4 = new TopicPartition(TOPIC_NAME, 3);
+
+        workQueueManager.assignPartitions(Set.of(partition1, partition2, partition3));
+        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 0), partition1);
+        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 1), partition2);
+        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 2), partition3);
+        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 3), partition4);
+
+        ArgumentCaptor<Handler<Long>> timerHandlerCaptor = ArgumentCaptor.forClass(Handler.class);
+        verify(vertx).setPeriodic(eq(5000L), timerHandlerCaptor.capture());
+        verify(metricRegistry, never()).summary(eq(SimpleWorkQueueManager.class), eq(PC_SQS_WORKER_QUEUE_SIZE), anyList());
+        timerHandlerCaptor.getValue().handle(1234L);
+        verify(metricRegistry, times(3)).summary(eq(SizeBasedWorkQueueManager.class), eq(PC_SQS_WORKER_QUEUE_SIZE), anyList());
+        verify(sqsSummary).record(4.0);
+        verify(metricRegistry, never()).summary(eq(SimpleWorkQueueManager.class), eq(PC_WORKER_QUEUE_SIZE), anyList());
     }
 }

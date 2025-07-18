@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -37,6 +37,7 @@ public class WorkClassificationTest {
         String workClassOne = "testWorkClassification1";
         String workClassTwo = "testWorkClassification2";
         WorkClassification workClassificationOne = new WorkClassification(workClassOne, 10);
+        WorkClassification workClassificationOne2 = new WorkClassification(workClassOne, 10);
         WorkClassification workClassificationTwo = new WorkClassification(workClassTwo, 20);
         workClassificationOne.setWhiteListedClasses(List.of(workClassTwo));
 
@@ -47,6 +48,8 @@ public class WorkClassificationTest {
         assertEquals(1, workClassificationOne.getWhiteListedClasses().size());
         assertEquals(0, workClassificationTwo.getWhiteListedClasses().size());
         assertEquals(workClassificationTwo.getWorkClassification(), workClassificationOne.getWhiteListedClasses().get(0));
+        assertEquals(workClassificationOne, workClassificationOne2);
+        assertEquals(workClassificationOne.hashCode(), workClassificationOne2.hashCode());
         assertNotEquals(workClassificationOne, workClassificationTwo);
     }
 }

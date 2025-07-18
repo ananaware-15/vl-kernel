@@ -26,6 +26,7 @@ import io.jsonwebtoken.security.Keys;
 import io.reactivex.Single;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.joda.time.DateTime;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -38,11 +39,13 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.security.KeyPair;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.tracelink.dnp.sdk.authzclient.AuthzConstants.TokenClaimKeyName.USER;
 import static com.tracelink.dnp.sdk.authzclient.token.LocalAuthzTokenClientFactory.KEYS_AND_SIGNATURE;
@@ -70,6 +73,7 @@ public class TLAuthzTokenClientTest {
     private static final String PERMISSION_NAME = "permissionName";
     private static final String IS_ADMINISTRATION_ONLY = "isAdministrationOnly";
     private static final String PERMISSION_TYPE = "permissionType";
+    private static final String PARTNER_NETWORK_NODE_IDS = "partnerNetworkNodeIds";
 
     private static final ContextLogger logger = UnitTestUtils.createUnitTestLogger(TLAuthzTokenClientTest.class);
 
@@ -620,6 +624,11 @@ public class TLAuthzTokenClientTest {
     @Test
     // NOTE: Authz Token V2
     public void testProcessNetworkMembership() {
+        runTestProcessNetworkMembershipUsingV4Token(false);
+        runTestProcessNetworkMembershipUsingV4Token(true);
+    }
+
+    public void runTestProcessNetworkMembershipUsingV4Token(Boolean tokenV4) {
         Map<String, Object> user = generateUser();
         String processNetworkId1 = uuid();
         String processNetworkId2 = uuid();
@@ -629,36 +638,48 @@ public class TLAuthzTokenClientTest {
         String processNetworkName2 = RandomStringUtils.randomAlphabetic(5);
         String processNetworkOwnerNetworkNodeId = uuid();
 
-        List<Map<String, Object>> roles1 = generateAccessRoles(networkNodeId1);
-        List<Map<String, Object>> roles2 = generateAccessRoles(networkNodeId2);
+        List<Map<String, Object>> roles1 = generateAccessRoles(networkNodeId1, tokenV4);
+        List<Map<String, Object>> roles2 = generateAccessRoles(networkNodeId2, tokenV4);
 
         // membership 1 - processNetworkId1 &  networkNodeId1
         Map<String, Object> m1 = generateProcessNetworkMembership(
-                processNetworkId1, networkNodeId1, processNetworkName1, processNetworkOwnerNetworkNodeId, roles1);
+                processNetworkId1, networkNodeId1, processNetworkName1, processNetworkOwnerNetworkNodeId, roles1, tokenV4);
         // membership 2 - processNetworkId1 &  networkNodeId2
         Map<String, Object> m2 = generateProcessNetworkMembership(
-                processNetworkId1, networkNodeId2, processNetworkName2, processNetworkOwnerNetworkNodeId, roles2);
+                processNetworkId1, networkNodeId2, processNetworkName2, processNetworkOwnerNetworkNodeId, roles2, tokenV4);
         // membership 3 - processNetworkId2 &  networkNodeId2
         Map<String, Object> m3 = generateProcessNetworkMembership(
-                processNetworkId2, networkNodeId2, processNetworkName2, processNetworkOwnerNetworkNodeId, roles2);
+                processNetworkId2, networkNodeId2, processNetworkName2, processNetworkOwnerNetworkNodeId, roles2, tokenV4);
 
         Map<String, Object> company = generateCompanyMembership(networkNodeId1, RandomStringUtils.randomAlphabetic(10));
 
         // processNetworkId 1 - link to two networkNodeId (networkNodeId1, networkNodeId2)
         // processNetworkId 2 - link to two networkNodeId (networkNodeId2)
         List<Map<String, Object>> processNetworkMemberships = List.of(m1, m2, m3);
+
+        Map<String, Object> claims = new HashMap<>();
+        claims.put(USER, user);
+        claims.put(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company));
+        claims.put(TLAuthzTokenClient.PROCESS_NETWORK_MEMBERSHIPS, processNetworkMemberships);
+        if (tokenV4) {
+            Map<String, Object> combinedRoles = Stream.of(roles1, roles2)
+                    .map(roles -> roles.get(0).entrySet())
+                    .flatMap(Collection::stream)
+                    .collect(Collectors.toMap(Map.Entry::getKey,
+                            Map.Entry::getValue));
+            claims.put(TLAuthzTokenClient.ROLES, combinedRoles);
+        }
+
         String jwt1 = Jwts.builder()
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim(USER, user)
-                .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
-                .claim(TLAuthzTokenClient.PROCESS_NETWORK_MEMBERSHIPS, processNetworkMemberships)
+                .addClaims(claims)
                 .compact();
 
         createTokenClient()
                 .initialize(jwt1)
-                .doOnSuccess(client -> verifyProcessNetworkMemberships(client, processNetworkMemberships))
+                .doOnSuccess(client -> verifyProcessNetworkMemberships(client, processNetworkMemberships, tokenV4))
                 .test()
                 .assertNoErrors()
                 .assertValue(client -> verifyProcessNetworkMembershipIds(client, processNetworkId1, Sets.newHashSet(networkNodeId1, networkNodeId2)))
@@ -766,6 +787,15 @@ public class TLAuthzTokenClientTest {
         actualRoles.stream().forEach(role -> verifyPermissions(expectedPermissions, role.permissions()));
     }
 
+
+    private static void verifyRolesV4(List<String> expectedRoleIds, TLCollection<AccessRole> actualRoles) {
+        List<String> actualRoleIds = actualRoles.stream()
+                .map(AccessRole::id)
+                .collect(Collectors.toList());
+        assertTrue(expectedRoleIds.containsAll(actualRoleIds));
+
+    }
+
     private static void verifyPermissions(List<Map<String, Object>> expectedPermissions,
                                           TLCollection<Permission> actualPermissions) {
         // Verify Permission Names
@@ -794,7 +824,7 @@ public class TLAuthzTokenClientTest {
     }
 
     private static void verifyProcessNetworkMemberships(TLAuthzTokenClient client,
-                                                        List<Map<String, Object>> expectedMemberships) {
+                                                        List<Map<String, Object>> expectedMemberships, Boolean tokenV4) {
         List<ProcessNetworkMembership> actualMemberships = client.getProcessNetworkMemberships();
 
         // Verify Process Network ID
@@ -833,6 +863,23 @@ public class TLAuthzTokenClientTest {
                 .collect(Collectors.toList());
         assertEquals(expectedProcessNetworkOwnerNodeIds, actualProcessNetworkOwnerNodeIds);
 
+        if (tokenV4) {
+            List<String> expectedRoles = expectedMemberships.stream()
+                    .map(mem -> (List<String>) mem.get(ROLES)).flatMap(Collection::stream)
+                    .collect(Collectors.toList());
+            actualMemberships.forEach(membership -> verifyRolesV4(expectedRoles, membership.roles()));
+
+            List<String> expectedPartnerNetworkNodeIds = expectedMemberships.stream()
+                    .map(mem -> (List<String>) mem.get(PARTNER_NETWORK_NODE_IDS))
+                    .flatMap(Collection::stream)
+                    .collect(Collectors.toList());
+            List<String> actualPartnerNetworkNodeIds = actualMemberships.stream()
+                    .map(ProcessNetworkMembership::partnerNetworkNodeIds)
+                    .flatMap(TLCollection::stream)
+                    .collect(Collectors.toList());
+            assertEquals(expectedPartnerNetworkNodeIds, actualPartnerNetworkNodeIds);
+            return;
+        }
         // Verify Roles - Note: in this case, each membership contains the same list of roles
         List<Map<String, Object>> expectedRoles = expectedMemberships.stream()
                 .map(mem -> (List<Map<String, Object>>) mem.get(ROLES))
@@ -907,6 +954,46 @@ public class TLAuthzTokenClientTest {
         membership.put(PROCESS_NETWORK_OWNER_NODE_ID, processNetworkOwnerNetworkNodeId);
         membership.put(ROLES, roles);
         return membership;
+    }
+
+    private static Map<String, Object> generateProcessNetworkMembership(String processNetworkId,
+                                                                        String networkNodeId,
+                                                                        String processNetworkName,
+                                                                        String processNetworkOwnerNetworkNodeId,
+                                                                        List<Map<String, Object>> roles,
+                                                                        Boolean tokenV4) {
+
+        Map<String, Object> membership = generateProcessNetworkMembership(processNetworkId, networkNodeId, processNetworkName, processNetworkOwnerNetworkNodeId, roles);
+        if (tokenV4) {
+            membership.put("id", uuid());
+            membership.put(PARTNER_NETWORK_NODE_IDS, List.of(uuid(), uuid()));
+            List<String> roleIds = roles.stream()
+                    .map(Map::keySet)
+                    .flatMap(Collection::stream)
+                    .collect(Collectors.toList());
+            membership.put(ROLES, roleIds);
+        }
+        return membership;
+
+    }
+
+    private static List<Map<String, Object>> generateAccessRoles(String networkNodeId, Boolean tokenV4) {
+        if (!tokenV4) return generateAccessRoles(networkNodeId);
+        List<String> roleIds = List.of(uuid(), uuid(), uuid());
+        return List.of(roleIds.stream()
+                .map(roleMap -> {
+                    Map<String, Object> role = Maps.newHashMap();
+                    Map<String, Object> roleObj = Maps.newHashMap();
+                    roleObj.put("name", "Role - " + RandomStringUtils.randomAlphabetic(5));
+                    roleObj.put("applicationActions", List.of("action1", "action2"));
+                    roleObj.put("experienceTasks", new ArrayList<>());
+                    roleObj.put("custom", new ArrayList<>());
+                    roleObj.put("objectOperations", new ArrayList<>());
+                    roleObj.put("menus", new ArrayList<>());
+                    roleObj.put("menuItems", new ArrayList<>());
+                    role.put(roleMap, roleObj);
+                    return Pair.of(roleMap, roleObj);
+                }).collect(Collectors.toMap(Pair::getKey, Pair::getValue)));
     }
 
     private static List<Map<String, Object>> generateAccessRoles(String networkNodeId) {

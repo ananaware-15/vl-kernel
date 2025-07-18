@@ -44,18 +44,18 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROU
  * Created by Alex Stucki on 16DEC2024
  */
 public class PartitionQueueManager {
-    private final Map<TopicPartition, ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>>> partitionToQueue =
+    protected final Map<TopicPartition, ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>>> partitionToQueue =
             new ConcurrentHashMap<>();
     // Map of kafka topics to map of start indexes to partition group name
     private final Map<String, TreeMap<Integer, String>> topicPartitionGroupNameMap = new HashMap<>();
     private final Map<TopicPartition, Long> partitionToLatestOffset = new ConcurrentHashMap<>();
-    private final int maxSize;
-    private final int queueResumeThreshold;
-    private final String consumerGroupName;
-    private final MPFKafkaClient mpfKafkaClient;
+    protected int maxSize;
+    private int queueResumeThreshold;
+    private String consumerGroupName;
+    private MPFKafkaClient mpfKafkaClient;
     private final DefaultMetricRegistry metricRegistry;
-    private final ContextLogger logger;
-    private final Map<TopicPartition, AtomicReference<Timer.Sample>> partitionIdleRefMap = new ConcurrentHashMap<>();
+    protected final ContextLogger logger;
+    protected final Map<TopicPartition, AtomicReference<Timer.Sample>> partitionIdleRefMap = new ConcurrentHashMap<>();
 
     /**
      * Construct a new PartitionQueueManager with the given maximum queue size and resume percentage.
@@ -83,6 +83,39 @@ public class PartitionQueueManager {
                 queueResumeThreshold);
         initializePartitionGroupNameMap(topicsToPoll);
         initMetricPeriodic(vertx);
+    }
+
+    /**
+     * Construct a skeleton PartitionQueueManager with the given metric registry, vertx, and logger.
+     * PartitionQueueManager will need to be initialized with the remaining fields before it can be used.
+     *
+     * @param metricRegistry Default metric registry
+     * @param vertx          Vertx
+     * @param contextLogger  Context Logger
+     */
+    protected PartitionQueueManager(DefaultMetricRegistry metricRegistry, Vertx vertx, ContextLogger contextLogger) {
+        this.metricRegistry = metricRegistry;
+        this.logger = contextLogger;
+        initMetricPeriodic(vertx);
+    }
+
+    /**
+     * Initialize the remaining fields if initially used skeleton constructor
+     *
+     * @param maxSize                        Maximum size of each queue
+     * @param partitionQueueResumePercentage Percentage of queue size at which to resume processing
+     * @param consumerGroupName              Consumer group name
+     * @param topicsToPoll                   Topics that consumer group is polling
+     */
+    protected void init(int maxSize, int partitionQueueResumePercentage, String consumerGroupName,
+                        Set<String> topicsToPoll) {
+        this.maxSize = maxSize;
+        this.queueResumeThreshold = (int) Math.floor(maxSize * partitionQueueResumePercentage / 100.00);
+        this.consumerGroupName = consumerGroupName;
+        this.logger.debug("PartitionQueueManager initialized with maxSize of {} and partitionQueueResumePercentage"
+                        + " of {}. Calculated queueResumeThreshold is {} records",
+                maxSize, partitionQueueResumePercentage, queueResumeThreshold);
+        initializePartitionGroupNameMap(topicsToPoll);
     }
 
     /**

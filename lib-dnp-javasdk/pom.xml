@@ -193,6 +193,10 @@
                     <artifactId>com.fasterxml.jackson.dataformat</artifactId>
                     <groupId>jackson-dataformat-yaml</groupId>
                 </exclusion>
+                <exclusion>
+                    <groupId>org.redisson</groupId>
+                    <artifactId>redisson</artifactId>
+                </exclusion>
             </exclusions>
         </dependency>
 

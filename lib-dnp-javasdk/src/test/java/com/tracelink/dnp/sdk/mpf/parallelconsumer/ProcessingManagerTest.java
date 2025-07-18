@@ -47,6 +47,8 @@ import software.amazon.awssdk.services.sqs.model.SqsException;
 
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -68,10 +70,12 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Matchers.same;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.powermock.api.mockito.PowerMockito.mock;
@@ -130,7 +134,7 @@ public class ProcessingManagerTest {
     public void beforeEach() throws Exception {
         RxJavaPlugins.reset();
 
-        contextLogger = UnitTestUtils.createUnitTestLogger(ProcessingManagerTest.class);
+        contextLogger = spy(UnitTestUtils.createUnitTestLogger(ProcessingManagerTest.class));
         controller = mock(MPFController.class);
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID))).thenReturn(Completable.complete());
         Counter s3ThrottlingCounter = mock(Counter.class);
@@ -639,6 +643,35 @@ public class ProcessingManagerTest {
         TestUtils.sleep(1500);
         verify(pipelineManager, atLeastOnce()).handleSqsRateLimitError(anyList());
         verify(processorIdleTimer, never()).record(anyLong(), any(TimeUnit.class));
+    }
+
+    @Test
+    public void testDoOnErrorAndDoFinallyLogsOnProcessors() throws InterruptedException {
+        RuntimeException throwable = new RuntimeException("simulated error");
+        when(workQueueManager.takeRecord(any())).thenThrow(throwable);
+
+        processingManager.startProcessing(Set.of(simpleWorkClassification));
+
+        Thread.sleep(100);
+
+        String expectedErrorLogMessage = String.format(
+                "Processor for [%s] failed with error",
+                simpleWorkClassification.getWorkClassification()
+        );
+
+        // Verify that the error log message from doOnError was written
+        verify(contextLogger, times(defaultNumOfProcessors)).error(
+                eq(expectedErrorLogMessage),
+                same(throwable)
+        );
+
+        String expectedFinalLogMessage = String.format(
+                "Processor for [%s] terminated",
+                simpleWorkClassification.getWorkClassification()
+        );
+
+        // Verify that the log message from doFinally was written
+        verify(contextLogger, times(defaultNumOfProcessors)).info(eq(expectedFinalLogMessage));
     }
 
     @Test

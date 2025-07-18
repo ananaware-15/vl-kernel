@@ -164,12 +164,18 @@ public class ProcessingManager {
                                 }
                             })
                             .repeatWhen(completed -> completed.delay(1, TimeUnit.MILLISECONDS))
-                            .doOnComplete(() -> logger.info("Processor for [{}] completed",
-                                    workClassification.getWorkClassification()))
-                            .doOnCancel(() -> logger.info("Processor for [{}] was cancelled",
-                                    workClassification.getWorkClassification()))
-                            .doOnError(error -> logger.error("Processor for [{}] failed with error",
-                                    workClassification.getWorkClassification(), error))
+                            .doOnComplete(() -> logger.info(
+                                    String.format("Processor for [%s] completed",
+                                            workClassification.getWorkClassification())))
+                            .doOnCancel(() -> logger.info(
+                                    String.format("Processor for [%s] was cancelled",
+                                            workClassification.getWorkClassification())))
+                            .doOnError(error -> logger.error(
+                                    String.format("Processor for [%s] failed with error",
+                                            workClassification.getWorkClassification()), error))
+                            .doFinally(() -> logger.info(
+                                    String.format("Processor for [%s] terminated",
+                                            workClassification.getWorkClassification())))
             );
 
             processorFlowables.add(processor);

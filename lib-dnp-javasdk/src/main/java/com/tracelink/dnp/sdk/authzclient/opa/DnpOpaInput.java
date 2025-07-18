@@ -117,6 +117,8 @@ public class DnpOpaInput {
                             Set.of("solution-builder"))
             );
 
+    private static final JsonObject DATA_SECTION_FOR_DERIVED_STANDARD_OPERATION_PERMISSION = new JsonObject()
+            .put("includesMappedStandardObjectOperationPermission", true);
     private static final String VERSIONLESS_PATTERN = "([\\w:-]+):v\\d+";
     private final JsonObject authorizationSection;
     private final JsonObject dataSection;
@@ -145,36 +147,35 @@ public class DnpOpaInput {
     }
 
     private JsonObject computePermissionAndReturnDefaultData(JsonObject dataSection) {
-        if (Objects.nonNull(internalHeader.getContext().getAppName())) {
-            //generate the standard operation permission if possible
-            if (Objects.nonNull(dataSection) && dataSection instanceof VerificationContext) {
-                var objectTypeAndOperationPair = ((VerificationContext) dataSection)
-                        .getGenericHandlerObjectTypeAndOperationPermission();
-                if (Objects.nonNull(objectTypeAndOperationPair)) {
-                    this.processingOperationPermission = generateObjectOperationPermissionName(
-                            internalHeader.getContext().getAppName(), objectTypeAndOperationPair.getLeft(),
-                            objectTypeAndOperationPair.getRight());
-                    return new JsonObject().put("includesMappedStandardObjectOperationPermission", true);
-                }
-            }
-
-            //attempt to compute the operation permission based on the received necessary headers
-            String objHeader = StringUtils.defaultIfEmpty(internalHeader.getBusinessObject(),
-                    internalHeader.getBaseObjectType());
-            if (Objects.nonNull(objHeader)
-                    && Objects.nonNull(internalHeader.getOperationType())) {
-                String[] objectOperationSplit = StringUtils.split(objHeader, ":");
-                if (objectOperationSplit.length > 1) {
-                    this.processingOperationPermission = generateObjectOperationPermissionName(
-                            objectOperationSplit[0],
-                            objectOperationSplit[1],
-                            internalHeader.getOperationType());
-                } else {
-                    logger.error("BaseType/subType header does not follow pattern <appName>:<objectType>");
-                }
+        //generate the standard operation permission if possible
+        if (Objects.nonNull(dataSection) && dataSection instanceof HandlerVerificationContext) {
+            var eventNameInfo = EventUtils.StandardEventNameInfo.parse(
+                    ((HandlerVerificationContext) dataSection).getEventHandlerName());
+            if (Objects.nonNull(eventNameInfo)) {
+                this.processingOperationPermission = generateObjectOperationPermissionName(
+                        eventNameInfo.getAppName(),
+                        eventNameInfo.getObjectTypeName(),
+                        eventNameInfo.getEventType().getOperationPermissionName());
+                return DATA_SECTION_FOR_DERIVED_STANDARD_OPERATION_PERMISSION;
             }
         }
-        return dataSection instanceof VerificationContext ? null : dataSection;
+
+        //attempt to compute the operation permission based on the received necessary headers
+        String objHeader = StringUtils.defaultIfEmpty(internalHeader.getBusinessObject(),
+                internalHeader.getBaseObjectType());
+        if (Objects.nonNull(objHeader)
+                && Objects.nonNull(internalHeader.getOperationType())) {
+            String[] objectOperationSplit = StringUtils.split(objHeader, ":");
+            if (objectOperationSplit.length > 1) {
+                this.processingOperationPermission = generateObjectOperationPermissionName(
+                        objectOperationSplit[0],
+                        objectOperationSplit[1],
+                        internalHeader.getOperationType());
+            } else {
+                logger.error("BaseType/subType header " + objHeader + " doesn't follow pattern <appName>:<objectType>");
+            }
+        }
+        return dataSection instanceof HandlerVerificationContext ? null : dataSection;
     }
 
     public ContextLogger getLogger() {
@@ -376,8 +377,12 @@ public class DnpOpaInput {
                 && StringUtils.equalsIgnoreCase(internalHeader.getContext().getAppName(),
                 StringUtils.substringBefore(processingOperationPermission, ":"))) {
             inputPayload.put("processingOperationPermission", processingOperationPermission);
-            //TO BE REMOVED when no policies are using this field anymore
-            inputPayload.put("processingOperationsPermissions", new JsonArray(List.of(processingOperationPermission)));
+            //TO BE REMOVED when no policies are using this field anymore.
+            //For now, it is included for backward compatibility
+            if (!DATA_SECTION_FOR_DERIVED_STANDARD_OPERATION_PERMISSION.equals(this.dataSection)) {
+                inputPayload.put("processingOperationsPermissions", new JsonArray(
+                        List.of(processingOperationPermission)));
+            }
         }
 
         return new JsonObject().put("input", inputPayload);

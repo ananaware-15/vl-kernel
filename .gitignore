@@ -3,6 +3,8 @@
 *.iml
 target/
 
+node_modules/
+
 # lib-dnp-javasdk
 lib-dnp-javasdk/.settings/
 lib-dnp-javasdk/.project

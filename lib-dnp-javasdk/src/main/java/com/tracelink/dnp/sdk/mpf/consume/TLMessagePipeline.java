@@ -402,7 +402,7 @@ public class TLMessagePipeline {
             return Single.just(-1);
         }
         return mpfSqsClient.receiveAndDecodeMessagesFromSqs(getMaxNumberSqsMessages(),
-                        getSqsConfig().getMpfSqsInitialDelayInSeconds())
+                getSqsConfig().getMpfSqsInitialDelayInSeconds())
                 .flatMap(records -> processSqsMessagesIfNeeded(records, consumer)
                         .andThen(Single.fromCallable(records::size)));
     }

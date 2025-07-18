@@ -64,6 +64,7 @@ import com.tracelink.dnp.sdk.mpf.kafka.OffsetTracker;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.controller.MPFBatchController;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
@@ -155,6 +156,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotification
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockTransactionWorkflowMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMessageHolder;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingException;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
@@ -171,6 +173,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_EXC
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static junit.framework.TestCase.assertFalse;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -216,6 +219,9 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     @Spy
     private static MPFController spiedController;
+
+    @Spy
+    private static MPFBatchController batchController;
 
     private static MPFKafkaProducer kafkaProducer;
     private static MessageAdapter adapterV2;
@@ -528,6 +534,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         mockMetrics();
         MPFController mpfController = new MPFController(pipeline, consumerConfig);
         spiedController = spy(mpfController);
+        batchController = new MPFBatchController(pipeline, consumerConfig);
         mockStatic(MessageAdapterV2Impl.class);
         mockAdapterV2();
     }
@@ -661,6 +668,31 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(adapterV2).setMessageStateInRedis();
+        verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+        verifyStatic(MessageAdapterV2Impl.class, times(1));
+        MessageAdapterV2Impl.createAdapter(any(), any(), eq(ccId), eq(cbId), eq(MAX_MESSAGE_PROCESSING_TIME_IN_MINS));
+        assertEquals(ccIdFromMock, adapterV2.getMessageLogger().getBusinessContext().get(CONSUMER_CLIENT_ID_KEY));
+        assertEquals(cbIdFromMock, adapterV2.getMessageLogger().getBusinessContext().get(CONSUMER_BATCH_ID_KEY));
+    }
+
+    @Test
+    public void batchProcessConsumerRecordSuccess_v2() {
+        when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
+                .thenReturn(Completable.complete());
+        String ccId = "ccId";
+        String cbId = "cbId";
+        String ccIdFromMock = "consumerClientId";
+        String cbIdFromMock = "consumerBatchId";
+        batchController.processConsumerRecord(getMockMessageHolderV2(),ccId, cbId)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(adapterV2).retrievePayload();
+        verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2, never()).setMessageStateInRedis();
         verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
         verifyStatic(MessageAdapterV2Impl.class, times(1));
@@ -1909,6 +1941,31 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).setMessageStateInRedis();
         verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
+    }
+
+    @Test
+    public void testTrimMessageHolder() {
+        MessageHolder messageHolder = getMessageHolder(TOPIC, 0).withMessageAdapter(adapterV2);
+
+        batchController.trimMessageHolder(messageHolder);
+        assertNotNull(messageHolder.getMessageAdapter());
+
+        spiedController.trimMessageHolder(messageHolder);
+        assertNull(messageHolder.getMessageAdapter());
+    }
+
+    @Test
+    public void testGetMessageProcessors() {
+        MessageHolder messageHolder = getMessageHolder(TOPIC, 0).withMessageAdapter(adapterV2);
+
+        spiedController.processConsumerRecord(messageHolder, "ccId", "cbId")
+                .test().awaitCount(1).assertNoErrors();
+        assertTrue(messageHolder.getHandlers().isEmpty());
+
+        batchController.processConsumerRecord(messageHolder, "ccId", "cbId")
+                .test().awaitCount(1).assertNoErrors();
+
+        assertFalse(messageHolder.getHandlers().isEmpty());
     }
 
     private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords() {

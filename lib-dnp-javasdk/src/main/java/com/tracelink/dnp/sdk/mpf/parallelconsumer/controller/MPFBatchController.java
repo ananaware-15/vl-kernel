@@ -17,10 +17,15 @@ import io.reactivex.Single;
 
 import java.util.Map;
 
+/**
+ * Controller uses for batch processing with PC.
+ *<p>
+ * Created by Alex Stucki on 118UN2025
+ */
 public class MPFBatchController extends MPFController {
+
     /**
-     * Private constructor for creating MPF Controller.
-     * Should be retrieved using getInstance() after calling init() to initialize.
+     * Constructor for MPFBatchController. Simply initializes super class.
      *
      * @param pipeline Pipeline for the app
      * @param config   kafka configuration
@@ -43,7 +48,7 @@ public class MPFBatchController extends MPFController {
     }
 
     @Override
-    protected void trimMessageHolder(MessageHolder messageHolder) {
+    public void trimMessageHolder(MessageHolder messageHolder) {
         // No-op. Adapter needed to set message state after pre commit hook executes
     }
 }

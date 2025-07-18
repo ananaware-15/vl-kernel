@@ -170,12 +170,6 @@ public class ProcessingManager {
                                 }
                             })
                             .repeatWhen(completed -> completed.delay(1, TimeUnit.MILLISECONDS))
-                            .doOnComplete(() -> logger.info("Processor for [{}] completed",
-                                    workClassification.getWorkClassification()))
-                            .doOnCancel(() -> logger.info("Processor for [{}] was cancelled",
-                                    workClassification.getWorkClassification()))
-                            .doOnError(error -> logger.error("Processor for [{}] failed with error",
-                                    workClassification.getWorkClassification(), error))
             );
 
             processorFlowables.add(processor);
@@ -322,7 +316,8 @@ public class ProcessingManager {
         Set<TopicPartition> offsetManagerActivePartitions = offsetManager.getActivePartitions();
         Map<Boolean, Set<TopicPartition>> activeAndNotActivePartitions = partitionsToCheck.stream()
                 .collect(Collectors.groupingBy(
-                        partition -> activePartitions.contains(partition) || offsetManagerActivePartitions.contains(partition),
+                        partition -> activePartitions.contains(partition)
+                                || offsetManagerActivePartitions.contains(partition),
                         Collectors.toSet()));
 
         if (Objects.nonNull(activeAndNotActivePartitions.get(false))) {

@@ -318,6 +318,28 @@ public class ProcessingManagerTest {
     }
 
     @Test
+    public void testRevokeOffsetManagerActivePartitionsPartitions() throws Exception {
+        when(offsetManager.getActivePartitions()).thenReturn(Set.of(tp0, tp2));
+
+        Set<TopicPartition> activePartitions = Whitebox.getInternalState(processingManager, "activePartitions");
+        assertTrue(activePartitions.isEmpty());
+
+        processingManager.partitionsRevoked(Set.of(tp0, tp1, tp2));
+
+        TestUtils.sleep(500);
+
+        verifyAcquireLock(tp0, 1);
+        verifyAcquireLock(tp2, 1);
+        verifyAcquireLock(tp1, 0);
+
+        Map<TopicPartition, Integer> partitionRefreshMap =
+                Whitebox.getInternalState(processingManager, "revokedPartitionRefreshCountMap");
+        assertEquals(2, partitionRefreshMap.size());
+        assertEquals(0, partitionRefreshMap.get(tp0).longValue());
+        assertEquals(0, partitionRefreshMap.get(tp2).longValue());
+    }
+
+    @Test
     public void testRevokePartitionsNoRedis() throws Exception {
         ArgumentCaptor<MessageHolder> onCompletedProcessingCaptor = ArgumentCaptor.forClass(MessageHolder.class);
         RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());

@@ -21,7 +21,6 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
-import com.tracelink.dnp.sdk.exceptions.MPFSubmitTimerException;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -458,6 +457,11 @@ public class MPFController {
         return messageHolder.getMessageAdapter().setMessageStateInRedis();
     }
 
+    /**
+     * Trim adapter from the message holder for non-batch
+     *
+     * @param messageHolder Holder to trim
+     */
     protected void trimMessageHolder(MessageHolder messageHolder) {
         messageHolder.withMessageAdapter(null);
     }
@@ -968,6 +972,13 @@ public class MPFController {
         }
     }
 
+    /**
+     * Get the processors for a message.
+     *
+     * @param message       MPF payload base
+     * @param messageHolder Message holder
+     * @return Single Map of processors
+     */
     protected Single<Map<TLMessageProcessor, MPFPayloadBase>> getMessageProcessors(MPFPayloadBase message,
                                                                                 MessageHolder messageHolder) {
         return getMessageProcessors(messageHolder.getMessageAdapter(), message);

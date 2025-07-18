@@ -133,6 +133,12 @@ public class BatchOffsetManager extends OffsetManager {
         }
     }
 
+    /**
+     * Perform a batch commit if needed. Resume message processing after processing batch if it is paused and in a
+     * state to resume.
+     *
+     * @return Completable
+     */
     private Completable batchCommitIfNeeded() {
         return Single.defer(() -> Single.fromCallable(() ->
                         messagesReadyToCommit.get() > 0 && commitInProgress.compareAndSet(false, true)))
@@ -161,6 +167,11 @@ public class BatchOffsetManager extends OffsetManager {
                 //.doFinally(() -> commitInProgress.set(false));
     }
 
+    /**
+     * Execute a batch. Mark messages as ready to commit and set their message state after the batch executes.
+     *
+     * @return Completable
+     */
     private Completable executeBatch() {
         if (processedMessageQueueByPartition.isEmpty()) {
             return Completable.complete();
@@ -190,6 +201,11 @@ public class BatchOffsetManager extends OffsetManager {
                         .doOnComplete(() -> markMessageAsReadyToCommit(messageHolder))));
     }
 
+    /**
+     * Tell the offsetManager the message is ready to commit.
+     *
+     * @param messageHolder Message holder containing record ready to commit
+     */
     private void markMessageAsReadyToCommit(MessageHolder messageHolder) {
         super.onCompletedProcessing(messageHolder);
     }
@@ -254,6 +270,14 @@ public class BatchOffsetManager extends OffsetManager {
     }
 
     // create preCommitHook context and call preCommitHook with error handling
+
+    /**
+     * Invoke the pre commit hook for a given processor and a batch of messages.
+     *
+     * @param processor         Processor to invoke pre commit hook for
+     * @param messageHolders    Message holders containing messages in the batch
+     * @return  Completable
+     */
     private Completable invokePreCommitHook(DnpBaseMessageProcessorV2<?> processor,
                                             List<MessageHolder> messageHolders) {
         List<Pair<String, String>> messageIdTypePairs = messageHolders.stream()
@@ -293,6 +317,11 @@ public class BatchOffsetManager extends OffsetManager {
                 });
     }
 
+    /**
+     * Build exponential backoff for S3 throttling errors. Will use in-pod retry settings.
+     *
+     * @return Exponential retry
+     */
     private ExponentialRetryRx buildS3ThrottlingRetry() {
         return ExponentialRetryRx.builder()
                 .withExponentialDelay(getMessageBackoffMs(), 1.5)
@@ -304,6 +333,11 @@ public class BatchOffsetManager extends OffsetManager {
                 .build();
     }
 
+    /**
+     * Build infinite retry for exceptions encountered executing the batch.
+     *
+     * @return Exponential retry
+     */
     private ExponentialRetryRx buildInfiniteRetry() {
         return ExponentialRetryRx.builder().withExponentialDelay(
                         getMessageBackoffMs(), 1.5)

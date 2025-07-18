@@ -147,6 +147,11 @@ public class TLMessagePipeline {
         this.throttlingOptOuts = createThrottlingOptOuts(config);
     }
 
+    /**
+     * Get the SQS client
+     *
+     * @return MPF SQS client
+     */
     public MPFSqsClient getMpfSqsClient() {
         return mpfSqsClient;
     }
@@ -317,6 +322,13 @@ public class TLMessagePipeline {
                 });
     }
 
+    /**
+     * Construct batch or non-batch OffsetManager based on config.
+     *
+     * @param parallelConsumerConfig    PC config
+     * @param mpfKafkaClient            Kafka client
+     * @param metricRegistry            Metric registry
+     */
     private void constructOffsetManager(ParallelConsumer parallelConsumerConfig, MPFKafkaClient mpfKafkaClient,
                                         DefaultMetricRegistry metricRegistry) {
         if (parallelConsumerConfig.getIsBatchProcessingEnabled()) {

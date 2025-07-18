@@ -11,6 +11,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.SqsPartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -35,6 +36,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_SQS_WORKER_QUEUE_SIZE;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORKER_QUEUE_SIZE;
+
 /**
  * Base class for work queue managers.
  * <p>
@@ -54,6 +58,7 @@ public abstract class BaseWorkQueueManager {
     private final long redisLockTimeoutMs;
     private final long maxMessageProcessingTimeInMs;
     private final String consumerGroupName;
+    private final boolean isSqsWorkerQueue;
     private Disposable lockedPartitionsDisposable;
     private Disposable partitionsNotProcessingDisposable;
     protected final AtomicBoolean isPaused = new AtomicBoolean(false);
@@ -76,6 +81,7 @@ public abstract class BaseWorkQueueManager {
         this.maxMessageProcessingTimeInMs =
                 TimeUnit.MINUTES.toMillis(parallelConsumerConfig.getMaxMessageProcessingTimeInMins());
         this.consumerGroupName = partitionQueueManager.getConsumerGroupName();
+        this.isSqsWorkerQueue = partitionQueueManager instanceof SqsPartitionQueueManager;
         this.vertx = vertx;
         this.logger = logger;
         initWorkerQueueSizeMetric(metricRegistry, workClassifications);
@@ -90,6 +96,15 @@ public abstract class BaseWorkQueueManager {
      */
     abstract void initWorkerQueueSizeMetric(DefaultMetricRegistry metricRegistry,
                                             Set<WorkClassification> workClassifications);
+
+    /**
+     * Get the name of the metric based on whether the work queues are for kafka or SQS messages.
+     *
+     * @return Worker queue size metric name.
+     */
+    protected String getWorkerQueueSizeMetricName() {
+        return isSqsWorkerQueue ? PC_SQS_WORKER_QUEUE_SIZE : PC_WORKER_QUEUE_SIZE;
+    }
 
     /**
      * Take the next record from the work queue for the given work classification if one is available.
@@ -163,12 +178,13 @@ public abstract class BaseWorkQueueManager {
 
     /**
      * Assign partitions for the WorkQueueManager to poll. Each partition must first be checked for a lock before
-     * being queued for processing
+     * being queued for processing Kafka messages. Sqs partitions do not need to acquire lock.
      *
      * @param topicPartitions Set of TopicPartitions to poll
      */
     public void assignPartitions(Set<TopicPartition> topicPartitions) {
-        if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
+        if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()
+                && !(partitionQueueManager instanceof SqsPartitionQueueManager)) {
             long timeNow = MessageUtils.getTimeNow();
             topicPartitions.forEach(partition -> lockedPartitionToAssignmentTimeMap.put(partition, timeNow));
             if (isLockedPartitionPollingPaused()) {

@@ -43,6 +43,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient.isMessageFromSqs;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_PROCESSOR_IDLE_TIMER;
@@ -56,7 +57,8 @@ import static java.lang.Boolean.TRUE;
  */
 public class ProcessingManager {
 
-    private final BaseWorkQueueManager workQueueManager;
+    private final BaseWorkQueueManager kafkaWorkQueueManager;
+    private final BaseWorkQueueManager sqsWorkQueueManager;
     private final OffsetManager offsetManager;
     private final MPFController controller;
     private final Function<List<KafkaConsumerRecord<String, String>>, Completable> backoffFunction;
@@ -82,7 +84,8 @@ public class ProcessingManager {
      * Constructor.
      *
      * @param controller             MPF Controller
-     * @param workQueueManager       Work Queue Manager
+     * @param kafkaWorkQueueManager  Work Queue Manager for Kafka Messages
+     * @param sqsWorkQueueManager    Work Queue Manager for SQS Messages
      * @param offsetManager          Offset Manager
      * @param parallelConsumerConfig Parallel Consumer Config
      * @param backoffFunction        Function to invoke SQS backoff
@@ -90,13 +93,14 @@ public class ProcessingManager {
      * @param metricRegistry         Default Metric Registry
      * @param consumerGroupName      Consumer Group Name
      */
-    public ProcessingManager(MPFController controller, BaseWorkQueueManager workQueueManager,
-                             OffsetManager offsetManager, ParallelConsumer parallelConsumerConfig,
-                             ContextLogger logger,
+    public ProcessingManager(MPFController controller, BaseWorkQueueManager kafkaWorkQueueManager,
+                             BaseWorkQueueManager sqsWorkQueueManager, OffsetManager offsetManager,
+                             ParallelConsumer parallelConsumerConfig, ContextLogger logger,
                              Function<List<KafkaConsumerRecord<String, String>>, Completable> backoffFunction,
                              DefaultMetricRegistry metricRegistry, String consumerGroupName) {
         this.controller = controller;
-        this.workQueueManager = workQueueManager;
+        this.kafkaWorkQueueManager = kafkaWorkQueueManager;
+        this.sqsWorkQueueManager = sqsWorkQueueManager;
         this.offsetManager = offsetManager;
         this.processorPollingDelayMs = parallelConsumerConfig.getProcessorPollingDelayMs();
         this.partitionLockTimeoutMs = parallelConsumerConfig.getRedisPartitionLockTimeoutMs();
@@ -146,7 +150,8 @@ public class ProcessingManager {
 
         for (int i = 0; i < workClassification.getNumberOfProcessors(); i++) {
             Flowable<Object> processor = Flowable.defer(() ->
-                    Flowable.fromCallable(() -> workQueueManager.takeRecord(workClassification))
+                    Flowable.fromCallable(() -> sqsWorkQueueManager.takeRecord(workClassification)
+                            .or(() -> kafkaWorkQueueManager.takeRecord(workClassification)))
                             .flatMap(recordOptional -> {
                                 if (recordOptional.isPresent()) {
                                     recordProcessorIdleTimer(workClassification);
@@ -208,9 +213,12 @@ public class ProcessingManager {
      */
     private Completable processRecord(KafkaConsumerRecord<String, String> record) {
         TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
-        activePartitions.add(topicPartition);
-        logger.debug(() -> "Processing record from topicPartition " + topicPartition + ". Currently there are "
-                        + activePartitions.size() + " active partitions");
+        if (!isMessageFromSqs(record)) {
+            // Only track active kafka partitions
+            activePartitions.add(topicPartition);
+            logger.debug(() -> "Processing record from topicPartition " + topicPartition + ". Currently there are "
+                    + activePartitions.size() + " active partitions");
+        }
         return controller.processConsumerRecord(record, "pc_no_consumer_id", "pc_no_batch_id")
                 .onErrorResumeNext(err -> handleProcessingError(err, record, topicPartition))
                 .doOnEvent(err -> handleCompletedProcessing(record, topicPartition, err))
@@ -230,7 +238,7 @@ public class ProcessingManager {
                                            Throwable err) {
         if (Objects.nonNull(err)) {
             if (err instanceof MPFWaitCycleException) {
-                workQueueManager.onThrottledProcessing(record);
+                getWorkQueueManager(record).onThrottledProcessing(record);
                 return;
             }
             logger.error("Error encountered processing record with offset of {} from partition {}. To "
@@ -240,9 +248,11 @@ public class ProcessingManager {
             logger.debug(() -> "Completed processing record from topicPartition " + topicPartition);
         }
         offsetManager.onCompletedProcessing(record);
-        workQueueManager.onCompletedProcessing(record);
-        activePartitions.remove(topicPartition);
-        revokedPartitionRefreshCountMap.remove(topicPartition);
+        getWorkQueueManager(record).onCompletedProcessing(record);
+        if (!isMessageFromSqs(record)) {
+            activePartitions.remove(topicPartition);
+            revokedPartitionRefreshCountMap.remove(topicPartition);
+        }
     }
 
     /**
@@ -266,6 +276,16 @@ public class ProcessingManager {
         record.getDelegate().record().headers().add(S3_EXCEPTION_ENCOUNTERED_HEADER,
                 TRUE.toString().getBytes(StandardCharsets.UTF_8));
         return backoffFunction.apply(List.of(record));
+    }
+
+    /**
+     * Get the relevant work queue manager based on whether the given record was received from Kafka or SQS.
+     *
+     * @param record Kafka consumer record
+     * @return Work queue manager corresponding to whether the record was received from Kafka or SQS.
+     */
+    private BaseWorkQueueManager getWorkQueueManager(KafkaConsumerRecord<String, String> record) {
+        return isMessageFromSqs(record) ? sqsWorkQueueManager : kafkaWorkQueueManager;
     }
 
     /**

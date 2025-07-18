@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ParallelSqsConsumer;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.SqsPartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
@@ -66,7 +67,9 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockMessagePipeline
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_DEPLOYMENT_ERROR_SHUTDOWN_COUNTER;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -97,7 +100,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({TLMessagePipeline.class, VertxUtils.class, TLMessagePipelineManager.class,
         MPFMessagePipelineManagerRegistry.class, MPFSqsClient.class, Utils.class, LivenessManager.class,
-        TLLauncher.class, ParallelSqsConsumer.class})
+        TLLauncher.class, ParallelSqsConsumer.class, SqsPartitionQueueManager.class})
 public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     private static MPFContextReqsCarrier contextReqs;
@@ -110,6 +113,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     private MPFMessagePipelineManagerRegistry pipelineManagerRegistry;
     private MPFSqsClient mpfSqsClient;
     private ParallelSqsConsumer parallelSqsConsumer;
+    private SqsPartitionQueueManager sqsPartitionQueueManager;
     private Vertx vertx;
 
     private static final int MAX_SQS_POLL = 10;
@@ -159,7 +163,12 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         parallelSqsConsumer = mock(ParallelSqsConsumer.class);
         doNothing().when(parallelSqsConsumer).onMessageSentToSqs();
+        doNothing().when(parallelSqsConsumer).stop();
         whenNew(ParallelSqsConsumer.class).withAnyArguments().thenReturn(parallelSqsConsumer);
+
+        sqsPartitionQueueManager = mock(SqsPartitionQueueManager.class);
+        doNothing().when(sqsPartitionQueueManager).stop();
+        whenNew(SqsPartitionQueueManager.class).withAnyArguments().thenReturn(sqsPartitionQueueManager);
 
         tlMessagePipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx,
                 new TLMessageHandlerRegistry()));
@@ -546,6 +555,8 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     @Test
     public void stopPipelineManagerTest() throws Exception {
         powerMockTlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName()).blockingAwait();
+        powerMockTlMessagePipelineManager.createParallelSqsConsumerIfNeeded();
+        powerMockTlMessagePipelineManager.createSqsPartitionQueueManagerIfNeeded();
         verifyPrivate(powerMockTlMessagePipelineManager, times(1))
                 .invoke("startAndStoreMessagePipeline", any());
         verifyPrivate(powerMockTlMessagePipelineManager, never())
@@ -554,6 +565,8 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verifyPrivate(powerMockTlMessagePipelineManager, times(1))
                 .invoke("shutdownAndDeleteMessagePipeline", any());
         verify(vertx, never()).cancelTimer(anyLong());
+        verify(parallelSqsConsumer, never()).stop();
+        verify(sqsPartitionQueueManager, never()).stop();
     }
 
     @Test
@@ -564,6 +577,20 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
                 .invoke("shutdownAndDeleteMessagePipeline", any());
         verify(vertx, times(2)).cancelTimer(anyLong());
         verify(powerMockTlMessagePipelineManager).stop();
+    }
+
+    @Test
+    public void stopAndCancelTimersPipelineManagerPCEnabledTest() throws Exception {
+        powerMockTlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName()).blockingAwait();
+        powerMockTlMessagePipelineManager.createParallelSqsConsumerIfNeeded();
+        powerMockTlMessagePipelineManager.createSqsPartitionQueueManagerIfNeeded();
+        powerMockTlMessagePipelineManager.stopAndCancelTimers().test().awaitCount(1).assertNoErrors();
+        verifyPrivate(powerMockTlMessagePipelineManager, times(1))
+                .invoke("shutdownAndDeleteMessagePipeline", any());
+        verify(vertx, times(2)).cancelTimer(anyLong());
+        verify(powerMockTlMessagePipelineManager).stop();
+        verify(parallelSqsConsumer).stop();
+        verify(sqsPartitionQueueManager).stop();
     }
 
     @Test
@@ -946,6 +973,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         when(mpfSqsClient.changeMessageVisibilityBatch(anyList())).thenReturn(Completable.complete());
 
         tlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName()).test().assertComplete();
+        tlMessagePipelineManager.createParallelSqsConsumerIfNeeded();
         KafkaConsumerRecord<String, String> kafkaRecordForSqs = getConsumerRecord(TOPIC, 0, 10L,
                 false, true);
         tlMessagePipelineManager.handleSqsRateLimitError(List.of(kafkaRecordForSqs)).test().assertComplete();
@@ -987,5 +1015,27 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         tlMessagePipelineManager.handleSqsRateLimitError(List.of(kafkaRecordForSqs)).test().assertComplete();
         verify(parallelSqsConsumer, times(6)).onMessageSentToSqs();
         verify(mockPipeline, times(6)).pauseAllConsumers(TLMessagePipeline.PauseType.SQS_POLL);
+    }
+
+    @Test
+    public void testCreateSqsPcComponents() {
+        try {
+            whenNew(ParallelSqsConsumer.class).withAnyArguments()
+                    .thenReturn(parallelSqsConsumer, mock(ParallelSqsConsumer.class));
+            whenNew(SqsPartitionQueueManager.class).withAnyArguments()
+                    .thenReturn(sqsPartitionQueueManager, mock(SqsPartitionQueueManager.class));
+        } catch (Exception e) {
+            fail("Failed to mock SQS PC components: " + e.getMessage());
+        }
+        assertNull(tlMessagePipelineManager.getSqsPartitionQueueManager());
+        assertNull(tlMessagePipelineManager.getParallelSqsConsumer());
+
+        assertEquals(parallelSqsConsumer, tlMessagePipelineManager.createParallelSqsConsumerIfNeeded());
+        assertEquals(parallelSqsConsumer, tlMessagePipelineManager.createParallelSqsConsumerIfNeeded());
+        assertEquals(parallelSqsConsumer, tlMessagePipelineManager.getParallelSqsConsumer());
+
+        assertEquals(sqsPartitionQueueManager, tlMessagePipelineManager.createSqsPartitionQueueManagerIfNeeded());
+        assertEquals(sqsPartitionQueueManager, tlMessagePipelineManager.createSqsPartitionQueueManagerIfNeeded());
+        assertEquals(sqsPartitionQueueManager, tlMessagePipelineManager.getSqsPartitionQueueManager());
     }
 }

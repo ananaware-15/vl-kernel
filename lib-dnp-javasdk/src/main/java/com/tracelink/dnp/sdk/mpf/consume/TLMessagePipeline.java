@@ -505,11 +505,11 @@ public class TLMessagePipeline {
             return Completable.complete();
         } else {
             return consumer.processSqsMessages(records)
-                    .map(processedRecords -> processedRecords.stream().collect(Collectors.partitioningBy(
-                            record -> Arrays.stream(record.getDelegate().record().headers().toArray())
-                                    .anyMatch(header -> S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key())
-                                            || SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER
-                                            .equals(header.key())))))
+                            .map(processedRecords -> processedRecords.stream().collect(Collectors.partitioningBy(
+                                    record -> Arrays.stream(record.getDelegate().record().headers().toArray())
+                                            .anyMatch(header -> S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key())
+                                                    || SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER
+                                                    .equals(header.key())))))
                     .flatMapCompletable(map -> {
                         Completable messagesToDelete = mpfSqsClient.deleteSqsMessages(map.get(false));
                         Completable messagesToUpdate = mpfSqsClient.changeMessageVisibilityBatch(map.get(true));
@@ -574,13 +574,13 @@ public class TLMessagePipeline {
      */
     private Completable stopParallelConsumer() {
         return Completable.fromAction(() -> {
-                    processingManager.shutdown();
-                    workQueueManager.clearQueues();
-                    sqsWorkQueueManager.clearQueues();
-                    partitionQueueManager.clearQueues();
-                })
-                .andThen(Completable.defer(offsetManager::shutdown))
-                .doOnComplete(() -> getLogger().info("Parallel consumer components successfully shutdown"));
+            processingManager.shutdown();
+            workQueueManager.clearQueues();
+            sqsWorkQueueManager.clearQueues();
+            partitionQueueManager.clearQueues();
+        })
+        .andThen(Completable.defer(offsetManager::shutdown))
+        .doOnComplete(() -> getLogger().info("Parallel consumer components successfully shutdown"));
     }
 
     /**

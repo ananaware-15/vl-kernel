@@ -38,14 +38,19 @@ import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.lang.reflect.Field;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_AUTHZ_TOKEN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.S3_SOLUTION_ID_FALLBACK;
@@ -609,6 +614,61 @@ public class EventUtils {
         }
     }
 
+    public static class StandardEventNameInfo {
+        private final String appName;
+        private final String objectTypeName;
+        private final DataObjectEventType eventType;
+        private final String fullVersion;
+
+        private StandardEventNameInfo(String appName, String objectTypeName,
+                                      DataObjectEventType eventType, String fullVersion) {
+            this.appName = appName;
+            this.objectTypeName = objectTypeName;
+            this.eventType = eventType;
+            this.fullVersion = fullVersion;
+        }
+
+        /**
+         * Extracts the appName, objectTypeName and the eventType from a fully qualified event name if
+         * the event name is valid.
+         *
+         * @param fqnEventName The fully qualified event name in the format "app:operation-object:version"
+         *                     or "app:object-operation:version".
+         * @return A StandardEventNameInfo containing the extracted appName, objectTypeName, eventType
+         *         and version if the event name is valid.
+         *         Otherwise, returns null
+         */
+        public static StandardEventNameInfo parse(String fqnEventName) {
+            if (StringUtils.isNotBlank(fqnEventName)) {
+                String[] parts = fqnEventName.split(":");
+                if (parts.length >= 3) {
+                    var objectTypeAndAction = DataObjectEventType.parseActionAndObjectType(parts[1]);
+                    if (Objects.nonNull(objectTypeAndAction)) {
+                        return new StandardEventNameInfo(parts[0], objectTypeAndAction.getKey(),
+                                objectTypeAndAction.getValue(), parts[2]);
+                    }
+                }
+            }
+            return null;
+        }
+
+        public String getAppName() {
+            return appName;
+        }
+
+        public String getObjectTypeName() {
+            return objectTypeName;
+        }
+
+        public DataObjectEventType getEventType() {
+            return eventType;
+        }
+
+        public String getFullVersion() {
+            return fullVersion;
+        }
+    }
+
     public enum DataObjectEventType {
         CREATE("create", false, "new"),
         READ("read", false, "view"),
@@ -624,6 +684,11 @@ public class EventUtils {
         EXPORT("export", true, "export"),
         CLONE("clone", true, "clone");
 
+        private static final Map<String, DataObjectEventType> OPERATIONS_MAP = Stream.of(IMPORT, EXPORT, CLONE)
+                .collect(Collectors.toMap(eType -> eType.type, eType -> eType));
+        private static final Map<String, DataObjectEventType> EVENTS_MAP = Arrays.stream(DataObjectEventType.values())
+                .filter(eType -> !OPERATIONS_MAP.containsKey(eType.type))
+                .collect(Collectors.toMap(eType -> eType.type, eType -> eType));
 
         private final String type;
         private final boolean isObjectOperation;
@@ -654,6 +719,23 @@ public class EventUtils {
             return isObjectOperation
                     ? String.join("-", objectTypeName, this.type)
                     : String.join("-", this.type, objectTypeName);
+        }
+
+        static Pair<String, DataObjectEventType> parseActionAndObjectType(String actionAndObjectType) {
+            var objectType = StringUtils.substringAfterLast(actionAndObjectType, "-");
+            var action = StringUtils.remove(actionAndObjectType, "-" + objectType);
+            if (!StringUtils.equalsAny(actionAndObjectType, action, objectType)) {
+                var eventType = EVENTS_MAP.get(action);
+                if (Objects.nonNull(eventType)) {
+                    return Pair.of(objectType, eventType);
+                }
+                //no events matched. Swapping objectType with action to match an operation
+                eventType = OPERATIONS_MAP.get(objectType);
+                if (Objects.nonNull(eventType)) {
+                    return Pair.of(action, eventType);
+                }
+            }
+            return null;
         }
 
 

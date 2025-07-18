@@ -297,7 +297,7 @@ public class TLDBClientRxPositiveTest {
 
         doReturn(solutionClient).when(dnpContext).solution();
         doReturn("solutionId").when(solutionClient).id();
-
+        doReturn(mock(TLAuthzTokenClient.class)).when(clientRx).getTokenClient();
         PowerMockito.mockStatic(WorkflowUtils.class);
         when(dnpContext.instanceCache()).thenReturn(cacheClient);
         when(cacheClient.createCache()).thenReturn(cache);

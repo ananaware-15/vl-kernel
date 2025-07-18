@@ -124,11 +124,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         return this;
     }
 
-    private TLAuthzTokenClient getTokenClient() throws InternalServerErrorException {
-        if (dnpContext instanceof DnpContextRxImpl) {
-            return ((DnpContextRxImpl) dnpContext).getTokenClient();
-        }
-        throw new InternalServerErrorException("Dnp context is not a DnpContextRxImpl");
+    public TLAuthzTokenClient getTokenClient() {
+        return ((DnpContextRxImpl) dnpContext).getTokenClient();
     }
 
     /**
@@ -865,19 +862,13 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     private void setPartnerNodesInTLDBContext(TLDBContext tldbContext) {
-        TLAuthzTokenClient tokenClient = null;
-        try {
-            tokenClient = getTokenClient();
-            String processNetworkId = getProcessNetworkId();
-            List<ProcessNetworkMembership> memberships = tokenClient.getProcessNetworkMemberships();
-            List<String> partnerNodes = getPartnerNetworkNodeIdsFromProcessNetworkMemberships(processNetworkId,
-                    memberships);
-            dnpContext.log().debug("Partner nodes from process network memberships: " + partnerNodes);
-            tldbContext.setPartnerNodesForOwner(partnerNodes);
-        } catch (InternalServerErrorException e) {
-            getContextLogger().error("Failed to fetch partner nodes from process network memberships:\n" + e);
-        }
-
+        TLAuthzTokenClient tokenClient = getTokenClient();
+        String processNetworkId = getProcessNetworkId();
+        List<ProcessNetworkMembership> memberships = tokenClient.getProcessNetworkMemberships();
+        List<String> partnerNodes = getPartnerNetworkNodeIdsFromProcessNetworkMemberships(processNetworkId,
+                memberships);
+        dnpContext.log().debug("Partner nodes from process network memberships: " + partnerNodes);
+        tldbContext.setPartnerNodesForOwner(partnerNodes);
     }
 
     private List<String> getPartnerNetworkNodeIdsFromProcessNetworkMemberships(

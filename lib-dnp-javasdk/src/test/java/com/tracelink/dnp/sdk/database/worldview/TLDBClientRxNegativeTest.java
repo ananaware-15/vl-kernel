@@ -25,6 +25,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -290,6 +291,7 @@ public class TLDBClientRxNegativeTest {
         when(metric.timer(any(), isA(String.class))).thenReturn(timer);
         counter = mock(Counter.class);
         when(dnpContext.metric().counter(any(), any(), anyList())).thenReturn(counter);
+        doReturn(mock(TLAuthzTokenClient.class)).when(clientRx).getTokenClient();
     }
 
     private Pair<String, List<Pair<String, RftFileAttachment>>> createMockAttachmentList() {

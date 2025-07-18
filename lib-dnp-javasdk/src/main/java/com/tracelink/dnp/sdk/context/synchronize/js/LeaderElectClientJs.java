@@ -66,6 +66,12 @@ public class LeaderElectClientJs implements LeaderElectClient {
         return addListener(Value.asValue(listener));
     }
 
+    /**
+     * Adds a leadership event listener.
+     *
+     * @param listener - Leadership event listener.
+     * @return The current LeaderElectClient, for chaining
+     */
     @HostAccess.Export
     public LeaderElectClient addListener(Value listener) {
         if (refIncrement.compareAndSet(false, true)) {

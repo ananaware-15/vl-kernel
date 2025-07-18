@@ -78,7 +78,7 @@ public class OffsetTracker {
     private static final int BATCH_MAX_SIZE_DEFAULT = 100;
     private static final int BATCH_INTERVAL_MILLISEC_DEFAULT = 20000;
     private static final Set<String> PRE_COMMIT_HOOK_LOCK = Sets.newConcurrentHashSet();
-    private static final String PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER = "PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER";
+    public static final String PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER = "PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER";
 
     private final TLMessagePipeline tlMessagePipeline;
     private final MPFKafkaConsumer kafkaConsumer;

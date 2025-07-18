@@ -18,6 +18,7 @@ import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.metric.MetricClient;
@@ -28,6 +29,7 @@ import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.context.TLDBContext;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -115,7 +117,9 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -162,6 +166,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.doCallRealMethod;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
 
 /**
@@ -383,6 +388,34 @@ public class TLDBClientRxPositiveTest {
         Whitebox.setInternalState(readContext, "contextLogger", logger);
         return readContext;
     }
+
+    @Test
+    public void testSetPartnerNodesInTLDBContext() throws NoSuchMethodException {
+        // Mock the process network ID
+
+        TLDBContext tldbContext = spy(TLDBContext.class);
+        TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
+
+        // Mock the method that returns the token client
+        when(clientRx.getTokenClient()).thenReturn(tokenClient);
+        String processNetworkId = "testNetworkId";
+        Method method = TLDBClientRxImpl.class.getDeclaredMethod("getProcessNetworkId");
+        method.setAccessible(true);
+        when(clientRx.getProcessNetworkId()).thenReturn(processNetworkId);
+
+        // Mock the memberships
+        ProcessNetworkMembership membership1 = mock(ProcessNetworkMembership.class);
+        ProcessNetworkMembership membership2 = mock(ProcessNetworkMembership.class);
+        List<ProcessNetworkMembership> memberships = Arrays.asList(membership1, membership2);
+        doReturn(memberships).when(tokenClient).getProcessNetworkMemberships();
+        // Mock the partner node IDs
+        List<String> partnerNodes = Arrays.asList("node1", "node2");
+        doReturn(partnerNodes).when(clientRx).getPartnerNetworkNodeIdsFromProcessNetworkMemberships(anyString(),any());
+        // Call the method under test
+        clientRx.setPartnerNodesInTLDBContext(tldbContext);
+        verify(tldbContext).setPartnerNodesForOwner(eq(partnerNodes));
+    }
+
 
     @Test
     public void insertOnePositiveTest() {

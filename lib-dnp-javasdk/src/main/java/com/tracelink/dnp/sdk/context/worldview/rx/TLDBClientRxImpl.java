@@ -861,7 +861,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     }
 
-    private void setPartnerNodesInTLDBContext(TLDBContext tldbContext) {
+    public void setPartnerNodesInTLDBContext(TLDBContext tldbContext) {
         TLAuthzTokenClient tokenClient = getTokenClient();
         String processNetworkId = getProcessNetworkId();
         List<ProcessNetworkMembership> memberships = tokenClient.getProcessNetworkMemberships();
@@ -871,7 +871,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         tldbContext.setPartnerNodesForOwner(partnerNodes);
     }
 
-    private List<String> getPartnerNetworkNodeIdsFromProcessNetworkMemberships(
+    public List<String> getPartnerNetworkNodeIdsFromProcessNetworkMemberships(
             String processNetworkId, List<ProcessNetworkMembership> memberships) {
         dnpContext.log().debug("Fetching partners for processNetworkId:{}", processNetworkId);
         return memberships.stream()
@@ -943,7 +943,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     @Override
-    protected String getProcessNetworkId() {
+    public String getProcessNetworkId() {
         return Optional.ofNullable(dnpContext)
                 .map(DnpContextRx::headers)
                 .map(Headers::event)

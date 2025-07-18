@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -28,10 +28,13 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.exceptions.CompositeException;
+import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
 import software.amazon.awssdk.services.sqs.model.BatchResultErrorEntry;
@@ -71,9 +74,11 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.QUEUE_URL_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlateIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_RETRY_COUNT_TAG;
@@ -98,7 +103,7 @@ public class MPFSqsClient {
     static final long MPF_SQS_POLL_INTERVAL_MS_DEFAULT = 10000L;
     static final int MPF_SQS_RESUME_AFTER_EMPTY_POLLS_DEFAULT = 5;
     private static final int MPF_SQS_DELAY_MULTIPLIER = 2;
-    private static final int MAX_SQS_BATCH_REQUEST_SIZE = 10;
+    public static final int MAX_SQS_BATCH_REQUEST_SIZE = 10;
 
     private static final int LIST_QUEUES_MAX_RESULTS = 1000;
 
@@ -267,6 +272,8 @@ public class MPFSqsClient {
             return Completable.complete();
         }
         return Observable.fromIterable(kafkaConsumerRecords)
+                .distinct(record -> new String(record.getDelegate().record().headers()
+                        .lastHeader(MESSAGE_ID_HEADER).value()))
                 .map(record -> {
                     int initialDelay = Integer.parseInt(new String(record.getDelegate().record().headers()
                             .lastHeader(INITIAL_DELAY_HEADER).value()));
@@ -292,23 +299,67 @@ public class MPFSqsClient {
                 .flatMapSingle(changeVisibilityRequest ->
                         RxUtils.fromFuture(sqsClient.changeMessageVisibilityBatch(changeVisibilityRequest)))
                 .toList()
-                .doOnSuccess(responses -> {
-                    List<BatchResultErrorEntry> failures = responses.stream()
-                            .filter(resp -> resp.hasFailed() && !resp.failed().isEmpty())
-                            .map(ChangeMessageVisibilityBatchResponse::failed)
-                            .flatMap(List::stream)
-                            .collect(Collectors.toList());
-                    if (failures.isEmpty()) {
-                        getLogger().debug(() -> "Successfully updated visibility timeout for "
-                                + kafkaConsumerRecords.size() + " messages in SQS");
-                    } else {
-                        getLogger().warn("Failed to update visibility timeout for {} of {} messages in SQS. "
-                                + "Errors: {}", failures.size(), kafkaConsumerRecords.size(), failures);
-                    }
-                })
+                .doOnSuccess(this::logChangeMessageVisibilityBatchResponse)
                 .doOnError(err -> getLogger().warn("Failed to update message visibility timeout in SQS", err))
                 .ignoreElement()
                 .onErrorComplete();
+    }
+
+    /**
+     * Change visibility timeout of a batch of messages if it has a receiptHandle (message already exists in sqs).
+     *
+     * @param kafkaConsumerRecords    records to update visibility timeout of.
+     * @param visibilityTimeoutInMins Visibility timeout in minutes to update for the given records.
+     * @return Completable
+     */
+    public Completable changeMessageVisibilityBatch(List<KafkaConsumerRecord<String, String>> kafkaConsumerRecords,
+                                                    int visibilityTimeoutInMins) {
+        if (PropertiesUtils.isLocal() || CollectionUtils.isEmpty(kafkaConsumerRecords)) {
+            return Completable.complete();
+        }
+        return Observable.fromIterable(kafkaConsumerRecords)
+                .distinct(record -> new String(record.getDelegate().record().headers()
+                        .lastHeader(MESSAGE_ID_HEADER).value()))
+                .map(record -> ChangeMessageVisibilityBatchRequestEntry.builder()
+                        .receiptHandle(new String(record.getDelegate().record().headers()
+                                .lastHeader(RECEIPT_HANDLE_HEADER).value()))
+                        .visibilityTimeout(Math.min(VISIBILITY_TIMEOUT_SEC_MAX,
+                                visibilityTimeoutInMins * 60))
+                        .id(new String(record.getDelegate().record().headers()
+                                .lastHeader(MESSAGE_ID_HEADER).value()))
+                        .build())
+                .buffer(MAX_SQS_BATCH_REQUEST_SIZE)
+                .map(changeVisibilityEntries -> ChangeMessageVisibilityBatchRequest.builder()
+                        .queueUrl(sqsQueueUrl)
+                        .entries(changeVisibilityEntries)
+                        .build())
+                .flatMapSingle(changeVisibilityRequest ->
+                        RxUtils.fromFuture(sqsClient.changeMessageVisibilityBatch(changeVisibilityRequest)))
+                .toList()
+                .doOnSuccess(this::logChangeMessageVisibilityBatchResponse)
+                .doOnError(err -> getLogger().warn("Failed to update message visibility timeout in SQS", err))
+                .ignoreElement()
+                .onErrorComplete();
+    }
+
+    /**
+     * Common logging of the response for changing message visibility
+     *
+     * @param responses Responses to log
+     */
+    private void logChangeMessageVisibilityBatchResponse(List<ChangeMessageVisibilityBatchResponse> responses) {
+        List<BatchResultErrorEntry> failures = responses.stream()
+                .filter(resp -> resp.hasFailed() && !resp.failed().isEmpty())
+                .map(ChangeMessageVisibilityBatchResponse::failed)
+                .flatMap(List::stream)
+                .collect(Collectors.toList());
+        if (failures.isEmpty()) {
+            getLogger().debug(() -> "Successfully updated visibility timeout for "
+                    + responses.size() + " messages in SQS");
+        } else {
+            getLogger().warn("Failed to update visibility timeout for {} of {} messages in SQS. "
+                    + "Errors: {}", failures.size(), responses.size(), failures);
+        }
     }
 
     /**
@@ -330,6 +381,53 @@ public class MPFSqsClient {
                 .build();
         return RxUtils.fromFuture(sqsClient.receiveMessage(receiveMessageRequest))
                 .doOnError(err -> getLogger().error("Failed to receive messages from SQS", err));
+    }
+
+    /**
+     * Receive messages from the sqs queue and decode them to kafka records
+     *
+     * @param maxNumberMessages max messages to poll for
+     * @param initialDelayInSec initial delay to note in the kafka record headers
+     * @return Single list of kafka records.
+     */
+    public Single<List<KafkaConsumerRecord<String, String>>> receiveAndDecodeMessagesFromSqs(
+            Integer maxNumberMessages, Integer initialDelayInSec) {
+        return this.receiveMessagesInMpfSqsQueue(maxNumberMessages).map(response -> {
+            getLogger().trace("Received response from SQS receiveMessage with {} messages",
+                    response.messages().size());
+            List<Pair<MPFSqsMessage, software.amazon.awssdk.services.sqs.model.Message>> messages =
+                    response.messages().stream()
+                            .map(message -> Pair.of(Json.decodeValue(message.body(), MPFSqsMessage.class)
+                                            .orElseThrow(err ->
+                                                    new IllegalStateException("Failed to decode MPFSqsMessage", err)),
+                                    message))
+                            .collect(Collectors.toList());
+            List<KafkaConsumerRecord<String, String>> records = new ArrayList<>();
+            for (Pair<MPFSqsMessage, software.amazon.awssdk.services.sqs.model.Message> message : messages) {
+                ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(
+                        message.getLeft().getTopic(), message.getLeft().getPartition(),
+                        message.getLeft().getOffset(), message.getLeft().getKey(),
+                        message.getLeft().getValue());
+                message.getLeft().getHeaders().forEach((key, value) ->
+                        consumerRecord.headers().add(key, value.getBytes()));
+                consumerRecord.headers().add(RECEIPT_HANDLE_HEADER,
+                        message.getRight().receiptHandle().getBytes(StandardCharsets.UTF_8));
+                consumerRecord.headers().add(QUEUE_URL_HEADER,
+                        this.getSqsQueueUrl().getBytes(StandardCharsets.UTF_8));
+                consumerRecord.headers().add(INITIAL_DELAY_HEADER,
+                        initialDelayInSec.toString().getBytes(StandardCharsets.UTF_8));
+                consumerRecord.headers().add(RECEIVE_COUNT_HEADER,
+                        message.getRight().attributes()
+                                .get(MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT)
+                                .getBytes(StandardCharsets.UTF_8));
+                consumerRecord.headers().add(MESSAGE_ID_HEADER, message.getRight().messageId()
+                        .getBytes(StandardCharsets.UTF_8));
+                KafkaConsumerRecord<String, String> record = new KafkaConsumerRecord<>(
+                        new KafkaConsumerRecordImpl<>(consumerRecord));
+                records.add(record);
+            }
+            return records;
+        });
     }
 
     /**
@@ -667,6 +765,16 @@ public class MPFSqsClient {
     }
 
     /**
+     * Determine if the given Kafka record was received from SQS (true) or Kafka (false)
+     *
+     * @param record Kafka record
+     * @return True if given Kafka record was received from SQS. False if received from Kafka.
+     */
+    public static boolean isMessageFromSqs(KafkaConsumerRecord<String, String> record) {
+        return doesConsumerRecordContainHeader(record, RECEIPT_HANDLE_HEADER);
+    }
+
+    /**
      * Determine if the given SQS queue url has the given name
      *
      * @param url  SQS queue url
@@ -709,7 +817,7 @@ public class MPFSqsClient {
      * @return sqs retries
      */
     private int retrieveSqsRetries() {
-        return Optional.ofNullable(getMessagePipelineConfig().getMpfSqsConfiguration())
+        return getSqsConfig(getMessagePipelineConfig())
                 .map(MpfSqsConfigurationTypeDefinition::getMpfSqsRetries)
                 .orElse(MPF_SQS_RETRIES_DEFAULT);
     }
@@ -720,7 +828,7 @@ public class MPFSqsClient {
      * @return sqs delay seconds
      */
     private int calculateInitialSqsDelaySeconds() {
-        return Optional.ofNullable(getMessagePipelineConfig().getMpfSqsConfiguration())
+        return getSqsConfig(getMessagePipelineConfig())
                 .map(MpfSqsConfigurationTypeDefinition::getMpfSqsInitialDelayInSeconds)
                 .orElse(MPF_SQS_INITIAL_DELAY_SECONDS_DEFAULT);
     }
@@ -743,8 +851,17 @@ public class MPFSqsClient {
      * @return String of visibility timeout in seconds.
      */
     private String calculateVisibilityTimeout(ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig) {
+        int processingTimeoutMin;
+        if (BooleanUtils.isTrue(messagePipelineConfig.getIsParallelConsumerEnabled())
+                && Objects.nonNull(messagePipelineConfig.getParallelConsumer())) {
+            // Allow extra time for PC as may need to wait in partition queue before processing
+            processingTimeoutMin = messagePipelineConfig.getParallelConsumer().getMaxMessageProcessingTimeInMins() * 2;
+        } else {
+            processingTimeoutMin = messagePipelineConfig.getMaxMessageProcessingTimeInMins();
+        }
+
         return String.valueOf(Math.min(VISIBILITY_TIMEOUT_SEC_MAX,
-                TimeUnit.MINUTES.toSeconds(messagePipelineConfig.getMaxMessageProcessingTimeInMins())));
+                TimeUnit.MINUTES.toSeconds(processingTimeoutMin)));
     }
 
     /**
@@ -755,8 +872,16 @@ public class MPFSqsClient {
      */
     private String calculateReceiveMessageWaitTimeSeconds(
             ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig) {
+        int consumerPollIntervalMs;
+        if (BooleanUtils.isTrue(messagePipelineConfig.getIsParallelConsumerEnabled())
+                && Objects.nonNull(messagePipelineConfig.getParallelConsumer())) {
+            consumerPollIntervalMs = messagePipelineConfig.getParallelConsumer().getConsumerPollIntervalMs();
+        } else {
+            consumerPollIntervalMs = messagePipelineConfig.getConsumerPollIntervalMs();
+        }
+
         return String.valueOf(Math.min(RECEIVE_MESSAGE_WAIT_TIME_SECONDS_MAX,
-                TimeUnit.MILLISECONDS.toSeconds(messagePipelineConfig.getConsumerPollIntervalMs())));
+                TimeUnit.MILLISECONDS.toSeconds(consumerPollIntervalMs)));
     }
 
     /**
@@ -767,9 +892,24 @@ public class MPFSqsClient {
      * @return Maximum receive count based on mpfSqsRetries.
      */
     private Integer getMaxReceiveCount(ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig) {
-        return Optional.ofNullable(messagePipelineConfig.getMpfSqsConfiguration())
+        return getSqsConfig(messagePipelineConfig)
                 .map(MpfSqsConfigurationTypeDefinition::getMpfSqsRetries)
                 .orElse(MPF_SQS_RETRIES_DEFAULT);
+    }
+
+    /**
+     * Get the appropriate SQS configuration depending on whether parallel consumer is enabled.
+     *
+     * @param messagePipelineConfig Message pipeline config
+     * @return Optional of the SQS configuration to use from the pipeline config.
+     */
+    private static Optional<MpfSqsConfigurationTypeDefinition> getSqsConfig(
+            ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig) {
+        if (BooleanUtils.isTrue(messagePipelineConfig.getIsParallelConsumerEnabled())
+                && Objects.nonNull(messagePipelineConfig.getParallelConsumer())) {
+            return Optional.ofNullable(messagePipelineConfig.getParallelConsumer().getMpfSqsConfiguration());
+        }
+        return Optional.ofNullable(messagePipelineConfig.getMpfSqsConfiguration());
     }
 
     /**

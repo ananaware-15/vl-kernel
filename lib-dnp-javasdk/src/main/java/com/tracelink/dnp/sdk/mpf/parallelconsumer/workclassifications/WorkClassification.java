@@ -60,6 +60,11 @@ public class WorkClassification {
     }
 
     @Override
+    public int hashCode() {
+        return getWorkClassification().hashCode();
+    }
+
+    @Override
     public String toString() {
         return workClassification;
     }

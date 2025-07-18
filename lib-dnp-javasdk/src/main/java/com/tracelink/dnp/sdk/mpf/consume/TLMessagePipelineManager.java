@@ -61,8 +61,8 @@ public class TLMessagePipelineManager {
     private final TLMessageHandlerRegistry messageHandlerRegistry;
     private final MPFConfigRetriever mpfConfigRetriever;
     private final MPFSqsClient mpfSqsClient;
-    private final SqsPartitionQueueManager sqsPartitionQueueManager;
-    private final ParallelSqsConsumer parallelSqsConsumer;
+    private SqsPartitionQueueManager sqsPartitionQueueManager;
+    private ParallelSqsConsumer parallelSqsConsumer;
     private ModuleContext moduleContext;
     private ContextLogger contextLogger;
     private TLContext tlContext;
@@ -107,8 +107,6 @@ public class TLMessagePipelineManager {
         this.mpfConfigRetriever = MPFConfigRetriever.getInstance();
         this.messageHandlerRegistry = messageHandlerRegistry;
         this.mpfSqsClient = new MPFSqsClient(this);
-        this.sqsPartitionQueueManager = new SqsPartitionQueueManager(this);
-        this.parallelSqsConsumer = new ParallelSqsConsumer(this);
     }
 
     public void setTLContext(TLContext tlContext) {
@@ -289,11 +287,7 @@ public class TLMessagePipelineManager {
                                 .doOnNext(pipeline -> contextLogger.info(
                                         "Starting to close Message Pipeline {}", pipeline.getName()))
                                 .flatMapCompletable(this::shutdownAndDeleteMessagePipeline))
-                .doOnComplete(() -> {
-                    parallelSqsConsumer.stop();
-                    sqsPartitionQueueManager.stop();
-                    contextLogger.info("Completed Message Pipeline Manager shutdown");
-                });
+                .doOnComplete(() -> contextLogger.info("Completed Message Pipeline Manager shutdown"));
     }
 
     /**
@@ -305,6 +299,8 @@ public class TLMessagePipelineManager {
         contextLogger.info("Cancelling timers for TLMessagePipelineManager");
         vertx.cancelTimer(configCheckTimerId);
         vertx.cancelTimer(sqsPollTimerId);
+        Optional.ofNullable(parallelSqsConsumer).ifPresent(ParallelSqsConsumer::stop);
+        Optional.ofNullable(sqsPartitionQueueManager).ifPresent(SqsPartitionQueueManager::stop);
         return stop();
     }
 
@@ -576,7 +572,8 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     public Completable handleSqsRateLimitError(List<KafkaConsumerRecord<String, String>> messagesInError) {
-        return Completable.fromAction(parallelSqsConsumer::onMessageSentToSqs)
+        return Completable.fromAction(() -> Optional.ofNullable(parallelSqsConsumer)
+                        .ifPresent(ParallelSqsConsumer::onMessageSentToSqs))
                 .andThen(Completable.defer(this::pausePipelinesForSqsProcessing))
                 .andThen(Completable.defer(() -> {
                     Map<Boolean, List<KafkaConsumerRecord<String, String>>> isSqsRecordMap =
@@ -662,12 +659,36 @@ public class TLMessagePipelineManager {
     }
 
     /**
+     * Create a new parallel SQS consumer if one doesn't exist.
+     *
+     * @return Parallel SQS consumer for the pipeline manager.
+     */
+    public ParallelSqsConsumer createParallelSqsConsumerIfNeeded() {
+        if (Objects.isNull(this.parallelSqsConsumer)) {
+            this.parallelSqsConsumer = new ParallelSqsConsumer(this);
+        }
+        return this.parallelSqsConsumer;
+    }
+
+    /**
      * Get the pipeline manager's partition queue manager for SQS messages
      *
      * @return SqsPartitionQueueManager
      */
     public SqsPartitionQueueManager getSqsPartitionQueueManager() {
         return sqsPartitionQueueManager;
+    }
+
+    /**
+     * Create a new SQS partition queue manager if one doesn't exist.
+     *
+     * @return SQS Partition Queue Manager for the pipeline manager.
+     */
+    public SqsPartitionQueueManager createSqsPartitionQueueManagerIfNeeded() {
+        if (Objects.isNull(this.sqsPartitionQueueManager)) {
+            this.sqsPartitionQueueManager = new SqsPartitionQueueManager(this);
+        }
+        return this.sqsPartitionQueueManager;
     }
 
     /**

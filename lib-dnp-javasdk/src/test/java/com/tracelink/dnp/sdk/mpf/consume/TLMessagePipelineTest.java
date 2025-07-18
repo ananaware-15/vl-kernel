@@ -138,6 +138,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -359,9 +360,11 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         sqsPartitionQueueManager = mock(SqsPartitionQueueManager.class);
         doNothing().when(sqsPartitionQueueManager).init(any(ActionFetchAppMessageInfoMessagePipelineTypeDef.class));
         when(pipelineManager.getSqsPartitionQueueManager()).thenReturn(sqsPartitionQueueManager);
+        doReturn(sqsPartitionQueueManager).when(pipelineManager).createSqsPartitionQueueManagerIfNeeded();
         parallelSqsConsumer = mock(ParallelSqsConsumer.class);
         doNothing().when(parallelSqsConsumer).start(any(TLMessagePipeline.class));
         when(pipelineManager.getParallelSqsConsumer()).thenReturn(parallelSqsConsumer);
+        doReturn(parallelSqsConsumer).when(pipelineManager).createParallelSqsConsumerIfNeeded();
 
         mockParallelConsumerComponents();
 

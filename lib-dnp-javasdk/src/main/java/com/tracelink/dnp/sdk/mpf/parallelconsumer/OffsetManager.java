@@ -140,7 +140,7 @@ public class OffsetManager {
         TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
         long offsetToCommit = record.offset() + 1;
         if (isMessageFromSqs(record)) {
-            if (!wasMessageSentToSqs(record)) {
+            if (shouldDeleteMessageFromSqs(record)) {
                 incrementSqsMessageBuffer(record);
             }
         } else if (revokedPartitions.contains(topicPartition)) {
@@ -162,14 +162,14 @@ public class OffsetManager {
     }
 
     /**
-     * Return true if record encountered an exception during processing that caused it to be sent to SQS.
+     * Return true if record can be deleted from SQS as it did not encounter an exception to send it back to SQS.
      *
      * @param record Kafka consumer record
-     * @return True if record was sent to SQS, otherwise false.
+     * @return True if record can be deleted from SQS, otherwise false.
      */
-    private boolean wasMessageSentToSqs(KafkaConsumerRecord<String, String> record) {
-        return doesConsumerRecordContainHeader(record, S3_EXCEPTION_ENCOUNTERED_HEADER)
-                || doesConsumerRecordContainHeader(record, PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER);
+    private boolean shouldDeleteMessageFromSqs(KafkaConsumerRecord<String, String> record) {
+        return !(doesConsumerRecordContainHeader(record, S3_EXCEPTION_ENCOUNTERED_HEADER)
+                || doesConsumerRecordContainHeader(record, PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER));
     }
 
     /**

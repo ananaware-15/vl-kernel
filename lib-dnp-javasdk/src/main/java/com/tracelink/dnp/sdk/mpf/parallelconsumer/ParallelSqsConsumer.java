@@ -175,7 +175,7 @@ public class ParallelSqsConsumer {
     /**
      * Polls sqs then adds received messages to sqs partition queues.
      *
-     * @return Single of number of messages is the receive message response
+     * @return Single of number of messages in the receive message response
      */
     protected Single<Integer> pollSqs() {
         return Single.fromCallable(PropertiesUtils::isLocal)

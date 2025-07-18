@@ -278,8 +278,8 @@ public class TLMessagePipeline {
                 parallelConsumerConfig.getPartitionQueueResumePercentage(), consumerConfig.getConsumerGroupName(),
                 mpfKafkaClient, metricRegistry, consumerConfig.getTopicsToPoll(), pipelineManager.getVertx(),
                 getLogger().createChildLogger());
-        pipelineManager.getSqsPartitionQueueManager().init(config);
-        pipelineManager.getParallelSqsConsumer().start(this);
+        pipelineManager.createSqsPartitionQueueManagerIfNeeded().init(config);
+        pipelineManager.createParallelSqsConsumerIfNeeded().start(this);
         constructWorkQueueManager(parallelConsumerConfig, metricRegistry);
         offsetManager = new OffsetManager(pipelineManager.getVertx(), parallelConsumerConfig, mpfKafkaClient,
                 mpfSqsClient, metricRegistry, consumerConfig.getConsumerGroupName(), getLogger().createChildLogger());

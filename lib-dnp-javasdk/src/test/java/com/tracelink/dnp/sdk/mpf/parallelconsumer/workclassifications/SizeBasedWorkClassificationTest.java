@@ -37,6 +37,7 @@ public class SizeBasedWorkClassificationTest {
         String workClassOne = "testWorkClassification1";
         String workClassTwo = "testWorkClassification2";
         SizeBasedWorkClassification workClassificationOne = new SizeBasedWorkClassification(workClassOne, 10, List.of(workClassTwo), 0, true);
+        SizeBasedWorkClassification workClassificationOne2 = new SizeBasedWorkClassification(workClassOne, 10, List.of(workClassTwo), 0, true);
         SizeBasedWorkClassification workClassificationTwo = new SizeBasedWorkClassification(workClassTwo, 20, List.of(), 10, false);
 
         assertEquals(workClassOne, workClassificationOne.getWorkClassification());
@@ -46,6 +47,8 @@ public class SizeBasedWorkClassificationTest {
         assertEquals(1, workClassificationOne.getWhiteListedClasses().size());
         assertEquals(0, workClassificationTwo.getWhiteListedClasses().size());
         assertEquals(workClassificationTwo.getWorkClassification(), workClassificationOne.getWhiteListedClasses().get(0));
+        assertEquals(workClassificationOne, workClassificationOne2);
+        assertEquals(workClassificationOne.hashCode(), workClassificationOne2.hashCode());
         assertNotEquals(workClassificationOne, workClassificationTwo);
     }
 }

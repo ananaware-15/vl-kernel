@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -9,6 +9,12 @@ package com.tracelink.dnp.sdk.mpf.sqs;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.kafka.common.record.TimestampType;
 
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SizeBasedWorkQueueManager.MPF_TOTAL_MESSAGE_SIZE_HEADER;
+
 /**
  * SQS message structure used by MPF. Serializable form of a corresponding KafkaConsumerRecord
  * Created by jpowell on 22Jan2024
@@ -16,11 +22,13 @@ import org.apache.kafka.common.record.TimestampType;
 public class MPFSqsMessage {
     private String key;
     private String value;
+    private Map<String, String> headers;
     private String topic;
     private int partition;
     private long offset;
     private long timestamp;
     private TimestampType timestampType;
+    private static final List<String> RETAINED_HEADERS = List.of(MPF_TOTAL_MESSAGE_SIZE_HEADER);
 
     /**
      * Default constructor to allow for serialization
@@ -40,6 +48,9 @@ public class MPFSqsMessage {
         this.offset = kafkaConsumerRecord.offset();
         this.timestamp = kafkaConsumerRecord.timestamp();
         this.timestampType = kafkaConsumerRecord.timestampType();
+        this.headers = new ConcurrentHashMap<>();
+        kafkaConsumerRecord.headers().stream().filter(header -> RETAINED_HEADERS.contains(header.key()))
+                .forEach(header -> headers.put(header.key(), new String(header.value().getBytes())));
     }
 
     /**
@@ -97,6 +108,35 @@ public class MPFSqsMessage {
      */
     public MPFSqsMessage withValue(String value) {
         this.value = value;
+        return this;
+    }
+
+    /**
+     * Gets headers
+     *
+     * @return headers
+     */
+    public Map<String, String> getHeaders() {
+        return headers;
+    }
+
+    /**
+     * Sets headers
+     *
+     * @param headers Map of Kafka header values
+     */
+    public void setHeaders(Map<String, String> headers) {
+        this.headers = headers;
+    }
+
+    /**
+     * Sets headers and returns this object
+     *
+     * @param headers Map of Kafka header values
+     * @return this SQS message
+     */
+    public MPFSqsMessage withHeaders(Map<String, String> headers) {
+        this.headers = headers;
         return this;
     }
 

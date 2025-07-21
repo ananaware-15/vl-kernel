@@ -7,12 +7,14 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.sdk.authzclient.opa.HandlerVerificationContext;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
+import com.tracelink.dnp.sdk.handlers.events.proxy.DnpProxyEventProcessor;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
@@ -105,7 +107,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
     protected Single<DnpIntermediateRequest<V>> handleEvent(DnpIntermediateRequest<String> input,
                                                             T request,
                                                             String topic) {
-        return verifyPolicy(input)
+        return verifyPolicy(input, topic)
                 .flatMap(x -> getContext(input.context()))
                 .flatMap(ctx -> input.startTimer()
                         .flatMap(in -> handler.processEvent(ctx, request))
@@ -121,13 +123,17 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
                 .doOnError(ex -> context.log().error("Failed to convert TLContext to DnpContextRx", ex));
     }
 
-    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input) {
+    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, String topic) {
         if (handlerEnforcement) {
             return getContext(input.context())
                     .flatMap(ctx -> ctx.policy().verify(
-                            PolicyVerifyUtils.normalizeForHandler(ctx.headers().event().eventTopic())))
+                            PolicyVerifyUtils.normalizeForHandler(topic),
+                            (this instanceof DnpProxyEventProcessor)
+                                    ? null
+                                    : new HandlerVerificationContext()
+                                    .withEventHandlerName(topic)))
                     .doOnError(ex -> input.context().log().error("Policy verify failed ["
-                            + input.context().headers().event().eventTopic() + "]", ex))
+                            + topic + "]", ex))
                     .flatMap(this::toForbiddenExceptionIfDenied);
         } else {
             return Single.just(true);

@@ -34,7 +34,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PrepareForTest(LDClient.class)
 public class LaunchDarklyFeatureFlagClientTest {
 
-    private static final String KEY = "feature-flag";
+    private static final String FLAG = "feature-flag";
     private static final boolean DEFAULT_VAL = true;
     private static final String OWNER_ID = uuid();
     private LDClient ldClient;
@@ -47,7 +47,7 @@ public class LaunchDarklyFeatureFlagClientTest {
         ldClient = PowerMockito.mock(LDClient.class);
         Mockito.when(ldClient.boolVariation(anyString(), any(), anyBoolean())).thenAnswer(inv -> {
             String key = inv.getArgument(0);
-            assertThat(key, is(KEY));
+            assertThat(key, is(FLAG));
             LDUser user = inv.getArgument(1);
             assertThat(user.getKey(), is(OWNER_ID));
             assertThat(user.getName(), is(OWNER_ID));
@@ -57,7 +57,7 @@ public class LaunchDarklyFeatureFlagClientTest {
         });
         Mockito.when(ldClient.isFlagKnown(anyString())).thenAnswer(inv -> {
             String key = inv.getArgument(0);
-            assertThat(key, is(KEY));
+            assertThat(key, is(FLAG));
             return DEFAULT_VAL;
         });
 
@@ -80,7 +80,7 @@ public class LaunchDarklyFeatureFlagClientTest {
 
     @Test
     public void testCheckRx() {
-        featureFlagClient.checkRx(KEY, DEFAULT_VAL, contextRx)
+        featureFlagClient.checkRx(FLAG, DEFAULT_VAL, contextRx)
                 .test()
                 .assertNoErrors()
                 .assertValue(!DEFAULT_VAL);
@@ -88,19 +88,19 @@ public class LaunchDarklyFeatureFlagClientTest {
 
     @Test
     public void testCheck() {
-        boolean result = featureFlagClient.check(KEY, DEFAULT_VAL, contextRx);
+        boolean result = featureFlagClient.check(FLAG, DEFAULT_VAL, contextRx);
         assertThat(result, is(!DEFAULT_VAL));
     }
 
     @Test
     public void testCheckNonRx() {
-        boolean result = featureFlagClient.check(KEY, DEFAULT_VAL, context);
+        boolean result = featureFlagClient.check(FLAG, DEFAULT_VAL, context);
         assertThat(result, is(!DEFAULT_VAL));
     }
 
     @Test
     public void testIsExistRx() {
-        featureFlagClient.isExistRx(contextRx, KEY)
+        featureFlagClient.isExistRx(contextRx, FLAG)
                 .test()
                 .assertNoErrors()
                 .assertValue(DEFAULT_VAL);
@@ -108,7 +108,7 @@ public class LaunchDarklyFeatureFlagClientTest {
 
     @Test
     public void testIsExist() {
-        boolean result = featureFlagClient.isExist(contextRx, KEY);
+        boolean result = featureFlagClient.isExist(contextRx, FLAG);
         assertThat(result, is(DEFAULT_VAL));
     }
 
@@ -117,7 +117,7 @@ public class LaunchDarklyFeatureFlagClientTest {
         DnpContextJs contextJs = Mockito.mock(DnpContextJs.class);
         Mockito.when(contextJs.contextRx()).thenReturn(contextRx);
 
-        boolean result = ((LaunchDarklyFeatureFlagClient) featureFlagClient).isExist(contextJs, KEY);
+        boolean result = ((LaunchDarklyFeatureFlagClient) featureFlagClient).isExist(contextJs, FLAG);
         assertThat(result, is(DEFAULT_VAL));
     }
 }

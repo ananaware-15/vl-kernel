@@ -25,6 +25,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ThrottlingOptOutTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
@@ -82,6 +83,7 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEA
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.QUEUE_URL_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.S3_THROTTLING_ERROR_CODE;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
@@ -446,6 +448,19 @@ public class MPFBaseUtil {
                 .withApplicationType(APPLICATION_TYPE);
     }
 
+    public static ActionFetchAppMessageInfoAppMessageInfoTypeDef getMockAppMessageInfo(
+            ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline) {
+        List<ActionFetchAppMessageInfoMessagePipelineTypeDef> messagePipelines = new ArrayList<>();
+        messagePipelines.add(messagePipeline);
+
+        return new ActionFetchAppMessageInfoAppMessageInfoTypeDef()
+                .withMessagePipelineList(messagePipelines)
+                .withApplicationName(APP_NAME)
+                .withDeadLetterQueue(DEAD_LETTER_QUEUE)
+                .withProvider(PROVIDER)
+                .withApplicationType(APPLICATION_TYPE);
+    }
+
     public static ActionFetchAppMessageInfoAppMessageInfoTypeDef getMockAppMessageInfoNoSqs() {
         List<ActionFetchAppMessageInfoMessagePipelineTypeDef> messagePipelines = new ArrayList<>();
         messagePipelines.add(getMockMessagePipeline().withMpfSqsConfiguration(null));
@@ -480,6 +495,23 @@ public class MPFBaseUtil {
                         .withMpfSqsPollIntervalInMs(1000L)
                         .withMpfSqsResumeAfterEmptyPolls(3))
                 .withIsParallelConsumerEnabled(false);
+    }
+
+    public static ActionFetchAppMessageInfoMessagePipelineTypeDef getMockMessagePipelineWithPCEnabled() {
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
+        messagePipelineConfig.setIsParallelConsumerEnabled(true);
+        int partitionQueueSize = 20;
+        ParallelConsumer parallelConsumerConfig = new ParallelConsumer()
+                .withPartitionQueueSize(partitionQueueSize)
+                .withPartitionQueueResumePercentage(50)
+                .withDefaultNumberOfProcessors(25)
+                .withWorkQueuePollingDelayMs(500)
+                .withProcessorPollingDelayMs(500)
+                .withWaitCycleInterval(5000)
+                .withMaxMessageProcessingTimeInMins(7)
+                .withClassificationType("SIMPLE");
+        messagePipelineConfig.setParallelConsumer(parallelConsumerConfig);
+        return messagePipelineConfig;
     }
 
     public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeaderV2() {
@@ -1200,7 +1232,7 @@ public class MPFBaseUtil {
 
     public static List<KafkaConsumerRecord<String, String>> getMockKafkaConsumerRecordsWithReceiveCount(ContextLogger logger, String receiveCount) {
         String receiptHandle = "ReceiptHandle";
-        String messageId = "MessageID";
+        String messageId = "MessageID:" + uuid();
         return getMockKafkaConsumerRecords(logger).stream()
                 .peek(record -> {
                     Headers headers = record.getDelegate().record().headers();
@@ -1220,6 +1252,20 @@ public class MPFBaseUtil {
         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(topic, partition, offset, "{}", "{}");
         KafkaConsumerRecordImpl<String, String> kc = new KafkaConsumerRecordImpl<>(consumerRecord);
         return new KafkaConsumerRecord<>(kc);
+    }
+
+    public static KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition, long offset,
+                                                                        boolean isSqsMessage, boolean wasMessageSentToSqs) {
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(topic, partition, offset, "{}", "{}");
+        KafkaConsumerRecordImpl<String, String> kc = new KafkaConsumerRecordImpl<>(consumerRecord);
+        KafkaConsumerRecord<String, String> record = new KafkaConsumerRecord<>(kc);
+        if (isSqsMessage) {
+            record.getDelegate().record().headers().add(RECEIPT_HANDLE_HEADER, "receiptHandle".getBytes());
+        }
+        if (wasMessageSentToSqs) {
+            record.getDelegate().record().headers().add(S3_EXCEPTION_ENCOUNTERED_HEADER, Boolean.TRUE.toString().getBytes());
+        }
+        return record;
     }
 
     public static KafkaConsumerRecord<String, String> getConsumerRecordWithMessageSize(String topic, int partition, long messageSize) {

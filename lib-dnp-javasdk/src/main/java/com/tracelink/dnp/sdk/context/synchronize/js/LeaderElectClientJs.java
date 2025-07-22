@@ -1,9 +1,7 @@
 package com.tracelink.dnp.sdk.context.synchronize.js;
 
 import com.tracelink.dnp.api.context.synchronize.LeaderElectClient;
-import com.tracelink.dnp.api.context.synchronize.LeadershipAcquiredEventListener;
 import com.tracelink.dnp.api.context.synchronize.LeadershipEventListener;
-import com.tracelink.dnp.api.context.synchronize.LeadershipLostEventListener;
 import com.tracelink.dnp.polyglot.PolyglotContext;
 import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
@@ -72,6 +70,14 @@ public class LeaderElectClientJs implements LeaderElectClient {
      * @param listener - Leadership event listener.
      * @return The current LeaderElectClient, for chaining
      */
+    @JsFunction(description = "Attach a listener object that is called on state changes",
+            parameters = {
+                    @JsParameter(type = LeadershipEventListenerJsImpl.class,
+                            name = "listener",
+                            description = "Listener")
+            },
+            returnType = @JsReturnType(type = LeaderElectClientJs.class,
+                    description = "The current LeaderElectClient, for chaining"))
     @HostAccess.Export
     public LeaderElectClient addListener(Value listener) {
         if (refIncrement.compareAndSet(false, true)) {
@@ -151,42 +157,6 @@ public class LeaderElectClientJs implements LeaderElectClient {
                     context.leave();
                 }
             }
-        }
-    }
-
-    private static class LeadershipEventListenerJsImpl
-            implements LeadershipAcquiredEventListener, LeadershipLostEventListener {
-
-        private final Value listener;
-        private final ReferenceCountedEnvelope<? extends PolyglotContext> contextRef;
-
-        LeadershipEventListenerJsImpl(Value listener,
-                                      ReferenceCountedEnvelope<? extends PolyglotContext> contextRef) {
-            this.listener = listener;
-            this.contextRef = contextRef;
-        }
-
-        @Override
-        public void onAcquired(String name) {
-            invokeCallback(name, "onAcquired");
-        }
-
-        @Override
-        public void onLost(String name) {
-            invokeCallback(name, "onLost");
-        }
-
-        private void invokeCallback(String name, String callbackName) {
-            if (contextRef.isActive() && listener.hasMember(callbackName)) {
-                var context = contextRef.contents();
-                context.enter();
-                try {
-                    listener.getMember(callbackName).execute(name);
-                } finally {
-                    context.leave();
-                }
-            }
-
         }
     }
 }

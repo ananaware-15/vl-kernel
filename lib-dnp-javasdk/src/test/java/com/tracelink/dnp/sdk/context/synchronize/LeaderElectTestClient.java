@@ -11,11 +11,13 @@ import java.util.List;
 
 public class LeaderElectTestClient implements LeaderElectClient {
 
+    private final String leaderName;
     private final String name;
     private final List<LeadershipEventListener> listeners = Lists.newArrayList();
     private boolean isLeader = false;
 
     public LeaderElectTestClient(String name) {
+        this.leaderName = getLeaderName(name);
         this.name = name;
         if (name.contains(":")) {
             String[] parts = name.split(":");
@@ -63,15 +65,20 @@ public class LeaderElectTestClient implements LeaderElectClient {
             listeners.stream()
                     .filter(listener -> listener instanceof LeadershipAcquiredEventListener)
                     .map(LeadershipAcquiredEventListener.class::cast)
-                    .forEach(listener -> listener.onAcquired(name));
+                    .forEach(listener -> listener.onAcquired(leaderName));
         } else if (isLeader && !leader) {
             // Was leader but lost leadership
             listeners.stream()
                     .filter(listener -> listener instanceof LeadershipLostEventListener)
                     .map(LeadershipLostEventListener.class::cast)
-                    .forEach(listener -> listener.onLost(name));
+                    .forEach(listener -> listener.onLost(leaderName));
         }
 
         isLeader = leader;
+    }
+
+    private static String getLeaderName(String name) {
+        String[] parts = name.split("\\.");
+        return parts[parts.length - 1];
     }
 }

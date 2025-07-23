@@ -497,11 +497,24 @@ public class MPFErrorHandlingUtil {
                             .andThen(Completable.defer(() -> {
                                 if (status.equals(TransactionProcessStatus.ERROR)
                                         && context instanceof DnpContextRxImpl) {
+                                    logger.debug(
+                                            "DnpContext is from Java Application and instance of DnpContextRxImpl");
                                     TransactionWorkflowRuntimeMainHandlerV1 mainHandler =
                                             new TransactionWorkflowRuntimeMainHandlerV1()
                                                     .withRedisClient(((DnpContextRxImpl) context).getRedisClient());
                                     return mainHandler.errorStatusInvokeFactMessage(
-                                            (DnpContextRxImpl) context, workflowObject)
+                                                    (DnpContextRxImpl) context, workflowObject)
+                                            .onErrorComplete();
+                                } else if (status.equals(TransactionProcessStatus.ERROR)
+                                        && context instanceof DnpContextJs) {
+                                    logger.debug("DnpContext is from JS Application and instance of DnpContextJs");
+                                    DnpContextRx dnpContextRx = ((DnpContextJs) context).contextRx();
+                                    TransactionWorkflowRuntimeMainHandlerV1 mainHandler =
+                                            new TransactionWorkflowRuntimeMainHandlerV1()
+                                                    .withRedisClient(
+                                                            ((DnpContextRxImpl) dnpContextRx).getRedisClient());
+                                    return mainHandler.errorStatusInvokeFactMessage(
+                                                    dnpContextRx, workflowObject)
                                             .onErrorComplete();
                                 } else {
                                     return Completable.complete();

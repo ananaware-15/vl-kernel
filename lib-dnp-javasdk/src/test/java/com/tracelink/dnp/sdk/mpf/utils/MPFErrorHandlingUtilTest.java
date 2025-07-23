@@ -530,6 +530,23 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testHandleTwrNonRetryableErrorFactPublish() {
+        setupContextJs();
+        intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
+                .test()
+                .assertNoErrors();
+
+        JsonObject jsonObject = jsonObjectCaptor.getValue();
+        assertEquals(TransactionProcessStatus.ERROR.toString(),
+                jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
+        assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getString(ERROR_MESSAGE),"app.resource.err"));
+    }
+
+
+    @Test
     public void testHandleTwrObjectNotFound() {
         intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
 
@@ -2658,6 +2675,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
         DnpContextJs spy = Mockito.spy(contextJs);
         PowerMockito.when(spy.configuration()).thenReturn(configClient);
+        intermediateMessageV2.setContext(spy);
         responseIntermediateMessageV2.setContext(spy);
         when(spy.contextRx()).thenReturn(context);
         when(spy.log()).thenReturn(contextLogger);

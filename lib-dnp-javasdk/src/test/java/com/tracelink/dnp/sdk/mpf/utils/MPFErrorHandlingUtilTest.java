@@ -47,6 +47,7 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.configuration.js.ConfigurationClientJs;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
@@ -189,6 +190,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
     private final DnpContextRx context = mock(DnpContextRx.class);
+    private final DnpContextRxImpl contextImp = mock(DnpContextRxImpl.class);
     private final DnpContextJs contextJs = mock(DnpContextJs.class);
     private Message message;
     private MPFIntermediateMessageV2 intermediateMessageV2;
@@ -232,6 +234,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 metricRegistry);
         init();
         when(context.log()).thenReturn(contextLogger);
+        when(contextImp.log()).thenReturn(contextLogger);
         when(contextJs.log()).thenReturn(contextLogger);
         when(contextJs.contextRx()).thenReturn(context);
         mockStatic(Utils.class);
@@ -2678,6 +2681,23 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         intermediateMessageV2.setContext(spy);
         responseIntermediateMessageV2.setContext(spy);
         when(spy.contextRx()).thenReturn(context);
+        when(spy.log()).thenReturn(contextLogger);
+    }
+    private void setupContextImpl() {
+        PolyglotInterop interop = PolyglotInterop.builder()
+                .withLanguage(Language.JavaScript)
+                .withLogger(contextLogger)
+                .withContext(ContextPoolHelper.borrowContext().contents())
+                .build();
+        Map<String, Object> theConfig = new HashMap<>();
+        theConfig.put(MAX_BACKOFF_IN_SECONDS, 100);
+        theConfig.put(USE_LINEAR_BACKOFF, false);
+        JsonObject configuration = JsonObject.mapFrom(theConfig).getOrElseGet(ex -> null);
+        ConfigurationClientJs configClient = new ConfigurationClientJs(new ConfigurationClientImpl(configuration), interop);
+
+        DnpContextRxImpl spy = Mockito.spy(contextImp);
+        intermediateMessageV2.setContext(spy);
+        responseIntermediateMessageV2.setContext(spy);
         when(spy.log()).thenReturn(contextLogger);
     }
 }

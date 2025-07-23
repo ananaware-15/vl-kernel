@@ -1118,6 +1118,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(offsetTracker).updateRecordWithMessageId(any(KafkaConsumerRecord.class), any(Pair.class));
+        verify(adapterV2).shouldMessageBeSkipped(eq(true));
         verify(adapterV2).retrievePayload();
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
@@ -1967,6 +1968,17 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .test().awaitCount(1).assertNoErrors();
 
         assertFalse(messageHolder.getHandlers().isEmpty());
+    }
+
+    @Test
+    public void testShouldMessageBeSkipped() {
+        batchController = new MPFBatchController(pipeline, consumerConfig);
+
+        spiedController.shouldMessageBeSkipped(adapterV2).test().assertNoErrors();
+        verify(adapterV2).shouldMessageBeSkipped();
+
+        batchController.shouldMessageBeSkipped(adapterV2).test().assertNoErrors();
+        verify(adapterV2).shouldMessageBeSkipped(eq(true));
     }
 
     private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords() {

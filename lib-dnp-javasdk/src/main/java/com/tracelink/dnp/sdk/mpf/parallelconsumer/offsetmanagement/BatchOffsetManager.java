@@ -182,7 +182,7 @@ public class BatchOffsetManager extends OffsetManager {
             // Group messages by processor for preCommitHook
             batch.forEach(messageHolder -> messageHolder.getHandlers().forEach(processor ->
                     messageMap.computeIfAbsent(processor, (proc) -> new ArrayList<>()).add(messageHolder)));
-            logger.info("Executing batch commit for {} messages and {} handlers", batch.size(), messageMap.size());
+            logger.debug("Executing batch commit for {} messages and {} handlers", batch.size(), messageMap.size());
             return Pair.of(batch, messageMap);
         }).flatMap(recordListHandlerMapPair ->
                 Observable.fromIterable(recordListHandlerMapPair.getRight().entrySet())
@@ -217,7 +217,7 @@ public class BatchOffsetManager extends OffsetManager {
      * @return Up to batchMaxSize of messages to batch commit.
      */
     private List<MessageHolder> pollMessageBatch() {
-        logger.info("Polling up to {} messages from message queues", batchMaxSize);
+        logger.debug("Polling up to {} messages from message queues", batchMaxSize);
         List<MessageHolder> messageBatch = new ArrayList<>();
         TopicPartition currentPartition;
         ConcurrentLinkedQueue<MessageHolder> currentQueue;
@@ -237,10 +237,10 @@ public class BatchOffsetManager extends OffsetManager {
             }
             int currentQueueSize = currentQueue.size();
             if (currentQueueSize <= remainingBatchSize) {
-                logger.info("Polled all {} processed messages from {}", currentQueueSize, currentPartition);
+                logger.debug("Polled all {} processed messages from {}", currentQueueSize, currentPartition);
                 messageBatch.addAll(currentQueue);
             } else {
-                logger.info("Polled {} of {} processed messages from {}, adding partition back to end of map",
+                logger.debug("Polled {} of {} processed messages from {}, adding partition back to end of map",
                         remainingBatchSize, currentQueueSize, currentPartition);
                 // If still messages left in the queue, add it to end of processedMessageMap to avoid
                 // potentially starving later partitions

@@ -282,7 +282,7 @@ public class MPFController {
                 .flatMapCompletable(messageServices -> Completable.fromAction(() ->
                         checkIfNeedToBeSkipped(messageAdapter, messageServices)))
                 .andThen(Completable.defer(() -> checkIfNeedToThrottle(consumerRecord, messageAdapter)))
-        .andThen(Single.defer(messageAdapter::shouldMessageBeSkipped)
+        .andThen(Single.defer(() -> shouldMessageBeSkipped(messageAdapter))
                 .flatMapCompletable(shouldBeSkipped -> {
                     if (shouldBeSkipped && !messageAdapter.isInconclusiveTransactionConfig()) {
                         // skip the record
@@ -327,6 +327,16 @@ public class MPFController {
                     .andThen(Completable.defer(() -> Completable.error(err)));
         })
         .observeOn(Schedulers.io());
+    }
+
+    /**
+     * Call adapter to determine if the message should be skipped.
+     *
+     * @param adapter   Message Adapter
+     * @return Single of boolean, true to skip, else false
+     */
+    public Single<Boolean> shouldMessageBeSkipped(MessageAdapter adapter) {
+        return adapter.shouldMessageBeSkipped();
     }
 
     /**
@@ -388,7 +398,7 @@ public class MPFController {
                 .flatMapCompletable(messageServices -> Completable.fromAction(() ->
                         checkIfNeedToBeSkipped(messageAdapter, messageServices)))
                 .andThen(Completable.defer(() -> checkIfNeedToThrottle(consumerRecord, messageAdapter)))
-        .andThen(Single.defer(messageAdapter::shouldMessageBeSkipped)
+        .andThen(Single.defer(() -> messageAdapter.shouldMessageBeSkipped(true))
                 .flatMapCompletable(shouldBeSkipped -> {
                     if (shouldBeSkipped && !messageAdapter.isInconclusiveTransactionConfig()) {
                         sample.set(Timer.start());

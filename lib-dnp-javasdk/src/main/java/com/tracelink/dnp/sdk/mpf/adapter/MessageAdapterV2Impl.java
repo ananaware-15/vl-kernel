@@ -506,6 +506,11 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public Single<Boolean> shouldMessageBeSkipped() {
+        return shouldMessageBeSkipped(false);
+    }
+
+    @Override
+    public Single<Boolean> shouldMessageBeSkipped(boolean skipMessageStateCheck) {
         boolean isMessageFromDLQ = StringUtils.isBlank(incomingMessage.getS3MessageFile());
         if (isMessageFromDLQ) {
             setSkipMessage(true);
@@ -519,7 +524,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             return Single.just(skipMessage);
         }
 
-        return shouldSkipMessageOnDuplicate();
+        return skipMessageStateCheck ? Single.just(skipMessage) : shouldSkipMessageOnDuplicate();
     }
 
     /**

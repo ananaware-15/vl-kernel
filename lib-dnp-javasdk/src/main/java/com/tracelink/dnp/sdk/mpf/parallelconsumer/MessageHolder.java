@@ -15,6 +15,11 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.HashSet;
 import java.util.Set;
 
+/**
+ * Class for holding information for an incoming message.
+ *
+ * Created on 23JUL2025 by ALex Stucki
+ */
 public class MessageHolder {
 
     private final KafkaConsumerRecord<String, String> consumerRecord;

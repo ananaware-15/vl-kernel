@@ -1007,6 +1007,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(MPFMessageState.AWAITING_RESPONSE + ":12301394:u10"));
         assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped(true).blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
         when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
                 .thenReturn(Single.just(MPFMessageState.ERROR.toString()));
         assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
@@ -1022,6 +1024,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
                 .thenReturn(Single.just(MPFMessageState.COMPLETED.toString()));
         assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped(true).blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
         when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
                 .thenReturn(Single.just(MPFMessageState.AWAITING_RESPONSE + ":veryDifferentMessage:ProcessingId"));

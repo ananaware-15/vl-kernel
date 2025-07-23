@@ -152,6 +152,39 @@ public class WvAccessControlsTest {
     }
 
     @Test
+    public void testAppOwnerWithValidProcessNetworkIdMatchingProcessTeamsHasAccessToDocWithNoPartners()
+            throws Exception {
+        String authorizedProcessNetworkId = "authorizedProcessNetworkId";
+        String authorizedPartnerNodeId = "authorizedPartnerNodeId";
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeaders.appName()).thenReturn(appName);
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+        Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
+        Mockito.when(eventHeaders.processNetworkId()).thenReturn(authorizedProcessNetworkId);
+
+        var accessControlField = new HashMap<String, Object>();
+        accessControlField.put(OWNER_ID, ownerId);
+        accessControlField.put(OBJECT_TYPE, objectType);
+        accessControlField.put(PROCESS_NETWORK_ID, authorizedProcessNetworkId);
+        accessControlField.put(SCHEMA_ID, "tlqe:dnpHike");
+        accessControlField.put(SCHEMA_VERSION, 1);
+
+        WvAccessControls wvAccessControls = WvAccessControls
+                .create(WorldviewClientTestUtil.mockOwnerMemberships(ownerId,
+                                appName, authorizedProcessNetworkId, List.of(authorizedPartnerNodeId)),
+                        true,
+                        Sets.newHashSet(),
+                        contextLogger);
+
+        assertTrue(wvAccessControls.hasAccess("targetObject",
+                accessControlField,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                false,
+                clientSchemaManager));
+
+    }
+
+    @Test
     public void testAppOwnerWithValidProcessNetworkIdNONMatchingProcessTeamsHasNoAccess() throws Exception {
         String authorizedProcessNetworkId = "authorizedProcessNetworkId";
         String authorizedPartnerNodeId = "authorizedPartnerNodeId";

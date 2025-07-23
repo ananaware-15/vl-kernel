@@ -77,7 +77,7 @@ public class OffsetTracker {
     private final Lock moveCommitPointerLock = new ReentrantLock();
     private static final int BATCH_MAX_SIZE_DEFAULT = 100;
     private static final int BATCH_INTERVAL_MILLISEC_DEFAULT = 20000;
-    private static final Set<String> PRE_COMMIT_HOOK_LOCK = Sets.newConcurrentHashSet();
+    private final Set<String> preCommitHookLock = Sets.newConcurrentHashSet();
     public static final String PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER = "PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER";
 
     private final TLMessagePipeline tlMessagePipeline;
@@ -671,10 +671,10 @@ public class OffsetTracker {
 
     private boolean acquireLock(String lockGuid) {
         synchronized (this) {
-            if (PRE_COMMIT_HOOK_LOCK.size() > 0) {
-                return PRE_COMMIT_HOOK_LOCK.contains(lockGuid);
+            if (preCommitHookLock.size() > 0) {
+                return preCommitHookLock.contains(lockGuid);
             } else {
-                return PRE_COMMIT_HOOK_LOCK.add(lockGuid);
+                return preCommitHookLock.add(lockGuid);
             }
         }
     }
@@ -686,11 +686,11 @@ public class OffsetTracker {
      * @return True if lockGuid currently has acquired the preCommitHook lock. False, otherwise.
      */
     private boolean isLockAcquired(String lockGuid) {
-        return PRE_COMMIT_HOOK_LOCK.contains(lockGuid);
+        return preCommitHookLock.contains(lockGuid);
     }
 
     private boolean releaseLock(String lockGuid) {
-        return PRE_COMMIT_HOOK_LOCK.remove(lockGuid);
+        return preCommitHookLock.remove(lockGuid);
     }
 
     /**

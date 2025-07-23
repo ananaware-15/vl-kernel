@@ -2155,6 +2155,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
         readContext.setLuceneFieldsOnly(contextPack.getReadContext().isLuceneFieldsOnly());
         readContext.setSolutionId(contextPack.getSolutionId());
+        readContext.setPartnerNodeIdsForOwner(contextPack.readContext.getPartnerNodesForOwner());
         return readContext;
     }
 

@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.RetryableException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -29,6 +30,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -48,22 +50,25 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
+import software.amazon.awssdk.services.sqs.model.SqsException;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingException;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_REDIS_COMMIT_SIZE;
 import static junit.framework.TestCase.assertEquals;
@@ -101,6 +106,7 @@ public class BatchOffsetManagerTest {
     private MPFKafkaClient mpfKafkaClient;
     private DefaultMetricRegistry metricRegistry;
     private DistributionSummary summary;
+    private Counter counter;
     private Vertx vertx;
     private TLMessagePipelineManager pipelineManager;
     private ContextLogger logger;
@@ -181,12 +187,15 @@ public class BatchOffsetManagerTest {
         when(mpfKafkaClient.closeKafkaConsumer()).thenReturn(Completable.complete());
 
         summary = mock(DistributionSummary.class);
+        counter = mock(Counter.class);
 
         metricRegistry = mock(DefaultMetricRegistry.class);
         when(metricRegistry.summary(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE), anyList()))
                 .thenReturn(summary);
         when(metricRegistry.summary(any(Class.class), eq(PC_REDIS_COMMIT_SIZE), anyList()))
                 .thenReturn(summary);
+        when(metricRegistry.counter(any(Class.class), eq(MESSAGE_S3_THROTTLING_ERROR_COUNTER), ArgumentMatchers.<Pair<String, String>>any()))
+                .thenReturn(counter);
 
         batchOffsetManager = spy(new BatchOffsetManager(messagePipeline, mpfKafkaClient, metricRegistry));
 
@@ -214,7 +223,7 @@ public class BatchOffsetManagerTest {
 
         batchOffsetManager.onCompletedProcessing(messageHolder);
 
-        LinkedMap<TopicPartition, ConcurrentLinkedQueue<MessageHolder>> processedMessageQueueByPartition =
+        LinkedMap<TopicPartition, ConcurrentLinkedDeque<MessageHolder>> processedMessageQueueByPartition =
                 Whitebox.getInternalState(batchOffsetManager, "processedMessageQueueByPartition", BatchOffsetManager.class);
 
         verify(batchOffsetManager).onCompletedProcessing(messageHolder);
@@ -231,9 +240,11 @@ public class BatchOffsetManagerTest {
     @Test
     public void testBatchCommitTriggered() {
         List<Pair<String, String>> mpIdMsgTypePairs = new ArrayList<>();
+        List<MessageAdapter> adapters = new ArrayList<>();
         for (int i = 0; i < BATCH_MAX_SIZE; i++) {
             String mpId = "mpId-" + i;
             MessageAdapter messageAdapter = mockAdapter(mpId);
+            adapters.add(messageAdapter);
             mpIdMsgTypePairs.add(Pair.of(mpId, MESSAGE_TYPE));
             batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i, messageAdapter));
         }
@@ -249,6 +260,37 @@ public class BatchOffsetManagerTest {
         assertTrue(captured.containsAll(mpIdMsgTypePairs));
         Map<TopicPartition, Long> offsetTracker = Whitebox.getInternalState(batchOffsetManager, "offsetTracker", OffsetManager.class);
         assertEquals(BATCH_MAX_SIZE, offsetTracker.values().size());
+        assertEquals(BATCH_MAX_SIZE, adapters.size());
+        adapters.forEach(adapter -> verify(adapter).setMessageStateInRedis());
+    }
+
+    @Test
+    public void testBatchCommitTriggeredErrorSettingMessageState() {
+        List<Pair<String, String>> mpIdMsgTypePairs = new ArrayList<>();
+        List<MessageAdapter> adapters = new ArrayList<>();
+        for (int i = 0; i < BATCH_MAX_SIZE; i++) {
+            String mpId = "mpId-" + i;
+            MessageAdapter messageAdapter = mockAdapter(mpId);
+            when(messageAdapter.setMessageStateInRedis())
+                    .thenReturn(Completable.error(new ServiceTemporaryUnavailableException("Redis is not available")));
+            adapters.add(messageAdapter);
+            mpIdMsgTypePairs.add(Pair.of(mpId, MESSAGE_TYPE));
+            batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i, messageAdapter));
+        }
+
+        TestUtils.sleep(2000);
+
+        verify(processor).buildTlContextForPreCommitHook(eq(DnpContextBuilder.BuilderType.RX),
+                any(MPFContextReqsCarrier.class), any(ContextLogger.class));
+        verify(processor).preCommitHook(eq(context), preCommitHookCaptor.capture());
+        verify(pipelineManager, never()).handleSqsRateLimitError(anyList());
+        verify(messagePipeline, never()).pauseAllConsumers(any());
+        List<Pair<String, String>> captured = preCommitHookCaptor.getValue();
+        assertTrue(captured.containsAll(mpIdMsgTypePairs));
+        Map<TopicPartition, Long> offsetTracker = Whitebox.getInternalState(batchOffsetManager, "offsetTracker", OffsetManager.class);
+        assertEquals(BATCH_MAX_SIZE, offsetTracker.values().size());
+        assertEquals(BATCH_MAX_SIZE, adapters.size());
+        adapters.forEach(adapter -> verify(adapter).setMessageStateInRedis());
     }
 
     @Test
@@ -425,6 +467,54 @@ public class BatchOffsetManagerTest {
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class));
         verify(processor, atLeastOnce()).preCommitHook(eq(context), preCommitHookCaptor.capture());
         verify(pipelineManager).handleSqsRateLimitError(anyList());
+        verify(counter).increment();
+    }
+
+    @Test
+    public void tests3ThrottlingFailToSendToSqs() {
+        when(pipelineManager.handleSqsRateLimitError(anyList()))
+                .thenReturn(Completable.error(SqsException.builder().build()));
+        when(processor.preCommitHook(any(DnpContextRx.class), anyList()))
+                .thenReturn(Completable.error(getMockS3ThrottlingException()));
+        List<Pair<String, String>> mpIdMsgTypePairs = new ArrayList<>();
+        for (int i = 0; i < BATCH_MAX_SIZE * 2; i++) {
+            String mpId = "mpId-" + i;
+            MessageAdapter messageAdapter = mockAdapter(mpId);
+            mpIdMsgTypePairs.add(Pair.of(mpId, MESSAGE_TYPE));
+            batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i % 2, messageAdapter, i));
+        }
+
+        TestUtils.sleep(2000);
+
+        verify(processor, atLeastOnce()).buildTlContextForPreCommitHook(eq(DnpContextBuilder.BuilderType.RX),
+                any(MPFContextReqsCarrier.class), any(ContextLogger.class));
+        verify(processor, atLeastOnce()).preCommitHook(eq(context), preCommitHookCaptor.capture());
+        verify(pipelineManager).handleSqsRateLimitError(anyList());
+        verify(counter).increment();
+        LinkedMap<TopicPartition, ConcurrentLinkedDeque<MessageHolder>> processedMessageQueueByPartition =
+                Whitebox.getInternalState(batchOffsetManager, "processedMessageQueueByPartition", BatchOffsetManager.class);
+        assertEquals(2, processedMessageQueueByPartition.size());
+        ConcurrentLinkedDeque<MessageHolder> partition0 = processedMessageQueueByPartition.get(new TopicPartition(TOPIC, 0));
+        ConcurrentLinkedDeque<MessageHolder> partition1 = processedMessageQueueByPartition.get(new TopicPartition(TOPIC, 1));
+        assertEquals(5, partition0.size());
+        assertEquals(5, partition1.size());
+
+        long previousOffset = -1;
+        for (MessageHolder messageHolder : partition0) {
+            long currentOffset = messageHolder.getConsumerRecord().offset();
+            assertTrue(currentOffset > previousOffset);
+            previousOffset = currentOffset;
+        }
+
+        previousOffset = -1;
+        for (MessageHolder messageHolder : partition1) {
+            long currentOffset = messageHolder.getConsumerRecord().offset();
+            assertTrue(currentOffset > previousOffset);
+            previousOffset = currentOffset;
+        }
+
+        AtomicInteger messagesReadyToCommit = Whitebox.getInternalState(batchOffsetManager, "messagesReadyToCommit", BatchOffsetManager.class);
+        assertEquals(10, messagesReadyToCommit.get());
     }
 
     @Test
@@ -448,7 +538,11 @@ public class BatchOffsetManagerTest {
     }
 
     private MessageHolder getMessageHolder(String topic, int i, MessageAdapter messageAdapter) {
-        return MPFBaseUtil.getMessageHolder(topic, i)
+        return getMessageHolder(topic, i, messageAdapter, 0L);
+    }
+
+    private MessageHolder getMessageHolder(String topic, int i, MessageAdapter messageAdapter, long offset) {
+        return MPFBaseUtil.getMessageHolder(topic, i, offset)
                 .withHandlers(Set.of(processor))
                 .withMessageAdapter(messageAdapter);
     }

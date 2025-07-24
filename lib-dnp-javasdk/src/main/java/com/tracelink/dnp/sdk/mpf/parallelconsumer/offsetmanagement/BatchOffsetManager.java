@@ -17,12 +17,12 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.MPFKafkaClient;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
+import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.kafka.client.common.TopicPartition;
-import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.map.LinkedMap;
 import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.services.s3.model.S3Exception;
@@ -35,7 +35,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
@@ -43,6 +43,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
 import static com.tracelink.dnp.sdk.mpf.kafka.OffsetTracker.PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isS3ThrottlingException;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getMessageBackoffMs;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getMessageRetries;
 import static java.lang.Boolean.TRUE;
@@ -57,12 +58,13 @@ public class BatchOffsetManager extends OffsetManager {
     static final int BACKPRESSURE_MULTIPLIER = 2;
     private final long batchIntervalMillisec;
     private final int batchMaxSize;
-    private final LinkedMap<TopicPartition, ConcurrentLinkedQueue<MessageHolder>> processedMessageQueueByPartition;
+    private final LinkedMap<TopicPartition, ConcurrentLinkedDeque<MessageHolder>> processedMessageQueueByPartition;
     private final AtomicBoolean commitInProgress;
     private final AtomicBoolean isPausedForBackpressure;
     private final AtomicInteger messagesReadyToCommit;
     private final TLMessagePipeline messagePipeline;
     private Long batchIntervalTimerId;
+    private final Counter s3ThrottlingExceptionCounter;
 
     /**
      * Constructor.
@@ -86,6 +88,8 @@ public class BatchOffsetManager extends OffsetManager {
         this.messagesReadyToCommit = new AtomicInteger(0);
         this.messagePipeline = messagePipeline;
         this.processedMessageQueueByPartition = new LinkedMap<>();
+        this.s3ThrottlingExceptionCounter = metricRegistry.counter(this.getClass(),
+                MESSAGE_S3_THROTTLING_ERROR_COUNTER);
     }
 
     @Override
@@ -112,7 +116,7 @@ public class BatchOffsetManager extends OffsetManager {
     public void onCompletedProcessing(MessageHolder messageHolder) {
         synchronized (processedMessageQueueByPartition) {
             processedMessageQueueByPartition.computeIfAbsent(messageHolder.getTopicPartition(),
-                    (partition) -> new ConcurrentLinkedQueue<>()).add(messageHolder);
+                    (partition) -> new ConcurrentLinkedDeque<>()).add(messageHolder);
         }
         if (messagesReadyToCommit.addAndGet(1) >= batchMaxSize) {
             if (messagesReadyToCommit.get() >= BACKPRESSURE_MULTIPLIER * batchMaxSize
@@ -164,7 +168,6 @@ public class BatchOffsetManager extends OffsetManager {
                                 .subscribe();
                     }
                 });
-                //.doFinally(() -> commitInProgress.set(false));
     }
 
     /**
@@ -198,6 +201,7 @@ public class BatchOffsetManager extends OffsetManager {
                 // Set message state in redis and mark as ready to commit
                 .flatMapCompletable(messageHolder -> Optional.ofNullable(messageHolder.getMessageAdapter())
                         .map(MessageAdapter::setMessageStateInRedis).orElse(Completable.complete())
+                        .onErrorComplete()
                         .doOnComplete(() -> markMessageAsReadyToCommit(messageHolder))));
     }
 
@@ -220,7 +224,7 @@ public class BatchOffsetManager extends OffsetManager {
         logger.debug("Polling up to {} messages from message queues", batchMaxSize);
         List<MessageHolder> messageBatch = new ArrayList<>();
         TopicPartition currentPartition;
-        ConcurrentLinkedQueue<MessageHolder> currentQueue;
+        ConcurrentLinkedDeque<MessageHolder> currentQueue;
 
         synchronized (processedMessageQueueByPartition) {
             currentPartition = processedMessageQueueByPartition.firstKey();
@@ -248,7 +252,7 @@ public class BatchOffsetManager extends OffsetManager {
                     messageBatch.add(currentQueue.poll());
                 }
                 synchronized (processedMessageQueueByPartition) {
-                    ConcurrentLinkedQueue<MessageHolder> partiallyUsedQueue = currentQueue;
+                    ConcurrentLinkedDeque<MessageHolder> partiallyUsedQueue = currentQueue;
                     processedMessageQueueByPartition.computeIfPresent(currentPartition, (partition, queue) -> {
                         partiallyUsedQueue.addAll(queue);
                         return partiallyUsedQueue;
@@ -269,8 +273,6 @@ public class BatchOffsetManager extends OffsetManager {
         return messageBatch;
     }
 
-    // create preCommitHook context and call preCommitHook with error handling
-
     /**
      * Invoke the pre commit hook for a given processor and a batch of messages.
      *
@@ -287,7 +289,7 @@ public class BatchOffsetManager extends OffsetManager {
                         messagePipeline.getPipelineManager().getContextReqs(), logger)
                 .flatMapCompletable(context -> {
                     if (context instanceof DnpContextRx) {
-                        logger.info("MPF_BATCH: About to call preCommitHook on messages: {}",
+                        logger.debug("MPF_BATCH: About to call preCommitHook on messages: {}",
                                 messageIdTypePairs.toString());
                         var dnpContextRx = (DnpContextRx) context;
                         return Completable.defer(() -> processor.preCommitHook(dnpContextRx, messageIdTypePairs))
@@ -306,7 +308,7 @@ public class BatchOffsetManager extends OffsetManager {
                         logger.warn("S3 rate-limiting exception encountered during preCommitHook"
                                         + ", will send batch of {} messages to SQS to backoff and retry",
                                 messageHolders.size());
-                        //kafkaConsumer.incrementS3ThrottlingExceptionCounter();
+                        s3ThrottlingExceptionCounter.increment();
                         // Mark any s3-throttled messages to send to SQS
                         return Completable.fromAction(() -> messageHolders
                                 .forEach(holder -> holder.getConsumerRecord().getDelegate().record().headers()
@@ -354,15 +356,55 @@ public class BatchOffsetManager extends OffsetManager {
      * @return Completable
      */
     private Completable sendFailedMessagesToSqs(List<MessageHolder> messageHolders) {
-        List<KafkaConsumerRecord<String, String>> failedMessages = messageHolders
+        return Single.fromCallable(() -> messageHolders
                 .stream().map(MessageHolder::getConsumerRecord)
                 .filter(record -> doesConsumerRecordContainHeader(record, PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER))
-                .collect(Collectors.toList());
-        if (failedMessages.isEmpty()) {
-            return Completable.complete();
-        } else {
-            return messagePipeline.getPipelineManager().handleSqsRateLimitError(failedMessages);
+                .collect(Collectors.toList()))
+                .flatMapCompletable(failedMessages -> {
+                    if (failedMessages.isEmpty()) {
+                        return Completable.complete();
+                    } else {
+                        return messagePipeline.getPipelineManager().handleSqsRateLimitError(failedMessages)
+                                .doOnError(err -> requeueMessages(messageHolders, err));
+                    }
+                });
+
+    }
+
+    /**
+     * Take the failed list of MessageHolders and sort it into a map of TopicPartition to an ordered list of
+     * MessageHolders sorted from the highest offset to lowest; Then iterate each list to put the MessageHolders back
+     * into the processedMessageQueueByPartition queue with the lowest offset ending up at the head of the queue.
+     *
+     * @param messageHolders    MessageHolders in the batch
+     * @param err               Encountered error
+     */
+    private void requeueMessages(List<MessageHolder> messageHolders, Throwable err) {
+        logger.error("Error sending the message(s) to SQS for backoff. Batch will be "
+                + "re-queued for reprocessing", err);
+        Map<TopicPartition, List<MessageHolder>> orderedMessages = messageHolders
+                .stream()
+                .collect(Collectors.groupingBy(MessageHolder::getTopicPartition,
+                        Collectors.collectingAndThen(Collectors.toList(), list -> {
+                            list.sort((m1, m2) -> Long.compare(
+                                    m2.getConsumerRecord().offset(),
+                                    m1.getConsumerRecord().offset()
+                            ));
+                            return list;
+                        })));
+        synchronized (processedMessageQueueByPartition) {
+            orderedMessages.forEach((topicPartition, messages) -> {
+                ConcurrentLinkedDeque<MessageHolder> queue =
+                        processedMessageQueueByPartition.computeIfAbsent(topicPartition,
+                                tp -> new ConcurrentLinkedDeque<>());
+
+                for (int i = 0; i < messages.size(); i++) {
+                    queue.addFirst(messages.get(i));
+                }
+            });
         }
+
+        messagesReadyToCommit.addAndGet(messageHolders.size());
     }
 
     @Override

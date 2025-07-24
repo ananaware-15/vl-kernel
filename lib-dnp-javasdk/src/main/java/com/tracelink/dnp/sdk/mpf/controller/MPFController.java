@@ -366,15 +366,15 @@ public class MPFController {
      * to all relevant processors, uploads the message to s3, creates the kafka message
      * to be saved in kafka. Either the Kafka Producer or Kafka Consumer will commit the message.
      *
-     * @param messageHolderr    The message holder
+     * @param messageHolder    The message holder
      * @param offsetTracker track which messages eligible for commit
      * @return Completable
      */
-    private Completable processConsumerRecordWithBatchProcessing(MessageHolder messageHolderr,
+    private Completable processConsumerRecordWithBatchProcessing(MessageHolder messageHolder,
                                                                 OffsetTracker offsetTracker) {
         AtomicReference<Timer.Sample> sample = new AtomicReference<>();
-        MessageAdapter messageAdapter = messageHolderr.getMessageAdapter();
-        KafkaConsumerRecord<String, String> consumerRecord = messageHolderr.getConsumerRecord();
+        MessageAdapter messageAdapter = messageHolder.getMessageAdapter();
+        KafkaConsumerRecord<String, String> consumerRecord = messageHolder.getConsumerRecord();
         return Completable.fromAction(() -> {
             messageAdapter.getMessageLogger().debug(() -> "Kafka message is from topic "
                     + consumerRecord.topic() + " and partition " + consumerRecord.partition() + " and is "
@@ -425,7 +425,7 @@ public class MPFController {
                     } else {
                         sample.set(Timer.start());
                         return messageAdapter.retrievePayload()
-                                .andThen(Completable.defer(() -> processRecord(messageHolderr, offsetTracker)
+                                .andThen(Completable.defer(() -> processRecord(messageHolder, offsetTracker)
                                         .doOnComplete(() ->
                                                 offsetTracker.setMessageAdapterOnMessageTracker(consumerRecord,
                                                         messageAdapter))

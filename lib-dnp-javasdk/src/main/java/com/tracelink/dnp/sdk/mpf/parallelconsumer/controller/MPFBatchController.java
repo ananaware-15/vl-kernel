@@ -21,7 +21,7 @@ import java.util.Map;
 /**
  * Controller uses for batch processing with PC.
  *<p>
- * Created by Alex Stucki on 118UN2025
+ * Created by Alex Stucki on 18JUL2025
  */
 public class MPFBatchController extends MPFController {
 

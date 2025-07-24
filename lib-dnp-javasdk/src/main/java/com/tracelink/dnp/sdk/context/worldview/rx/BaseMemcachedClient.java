@@ -49,6 +49,8 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
                 .collect(Collectors.toMap(
                         Map.Entry::getKey,
                         doc -> Try.of(() -> {
+                            contextLogger.info("TL-75377: Value for WorldviewDatabaseUtils.isEnableAccessControl: "
+                                    + WorldviewDatabaseUtils.isEnableAccessControl());
                             if (WorldviewDatabaseUtils.isEnableAccessControl()) {
                                 //In case of s3 cached data, doc value is payload itself.
                                 Json.decodeValue(doc.getValue(), TypeReferences.MAP_STRING_OBJECT)

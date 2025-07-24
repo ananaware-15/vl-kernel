@@ -162,12 +162,14 @@ public class DnpOpaInputTest {
         headers.withBusinessObject("testapp:testobject");
         headers.withOperationType("new");
         headers.withBaseObjectType("testobject");
-        DnpOpaInput input = DnpOpaInput.generate(createTokenClaims(operationAuthzToken),
+        DnpOpaInput original = DnpOpaInput.generate(createTokenClaims(operationAuthzToken),
                 headers, Map.of("appName", "testapp"), logger);
-        JsonObject json = input.toJson("analytics:browse-analyticsLot:v1");
+        DnpOpaInput input = DnpOpaInput.generate(original, new HandlerVerificationContext().withEventHandlerName("testapp:create-testobject:v1"));
+        JsonObject json = input.toJson("testapp:create-testobject:v1");
         assertEquals("testapp:testobject-new", json.at("input.processingOperationPermission", String.class));
         //TODO remove the assertion below when the old member processingOperationsPermissions is removed
-        assertEquals("testapp:testobject-new", json.at("input.processingOperationsPermissions[0]", String.class));
+        assertEquals("Expected a non null value for input.processingOperationsPermissions",
+                "testapp:testobject-new", json.at("input.processingOperationsPermissions[0]", String.class));
     }
 
     @Test
@@ -208,6 +210,7 @@ public class DnpOpaInputTest {
         DnpOpaInput inputWithGeneratedOperation = DnpOpaInput.generate(original, new HandlerVerificationContext().withEventHandlerName("analytics:browse-analyticsLot:v1"));
         var jsonWithGeneratedOperation = inputWithGeneratedOperation.toJson("analytics:browse-analyticsLot:v1");
         assertEquals("analytics:analyticsLot-search", jsonWithGeneratedOperation.at("input.processingOperationPermission", String.class));
+        //since the processingOperationPermission was generated based on the standard event handler the processingOperationsPermissions should not be populated
         assertFalse(jsonWithGeneratedOperation.getJsonObject("input").containsKey("processingOperationsPermissions"));
     }
 

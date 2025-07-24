@@ -913,6 +913,20 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      */
     public Completable errorStatusInvokeFactMessage(DnpContextRx context, JsonObject workflowObject) {
         TLJsonObject transaction = TLJsonObject.of(workflowObject.getMap());
+        Map<String, Object> map = transaction.getMap();
+        Object dataObject = map.get(JsonAttributes.DATA);
+        Object transactionDetailsObj = map.get(JsonAttributes.TRANSACTION_DETAILS);
+
+        if (dataObject instanceof JsonObject) {
+            TLJsonObject data = TLJsonObject.tlMapFrom(workflowObject.getMap().get(JsonAttributes.DATA)).get();
+            transaction.put(JsonAttributes.DATA, data);
+        }
+        if (transactionDetailsObj instanceof JsonObject) {
+            TLJsonObject transactionDetails = TLJsonObject.tlMapFrom(
+                    workflowObject.getMap().get(JsonAttributes.TRANSACTION_DETAILS)).get();
+            transaction.put(JsonAttributes.TRANSACTION_DETAILS, transactionDetails);
+        }
+
         return createPauseMessage(transaction)
                 .flatMapCompletable(errorFactMessage -> {
                     return getWorkflowData(context, transaction)

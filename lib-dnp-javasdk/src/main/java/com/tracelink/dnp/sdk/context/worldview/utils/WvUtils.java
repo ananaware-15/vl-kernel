@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.DbUtils;
@@ -12,6 +14,9 @@ import org.apache.commons.lang3.StringUtils;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Collection of utility methods specific to Worldview
@@ -90,6 +95,23 @@ public class WvUtils {
                     + "with valid 'UTC timestamp' format of Long type"));
         }
         return Completable.complete();
+    }
+
+    /***
+     * Fetches the process team memberships (if available) for the given process network id.
+     * @param processNetworkId process network id.
+     * @param tokenClient token client used to fetch.
+     * @return Set of process team memberships for that PN.
+     */
+    public static Set<String> getProcessTeamMembershipsForPN(String processNetworkId,
+                                                             TLAuthzTokenClient tokenClient) {
+        return tokenClient.getProcessNetworkMemberships()
+                .stream()
+                .filter(pn -> pn.processNetworkId().equals(processNetworkId))
+                .findFirst()
+                .map(ProcessNetworkMembership::partnerNetworkNodeIds)
+                .map(processTeamMemberships ->
+                        processTeamMemberships.stream().collect(Collectors.toSet())).orElse(new HashSet<>());
     }
 
 }

@@ -298,7 +298,7 @@ public class S3ClientRxImplTest_BusinessRules extends S3ClientTestBase {
 
         Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
 
-        tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
 
         messageClientRxMock = Mockito.mock(MessageClientRx.class);

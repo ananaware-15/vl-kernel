@@ -20,6 +20,14 @@ async function testAcquire(context, event) {
     let leaderElectClient = context.synchronization().leader(event.leaderName)
             .addElectionListener(() => logger.info('Listener 1'))
             .addElectionListener(() => logger.info('Listener 2'))
+            .addListener({
+                onAcquired: function (name) {
+                    logger.info(`onAcquired ${name}`);
+                },
+                onLost: function (name) {
+                    logger.info(`onLost ${name}`);
+                }
+            })
             .tryAcquire();
 
     await waitForLeadership(leaderElectClient);

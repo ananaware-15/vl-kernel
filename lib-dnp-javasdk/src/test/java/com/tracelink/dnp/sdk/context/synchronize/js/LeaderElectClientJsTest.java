@@ -55,10 +55,12 @@ public class LeaderElectClientJsTest extends JsTestBase {
 
         // Verify callbacks were able to access the context logger
         ArgumentCaptor<String> infoMsg = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(contextLogger, Mockito.times(2)).info(infoMsg.capture());
+        Mockito.verify(contextLogger, Mockito.times(4)).info(infoMsg.capture());
         List<String> values = infoMsg.getAllValues();
         assertThat(values.get(0), is("Listener 1"));
         assertThat(values.get(1), is("Listener 2"));
+        assertThat(values.get(2), is("onAcquired " + leaderName));
+        assertThat(values.get(3), is("onLost " + leaderName));
     }
 
     private String createEvent(String testName, String leaderName) {

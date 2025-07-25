@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2025. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -50,7 +50,7 @@ import static org.mockito.Mockito.when;
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockIgnore({"javax.net.ssl.*"})
-@PrepareForTest({System.class, PropertiesUtils.class, DefaultMetricRegistry.class})
+@PrepareForTest({System.class, PropertiesUtils.class, DefaultMetricRegistry.class, TLMessagePipelineManager.class})
 public class DnpBaseDeciderProcessorV2Test {
 
     public TLMessageHandlerRegistry handlerRegistry;
@@ -86,6 +86,8 @@ public class DnpBaseDeciderProcessorV2Test {
         pipelineManager = mock(TLMessagePipelineManager.class);
         when(pipelineManager.getModuleContext()).thenReturn(moduleContext);
         when(pipelineManager.getContextLogger()).thenReturn(UnitTestUtils.createUnitTestLogger(getClass()));
+        PowerMockito.mockStatic(TLMessagePipelineManager.class);
+        when(TLMessagePipelineManager.isPodShuttingDown()).thenReturn(false);
     }
 
     @After
@@ -148,6 +150,38 @@ public class DnpBaseDeciderProcessorV2Test {
 
         Assert.assertEquals(2, handlerRegistry.getDeciderHandlers().getSize());
         dnpBaseDeciderProcessor1.unregister(tlContext, handlerRegistry).test();
+        Assert.assertEquals(1, handlerRegistry.getDeciderHandlers().getSize());
+    }
+
+    @Test
+    public void registerUnregisterDefaultHandlerTest() {
+
+        TLContext tlContext = Mockito.mock(TLContext.class);
+        ContextLogger logger = Mockito.mock(ContextLogger.class);
+        when(tlContext.log()).thenReturn(logger);
+        doNothing().when(logger).info(anyString());
+        DnpMessageProcessorV2Builder builder = (DnpMessageProcessorV2Builder)
+                new DnpMessageProcessorV2Builder()
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate(licensePlate)
+                        .withPipelineManager(pipelineManager)
+                        .withIsDefaultHandler(true);
+        DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor1 =
+                new DeciderTestProcessorV2(builder, "d1");
+        DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor2 =
+                new DeciderTestProcessorV2(builder, "d2");
+
+        Assert.assertEquals(dnpBaseDeciderProcessor1.getPrefix(), moduleContext.getMessageHandlerPrefix());
+        dnpBaseDeciderProcessor1.register(tlContext, handlerRegistry).test();
+        dnpBaseDeciderProcessor2.register(tlContext, handlerRegistry).test();
+
+        Assert.assertEquals(2, handlerRegistry.getDeciderHandlers().getSize());
+        dnpBaseDeciderProcessor1.unregister(tlContext, handlerRegistry).test();
+        Assert.assertEquals(2, handlerRegistry.getDeciderHandlers().getSize());
+        when(TLMessagePipelineManager.isPodShuttingDown()).thenReturn(true);
+        dnpBaseDeciderProcessor2.unregister(tlContext, handlerRegistry).test();
         Assert.assertEquals(1, handlerRegistry.getDeciderHandlers().getSize());
     }
 

@@ -120,7 +120,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.92.0</version>
+            <version>4.93.0</version>
         </dependency>
 
         <dependency>
@@ -192,6 +192,10 @@
                     <artifactId>com.fasterxml.jackson.dataformat</artifactId>
                     <groupId>jackson-dataformat-yaml</groupId>
                 </exclusion>
+                <exclusion>
+                    <groupId>org.redisson</groupId>
+                    <artifactId>redisson</artifactId>
+                </exclusion>
             </exclusions>
         </dependency>
 
@@ -216,7 +220,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-redis</artifactId>
-            <version>2.67.0</version>
+            <version>2.68.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>ch.qos.logback</groupId>

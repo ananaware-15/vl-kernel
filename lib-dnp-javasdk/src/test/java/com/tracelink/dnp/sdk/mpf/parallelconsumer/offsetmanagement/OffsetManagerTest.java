@@ -4,13 +4,16 @@
  * www.tracelink.com
  */
 
-package com.tracelink.dnp.sdk.mpf.parallelconsumer;
+package com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.MPFKafkaClient;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
+import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -55,7 +58,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMessageHolder;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_REDIS_COMMIT_SIZE;
 import static junit.framework.TestCase.assertEquals;
@@ -177,8 +180,7 @@ public class OffsetManagerTest {
     public void testOnCompletedProcessingSkipsRevokedPartition() throws Exception {
         RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
         TopicPartition topicPartition = new TopicPartition("test-topic", 0);
-        KafkaConsumerRecord<String, String> record =
-                getConsumerRecord(topicPartition.getTopic(), topicPartition.getPartition(), 10L);
+        MessageHolder record = getMessageHolder(topicPartition.getTopic(), topicPartition.getPartition(), 10L);
         offsetManager.partitionsRevoked(Collections.singleton(topicPartition));
 
         offsetManager.onCompletedProcessing(record);
@@ -214,8 +216,7 @@ public class OffsetManagerTest {
     public void testPartitionRevokedAndReassignedBeforeCommit() throws Exception {
         RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
         TopicPartition topicPartition = new TopicPartition("test-topic", 0);
-        KafkaConsumerRecord<String, String> record =
-                getConsumerRecord(topicPartition.getTopic(), topicPartition.getPartition(), 10L);
+        MessageHolder record = getMessageHolder(topicPartition.getTopic(), topicPartition.getPartition(), 10L);
 
         // Revoke the partition
         offsetManager.partitionsRevoked(Collections.singleton(topicPartition));
@@ -233,7 +234,7 @@ public class OffsetManagerTest {
         offsetManager.partitionsAssigned(Collections.singleton(topicPartition));
 
         // Process another record for the reassigned partition
-        record = getConsumerRecord(topicPartition.getTopic(), topicPartition.getPartition(), 11L);
+        record = getMessageHolder(topicPartition.getTopic(), topicPartition.getPartition(), 11L);
         offsetManager.onCompletedProcessing(record);
 
         // Verify that the offset is now tracked
@@ -268,10 +269,10 @@ public class OffsetManagerTest {
 
     @Test
     public void testShutDown() {
-        KafkaConsumerRecord<String, String> record1 = getConsumerRecord("topic1", 0, 10);
-        KafkaConsumerRecord<String, String> sqsRecord1 = getConsumerRecord("topic1", 0, 11, true, false);
-        KafkaConsumerRecord<String, String> failedSqsRecord1 = getConsumerRecord("topic1", 0, 12, true, true);
-        KafkaConsumerRecord<String, String> failedKafkaRecord1 = getConsumerRecord("topic1", 1, 10, false, true);
+        MessageHolder record1 = getMessageHolder("topic1", 0, 10);
+        MessageHolder sqsRecord1 = getMessageHolder("topic1", 0, 11, true, false);
+        MessageHolder failedSqsRecord1 = getMessageHolder("topic1", 0, 12, true, true);
+        MessageHolder failedKafkaRecord1 = getMessageHolder("topic1", 1, 10, false, true);
 
         offsetManager.onCompletedProcessing(record1);
         offsetManager.onCompletedProcessing(sqsRecord1);
@@ -289,7 +290,7 @@ public class OffsetManagerTest {
         verify(mpfKafkaClient).commitOffsets(anyMap());
         verify(mpfKafkaClient).closeKafkaConsumer();
         verify(mpfRedisClient).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY), eq(Map.of("topic1:0", "11", "topic1:1", "11")));
-        verify(mpfSqsClient).deleteSqsMessages(List.of(sqsRecord1));
+        verify(mpfSqsClient).deleteSqsMessages(List.of(sqsRecord1.getConsumerRecord()));
     }
 
     @Test
@@ -304,10 +305,10 @@ public class OffsetManagerTest {
                 .withKafkaCommitIntervalMs(1000),
                 mpfKafkaClient, mpfSqsClient, metricRegistry, consumerGroupName, contextLogger);
         offsetManager.init();
-        KafkaConsumerRecord<String, String> record1 = getConsumerRecord("topic1", 0, 10);
-        KafkaConsumerRecord<String, String> sqsRecord1 = getConsumerRecord("topic1", 0, 11, true, false);
-        KafkaConsumerRecord<String, String> failedSqsRecord1 = getConsumerRecord("topic1", 0, 12, true, true);
-        KafkaConsumerRecord<String, String> failedKafkaRecord1 = getConsumerRecord("topic1", 1, 10, false, true);
+        MessageHolder record1 = getMessageHolder("topic1", 0, 10);
+        MessageHolder sqsRecord1 = getMessageHolder("topic1", 0, 11, true, false);
+        MessageHolder failedSqsRecord1 = getMessageHolder("topic1", 0, 12, true, true);
+        MessageHolder failedKafkaRecord1 = getMessageHolder("topic1", 1, 10, false, true);
 
         offsetManager.onCompletedProcessing(record1);
         offsetManager.onCompletedProcessing(sqsRecord1);
@@ -325,13 +326,13 @@ public class OffsetManagerTest {
         verify(mpfKafkaClient).commitOffsets(anyMap());
         verify(mpfKafkaClient).closeKafkaConsumer();
         verify(mpfRedisClient, never()).rxSetMultipleHashFields(anyString(), anyMap());
-        verify(mpfSqsClient).deleteSqsMessages(List.of(sqsRecord1));
+        verify(mpfSqsClient).deleteSqsMessages(List.of(sqsRecord1.getConsumerRecord()));
     }
 
     @Test
     public void testShutDownWakeupException() {
         when(mpfKafkaClient.closeKafkaConsumer()).thenReturn(Completable.error(new WakeupException()));
-        KafkaConsumerRecord<String, String> record1 = getConsumerRecord("topic1", 0, 10);
+        MessageHolder record1 = getMessageHolder("topic1", 0, 10);
         offsetManager.onCompletedProcessing(record1);
 
         Whitebox.setInternalState(offsetManager, "kafkaPollingTimerId", 1234L, OffsetManager.class);
@@ -349,7 +350,7 @@ public class OffsetManagerTest {
     @Test
     public void testShutDownException() {
         when(mpfKafkaClient.closeKafkaConsumer()).thenReturn(Completable.error(new RuntimeException()));
-        KafkaConsumerRecord<String, String> record1 = getConsumerRecord("topic1", 0, 10);
+        MessageHolder record1 = getMessageHolder("topic1", 0, 10);
         offsetManager.onCompletedProcessing(record1);
 
         Whitebox.setInternalState(offsetManager, "kafkaPollingTimerId", 1234L, OffsetManager.class);
@@ -374,7 +375,7 @@ public class OffsetManagerTest {
                 .withKafkaCommitIntervalMessages(1)
                 .withKafkaCommitIntervalMs(10000),
                 mpfKafkaClient, mpfSqsClient, metricRegistry, consumerGroupName, contextLogger);
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic", 0, 1));
+        offsetManager.onCompletedProcessing(getMessageHolder("topic", 0, 1));
         offsetManager.init();
         Whitebox.setInternalState(offsetManager, "kafkaPollingTimerId", 1234L, OffsetManager.class);
 
@@ -400,7 +401,7 @@ public class OffsetManagerTest {
 
         TestUtils.sleep(1000);
 
-        spiedOffsetManager.onCompletedProcessing(getConsumerRecord("topic", 2));
+        spiedOffsetManager.onCompletedProcessing(getMessageHolder("topic", 2));
 
         timerHandler.handle(2L);
 
@@ -430,7 +431,7 @@ public class OffsetManagerTest {
 
         TestUtils.sleep(1000);
 
-        spiedOffsetManager.onCompletedProcessing(getConsumerRecord("topic", 2));
+        spiedOffsetManager.onCompletedProcessing(getMessageHolder("topic", 2));
 
         timerHandler.handle(2L);
 
@@ -465,10 +466,10 @@ public class OffsetManagerTest {
 
         TestUtils.sleep(1000);
 
-        KafkaConsumerRecord<String, String> record = getConsumerRecord("topic", 2, 10L, true, false);
+        MessageHolder record = getMessageHolder("topic", 2, 10L, true, false);
         spiedOffsetManager.onCompletedProcessing(record);
 
-        KafkaConsumerRecord<String, String> record2 = getConsumerRecord("topic", 2, 10L, true, true);
+        MessageHolder record2 = getMessageHolder("topic", 2, 10L, true, true);
         spiedOffsetManager.onCompletedProcessing(record2);
 
         timerHandler.handle(2L);
@@ -477,7 +478,7 @@ public class OffsetManagerTest {
 
         verify(mpfRedisClient, never()).rxSetMultipleHashFields(eq(OFFSET_HASH_KEY), eq(Map.of("topic:2", "1")));
         verify(metricRegistry, never()).summary(any(Class.class), eq(PC_REDIS_COMMIT_SIZE), anyList());
-        verify(mpfSqsClient).deleteSqsMessages(List.of(record));
+        verify(mpfSqsClient).deleteSqsMessages(List.of(record.getConsumerRecord()));
 
         // Verify that the timer was set up again after each call
         verify(vertx, times(3)).setTimer(eq(60000L), any());
@@ -495,7 +496,7 @@ public class OffsetManagerTest {
                 .withKafkaCommitIntervalMs(10000),
                 mpfKafkaClient, mpfSqsClient, metricRegistry, consumerGroupName, contextLogger);
         offsetManager.init();
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic", 0, 1));
+        offsetManager.onCompletedProcessing(getMessageHolder("topic", 0, 1));
         Whitebox.setInternalState(offsetManager, "redisPollingTimerId", 1234L, OffsetManager.class);
 
         TestUtils.sleep(500);
@@ -507,9 +508,9 @@ public class OffsetManagerTest {
 
     @Test
     public void testOnCompletedProcessingHandlesMultipleRecordsForSameTopicPartition() {
-        KafkaConsumerRecord<String, String> record1 = getConsumerRecord("topic1", 0, 10);
-        KafkaConsumerRecord<String, String> record2 = getConsumerRecord("topic1", 0, 15);
-        KafkaConsumerRecord<String, String> record3 = getConsumerRecord("topic1", 0, 12);
+        MessageHolder record1 = getMessageHolder("topic1", 0, 10);
+        MessageHolder record2 = getMessageHolder("topic1", 0, 15);
+        MessageHolder record3 = getMessageHolder("topic1", 0, 12);
 
         offsetManager.onCompletedProcessing(record1);
         offsetManager.onCompletedProcessing(record2);
@@ -612,8 +613,8 @@ public class OffsetManagerTest {
         // Prepare for commit
         when(mpfKafkaClient.commitOffsets(anyMap())).thenAnswer(invocation -> {
             // Simulate new records arriving during commit
-            offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, 150));
-            offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 1, 250));
+            offsetManager.onCompletedProcessing(getMessageHolder("topic1", 0, 150));
+            offsetManager.onCompletedProcessing(getMessageHolder("topic2", 1, 250));
             return Completable.complete();
         });
 
@@ -651,7 +652,7 @@ public class OffsetManagerTest {
         spyOffsetManager.init();
         Whitebox.setInternalState(spyOffsetManager, "kafkaPollingTimerId", 123L);
         for (int i = 0; i < 50; i++) {
-            spyOffsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, i));
+            spyOffsetManager.onCompletedProcessing(getMessageHolder("topic1", 0, i));
         }
 
         verify(vertx).cancelTimer(123L);
@@ -664,7 +665,7 @@ public class OffsetManagerTest {
         spyOffsetManager.init();
         Whitebox.setInternalState(spyOffsetManager, "redisPollingTimerId", 123L);
         for (int i = 0; i < 20; i++) {
-            spyOffsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, i));
+            spyOffsetManager.onCompletedProcessing(getMessageHolder("topic1", 0, i));
         }
 
         TestUtils.sleep(500);
@@ -680,7 +681,7 @@ public class OffsetManagerTest {
         Whitebox.setInternalState(spyOffsetManager, "sqsPollingTimerId", 123L);
         int numCommits = 4;
         for (int i = 0; i < MPFSqsClient.MAX_SQS_BATCH_REQUEST_SIZE * numCommits; i++) {
-            spyOffsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, i, true, false));
+            spyOffsetManager.onCompletedProcessing(getMessageHolder("topic1", 0, i, true, false));
         }
 
         TestUtils.sleep(500);
@@ -699,18 +700,18 @@ public class OffsetManagerTest {
         TopicPartition t2p0 = new TopicPartition("topic2", 0);
         TopicPartition t2p1 = new TopicPartition("topic2", 1);
         offsetManager.partitionsAssigned(Set.of(t1p0, t1p1, t2p0, t2p1));
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, 100));
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 1, 200));
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 0, 300));
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 1, 400));
+        offsetManager.onCompletedProcessing(getMessageHolder("topic1", 0, 100));
+        offsetManager.onCompletedProcessing(getMessageHolder("topic1", 1, 200));
+        offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder("topic2", 0, 300));
+        offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder("topic2", 1, 400));
 
         offsetManager.partitionsRevoked(Set.of(new TopicPartition("topic1", 0),
                 new TopicPartition("topic2", 1)));
 
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, 101));
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 1, 201));
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 0, 301));
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 1, 401));
+        offsetManager.onCompletedProcessing(getMessageHolder("topic1", 0, 101));
+        offsetManager.onCompletedProcessing(getMessageHolder("topic1", 1, 201));
+        offsetManager.onCompletedProcessing(getMessageHolder("topic2", 0, 301));
+        offsetManager.onCompletedProcessing(getMessageHolder("topic2", 1, 401));
 
         AtomicInteger kafkaMessageBufferSize = Whitebox.getInternalState(offsetManager, "kafkaMessageBufferSize", OffsetManager.class);
         assertEquals(4, kafkaMessageBufferSize.get());
@@ -729,8 +730,8 @@ public class OffsetManagerTest {
         TopicPartition t2p0 = new TopicPartition("topic2", 0);
         TopicPartition t2p1 = new TopicPartition("topic2", 1);
         offsetManager.partitionsAssigned(Set.of(t1p0, t1p1, t2p0, t2p1));
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, 100));
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 1, 200));
+        offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder("topic1", 0, 100));
+        offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder("topic1", 1, 200));
 
         offsetManager.partitionsRevoked(Set.of(new TopicPartition("topic1", 0),
                 new TopicPartition("topic2", 1)));
@@ -742,10 +743,10 @@ public class OffsetManagerTest {
         verify(mpfKafkaClient, never()).commitOffsets(anyMap());
         verify(mpfRedisClient, never()).rxReleaseLock(anyString(), anyLong());
 
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, 101));
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 1, 201));
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 0, 301));
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 1, 401));
+        offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder("topic1", 0, 101));
+        offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder("topic1", 1, 201));
+        offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder("topic2", 0, 301));
+        offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder("topic2", 1, 401));
 
         AtomicInteger redisMessageBufferSize = Whitebox.getInternalState(offsetManager, "redisMessageBufferSize", OffsetManager.class);
         assertEquals(3, redisMessageBufferSize.get());
@@ -779,16 +780,16 @@ public class OffsetManagerTest {
         TopicPartition t2p0 = new TopicPartition("topic2", 0);
         TopicPartition t2p1 = new TopicPartition("topic2", 1);
         offsetManager.partitionsAssigned(Set.of(t1p0, t1p1, t2p0, t2p1));
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, 100));
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 1, 200));
+        offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder("topic1", 0, 100));
+        offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder("topic1", 1, 200));
 
         offsetManager.partitionsRevoked(Set.of(new TopicPartition("topic1", 0),
                 new TopicPartition("topic2", 1)));
 
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, 101));
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 1, 201));
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 0, 301));
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 1, 401));
+        offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder("topic1", 0, 101));
+        offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder("topic1", 1, 201));
+        offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder("topic2", 0, 301));
+        offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder("topic2", 1, 401));
 
         AtomicInteger redisMessageBufferSize = Whitebox.getInternalState(offsetManager, "redisMessageBufferSize", OffsetManager.class);
         assertEquals(0, redisMessageBufferSize.get());
@@ -811,7 +812,7 @@ public class OffsetManagerTest {
         Set<TopicPartition> assignedPartitions = Set.of(new TopicPartition(topicName, 0), new TopicPartition(topicName, 1));
         offsetManager.partitionsAssigned(assignedPartitions);
         for (int i = 1; i <= 10; i++) {
-            offsetManager.onCompletedProcessing(getConsumerRecord(topicName, i % 2, i));
+            offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder(topicName, i % 2, i));
         }
 
         offsetManager.getLatestOffsets(assignedPartitions)
@@ -835,7 +836,7 @@ public class OffsetManagerTest {
         Set<TopicPartition> assignedPartitions = Set.of(new TopicPartition(topicName, 0), new TopicPartition(topicName, 1));
         offsetManager.partitionsAssigned(assignedPartitions);
         for (int i = 1; i <= 10; i++) {
-            offsetManager.onCompletedProcessing(getConsumerRecord(topicName, i % 2, i));
+            offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder(topicName, i % 2, i));
         }
         TopicPartition tp0 = new TopicPartition(topicName, 0);
         TopicPartition tp1 = new TopicPartition(topicName, 1);
@@ -904,7 +905,7 @@ public class OffsetManagerTest {
         Set<TopicPartition> assignedPartitions = Set.of(new TopicPartition("topic", 0), new TopicPartition("topic", 1));
         offsetManager.partitionsAssigned(assignedPartitions);
         for (int i = 1; i <= 10; i++) {
-            offsetManager.onCompletedProcessing(getConsumerRecord("topic", i % 2, i));
+            offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder("topic", i % 2, i));
         }
 
         TestObserver<Map<TopicPartition, Long>> testObserver = offsetManager.getLatestOffsets(assignedPartitions).test();
@@ -925,7 +926,7 @@ public class OffsetManagerTest {
         Set<TopicPartition> assignedPartitions = Set.of(tp0, tp1);
         offsetManager.partitionsAssigned(assignedPartitions);
         for (int i = 1; i <= 10; i++) {
-            offsetManager.onCompletedProcessing(getConsumerRecord("topic", i % 2, i));
+            offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder("topic", i % 2, i));
         }
 
         when(mpfKafkaClient.getCommittedOffset(tp0))
@@ -951,7 +952,7 @@ public class OffsetManagerTest {
         Set<TopicPartition> assignedPartitions = Set.of(new TopicPartition("topic", 0), new TopicPartition("topic", 1));
         offsetManager.partitionsAssigned(assignedPartitions);
         for (int i = 1; i <= 10; i++) {
-            offsetManager.onCompletedProcessing(getConsumerRecord("topic", i % 2, i));
+            offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder("topic", i % 2, i));
         }
 
         TestObserver<Map<TopicPartition, Long>> testObserver = offsetManager.getLatestOffsets(assignedPartitions).test().awaitCount(1);
@@ -971,7 +972,7 @@ public class OffsetManagerTest {
                 .thenReturn(Maybe.error(new ServiceUnavailableException()));
         Set<TopicPartition> assignedPartitions = Set.of(tp0, tp1);
         offsetManager.partitionsAssigned(assignedPartitions);
-        offsetManager.onCompletedProcessing(getConsumerRecord("topic", 0, 10L));
+        offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder("topic", 0, 10L));
 
         TestObserver<Map<TopicPartition, Long>> testObserver = offsetManager.getLatestOffsets(assignedPartitions).test().awaitCount(1);
         Map<TopicPartition, Long> offsetMap = testObserver.awaitCount(1).values().get(0);
@@ -1019,7 +1020,7 @@ public class OffsetManagerTest {
         Set<TopicPartition> assignedPartitions = Set.of(tp0, tp1);
         offsetManager.partitionsAssigned(assignedPartitions);
         for (int i = 1; i <= 10; i++) {
-            offsetManager.onCompletedProcessing(getConsumerRecord("topic", i % 2, i));
+            offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder("topic", i % 2, i));
         }
 
         when(mpfKafkaClient.getCommittedOffset(tp0))
@@ -1049,7 +1050,7 @@ public class OffsetManagerTest {
         Set<TopicPartition> assignedPartitions = Set.of(new TopicPartition(topicName, 0), new TopicPartition(topicName, 1));
         offsetManager.partitionsAssigned(assignedPartitions);
         for (int i = 1; i <= 10; i++) {
-            offsetManager.onCompletedProcessing(getConsumerRecord(topicName, i % 2, i));
+            offsetManager.onCompletedProcessing(MPFBaseUtil.getMessageHolder(topicName, i % 2, i));
         }
 
         offsetManager.getLatestOffsets(assignedPartitions).test()

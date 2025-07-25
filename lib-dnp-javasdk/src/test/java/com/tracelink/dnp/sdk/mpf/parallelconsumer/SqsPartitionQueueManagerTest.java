@@ -54,6 +54,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_TEST_TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_TEST_TOPIC2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getKafkaConsumerRecord;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecords;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockMessagePipelineWithPCEnabled;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_PARTITION_PAUSE_TIMER;
@@ -213,7 +214,7 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
                                                                          long startOffset,
                                                                          int numRecords) {
         return Stream.range(startOffset, startOffset + numRecords)
-                .map(offset -> getConsumerRecord(partition.getTopic(), partition.getPartition(), offset))
+                .map(offset -> getKafkaConsumerRecord(partition.getTopic(), partition.getPartition(), offset))
                 .collect(Collectors.toList());
     }
 
@@ -282,8 +283,8 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
         TopicPartition tp2 = new TopicPartition(TOPIC_TWO, 0);
         sqsPartitionQueueManager.partitionsAssigned(Set.of(tp1, tp2));
 
-        KafkaConsumerRecord<String, String> record1 = getConsumerRecord(TOPIC_ONE, 0);
-        KafkaConsumerRecord<String, String> record2 = getConsumerRecord(TOPIC_TWO, 0);
+        KafkaConsumerRecord<String, String> record1 = getKafkaConsumerRecord(TOPIC_ONE, 0);
+        KafkaConsumerRecord<String, String> record2 = getKafkaConsumerRecord(TOPIC_TWO, 0);
 
         Optional<TopicPartition> result1 = sqsPartitionQueueManager.addRecord(record1);
         Optional<TopicPartition> result2 = sqsPartitionQueueManager.addRecord(record2);
@@ -306,9 +307,9 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         sqsPartitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
-        KafkaConsumerRecord<String, String> record1 = getConsumerRecord(TOPIC_ONE, 0);
-        KafkaConsumerRecord<String, String> record2 = getConsumerRecord(TOPIC_ONE, 0);
-        KafkaConsumerRecord<String, String> record3 = getConsumerRecord(TOPIC_ONE, 0);
+        KafkaConsumerRecord<String, String> record1 = getKafkaConsumerRecord(TOPIC_ONE, 0);
+        KafkaConsumerRecord<String, String> record2 = getKafkaConsumerRecord(TOPIC_ONE, 0);
+        KafkaConsumerRecord<String, String> record3 = getKafkaConsumerRecord(TOPIC_ONE, 0);
 
         // Fill the queue
         Optional<TopicPartition> result1 = sqsPartitionQueueManager.addRecord(record1);
@@ -393,7 +394,7 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         sqsPartitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
-        KafkaConsumerRecord<String, String> expectedRecord = getConsumerRecord(TOPIC_ONE, 0);
+        KafkaConsumerRecord<String, String> expectedRecord = getKafkaConsumerRecord(TOPIC_ONE, 0);
         sqsPartitionQueueManager.addRecord(expectedRecord);
 
         Optional<KafkaConsumerRecord<String, String>> result = sqsPartitionQueueManager.takeRecord(topicPartition);
@@ -414,7 +415,7 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
 
         // Add records to the queue
         for (int i = 0; i < numRecords; i++) {
-            KafkaConsumerRecord<String, String> record = getConsumerRecord(TOPIC_ONE, 0);
+            KafkaConsumerRecord<String, String> record = getKafkaConsumerRecord(TOPIC_ONE, 0);
             sqsPartitionQueueManager.addRecord(record);
         }
 
@@ -464,7 +465,7 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         sqsPartitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
-        KafkaConsumerRecord<String, String> expectedRecord = getConsumerRecord(TOPIC_ONE, 0);
+        KafkaConsumerRecord<String, String> expectedRecord = getKafkaConsumerRecord(TOPIC_ONE, 0);
         sqsPartitionQueueManager.addRecord(expectedRecord);
 
         Optional<KafkaConsumerRecord<String, String>> result = sqsPartitionQueueManager.peekRecord(topicPartition);
@@ -486,7 +487,7 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
         // Add records to the queue until it's just below the threshold
         int recordsToAdd = sqsPartitionQueueManager.getQueueResumeThreshold() - 1;
         for (int i = 0; i < recordsToAdd; i++) {
-            KafkaConsumerRecord<String, String> record = getConsumerRecord(TOPIC_ONE, 0);
+            KafkaConsumerRecord<String, String> record = getKafkaConsumerRecord(TOPIC_ONE, 0);
             sqsPartitionQueueManager.addRecord(record);
         }
 
@@ -507,7 +508,7 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         sqsPartitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
-        sqsPartitionQueueManager.addRecord(getConsumerRecord(TOPIC_ONE, 0));
+        sqsPartitionQueueManager.addRecord(getKafkaConsumerRecord(TOPIC_ONE, 0));
         assertFalse(sqsPartitionQueueManager.canContinueQueue(topicPartition));
 
         sqsPartitionQueueManager.takeRecord(topicPartition);
@@ -529,7 +530,7 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
         // Add records to the queue until it's just above the threshold
         int recordsToAdd = sqsPartitionQueueManager.getQueueResumeThreshold() + 1;
         for (int i = 0; i < recordsToAdd; i++) {
-            KafkaConsumerRecord<String, String> record = getConsumerRecord(TOPIC_ONE, 0);
+            KafkaConsumerRecord<String, String> record = getKafkaConsumerRecord(TOPIC_ONE, 0);
             sqsPartitionQueueManager.addRecord(record);
         }
         reset(contextLogger);
@@ -561,9 +562,9 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
         TopicPartition topicPartition1 = new TopicPartition(MPF_TEST_TOPIC, 1);
         sqsPartitionQueueManager.partitionsAssigned(Set.of(topicPartition, topicPartition1));
 
-        sqsPartitionQueueManager.addRecord(getConsumerRecord(MPF_TEST_TOPIC, 0));
-        sqsPartitionQueueManager.addRecord(getConsumerRecord(MPF_TEST_TOPIC, 1));
-        sqsPartitionQueueManager.addRecord(getConsumerRecord(MPF_TEST_TOPIC, 0));
+        sqsPartitionQueueManager.addRecord(getKafkaConsumerRecord(MPF_TEST_TOPIC, 0));
+        sqsPartitionQueueManager.addRecord(getKafkaConsumerRecord(MPF_TEST_TOPIC, 1));
+        sqsPartitionQueueManager.addRecord(getKafkaConsumerRecord(MPF_TEST_TOPIC, 0));
 
         ArgumentCaptor<Handler<Long>> timerHandlerCaptor = ArgumentCaptor.forClass(Handler.class);
         verify(vertx).setPeriodic(eq(1000L), eq(5000L), timerHandlerCaptor.capture());
@@ -588,7 +589,7 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
         // Add records to the queue until it's just above the threshold
         int recordsToAdd = maxSize + 1;
         for (int i = 0; i < recordsToAdd; i++) {
-            KafkaConsumerRecord<String, String> record = getConsumerRecord(TOPIC_ONE, 0);
+            KafkaConsumerRecord<String, String> record = getKafkaConsumerRecord(TOPIC_ONE, 0);
             sqsPartitionQueueManager.addRecord(record);
         }
         reset(contextLogger);
@@ -695,11 +696,11 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
         TopicPartition tp2 = new TopicPartition(TOPIC_TWO, 0);
         sqsPartitionQueueManager.partitionsAssigned(Set.of(tp1, tp2));
 
-        KafkaConsumerRecord<String, String> record1 = getConsumerRecord(TOPIC_ONE, 0);
-        KafkaConsumerRecord<String, String> record2 = getConsumerRecord(TOPIC_TWO, 0);
-        KafkaConsumerRecord<String, String> record3 = getConsumerRecord(TOPIC_ONE, 0);
-        KafkaConsumerRecord<String, String> record4 = getConsumerRecord(TOPIC_TWO, 0);
-        KafkaConsumerRecord<String, String> record5 = getConsumerRecord(TOPIC_TWO, 0);
+        KafkaConsumerRecord<String, String> record1 = getKafkaConsumerRecord(TOPIC_ONE, 0);
+        KafkaConsumerRecord<String, String> record2 = getKafkaConsumerRecord(TOPIC_TWO, 0);
+        KafkaConsumerRecord<String, String> record3 = getKafkaConsumerRecord(TOPIC_ONE, 0);
+        KafkaConsumerRecord<String, String> record4 = getKafkaConsumerRecord(TOPIC_TWO, 0);
+        KafkaConsumerRecord<String, String> record5 = getKafkaConsumerRecord(TOPIC_TWO, 0);
 
         sqsPartitionQueueManager.addRecord(record1);
         sqsPartitionQueueManager.addRecord(record2);

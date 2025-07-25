@@ -38,6 +38,7 @@ import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.Messa
 import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SizeBasedWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedArrayField;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedField;
@@ -509,6 +510,7 @@ public class MPFBaseUtil {
                 .withProcessorPollingDelayMs(500)
                 .withWaitCycleInterval(5000)
                 .withMaxMessageProcessingTimeInMins(7)
+                .withIsBatchProcessingEnabled(false)
                 .withClassificationType("SIMPLE");
         messagePipelineConfig.setParallelConsumer(parallelConsumerConfig);
         return messagePipelineConfig;
@@ -1244,18 +1246,36 @@ public class MPFBaseUtil {
                 }).collect(Collectors.toList());
     }
 
-    public static KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition) {
-        return getConsumerRecord(topic, partition, 0L);
+    public static KafkaConsumerRecord<String, String> getKafkaConsumerRecord(String topic, int partition) {
+        return getMessageHolder(topic, partition).getConsumerRecord();
     }
 
-    public static KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition, long offset) {
+    public static KafkaConsumerRecord<String, String> getKafkaConsumerRecord(String topic, int partition, long offset) {
+        return getMessageHolder(topic, partition, offset).getConsumerRecord();
+    }
+
+    public static MessageHolder getMessageHolder(String topic, int partition) {
+        return getMessageHolder(topic, partition, 0L);
+    }
+
+    public static MessageHolder getMessageHolder(String topic, int partition, long offset) {
         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(topic, partition, offset, "{}", "{}");
         KafkaConsumerRecordImpl<String, String> kc = new KafkaConsumerRecordImpl<>(consumerRecord);
-        return new KafkaConsumerRecord<>(kc);
+        return new MessageHolder(new KafkaConsumerRecord<>(kc));
     }
 
     public static KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition, long offset,
-                                                                        boolean isSqsMessage, boolean wasMessageSentToSqs) {
+                                                 boolean isSqsMessage, boolean wasMessageSentToSqs) {
+        return getMessageHolder(topic, partition, offset, isSqsMessage, wasMessageSentToSqs).getConsumerRecord();
+    }
+
+
+    public static KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition) {
+        return getMessageHolder(topic, partition).getConsumerRecord();
+    }
+
+    public static MessageHolder getMessageHolder(String topic, int partition, long offset,
+                                                                       boolean isSqsMessage, boolean wasMessageSentToSqs) {
         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(topic, partition, offset, "{}", "{}");
         KafkaConsumerRecordImpl<String, String> kc = new KafkaConsumerRecordImpl<>(consumerRecord);
         KafkaConsumerRecord<String, String> record = new KafkaConsumerRecord<>(kc);
@@ -1265,17 +1285,21 @@ public class MPFBaseUtil {
         if (wasMessageSentToSqs) {
             record.getDelegate().record().headers().add(S3_EXCEPTION_ENCOUNTERED_HEADER, Boolean.TRUE.toString().getBytes());
         }
-        return record;
+        return new MessageHolder(record);
     }
 
-    public static KafkaConsumerRecord<String, String> getConsumerRecordWithMessageSize(String topic, int partition, long messageSize) {
-        return getConsumerRecordWithMessageSize(topic, partition, 0L, messageSize);
+    public static KafkaConsumerRecord<String, String> getKafkaConsumerRecordWithMessageSize(String topic, int partition, long messageSize) {
+        return getMessageHolderWithMessageSize(topic, partition, 0L, messageSize).getConsumerRecord();
     }
 
-    public static KafkaConsumerRecord<String, String> getConsumerRecordWithMessageSize(String topic, int partition, long offset, long messageSize) {
-        KafkaConsumerRecord<String, String> record = getConsumerRecord(topic, partition, offset);
-        record.getDelegate().record().headers().add(SizeBasedWorkQueueManager.MPF_TOTAL_MESSAGE_SIZE_HEADER, String.valueOf(messageSize).getBytes(StandardCharsets.UTF_8));
-        return record;
+    public static MessageHolder getMessageHolderWithMessageSize(String topic, int partition, long messageSize) {
+        return getMessageHolderWithMessageSize(topic, partition, 0L, messageSize);
+    }
+
+    public static MessageHolder getMessageHolderWithMessageSize(String topic, int partition, long offset, long messageSize) {
+        MessageHolder holder = getMessageHolder(topic, partition, offset);
+        holder.getConsumerRecord().getDelegate().record().headers().add(SizeBasedWorkQueueManager.MPF_TOTAL_MESSAGE_SIZE_HEADER, String.valueOf(messageSize).getBytes(StandardCharsets.UTF_8));
+        return holder;
     }
 
     public static Try<JsonObject> getTransactionWorkflowObject() {

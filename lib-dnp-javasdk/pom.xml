@@ -114,7 +114,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-k8sredis-cluster-manager</artifactId>
-            <version>1.24.0</version>
+            <version>1.25.0</version>
         </dependency>
 
         <dependency>
@@ -232,7 +232,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-route-manager</artifactId>
-            <version>4.18.0</version>
+            <version>4.19.0</version>
         </dependency>
 
         <dependency>

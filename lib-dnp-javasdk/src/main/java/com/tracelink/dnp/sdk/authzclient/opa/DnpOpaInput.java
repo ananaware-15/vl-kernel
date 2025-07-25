@@ -147,19 +147,6 @@ public class DnpOpaInput {
     }
 
     private JsonObject computePermissionAndReturnDefaultData(JsonObject dataSection) {
-        //generate the standard operation permission if possible
-        if (Objects.nonNull(dataSection) && dataSection instanceof HandlerVerificationContext) {
-            var eventNameInfo = EventUtils.StandardEventNameInfo.parse(
-                    ((HandlerVerificationContext) dataSection).getEventHandlerName());
-            if (Objects.nonNull(eventNameInfo)) {
-                this.processingOperationPermission = generateObjectOperationPermissionName(
-                        eventNameInfo.getAppName(),
-                        eventNameInfo.getObjectTypeName(),
-                        eventNameInfo.getEventType().getOperationPermissionName());
-                return DATA_SECTION_FOR_DERIVED_STANDARD_OPERATION_PERMISSION;
-            }
-        }
-
         //attempt to compute the operation permission based on the received necessary headers
         String objHeader = StringUtils.defaultIfEmpty(internalHeader.getBusinessObject(),
                 internalHeader.getBaseObjectType());
@@ -171,11 +158,28 @@ public class DnpOpaInput {
                         objectOperationSplit[0],
                         objectOperationSplit[1],
                         internalHeader.getOperationType());
+                return dataSection instanceof HandlerVerificationContext ? null : dataSection;
             } else {
                 logger.error("BaseType/subType header " + objHeader + " doesn't follow pattern <appName>:<objectType>");
             }
         }
-        return dataSection instanceof HandlerVerificationContext ? null : dataSection;
+
+        //generate the standard operation permission if possible
+        if (StringUtils.isBlank(this.processingOperationPermission)
+                && Objects.nonNull(dataSection) && dataSection instanceof HandlerVerificationContext) {
+            var eventNameInfo = EventUtils.StandardEventNameInfo.parse(
+                    ((HandlerVerificationContext) dataSection).getEventHandlerName());
+            if (Objects.nonNull(eventNameInfo)) {
+                this.processingOperationPermission = generateObjectOperationPermissionName(
+                        eventNameInfo.getAppName(),
+                        eventNameInfo.getObjectTypeName(),
+                        eventNameInfo.getEventType().getOperationPermissionName());
+                return DATA_SECTION_FOR_DERIVED_STANDARD_OPERATION_PERMISSION;
+            }
+            return null;
+        }
+
+        return dataSection;
     }
 
     public ContextLogger getLogger() {

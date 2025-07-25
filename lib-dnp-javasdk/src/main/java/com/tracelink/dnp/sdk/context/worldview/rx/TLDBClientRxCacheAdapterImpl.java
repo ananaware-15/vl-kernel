@@ -24,6 +24,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -190,7 +191,8 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
                 processNetworkMemberships, isLinking, linkingOff, requesterMembership);
         return RequestAccessControl.builder(ownerId, isLinking, linkingOff, false)
                 .withAppMembershipNetworkNodeIds(requesterMembership)
-                .withProcessNetworkInfo(processNetworkId, readContext.getProcessNetworkMemberships());
+                .withProcessNetworkInfo(processNetworkId, readContext.getProcessNetworkMemberships())
+                .withProcessTeamMemberships(new HashSet<>(readContext.getPartnerNodeIdsForOwner()));
     }
 
     /**

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -62,6 +63,10 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
 
     @Override
     public Completable unregister(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
+        if (isDefaultHandler && !TLMessagePipelineManager.isPodShuttingDown()) {
+            return Completable.fromAction(() ->
+                    defaultLogger.info("Skipped unregistering of default error message handler: {}", getName()));
+        }
         return Completable
                 .fromRunnable(() -> messageHandlerRegistry.getErrorHandlers().removeErrorHandler(this));
     }

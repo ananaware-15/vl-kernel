@@ -126,7 +126,7 @@ public class BaseS3ClientTest {
         Mockito.when(dnpPolicyClientRxImplMock.verify("policy that returns false")).thenReturn(Single.just(false));
         Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
 
-        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
 

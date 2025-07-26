@@ -84,7 +84,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
 
         boolean isLinkingOn = true;
 
-        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn,

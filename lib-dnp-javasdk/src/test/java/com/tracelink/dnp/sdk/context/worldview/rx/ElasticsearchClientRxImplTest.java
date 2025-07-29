@@ -2575,6 +2575,36 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 3, 0);
     }
 
+    /**
+     * Tests the behavior when an update request is received for a document
+     * that does not exist in the index. The expected outcome is that the update
+     * operation fails with a BadRequestException and does not proceed to OSM.
+     */
+    @Test
+    public void testUpdateFailsWhenDocumentIsMissing() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        // Get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.UPDATE);
+
+        // Step: Attempt update with non-existent document ID
+        String nonExistingDoc = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
+        List<String> updatePayload = List.of(nonExistingDoc);
+
+        defaultElasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, updatePayload)
+                .test()
+                .assertError(throwable -> {
+                    assertTrue(throwable instanceof BadRequestException);
+                    assertEquals("Document missing: update operation cannot proceed", throwable.getMessage());
+                    return true;
+                });
+
+        // Verify that no metrics were recorded for a successful update
+        verifyMetrics(ElasticsearchMetricsEnum.UPDATE, previousCounterValues, previousTimerValues, 0, 1);
+    }
+
+
     @Test
     public void testCreateAnExistingDocumentShouldReturnConflict() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");

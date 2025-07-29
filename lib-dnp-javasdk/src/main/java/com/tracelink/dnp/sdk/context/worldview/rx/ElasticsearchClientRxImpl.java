@@ -1361,15 +1361,22 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             createAccessControlCheckResult,
                             updateAccessControlCheckResult);
 
-                }).flatMap(validationLists -> getContentValidationResult(
-                                    validationLists.idToContentMap,
-                                    getDocMapWithLookupKey(validationLists.updateAccessControlCheckResult.getOrDefault(
-                                                    Boolean.TRUE, Collections.emptyList())), contextLogger)
+                }).flatMap(validationLists -> {
+
+                    // Return error if update operation is requested but the document doesn't exist
+                    if (opType == DocWriteRequest.OpType.UPDATE && validationLists.idToContentMap.isEmpty()) {
+                        return Single.error(new BadRequestException("Document missing: update operation cannot proceed"));
+                    }
+
+                    return getContentValidationResult(
+                            validationLists.idToContentMap,
+                            getDocMapWithLookupKey(validationLists.updateAccessControlCheckResult.getOrDefault(
+                                    Boolean.TRUE, Collections.emptyList())), contextLogger)
                             .map(result -> {
                                 validationLists.contentValidationResult = result;
                                 return validationLists;
-                            }
-                )).map(validationLists  -> {
+                            });
+                }).map(validationLists  -> {
                     var opensearchPayloads = new ArrayList<OpensearchPayload>();
                     BulkRequest request = new BulkRequest();
                     var contentValidationFailures = validationLists.contentValidationResult.getOrDefault(Boolean.FALSE,

@@ -1365,7 +1365,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
                     // Return error if update operation is requested but the document doesn't exist
                     if (opType == DocWriteRequest.OpType.UPDATE && validationLists.idToContentMap.isEmpty()) {
-                        return Single.error(new BadRequestException("Document missing: update operation cannot proceed"));
+                        return Single.error(new BadRequestException("Document missing: update operation cannot "
+                                + "proceed"));
                     }
 
                     return getContentValidationResult(

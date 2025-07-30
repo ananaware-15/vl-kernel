@@ -214,6 +214,7 @@ public class JsTestBase extends ContextTestHelper {
                 .withProcessNetworkId("xyz")
                 .withPartnerNetworkNodeId(uuid())
                 .withBusinessObjectTypeId(uuid())
+                .withSubscriptionTopicName("gql-sub-topic")
                 .withStack(Map.of(
                         "0", "local|pre-foo|module-pre-foo|pre-foo-bar:v0",
                         "1", "local|pre-foo|module-pre-foo|pre-foo-bar:v1",

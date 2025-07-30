@@ -386,7 +386,7 @@ public class LuceneToOpenSearchQueryConverter {
                                                   String multiFieldSearchFieldName,
                                                   Set<String> fieldsWithMultipleIndexes)
             throws BadRequestException {
-        Pattern pattern = Pattern.compile("([^\\s:()]+):([^\\s:()]+)?");
+        Pattern pattern = Pattern.compile("([^\\s:()]+):((?::|[^\\s:()])+)");
         Matcher matcher = pattern.matcher(inputQueryStringQuery);
 
         StringBuilder sb = new StringBuilder();
@@ -413,10 +413,10 @@ public class LuceneToOpenSearchQueryConverter {
                 fieldPath = normalizeComplexRFTFieldPath(fieldPath);
                 String convertedFieldPath = fieldPath.replaceFirst("^/", "").replace("/", ".");
                 convertedFieldPath = convertedFieldPath.replace(":", "\\\\\\:") + fieldSuffix;
+                fieldValue =  fieldValue == null ? "" : fieldValue.replace(":", "\\\\:");
                 LOGGER.debug("LuceneToOpenSearchConverter. prepareFinalQueryStringQuery convertedFieldPath:"
                         + convertedFieldPath);
-                matcher.appendReplacement(sb, convertedFieldPath + ":"
-                        + (fieldValue == null ? "" : fieldValue));
+                matcher.appendReplacement(sb, convertedFieldPath + ":" + fieldValue);
             }
         }
         matcher.appendTail(sb);

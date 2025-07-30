@@ -140,7 +140,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         Query query = LuceneToOpenSearchQueryConverterTest.toQuery(jsonObject).blockingGet();
 
         Term expectedterm = (Term) query.getPredicates().get(0).getClauses().get(0);
-        String expectedFinalQueryStringQuery = "tlqe-jswvtestapp\\:tlqeOSSubtype.tlqeESRollNumber:2 OR (tlqe-jswvtestapp\\:tlqeOSSubtype.tlqeESAddress.tlqeESZipCode:55555 AND tlqe-jswvtestapp\\:tlqeOSSubtype.tlqeESRegTime:1723283292000) OR tlqe-jswvtestapp\\:tlqeOSSubtype.documentDetails.documentTracelinkComplexRFTDataProperties.fileSize:121";
+        String expectedFinalQueryStringQuery = "tlqe-jswvtestapp\\:tlqeOSSubtype.tlqeESStudentName.tlqeESLname:Smith\\:hi AND tlqe-jswvtestapp\\:tlqeOSSubtype.tlqeESRollNumber:2 OR (tlqe-jswvtestapp\\:tlqeOSSubtype.tlqeESAddress.tlqeESZipCode:55555 AND tlqe-jswvtestapp\\:tlqeOSSubtype.tlqeESRegTime:1723283292000) OR tlqe-jswvtestapp\\:tlqeOSSubtype.documentDetails.documentTracelinkComplexRFTDataProperties.fileSize:121";
 
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,

@@ -80,6 +80,8 @@ import io.micrometer.core.instrument.DistributionSummary;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.exceptions.CompositeException;
+import io.reactivex.observers.TestObserver;
+import io.reactivex.plugins.RxJavaPlugins;
 import io.vertx.core.json.Json;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordsImpl;
@@ -90,6 +92,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
+import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.header.internals.RecordHeader;
 import org.junit.AfterClass;
@@ -118,6 +121,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.DEFAULT_MAX_WAIT_CYCLES;
@@ -672,6 +676,28 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         MessageAdapterV2Impl.createAdapter(any(), any(), eq(ccId), eq(cbId), eq(MAX_MESSAGE_PROCESSING_TIME_IN_MINS));
         assertEquals(ccIdFromMock, adapterV2.getMessageLogger().getBusinessContext().get(CONSUMER_CLIENT_ID_KEY));
         assertEquals(cbIdFromMock, adapterV2.getMessageLogger().getBusinessContext().get(CONSUMER_BATCH_ID_KEY));
+    }
+
+    @Test
+    public void processConsumerNullCheckOnFinishedProcessing() {
+        AtomicBoolean npeCaught = new AtomicBoolean(false);
+        RxJavaPlugins.setErrorHandler(err -> {
+            npeCaught.set(true);
+            err.printStackTrace();
+        });
+
+        when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
+                .thenReturn(Completable.error(new KafkaException()));
+        String ccId = "ccId";
+        String cbId = "cbId";
+        String ccIdFromMock = "consumerClientId";
+        String cbIdFromMock = "consumerBatchId";
+        TestObserver<Void> disposable = spiedController.processConsumerRecord(getMockMessageHolderV2(),ccId, cbId)//.subscribe();
+                .test()
+                .awaitCount(1);
+        disposable.dispose();
+
+        assertFalse(npeCaught.get());
     }
 
     @Test

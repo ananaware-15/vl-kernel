@@ -464,6 +464,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .withEventName(String.format("%s:%s", messageService, messageType))
                 .withCorrelationId(StringUtils.EMPTY)
                 .withFromMethod(StringUtils.EMPTY)
+                .withStack(header.getStack())
                 .withContext(new HeaderContextV2()
                         .withAuthzToken(context.getAuthzToken())
                         .withEventId(uuid())

@@ -8,6 +8,8 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement.OffsetManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
+import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.kafka.client.common.TopicPartition;
 
 import java.util.Set;
@@ -50,10 +52,15 @@ public class RebalanceNotifier {
      * @param assignedPartitions Set of assigned partitions
      */
     public void onPartitionsAssigned(Set<TopicPartition> assignedPartitions) {
-        offsetManager.partitionsAssigned(assignedPartitions);
-        partitionQueueManager.partitionsAssigned(assignedPartitions);
-        workQueueManager.assignPartitions(assignedPartitions);
-        processingManager.startProcessing(workQueueManager.getProcessorClassifications());
+        Single.just(assignedPartitions)
+                .doOnSuccess(partitions -> {
+                    offsetManager.partitionsAssigned(assignedPartitions);
+                    partitionQueueManager.partitionsAssigned(assignedPartitions);
+                    workQueueManager.assignPartitions(assignedPartitions);
+                    processingManager.startProcessing(workQueueManager.getProcessorClassifications());
+                })
+                .subscribeOn(Schedulers.io())
+                .subscribe();
     }
 
     /**
@@ -62,10 +69,15 @@ public class RebalanceNotifier {
      * @param revokedPartitions Set of revoked partitions
      */
     public void onPartitionsRevoked(Set<TopicPartition> revokedPartitions) {
-        offsetManager.partitionsRevoked(revokedPartitions);
-        parallelKafkaConsumer.partitionsRevoked(revokedPartitions);
-        partitionQueueManager.partitionsRevoked(revokedPartitions);
-        workQueueManager.partitionsRevoked(revokedPartitions);
-        processingManager.partitionsRevoked(revokedPartitions);
+        Single.just(revokedPartitions)
+                .doOnSuccess(partitions -> {
+                    offsetManager.partitionsRevoked(revokedPartitions);
+                    parallelKafkaConsumer.partitionsRevoked(revokedPartitions);
+                    partitionQueueManager.partitionsRevoked(revokedPartitions);
+                    workQueueManager.partitionsRevoked(revokedPartitions);
+                    processingManager.partitionsRevoked(revokedPartitions);
+                })
+                .subscribeOn(Schedulers.io())
+                .subscribe();
     }
 }

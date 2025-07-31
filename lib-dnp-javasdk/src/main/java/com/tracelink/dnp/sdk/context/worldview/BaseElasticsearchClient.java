@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -675,8 +676,11 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         }
 
         if (AccessControlHelper.isOwner(ownerId, processNetworkMembershipNetworkNodeIds)) {
+            Set<String> processTeamMemberships =
+                    WvUtils.getProcessTeamMembershipsForPN(processNetworkId, wvAccessControls.getTokenClient());
             queryStringSB.append(injectProcessNetworkAccessControl(schemaId))
-                    .append(injectOwnerAccessControl());
+                    .append(injectOwnerAccessControl())
+                    .append(injectProcessTeamAccessControl(schemaId, processTeamMemberships));
         } else {
             queryStringSB.append(injectProcessNetworkAccessControl(schemaId))
                     .append(injectOwnerAccessControl())
@@ -723,6 +727,33 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                               Set<String> partnerNetworkNodeId) {
         StringBuilder partnerNodeIdsConcatenated = new StringBuilder(":(\"");
         Iterator<String> itr = partnerNetworkNodeId.iterator();
+        if (itr.hasNext()) {
+            partnerNodeIdsConcatenated.append(itr.next());
+        }
+        while (itr.hasNext()) {
+            partnerNodeIdsConcatenated.append("\" \"").append(itr.next());
+        }
+        partnerNodeIdsConcatenated.append("\")");
+
+        StringBuilder combinedQuery = new StringBuilder(" AND ");
+        combinedQuery.append(" ( "
+                + schemaId.replace(":", "\\:") + "."
+                + PARTNER_NETWORK_NODE_ID + partnerNodeIdsConcatenated
+                + " OR "
+                + schemaId.replace(":", "\\:") + "."
+                + PARTNER_NETWORK_NODE_IDS + partnerNodeIdsConcatenated
+                + " ) ");
+
+        return combinedQuery.toString();
+    }
+
+    private String injectProcessTeamAccessControl(String schemaId,
+                                                  Set<String> processTeamMembershipIds) {
+        if (processTeamMembershipIds == null || processTeamMembershipIds.isEmpty()) {
+            return "";
+        }
+        StringBuilder partnerNodeIdsConcatenated = new StringBuilder(":(\"");
+        Iterator<String> itr = processTeamMembershipIds.iterator();
         if (itr.hasNext()) {
             partnerNodeIdsConcatenated.append(itr.next());
         }

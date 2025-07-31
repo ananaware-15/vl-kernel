@@ -10,6 +10,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.SqsPartitionQueueManager;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.micrometer.core.instrument.DistributionSummary;
@@ -36,6 +37,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getKafkaConsumerRecord;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_SQS_WORKER_QUEUE_SIZE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORKER_QUEUE_SIZE;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
@@ -60,9 +63,11 @@ public class SimpleWorkQueueManagerTest {
     public static final String TOPIC_NAME = "work-queue.topic";
     private SimpleWorkQueueManager workQueueManager;
     private PartitionQueueManager partitionQueueManager;
+    private ParallelConsumer parallelConsumerConfig;
     private Vertx vertx;
     private DefaultMetricRegistry metricRegistry;
     private DistributionSummary summary;
+    private DistributionSummary sqsSummary;
 
     @BeforeClass
     public static void before() {
@@ -85,7 +90,8 @@ public class SimpleWorkQueueManagerTest {
         metricRegistry = mock(DefaultMetricRegistry.class);
         partitionQueueManager = mock(PartitionQueueManager.class);
         summary = mock(DistributionSummary.class);
-        ParallelConsumer parallelConsumerConfig = new ParallelConsumer()
+        sqsSummary = mock(DistributionSummary.class);
+        parallelConsumerConfig = new ParallelConsumer()
                 .withWaitCycleInterval(5000)
                 .withWorkQueuePollingDelayMs(500)
                 .withRedisPartitionLockPollingIntervalMs(5000)
@@ -93,6 +99,8 @@ public class SimpleWorkQueueManagerTest {
                 .withMaxMessageProcessingTimeInMins(2);
         when(metricRegistry.summary(eq(SimpleWorkQueueManager.class), eq(PC_WORKER_QUEUE_SIZE), anyList()))
                 .thenReturn(summary);
+        when(metricRegistry.summary(eq(SimpleWorkQueueManager.class), eq(PC_SQS_WORKER_QUEUE_SIZE), anyList()))
+                .thenReturn(sqsSummary);
 
         MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
         when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(false);
@@ -113,7 +121,7 @@ public class SimpleWorkQueueManagerTest {
     @Test
     public void testTakeRecordReturnsEmptyOptionalWhenPartitionQueueManagerReturnsEmpty() {
         TopicPartition topicPartition = new TopicPartition(TOPIC_NAME, 0);
-        KafkaConsumerRecord<String, String> expectedRecord = getConsumerRecord(TOPIC_NAME, 0);
+        KafkaConsumerRecord<String, String> expectedRecord = getKafkaConsumerRecord(TOPIC_NAME, 0);
         workQueueManager.assignPartitions(Set.of(topicPartition));
         workQueueManager.queuePartitionForProcessing(expectedRecord, topicPartition);
 
@@ -129,7 +137,7 @@ public class SimpleWorkQueueManagerTest {
     @Test
     public void testTakeRecordReturnNonEmptyOptional() {
         TopicPartition topicPartition = new TopicPartition(TOPIC_NAME, 0);
-        KafkaConsumerRecord<String, String> expectedRecord = getConsumerRecord(TOPIC_NAME, 0);
+        KafkaConsumerRecord<String, String> expectedRecord = getKafkaConsumerRecord(TOPIC_NAME, 0);
         workQueueManager.assignPartitions(Set.of(topicPartition));
 
         when(partitionQueueManager.takeRecord(topicPartition)).thenReturn(Optional.of(expectedRecord));
@@ -158,10 +166,10 @@ public class SimpleWorkQueueManagerTest {
         workQueueManager.partitionToWaitCycleTimerId.put(partition4, 4L);
 
         workQueueManager.assignPartitions(Set.of(partition1, partition2, partition3));
-        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 0), partition1);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 1), partition2);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 2), partition3);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 3), partition4);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 0), partition1);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 1), partition2);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 2), partition3);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 3), partition4);
 
         Set<TopicPartition> revokedPartitions = Set.of(partition1, partition3, partition4);
         workQueueManager.partitionsRevoked(revokedPartitions);
@@ -198,10 +206,10 @@ public class SimpleWorkQueueManagerTest {
         TopicPartition t1p0 = new TopicPartition(TOPIC_NAME, 0);
         TopicPartition t1p1 = new TopicPartition(TOPIC_NAME, 1);
 
-        when(partitionQueueManager.takeRecord(t1p0)).thenReturn(Optional.of(getConsumerRecord(TOPIC_NAME, 0)));
-        when(partitionQueueManager.takeRecord(t1p1)).thenReturn(Optional.of(getConsumerRecord(TOPIC_NAME, 1)));
-        when(partitionQueueManager.peekRecord(t1p0)).thenReturn(Optional.of(getConsumerRecord(TOPIC_NAME, 0)));
-        when(partitionQueueManager.peekRecord(t1p1)).thenReturn(Optional.of(getConsumerRecord(TOPIC_NAME, 1)));
+        when(partitionQueueManager.takeRecord(t1p0)).thenReturn(Optional.of(getKafkaConsumerRecord(TOPIC_NAME, 0)));
+        when(partitionQueueManager.takeRecord(t1p1)).thenReturn(Optional.of(getKafkaConsumerRecord(TOPIC_NAME, 1)));
+        when(partitionQueueManager.peekRecord(t1p0)).thenReturn(Optional.of(getKafkaConsumerRecord(TOPIC_NAME, 0)));
+        when(partitionQueueManager.peekRecord(t1p1)).thenReturn(Optional.of(getKafkaConsumerRecord(TOPIC_NAME, 1)));
 
         workQueueManager.assignPartitions(Set.of(t1p0, t1p1));
 
@@ -226,10 +234,10 @@ public class SimpleWorkQueueManagerTest {
         TopicPartition partition4 = new TopicPartition(TOPIC_NAME, 3);
 
         workQueueManager.assignPartitions(Set.of(partition1, partition2, partition3));
-        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 0), partition1);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 1), partition2);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 2), partition3);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 3), partition4);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 0), partition1);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 1), partition2);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 2), partition3);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 3), partition4);
 
         ArgumentCaptor<Handler<Long>> timerHandlerCaptor = ArgumentCaptor.forClass(Handler.class);
         verify(vertx).setPeriodic(eq(5000L), timerHandlerCaptor.capture());
@@ -237,5 +245,31 @@ public class SimpleWorkQueueManagerTest {
         timerHandlerCaptor.getValue().handle(1234L);
         verify(metricRegistry, times(1)).summary(eq(SimpleWorkQueueManager.class), eq(PC_WORKER_QUEUE_SIZE), anyList());
         verify(summary).record(4.0);
+    }
+
+    @Test
+    public void testSqsMetricSummaryRecording() {
+        partitionQueueManager = mock(SqsPartitionQueueManager.class);
+        vertx = mock(Vertx.class);
+        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, parallelConsumerConfig,
+                metricRegistry, vertx, UnitTestUtils.createUnitTestLogger(SimpleWorkQueueManagerTest.class));
+        TopicPartition partition1 = new TopicPartition(TOPIC_NAME, 0);
+        TopicPartition partition2 = new TopicPartition(TOPIC_NAME, 1);
+        TopicPartition partition3 = new TopicPartition(TOPIC_NAME, 2);
+        TopicPartition partition4 = new TopicPartition(TOPIC_NAME, 3);
+
+        workQueueManager.assignPartitions(Set.of(partition1, partition2, partition3));
+        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 0), partition1);
+        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 1), partition2);
+        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 2), partition3);
+        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 3), partition4);
+
+        ArgumentCaptor<Handler<Long>> timerHandlerCaptor = ArgumentCaptor.forClass(Handler.class);
+        verify(vertx).setPeriodic(eq(5000L), timerHandlerCaptor.capture());
+        verify(metricRegistry, never()).summary(eq(SimpleWorkQueueManager.class), eq(PC_SQS_WORKER_QUEUE_SIZE), anyList());
+        timerHandlerCaptor.getValue().handle(1234L);
+        verify(metricRegistry, times(1)).summary(eq(SimpleWorkQueueManager.class), eq(PC_SQS_WORKER_QUEUE_SIZE), anyList());
+        verify(sqsSummary).record(4.0);
+        verify(metricRegistry, never()).summary(eq(SimpleWorkQueueManager.class), eq(PC_WORKER_QUEUE_SIZE), anyList());
     }
 }

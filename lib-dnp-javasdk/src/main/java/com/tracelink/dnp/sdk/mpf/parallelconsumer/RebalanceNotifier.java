@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement.OffsetManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
 import io.vertx.kafka.client.common.TopicPartition;
 

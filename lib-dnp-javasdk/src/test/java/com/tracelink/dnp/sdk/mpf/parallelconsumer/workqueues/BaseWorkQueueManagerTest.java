@@ -11,6 +11,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.SqsPartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -74,8 +75,11 @@ public class BaseWorkQueueManagerTest {
     private ParallelConsumer parallelConsumerConfig;
     private String consumerGroupName;
     private SimpleWorkQueueManager workQueueManager;
+    private SimpleWorkQueueManager sqsWorkQueueManager;
     private PartitionQueueManager partitionQueueManager;
+    private SqsPartitionQueueManager sqsPartitionQueueManager;
     private BaseWorkQueueManager spiedWorkQueueManager;
+    private BaseWorkQueueManager spiedSqsWorkQueueManager;
     private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(BaseWorkQueueManagerTest.class);
     private Vertx vertx;
     private DefaultMetricRegistry metricRegistry;
@@ -109,6 +113,11 @@ public class BaseWorkQueueManagerTest {
         when(partitionQueueManager.seekToLatestOffsets(anySet())).thenReturn(Completable.complete());
         when(partitionQueueManager.getConsumerGroupName()).thenReturn(consumerGroupName);
 
+        sqsPartitionQueueManager = mock(SqsPartitionQueueManager.class);
+        when(sqsPartitionQueueManager.getConsumerGroupName()).thenReturn("app:pipeline");
+        when(sqsPartitionQueueManager.seekToLatestOffsets(anySet())).thenReturn(Completable.complete());
+        when(sqsPartitionQueueManager.getConsumerGroupName()).thenReturn(consumerGroupName);
+
         mpfConfigRetriever = mock(MPFConfigRetriever.class);
         when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(true);
         MPFConfigRetriever.setInstance(mpfConfigRetriever);
@@ -128,6 +137,9 @@ public class BaseWorkQueueManagerTest {
                 .withMaxMessageProcessingTimeInMins(2);
         workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, parallelConsumerConfig, metricRegistry, vertx, logger);
         spiedWorkQueueManager = spy(workQueueManager);
+
+        sqsWorkQueueManager = new SimpleWorkQueueManager(sqsPartitionQueueManager, 10, parallelConsumerConfig, metricRegistry, vertx, logger);
+        spiedSqsWorkQueueManager = spy(sqsWorkQueueManager);
     }
 
     @Test
@@ -169,6 +181,26 @@ public class BaseWorkQueueManagerTest {
 
         verifyPrivate(spiedWorkQueueManager, never()).invoke("pollLockedPartitions");
         verifyPrivate(spiedWorkQueueManager).invoke("pollPartitionsNotProcessing");
+    }
+
+    @Test
+    public void testAssignPartitionsSqsWorkQueueUpdatesPartitionsNotProcessing() throws Exception {
+        Set<TopicPartition> topicPartitions = Set.of(
+                new TopicPartition("topic1", 0),
+                new TopicPartition("topic2", 1)
+        );
+
+        spiedSqsWorkQueueManager.assignPartitions(topicPartitions);
+
+        Map<TopicPartition, Long> lockedPartitions = Whitebox.getInternalState(sqsWorkQueueManager, "lockedPartitionToAssignmentTimeMap");
+        assertTrue(lockedPartitions.isEmpty());
+
+        Set<TopicPartition> partitionsNotProcessing = Whitebox.getInternalState(sqsWorkQueueManager, "partitionsNotProcessing");
+        assertEquals(topicPartitions.size(), partitionsNotProcessing.size());
+        assertTrue(partitionsNotProcessing.containsAll(topicPartitions));
+
+        verifyPrivate(spiedSqsWorkQueueManager, never()).invoke("pollLockedPartitions");
+        verifyPrivate(spiedSqsWorkQueueManager).invoke("pollPartitionsNotProcessing");
     }
 
     @Test

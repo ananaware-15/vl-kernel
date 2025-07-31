@@ -67,6 +67,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
     private final TranslateClient translateClient;
     private final ModuleContext moduleContext;
     private final DnpContextRx dnpContextRx;
+    private PolyglotContext polyglotContext;
 
     /**
      * Construct DnpContextJs.
@@ -100,6 +101,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
      * @param logger    - Logger
      */
     public DnpContextJs(DnpContextJs contextJs, ContextLogger logger) {
+        this.polyglotContext = contextJs.polyglotContext;
         this.jsInteropDelegate = contextJs.jsInteropDelegate;
         this.configuration = contextJs.configuration;
         this.headers = new HeadersImpl(contextJs.headers, logger);
@@ -129,6 +131,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
 
             SOURCES_FOR_INITIALIZE.forEach(context::eval);
 
+            this.polyglotContext = context;
             this.jsInteropDelegate.initialize(context.getInterop());
             this.timerClient.init(this, contextRef);
             this.instanceCacheClient.init(contextRef);
@@ -142,6 +145,10 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
     @Override
     public ConfigurationClient config() {
         return dnpContextRx.configuration();
+    }
+
+    public PolyglotContext getPolyglotContext() {
+        return polyglotContext;
     }
 
     public PolyglotInterop getPolyglotInterop() {

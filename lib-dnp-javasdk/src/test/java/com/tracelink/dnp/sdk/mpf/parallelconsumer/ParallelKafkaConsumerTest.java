@@ -63,7 +63,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getKafkaConsumerRecord;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertNull;
@@ -884,7 +884,7 @@ public class ParallelKafkaConsumerTest {
         when(consumerRecords.size()).thenReturn(numberOfRecords);
         for (int i = 0; i < numberOfRecords; i++) {
             int partition = i % numberOfPartitions;
-            KafkaConsumerRecord<String, String> record = getConsumerRecord(TOPIC, partition);
+            KafkaConsumerRecord<String, String> record = getKafkaConsumerRecord(TOPIC, partition);
             when(consumerRecords.recordAt(eq(i))).thenReturn(record);
         }
         return consumerRecords;

@@ -3,8 +3,10 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectWriter;
+import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.util.TLCollection;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -19,7 +21,9 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.OWNER_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_IDS;
@@ -179,7 +183,14 @@ public class WvAccessControls {
             if (dnpHeaderData.getProcessNetworkId() != null) {
                 requestAccessControlBuilder.withProcessNetworkInfo(dnpHeaderData.getProcessNetworkId(),
                         tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
+                Set<String> processTeamMemberships = WvUtils
+                        .getProcessTeamMembershipsForPN(dnpHeaderData.getProcessNetworkId(),
+                        tokenClient);
+                if (!processTeamMemberships.isEmpty()) {
+                    requestAccessControlBuilder.withProcessTeamMemberships(processTeamMemberships);
+                }
             }
+
         }
 
         var requestAccessControl = requestAccessControlBuilder.build();

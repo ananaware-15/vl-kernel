@@ -87,6 +87,14 @@ public interface MessageAdapter {
     Single<Boolean> shouldMessageBeSkipped();
 
     /**
+     * Determines if the message should be skipped.
+     *
+     * @param skipMessageStateCheck Indicate if the message state duplicate check should be skipped
+     * @return value stored for determining if the message should be skipped.
+     */
+    Single<Boolean> shouldMessageBeSkipped(boolean skipMessageStateCheck);
+
+    /**
      * Sets the value stored for determining if the message should be skipped.
      *
      * @param skipMessage value to be stored for determining if the message should be skipped.
@@ -108,6 +116,13 @@ public interface MessageAdapter {
      * @return true if config cannot be determined
      */
     boolean isInconclusiveTransactionConfig();
+
+    /**
+     * Get the messageProcessingId of the input message.
+     *
+     * @return Message Processing ID
+     */
+    String getMessageProcessingId();
 
     /**
      * Getter for the input message type.

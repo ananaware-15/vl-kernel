@@ -899,6 +899,7 @@
                         <param>schemas/types/workflow-manager:transactionWorkflowPauseMessagePayload:v1</param>
                         <param>schemas/types/health-monitor:moduleHealthData:v1</param>
                         <param>schemas/types/mpf-dlq-manager:indexDlqMessageTypeDef:v1</param>
+                        <param>schemas/types/mpf-dlq-manager:messageProcessingIdOwnerIdTypeDef:v1</param>
                     </schemas>
                 </configuration>
                 <executions>

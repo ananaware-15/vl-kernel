@@ -585,7 +585,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     /**
-     * Check if the incomingMessage is a duplicate by reading REDIS state of incomingMessage
+     * Check if a message is a poison message by reading its REDIS state
      *
      * @param messageProcessingIdToCheck String indicating the message processing ID whose state needs to be checked
      * @return Boolean indicating whether this message is a poison message or not

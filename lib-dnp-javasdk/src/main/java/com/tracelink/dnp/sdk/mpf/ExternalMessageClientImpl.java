@@ -22,6 +22,7 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.mpfdlqmanager.messageprocessingidowneridtypedefv1.MpfDlqManagerMessageProcessingIdOwnerIdTypeDefV1;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -545,20 +546,22 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     /**
      * Takes in a list of message processing IDs to mark the state of those messages as POISON
      *
-     * @param messageProcessingIds - List of message processing IDs
-     * @param skipMessageTypeCheck - bool
+     * @param messageProcessingIdOwnerIdPairs - List of message processing IDs and owner ID pairs
+     * @param skipMessageTypeCheck - Indicates whether we should skip checking if a message is a request or response
      * @return Completable
      */
-    public Single<List<String>> markMessagesAsPoison(List<String> messageProcessingIds, boolean skipMessageTypeCheck) {
+    public Single<List<String>> markMessagesAsPoison(List<MpfDlqManagerMessageProcessingIdOwnerIdTypeDefV1> messageProcessingIdOwnerIdPairs,
+                                                     boolean skipMessageTypeCheck) {
         MessageClientRxImpl client = (MessageClientRxImpl) context.transport().messages();
 
-        return Observable.fromIterable(messageProcessingIds)
-                .flatMapSingle(messageProcessingId -> {
+        return Observable.fromIterable(messageProcessingIdOwnerIdPairs)
+                .flatMapSingle(messageProcessingIdOwnerIdPair -> {
+                    String messageProcessingId  = messageProcessingIdOwnerIdPair.getData().getMessageProcessingId();
                     if (skipMessageTypeCheck) {
                         return Single.just(messageProcessingId);
                     }
 
-                    String ownerId = "";
+                    String ownerId = messageProcessingIdOwnerIdPair.getData().getOnwerId();
                     String messageFileKey = generateMessageFileKey(messageProcessingId, ownerId);
 
                     return client.getDecodedMessageFile(messageFileKey)

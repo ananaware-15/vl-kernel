@@ -525,7 +525,15 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             return Single.just(skipMessage);
         }
 
-        return skipMessageStateCheck ? Single.just(skipMessage) : shouldSkipMessageOnDuplicate();
+        String messageProcessingIdToCheck = determineMessageProcessingIdToUpdate();
+        return checkForPoisonMessage(messageProcessingIdToCheck).flatMap(isPoison -> {
+            if (isPoison) {
+                return Single.error(new MPFPoisonMessageException(String.format(
+                        "POISON message state detected for message with id: %s",
+                        messageProcessingIdToCheck)));
+            }
+            return skipMessageStateCheck ? Single.just(skipMessage) : shouldSkipMessageOnDuplicate();
+        });
     }
 
     /**
@@ -566,11 +574,36 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                     setSkipMessage(true);
                                 }
                             } else if (msgState.contains(MPFMessageState.POISON.toString())) {
-                                messageLogger.info("Message with id {} has POISON message state, throwing a non-retryable exception.", messageProcessingIdToCheck);
-                                throw new MPFPoisonMessageException(String.format("POISON message state detected for message with id: %s", messageProcessingIdToCheck));
+                                messageLogger.info("Message with id {} has POISON message state, "
+                                        + "throwing a non-retryable exception.", messageProcessingIdToCheck);
+                                throw new MPFPoisonMessageException(String.format(
+                                        "POISON message state detected for message with id: %s",
+                                        messageProcessingIdToCheck));
                             }
                             return skipMessage;
                         }));
+    }
+
+    /**
+     * Check if the incomingMessage is a duplicate by reading REDIS state of incomingMessage
+     *
+     * @param messageProcessingIdToCheck String indicating the message processing ID whose state needs to be checked
+     * @return Boolean indicating whether this message is a poison message or not
+     */
+    public Single<Boolean> checkForPoisonMessage(String messageProcessingIdToCheck) {
+        return Single.defer(() -> getMessageStateFromRedis(messageProcessingIdToCheck))
+                .map(messageState -> {
+                    if (messageState.isEmpty()) {
+                        return false;
+                    }
+                    String msgState = messageState.get();
+                    if (msgState.contains(MPFMessageState.POISON.toString())) {
+                        messageLogger.info("Message with id {} has POISON message state, "
+                                + "throwing a non-retryable exception.", messageProcessingIdToCheck);
+                        return true;
+                    }
+                    return false;
+                });
     }
 
     /**

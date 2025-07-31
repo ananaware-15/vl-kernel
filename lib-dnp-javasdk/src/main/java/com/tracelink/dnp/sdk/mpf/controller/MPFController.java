@@ -322,8 +322,9 @@ public class MPFController {
                 return Completable.error(err);
             } else if (err instanceof MPFPoisonMessageException) {
                 Timer.Sample sample = Timer.start();
-                return updateAndReturnMessageForError(messageAdapter, err, Timer.start())
-                        .flatMapCompletable(messages -> uploadAndPublishMessages(messageAdapter, messages, consumerRecord, true, sample))
+                return updateAndReturnMessageForError(messageAdapter, consumerRecord, err, Timer.start())
+                        .flatMapCompletable(messages -> uploadAndPublishMessages(
+                                messageAdapter, messages, consumerRecord, true, sample))
                         .andThen(Completable.defer(messageAdapter::setMessageStateInRedis));
             }
             messageAdapter.setErrorMessageState();

@@ -690,9 +690,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .thenReturn(Completable.error(new KafkaException()));
         String ccId = "ccId";
         String cbId = "cbId";
-        String ccIdFromMock = "consumerClientId";
-        String cbIdFromMock = "consumerBatchId";
-        TestObserver<Void> disposable = spiedController.processConsumerRecord(getMockMessageHolderV2(),ccId, cbId)//.subscribe();
+        TestObserver<Void> disposable = spiedController.processConsumerRecord(getMockMessageHolderV2(),ccId, cbId)
                 .test()
                 .awaitCount(1);
         disposable.dispose();

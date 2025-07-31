@@ -14,6 +14,7 @@ import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.testutils.redis.RedisServerForTest;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
+import io.vertx.core.impl.VertxThread;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -24,6 +25,8 @@ import org.mockito.Mockito;
 import redis.clients.jedis.Jedis;
 
 import java.util.Objects;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -33,9 +36,12 @@ import static com.tracelink.dnp.sdk.featureflags.LaunchDarklyClientProvider.LD_K
 import static com.tracelink.dnp.sdk.featureflags.RemoteFeatureFlagClient.USE_AWS_APP_CONFIG_DEFAULT;
 import static com.tracelink.dnp.sdk.featureflags.RemoteFeatureFlagClient.USE_AWS_APP_CONFIG_REDIS_KEY;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.junit.MatcherAssert.assertThat;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -199,6 +205,34 @@ public class RemoteFeatureFlagClientTest {
 
         assertThat(getAwsProvider.get(), is(true));
         assertThat(getProviderCount.get(), is(1));
+    }
+
+    @SuppressWarnings("InstantiatingAThreadWithDefaultRunMethod")
+    @Test
+    public void testCheckRxFailure_WouldBlock() {
+        initialize("true");
+        DnpContextRx context = createContextRx();
+
+        CountDownLatch latch = new CountDownLatch(1);
+        new VertxThread(() -> {
+            try {
+                featureFlagClient.checkRx(FLAG, DEFAULT_VAL, context)
+                        .test()
+                        .awaitCount(1);
+                fail("checkRx should have thrown an exception");
+            } catch (Exception ex) {
+                ex.printStackTrace();
+                assertThat(ex, is(instanceOf(RuntimeException.class)));
+                assertThat(ex.getMessage(), is("Failed to create FeatureFlagClient"));
+                assertThat(ex.getCause(), is(notNullValue()));
+                assertThat(ex.getCause().getMessage(), containsString("Operation would block "));
+            }
+
+            latch.countDown();
+        }, "vert.x-eventloop-thread-5", false, 5, TimeUnit.SECONDS).start();
+
+        boolean wait = Try.of(() -> latch.await(5, TimeUnit.SECONDS)).get();
+        assertThat(wait, is(true));
     }
 
     @Test

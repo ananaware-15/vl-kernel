@@ -8,6 +8,7 @@ import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.api.TLObject;
@@ -30,8 +31,11 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
+import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -42,12 +46,15 @@ import com.tracelink.wv.utils.factgen.FactGenerator;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -68,6 +75,10 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     private MPFContextReqsCarrier mpfContextReqsCarrier;
     private DnpContextRx context;
     private final Timer presignedS3MessageTimer;
+
+    private static final String MPF_SYSTEM = "mpf-system";
+    private static final String PARTITION_BY_DATASPACE = "dataspace=";
+    private static final String PARTITION_BY_OWNER_ID = "ownerid=";
 
     ExternalMessageClientImpl() {
         Map<String, Object> moduleConfigMap = Map.of(
@@ -531,6 +542,50 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 .flatMapCompletable(messageClient -> messageClient.timerPublishRequestOrResponse(timerRequestHolder));
     }
 
+    /**
+     * Takes in a list of message processing IDs to mark the state of those messages as POISON
+     *
+     * @param messageProcessingIds - List of message processing IDs
+     * @param skipMessageTypeCheck - bool
+     * @return Completable
+     */
+    public Single<List<String>> markMessagesAsPoison(List<String> messageProcessingIds, boolean skipMessageTypeCheck) {
+        MessageClientRxImpl client = (MessageClientRxImpl) context.transport().messages();
+
+        return Observable.fromIterable(messageProcessingIds)
+                .flatMapSingle(messageProcessingId -> {
+                    if (skipMessageTypeCheck) {
+                        return Single.just(messageProcessingId);
+                    }
+
+                    String ownerId = "";
+                    String messageFileKey = generateMessageFileKey(messageProcessingId, ownerId);
+
+                    return client.getDecodedMessageFile(messageFileKey)
+                            .map(message -> {
+                                boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
+                                        message.getMessageClass());
+                                return isResponse ? message.getParentProcessingId() : messageProcessingId;
+                            })
+                            .onErrorReturn(throwable -> {
+                                defaultLogger.error(
+                                        "Failed to decode message for ID: " + messageProcessingId, throwable);
+                                return null; // signal failure by returning null
+                            });
+                })
+                .filter(Objects::nonNull) // skip failed ones
+                .flatMapSingle(resolvedMessageProcessingId -> client.setMessageStateInRedisByMessageProcessingId(
+                        resolvedMessageProcessingId, MPFMessageState.POISON)
+                        .toSingleDefault(resolvedMessageProcessingId)
+                        .onErrorResumeNext(throwable -> {
+                            defaultLogger.error(
+                                    "Failed to mark message as poison for ID: " + resolvedMessageProcessingId,
+                                    throwable);
+                            return Single.never(); // Continue with next
+                        }))
+                .toList();
+    }
+
     @Override
     public MPFVersion getMpfVersion() {
         return context.transport().messages().getMpfVersion();
@@ -581,5 +636,19 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                 .withPolicyVerifier(mpfContextReqsCarrier.getPolicyVerifier()))
                 .map(ignore -> timerFactHolder.getMessageClient())
                 .map(MessageClientRxImpl.class::cast);
+    }
+
+    private String generateMessageFileKey(String messageProcessingId, String ownerId) {
+        return String.join("/",
+                MPF_SYSTEM,
+                getGuidFirst2CharsFromId(messageProcessingId),
+                PARTITION_BY_DATASPACE + context.headers().event().dataSpace(),
+                PARTITION_BY_OWNER_ID + ownerId,
+                messageProcessingId);
+    }
+
+    private static String getGuidFirst2CharsFromId(String messageProcessingId) {
+        int strLength = messageProcessingId.length();
+        return StringUtils.substring(messageProcessingId, strLength - 36, strLength - 34);
     }
 }

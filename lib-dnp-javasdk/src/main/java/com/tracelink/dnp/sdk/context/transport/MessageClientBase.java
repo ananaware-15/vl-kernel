@@ -13,6 +13,7 @@ import com.tracelink.dnp.adminutils.FactGeneratorUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
@@ -38,9 +39,11 @@ import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
+import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -765,6 +768,40 @@ public class MessageClientBase {
     }
 
     /**
+     * Retrieve and decode the message file from S3 using its key
+     *
+     * @param s3MessageKey the full S3 message key.
+     * @return The decoded message file
+     */
+    public Single<Message> getDecodedMessageFile(String s3MessageKey) {
+        return mpfs3Helper.getAndDecodeS3File(s3MessageKey, logger);
+    }
+
+    /**
+     * Retrieve and decode the message file from S3 using its key
+     *
+     * @param messageProcessingId the full S3 message key.
+     * @param messageState the full S3 message key.
+     * @return The decoded message file
+     */
+    public Completable setMessageStateInRedisByMessageProcessingId(String messageProcessingId,
+                                                                   MPFMessageState messageState) {
+        MPFMessageStateHolder messageStateToUpdate = new MPFMessageStateHolder();
+        messageStateToUpdate.setMessageProcessingIdKey(messageProcessingId);
+        messageStateToUpdate.setMessageState(messageState);
+        // 12 Hours converted to seconds
+        long messageStateExpiryInSec = 12 * 60 * 60L;
+
+        return MPFRedisClient.getInstance()
+                .setKeyWithExpiry(messageStateToUpdate.getMessageStateKeyForRedis(), messageStateExpiryInSec,
+                        messageStateToUpdate.getMessageStateValueForRedis(), logger)
+                .doOnError(err -> logger.error("Failed to update message state in Redis with key '"
+                        + messageStateToUpdate.getMessageStateKeyForRedis() + "' and value '"
+                        + messageStateToUpdate.getMessageStateValueForRedis() + "'", err))
+                .ignoreElement();
+    }
+
+    /**
      * Resend the message at the given S3 message key after it ended up in the DLQ.
      *
      * @param s3MessageKey the full S3 message key.
@@ -1074,4 +1111,6 @@ public class MessageClientBase {
                                     + "whether message should be sent multi-region.")));
         }
     }
+
+//    private setMessageS
 }

@@ -178,7 +178,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.145.0</version>
+            <version>1.147.0-integration-TL-72075-poison-message-marking-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

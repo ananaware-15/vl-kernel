@@ -550,8 +550,10 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
      * @param skipMessageTypeCheck - Indicates whether we should skip checking if a message is a request or response
      * @return Completable
      */
-    public Single<List<String>> markMessagesAsPoison(List<MpfDlqManagerMessageProcessingIdOwnerIdTypeDefV1> messageProcessingIdOwnerIdPairs,
-                                                     boolean skipMessageTypeCheck) {
+    public Single<List<String>> markMessagesAsPoison(
+            List<MpfDlqManagerMessageProcessingIdOwnerIdTypeDefV1> messageProcessingIdOwnerIdPairs,
+            boolean skipMessageTypeCheck
+    ) {
         MessageClientRxImpl client = (MessageClientRxImpl) context.transport().messages();
 
         return Observable.fromIterable(messageProcessingIdOwnerIdPairs)

@@ -22,7 +22,7 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.mpfdlqmanager.messageprocessingidowneridtypedefv1.MpfDlqManagerMessageProcessingIdOwnerIdTypeDefV1;
+import com.tracelink.dnp.pojos.mpfdlqmanager.messageprocessingidowneridtypedefinitionv1.MpfDlqManagerMessageProcessingIdOwnerIdTypeDefinitionV1;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -551,7 +551,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
      * @return Completable
      */
     public Single<List<String>> markMessagesAsPoison(
-            List<MpfDlqManagerMessageProcessingIdOwnerIdTypeDefV1> messageProcessingIdOwnerIdPairs,
+            List<MpfDlqManagerMessageProcessingIdOwnerIdTypeDefinitionV1> messageProcessingIdOwnerIdPairs,
             boolean skipMessageTypeCheck
     ) {
         MessageClientRxImpl client = (MessageClientRxImpl) context.transport().messages();

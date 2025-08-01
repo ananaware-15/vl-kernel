@@ -43,6 +43,10 @@ public class GlobalConstants {
             = "TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE";
 
     public static final String TL_44514_MPFDLQ_MANAGER_SUPPORT = "TL_44514_MPFDLQManagerSupport";
+    public static final String TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_CREATE
+            = "TL_73449_WVESEnableDocExistenceCheckOnCreate";
+    public static final String TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_UPDATE
+            = "TL_73449_WVESEnableDocExistenceCheckOnUpdate";
     public static final String USE_REDIS_FOR_SOLUTION_ID_LOOKUP = "TL_2564_REDIS_SOLUTION_ID";
     public static final String TL_13854_NEW_MPF_S3_PREFIX = "TL_13854_NewMpfS3Prefix";
     public static final String TL_59440_MPF_REDIS_OFFSET_MANAGEMENT = "TL_59440_MPFRedisOffsetManagement";

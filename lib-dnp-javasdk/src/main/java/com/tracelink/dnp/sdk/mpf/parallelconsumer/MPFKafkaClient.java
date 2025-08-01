@@ -13,6 +13,7 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Handler;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
@@ -69,7 +70,8 @@ public class MPFKafkaClient {
             kafkaConsumer = KafkaConsumer.create(vertx, config.toMap());
             kafkaConsumer.partitionsAssignedHandler(partitionsAssignedHandler);
             kafkaConsumer.partitionsRevokedHandler(partitionsRevokedHandler);
-            return kafkaConsumer.rxSubscribe(topicsToPoll);
+            return kafkaConsumer.rxSubscribe(topicsToPoll)
+                    .observeOn(Schedulers.io());
         });
     }
 
@@ -146,7 +148,8 @@ public class MPFKafkaClient {
      * @return Single of KafkaConsumerRecords
      */
     public Single<KafkaConsumerRecords<String, String>> poll(Duration timeout) {
-        return kafkaConsumer.rxPoll(timeout);
+        return kafkaConsumer.rxPoll(timeout)
+                .observeOn(Schedulers.io());
     }
 
     /**
@@ -156,7 +159,7 @@ public class MPFKafkaClient {
      * @return Completable
      */
     public Completable resumePartition(TopicPartition topicPartition) {
-        return kafkaConsumer.rxResume(topicPartition);
+        return kafkaConsumer.rxResume(topicPartition).observeOn(Schedulers.io());
     }
 
     /**
@@ -166,7 +169,7 @@ public class MPFKafkaClient {
      * @return Completable
      */
     public Completable pausePartition(TopicPartition topicPartition) {
-        return kafkaConsumer.rxPause(topicPartition);
+        return kafkaConsumer.rxPause(topicPartition).observeOn(Schedulers.io());
     }
 
     /**
@@ -175,7 +178,7 @@ public class MPFKafkaClient {
      * @return Completable
      */
     public Completable closeKafkaConsumer() {
-        return kafkaConsumer.rxClose();
+        return kafkaConsumer.rxClose().observeOn(Schedulers.io());
     }
 
     /**
@@ -186,7 +189,8 @@ public class MPFKafkaClient {
      */
     public Completable commitOffsets(Map<TopicPartition, OffsetAndMetadata> offsetMap) {
         return ScheduledRxUtils.completableFromFuture(kafkaConsumer.getDelegate().commit(offsetMap)
-                .toCompletionStage());
+                .toCompletionStage())
+                .observeOn(Schedulers.io());
     }
 
     /**
@@ -197,6 +201,7 @@ public class MPFKafkaClient {
      */
     public Maybe<Long> getCommittedOffset(TopicPartition partition) {
         return kafkaConsumer.rxCommitted(partition)
+                .observeOn(Schedulers.io())
                 .flatMapMaybe(offsetAndMetadata -> Maybe.fromCallable(() ->
                                 Optional.ofNullable(offsetAndMetadata).map(OffsetAndMetadata::getOffset).orElse(null))
                 .doOnSuccess(committedOffset -> logger.debug(() -> "Latest Kafka committed offset for partition "
@@ -234,11 +239,13 @@ public class MPFKafkaClient {
                                           TopicPartition partition,
                                           Map<TopicPartition, Long> latestOffsets) {
         Single<Long> beginningOffsetSingle = kafkaConsumer.rxBeginningOffsets(partition)
+                .observeOn(Schedulers.io())
                 .doOnSuccess(beginningOffset -> logger.debug(() -> "Beginning offset in Kafka for partition "
                         + partition + " is: " + beginningOffset))
                 .doOnError(err -> logger.error("Failed to find beginning offset for partition "
                         + partition, err));
         Single<Long> endOffsetSingle = kafkaConsumer.rxEndOffsets(partition)
+                .observeOn(Schedulers.io())
                 .doOnSuccess(endOffset -> logger.debug(() -> "Ending offset in Kafka for partition "
                         + partition + " is: " + endOffset))
                 .doOnError(err -> logger.error("failed to find ending offset for partition "

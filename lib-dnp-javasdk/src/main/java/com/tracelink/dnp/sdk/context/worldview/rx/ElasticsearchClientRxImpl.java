@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
@@ -116,6 +117,8 @@ import static com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils.p
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_4717_OPENSEARCH_BATCH_PROCESSING;
 import static io.reactivex.Single.defer;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_CREATE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_UPDATE;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 /**
@@ -1336,7 +1339,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 })
                 .toList()
                 .map(x -> x.stream().collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess())))
-                .map(schemaValidationResult -> {
+                .flatMap(schemaValidationResult -> {
                     List<ElasticsearchValidationResult> successes =
                             schemaValidationResult.getOrDefault(Boolean.TRUE, Collections.emptyList());
 
@@ -1350,16 +1353,46 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     var idToIndexMap = indexedDocMap.entrySet().stream()
                             .collect(Collectors.toMap(Map.Entry::getKey, item -> item.getValue().getLeft()));
 
+                    // Validate existence of documents in OpenSearch based on opType and feature flags.
+                    boolean isCreateValidationEnabled = FeatureToggleClient.check(
+                            TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_CREATE, false, dnpContextRx);
+                    boolean isUpdateValidationEnabled = FeatureToggleClient.check(
+                            TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_UPDATE, false, dnpContextRx);
+
+                    if (opType == DocWriteRequest.OpType.CREATE && isCreateValidationEnabled) {
+                        List<String> existingDocIds = docsWithId.keySet().stream()
+                                .filter(idToIndexMap::containsKey)
+                                .collect(Collectors.toList());
+
+                        if (!existingDocIds.isEmpty()) {
+                            throw new BadRequestException(
+                                    String.format("Documents with IDs %s already exist in AWS OpenSearch: create "
+                                            + "operation cannot proceed", existingDocIds));
+                        }
+                    }
+
+                    if (opType == DocWriteRequest.OpType.UPDATE && isUpdateValidationEnabled) {
+                        List<String> missingDocIds = docsWithId.keySet().stream()
+                                .filter(id -> !idToIndexMap.containsKey(id))
+                                .collect(Collectors.toList());
+
+                        if (!missingDocIds.isEmpty()) {
+                            throw new NotFoundException(
+                                    String.format("Documents with IDs %s are missing: update operation "
+                                            + "cannot proceed", missingDocIds));
+                        }
+                    }
+
                     var createAccessControlCheckResult =
                             getCreateAccessControlValidationResult(successes, idToIndexMap);
                     var updateAccessControlCheckResult =
                             getUpdateAccessControlValidationResult(idToContentMap, docsWithId);
 
-                    return new ValidationLists(idToContentMap,
+                    return Single.just(new ValidationLists(idToContentMap,
                             idToIndexMap,
                             schemaValidationResult,
                             createAccessControlCheckResult,
-                            updateAccessControlCheckResult);
+                            updateAccessControlCheckResult));
 
                 }).flatMap(validationLists -> getContentValidationResult(
                                     validationLists.idToContentMap,

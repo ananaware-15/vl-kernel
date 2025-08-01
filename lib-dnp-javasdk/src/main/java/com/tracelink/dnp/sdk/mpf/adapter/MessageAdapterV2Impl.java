@@ -525,23 +525,16 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             return Single.just(skipMessage);
         }
 
-        String messageProcessingIdToCheck = determineMessageProcessingIdToUpdate();
-        return checkForPoisonMessage(messageProcessingIdToCheck).flatMap(isPoison -> {
-            if (isPoison) {
-                return Single.error(new MPFPoisonMessageException(String.format(
-                        "POISON message state detected for message with id: %s",
-                        messageProcessingIdToCheck)));
-            }
-            return skipMessageStateCheck ? Single.just(skipMessage) : shouldSkipMessageOnDuplicate();
-        });
+        boolean checkForPoisonMessageOnly = skipMessageStateCheck;
+        return shouldSkipMessageOnDuplicateOrThrowErrOnPoison(checkForPoisonMessageOnly);
     }
 
     /**
-     * Check if the incomingMessage is a duplicate by reading REDIS state of incomingMessage
+     * Check if the incomingMessage is a duplicate or poisonous by reading REDIS state of incomingMessage
      *
-     * @return whether the incomingMessage should be skipped because it is a duplicate
+     * @return whether the incomingMessage should be skipped because it is a duplicate or poisonous
      */
-    private Single<Boolean> shouldSkipMessageOnDuplicate() {
+    private Single<Boolean> shouldSkipMessageOnDuplicateOrThrowErrOnPoison(boolean checkForPoisonMessageOnly) {
         if (!MPFConfigRetriever.getInstance().useMessageStateInRedis()) {
             return Single.just(skipMessage);
         }
@@ -559,6 +552,16 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                             }
                             String msgState = messageState.get();
                             String messageProcessingIdToCheck = determineMessageProcessingIdToUpdate();
+                            if (msgState.contains(MPFMessageState.POISON.toString())) {
+                                messageLogger.info("Message with id {} has POISON message state, "
+                                        + "throwing a non-retryable exception.", messageProcessingIdToCheck);
+                                throw new MPFPoisonMessageException(String.format(
+                                        "POISON message state detected for message with id: %s",
+                                        messageProcessingIdToCheck));
+                            }
+                            if (checkForPoisonMessageOnly) {
+                                return skipMessage;
+                            }
                             if (msgState.equals(MPFMessageState.COMPLETED.toString())) {
                                 messageLogger.info("Message with id {} has COMPLETED message state, skipping message.",
                                         messageProcessingIdToCheck);
@@ -573,12 +576,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                             incomingMessage.getMessageClass());
                                     setSkipMessage(true);
                                 }
-                            } else if (msgState.contains(MPFMessageState.POISON.toString())) {
-                                messageLogger.info("Message with id {} has POISON message state, "
-                                        + "throwing a non-retryable exception.", messageProcessingIdToCheck);
-                                throw new MPFPoisonMessageException(String.format(
-                                        "POISON message state detected for message with id: %s",
-                                        messageProcessingIdToCheck));
                             }
                             return skipMessage;
                         }));

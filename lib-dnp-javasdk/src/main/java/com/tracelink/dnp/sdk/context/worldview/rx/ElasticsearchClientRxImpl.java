@@ -1355,9 +1355,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
                     // Validate existence of documents in OpenSearch based on opType and feature flags.
                     boolean isCreateValidationEnabled = FeatureToggleClient.check(
-                            TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_CREATE, true, dnpContextRx);
+                            TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_CREATE, false, dnpContextRx);
                     boolean isUpdateValidationEnabled = FeatureToggleClient.check(
-                            TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_UPDATE, true, dnpContextRx);
+                            TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_UPDATE, false, dnpContextRx);
 
                     if (opType == DocWriteRequest.OpType.CREATE && isCreateValidationEnabled) {
                         List<String> existingDocIds = docsWithId.keySet().stream()

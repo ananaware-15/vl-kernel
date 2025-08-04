@@ -22,7 +22,7 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.mpfdlqmanager.messageprocessingidowneridtypedefinitionv1.MpfDlqManagerMessageProcessingIdOwnerIdTypeDefinitionV1;
+import com.tracelink.dnp.pojos.mpfdlqmanager.markmessageaspoisonv1.MessageProcessingIdOwnerIdTypeDefinition;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -551,19 +551,19 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
      * @return Completable
      */
     public Single<List<String>> markMessagesAsPoison(
-            List<MpfDlqManagerMessageProcessingIdOwnerIdTypeDefinitionV1> messageProcessingIdOwnerIdPairs,
+            List<MessageProcessingIdOwnerIdTypeDefinition> messageProcessingIdOwnerIdPairs,
             boolean skipMessageTypeCheck
     ) {
         MessageClientRxImpl client = (MessageClientRxImpl) context.transport().messages();
 
         return Observable.fromIterable(messageProcessingIdOwnerIdPairs)
                 .flatMapSingle(messageProcessingIdOwnerIdPair -> {
-                    String messageProcessingId  = messageProcessingIdOwnerIdPair.getData().getMessageProcessingId();
+                    String messageProcessingId  = messageProcessingIdOwnerIdPair.getMessageProcessingId();
                     if (skipMessageTypeCheck) {
                         return Single.just(messageProcessingId);
                     }
 
-                    String ownerId = messageProcessingIdOwnerIdPair.getData().getOwnerId();
+                    String ownerId = messageProcessingIdOwnerIdPair.getOwnerId();
                     String messageFileKey = generateMessageFileKey(messageProcessingId, ownerId);
 
                     return client.getDecodedMessageFile(messageFileKey)

@@ -13,9 +13,11 @@ import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement.OffsetManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SimpleWorkQueueManager;
+import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -57,7 +59,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.LOCK_EXPIRY_BUFFER_MS;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getKafkaConsumerRecord;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMessageHolder;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_PROCESSOR_IDLE_TIMER;
 import static junit.framework.TestCase.assertEquals;
@@ -107,10 +110,10 @@ public class ProcessingManagerTest {
     private final String consumerGroupName = "dummyConsumerGroup";
     private TestScheduler testScheduler;
     // Topic and record mocks
-    private KafkaConsumerRecord<String, String> mockRecord;
-    private KafkaConsumerRecord<String, String> mockRecord2;
-    private KafkaConsumerRecord<String, String> mockRecord3;
-    private KafkaConsumerRecord<String, String> mockSqsRecord;
+    private MessageHolder mockRecord;
+    private MessageHolder mockRecord2;
+    private MessageHolder mockRecord3;
+    private MessageHolder mockSqsRecord;
     private TopicPartition tp0;
     private TopicPartition tp1;
     private TopicPartition tp2;
@@ -140,7 +143,7 @@ public class ProcessingManagerTest {
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(ProcessingManagerTest.class));
         controller = mock(MPFController.class);
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID))).thenReturn(Completable.complete());
+        when(controller.processConsumerRecord(any(MessageHolder.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID))).thenReturn(Completable.complete());
         Counter s3ThrottlingCounter = mock(Counter.class);
         processorIdleTimer = mock(Timer.class);
 
@@ -181,10 +184,10 @@ public class ProcessingManagerTest {
         tp1 = new TopicPartition(TEST_TOPIC, 1);
         tp2 = new TopicPartition(TEST_TOPIC, 2);
         tp3 = new TopicPartition(TEST_TOPIC, 3);
-        mockRecord = getConsumerRecord(TEST_TOPIC, 0);
-        mockRecord2 = getConsumerRecord(TEST_TOPIC, 1);
-        mockRecord3 = getConsumerRecord(TEST_TOPIC, 2);
-        mockSqsRecord = getConsumerRecord(TEST_TOPIC, 3, 1L, true, false);
+        mockRecord = MPFBaseUtil.getMessageHolder(TEST_TOPIC, 0);
+        mockRecord2 = MPFBaseUtil.getMessageHolder(TEST_TOPIC, 1);
+        mockRecord3 = MPFBaseUtil.getMessageHolder(TEST_TOPIC, 2);
+        mockSqsRecord = getMessageHolder(TEST_TOPIC, 3, 1L, true, false);
     }
 
     @Test
@@ -223,7 +226,7 @@ public class ProcessingManagerTest {
         TestUtils.sleep(100);
 
         verify(workQueueManager, atLeast(1)).takeRecord(simpleWorkClassification);
-        verify(controller, never()).processConsumerRecord(any(KafkaConsumerRecord.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID));
+        verify(controller, never()).processConsumerRecord(any(MessageHolder.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID));
     }
 
     @Test
@@ -240,8 +243,9 @@ public class ProcessingManagerTest {
 
     @Test
     public void testActivePartitionsManagement() throws Exception {
+        ArgumentCaptor<MessageHolder> onCompletedProcessingCaptor = ArgumentCaptor.forClass(MessageHolder.class);
         // Mock KafkaConsumerRecord
-        KafkaConsumerRecord<String, String> mockRecord = getConsumerRecord(TEST_TOPIC, 0);
+        KafkaConsumerRecord<String, String> mockRecord = getKafkaConsumerRecord(TEST_TOPIC, 0);
 
         // Invoke processRecord method
         Completable result = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord);
@@ -252,9 +256,11 @@ public class ProcessingManagerTest {
 
         result.doOnComplete(() -> {
             assertFalse(activePartitions.contains(new TopicPartition(TEST_TOPIC, 0)));
-            verify(offsetManager).onCompletedProcessing(mockRecord);
+            verify(offsetManager).onCompletedProcessing(onCompletedProcessingCaptor.capture());
             verify(workQueueManager).onCompletedProcessing(mockRecord);
         }).test().awaitCount(1).assertNoErrors();
+
+        assertEquals(mockRecord, onCompletedProcessingCaptor.getValue().getConsumerRecord());
     }
 
     @Test
@@ -262,16 +268,16 @@ public class ProcessingManagerTest {
         RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
 
         // Invoke processRecord method
-        Completable result = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord);
+        Completable result = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord.getConsumerRecord());
         // Verify that the TopicPartition was added to activePartitions
         Set<TopicPartition> activePartitions = Whitebox.getInternalState(processingManager, "activePartitions");
         assertTrue(activePartitions.contains(tp0));
 
-        Completable result2 = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord2);
+        Completable result2 = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord2.getConsumerRecord());
         assertTrue(activePartitions.contains(tp1));
         assertFalse(activePartitions.contains(tp2));
 
-        Completable result3 = Whitebox.invokeMethod(processingManager, "processRecord", mockSqsRecord);
+        Completable result3 = Whitebox.invokeMethod(processingManager, "processRecord", mockSqsRecord.getConsumerRecord());
         assertTrue(activePartitions.contains(tp1));
         assertFalse(activePartitions.contains(tp2));
         assertFalse(activePartitions.contains(tp3));
@@ -298,35 +304,58 @@ public class ProcessingManagerTest {
             assertFalse(partitionRefreshMap.containsKey(tp0));
             assertTrue(partitionRefreshMap.containsKey(tp1));
             verify(offsetManager).onCompletedProcessing(mockRecord);
-            verify(workQueueManager).onCompletedProcessing(mockRecord);
+            verify(workQueueManager).onCompletedProcessing(mockRecord.getConsumerRecord());
         }).test().awaitCount(1).assertNoErrors();
 
         result2.doOnComplete(() -> {
             assertFalse(activePartitions.contains(tp1));
             assertTrue(partitionRefreshMap.isEmpty());
             verify(offsetManager).onCompletedProcessing(mockRecord2);
-            verify(workQueueManager).onCompletedProcessing(mockRecord2);
+            verify(workQueueManager).onCompletedProcessing(mockRecord2.getConsumerRecord());
         }).test().awaitCount(1).assertNoErrors();
 
         result3.doOnComplete(() -> {
             assertTrue(partitionRefreshMap.isEmpty());
             verify(offsetManager).onCompletedProcessing(mockSqsRecord);
-            verify(sqsWorkQueueManager).onCompletedProcessing(mockSqsRecord);
+            verify(sqsWorkQueueManager).onCompletedProcessing(mockSqsRecord.getConsumerRecord());
         }).test().awaitCount(1).assertNoErrors();
     }
 
     @Test
+    public void testRevokeOffsetManagerActivePartitionsPartitions() throws Exception {
+        when(offsetManager.getActivePartitions()).thenReturn(Set.of(tp0, tp2));
+
+        Set<TopicPartition> activePartitions = Whitebox.getInternalState(processingManager, "activePartitions");
+        assertTrue(activePartitions.isEmpty());
+
+        processingManager.partitionsRevoked(Set.of(tp0, tp1, tp2));
+
+        TestUtils.sleep(500);
+
+        verifyAcquireLock(tp0, 1);
+        verifyAcquireLock(tp2, 1);
+        verifyAcquireLock(tp1, 0);
+
+        Map<TopicPartition, Integer> partitionRefreshMap =
+                Whitebox.getInternalState(processingManager, "revokedPartitionRefreshCountMap");
+        assertEquals(2, partitionRefreshMap.size());
+        assertEquals(0, partitionRefreshMap.get(tp0).longValue());
+        assertEquals(0, partitionRefreshMap.get(tp2).longValue());
+    }
+
+    @Test
     public void testRevokePartitionsNoRedis() throws Exception {
+        ArgumentCaptor<MessageHolder> onCompletedProcessingCaptor = ArgumentCaptor.forClass(MessageHolder.class);
         RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
         when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(false);
 
         // Invoke processRecord method
-        Completable result = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord);
+        Completable result = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord.getConsumerRecord());
         // Verify that the TopicPartition was added to activePartitions
         Set<TopicPartition> activePartitions = Whitebox.getInternalState(processingManager, "activePartitions");
         assertTrue(activePartitions.contains(tp0));
 
-        Completable result2 = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord2);
+        Completable result2 = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord2.getConsumerRecord());
         assertTrue(activePartitions.contains(tp1));
         assertFalse(activePartitions.contains(tp2));
 
@@ -340,15 +369,18 @@ public class ProcessingManagerTest {
         result.doOnComplete(() -> {
             assertFalse(activePartitions.contains(tp0));
             assertTrue(activePartitions.contains(tp1));
-            verify(offsetManager).onCompletedProcessing(mockRecord);
-            verify(workQueueManager).onCompletedProcessing(mockRecord);
+            verify(offsetManager).onCompletedProcessing(onCompletedProcessingCaptor.capture());
+            verify(workQueueManager).onCompletedProcessing(mockRecord.getConsumerRecord());
         }).test().awaitCount(1).assertNoErrors();
 
         result2.doOnComplete(() -> {
             assertFalse(activePartitions.contains(tp1));
-            verify(offsetManager).onCompletedProcessing(mockRecord2);
-            verify(workQueueManager).onCompletedProcessing(mockRecord2);
+            verify(offsetManager, times(2)).onCompletedProcessing(onCompletedProcessingCaptor.capture());
+            verify(workQueueManager).onCompletedProcessing(mockRecord2.getConsumerRecord());
         }).test().awaitCount(1).assertNoErrors();
+        List<MessageHolder> completedRecords = onCompletedProcessingCaptor.getAllValues();
+        assertTrue(completedRecords.stream().anyMatch(holder -> mockRecord.getConsumerRecord().equals(holder.getConsumerRecord())));
+        assertTrue(completedRecords.stream().anyMatch(holder -> mockRecord2.getConsumerRecord().equals(holder.getConsumerRecord())));
     }
 
     @Test
@@ -362,8 +394,8 @@ public class ProcessingManagerTest {
                 .thenReturn(Single.just(false));
 
         // Invoke processRecord method
-        Completable result = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord);
-        Completable result2 = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord2);
+        Completable result = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord.getConsumerRecord());
+        Completable result2 = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord2.getConsumerRecord());
 
         processingManager.partitionsRevoked(Set.of(tp0, tp1));
         testScheduler.advanceTimeBy(5, TimeUnit.SECONDS);
@@ -376,13 +408,13 @@ public class ProcessingManagerTest {
 
         result.doOnComplete(() -> {
             verify(offsetManager).onCompletedProcessing(mockRecord);
-            verify(workQueueManager).onCompletedProcessing(mockRecord);
+            verify(workQueueManager).onCompletedProcessing(mockRecord.getConsumerRecord());
         }).test().awaitCount(1).assertNoErrors();
 
         result2.doOnComplete(() -> {
             assertTrue(partitionRefreshMap.isEmpty());
             verify(offsetManager).onCompletedProcessing(mockRecord2);
-            verify(workQueueManager).onCompletedProcessing(mockRecord2);
+            verify(workQueueManager).onCompletedProcessing(mockRecord2.getConsumerRecord());
         }).test().awaitCount(1).assertNoErrors();
     }
 
@@ -392,9 +424,9 @@ public class ProcessingManagerTest {
         RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
 
         // Invoke processRecord method
-        Completable result = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord);
-        Completable result2 = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord2);
-        Completable result3 = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord3);
+        Completable result = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord.getConsumerRecord());
+        Completable result2 = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord2.getConsumerRecord());
+        Completable result3 = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord3.getConsumerRecord());
         Set<TopicPartition> activePartitions = Whitebox.getInternalState(processingManager, "activePartitions");
 
         processingManager.partitionsRevoked(Set.of(tp0, tp1));
@@ -427,7 +459,7 @@ public class ProcessingManagerTest {
 
         result.doOnComplete(() -> {
             verify(offsetManager).onCompletedProcessing(mockRecord);
-            verify(workQueueManager).onCompletedProcessing(mockRecord);
+            verify(workQueueManager).onCompletedProcessing(mockRecord.getConsumerRecord());
         }).test().awaitCount(1).assertNoErrors();
 
         when(mpfRedisClient.acquireRevokedPartitionLock(eq(tp1), eq(consumerGroupName), anyLong(), any(ContextLogger.class)))
@@ -453,7 +485,7 @@ public class ProcessingManagerTest {
             assertFalse(activePartitions.contains(tp1));
             assertTrue(activePartitions.contains(tp2));
             verify(offsetManager).onCompletedProcessing(mockRecord2);
-            verify(workQueueManager).onCompletedProcessing(mockRecord2);
+            verify(workQueueManager).onCompletedProcessing(mockRecord2.getConsumerRecord());
         }).test().awaitCount(1).assertNoErrors();
         // tp2 has reached maxRefreshCount of 3 (120/30 - 1), so is removed from refresh map
         testScheduler.advanceTimeBy(parallelConsumerConfig.getRedisPartitionLockTimeoutMs(), TimeUnit.MILLISECONDS);
@@ -473,7 +505,7 @@ public class ProcessingManagerTest {
             assertTrue(partitionRefreshMap.isEmpty());
             assertTrue(activePartitions.isEmpty());
             verify(offsetManager).onCompletedProcessing(mockRecord2);
-            verify(workQueueManager).onCompletedProcessing(mockRecord2);
+            verify(workQueueManager).onCompletedProcessing(mockRecord2.getConsumerRecord());
         }).test().awaitCount(1).assertNoErrors();
     }
 
@@ -483,7 +515,7 @@ public class ProcessingManagerTest {
         RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
 
         // Invoke processRecord method
-        Completable result = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord);
+        Completable result = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord.getConsumerRecord());
         Set<TopicPartition> activePartitions = Whitebox.getInternalState(processingManager, "activePartitions");
 
         processingManager.partitionsRevoked(Set.of(tp0));
@@ -514,7 +546,7 @@ public class ProcessingManagerTest {
         result.doOnComplete(() -> {
             assertTrue(activePartitions.isEmpty());
             verify(offsetManager).onCompletedProcessing(mockRecord);
-            verify(workQueueManager).onCompletedProcessing(mockRecord);
+            verify(workQueueManager).onCompletedProcessing(mockRecord.getConsumerRecord());
         }).test().awaitCount(1).assertNoErrors();
     }
 
@@ -526,7 +558,7 @@ public class ProcessingManagerTest {
         when(TLMessagePipelineManager.isPodShuttingDown()).thenReturn(false);
 
         // Invoke processRecord method
-        Completable result = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord);
+        Completable result = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord.getConsumerRecord());
         Set<TopicPartition> activePartitions = Whitebox.getInternalState(processingManager, "activePartitions");
 
         processingManager.partitionsRevoked(Set.of(tp0));
@@ -557,7 +589,7 @@ public class ProcessingManagerTest {
         result.doOnComplete(() -> {
             assertTrue(activePartitions.isEmpty());
             verify(offsetManager).onCompletedProcessing(mockRecord);
-            verify(workQueueManager).onCompletedProcessing(mockRecord);
+            verify(workQueueManager).onCompletedProcessing(mockRecord.getConsumerRecord());
         }).test().awaitCount(1).assertNoErrors();
     }
 
@@ -567,7 +599,7 @@ public class ProcessingManagerTest {
         RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
 
         // Invoke processRecord method
-        Completable result = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord);
+        Completable result = Whitebox.invokeMethod(processingManager, "processRecord", mockRecord.getConsumerRecord());
         Set<TopicPartition> activePartitions = Whitebox.getInternalState(processingManager, "activePartitions");
 
         processingManager.partitionsRevoked(Set.of(tp0));
@@ -594,7 +626,7 @@ public class ProcessingManagerTest {
         result.doOnComplete(() -> {
             assertTrue(activePartitions.isEmpty());
             verify(offsetManager).onCompletedProcessing(mockRecord);
-            verify(workQueueManager).onCompletedProcessing(mockRecord);
+            verify(workQueueManager).onCompletedProcessing(mockRecord.getConsumerRecord());
         }).test().awaitCount(1).assertNoErrors();
     }
 
@@ -612,14 +644,14 @@ public class ProcessingManagerTest {
 
     @Test
     public void testProcessing() {
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID)))
+        when(controller.processConsumerRecord(any(MessageHolder.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID)))
                 .thenReturn(Completable.complete().delay(100, TimeUnit.MILLISECONDS));
         AtomicInteger count = new AtomicInteger(0);
         int numOfMessages = 500;
         when(workQueueManager.takeRecord(any(WorkClassification.class))).thenReturn(Optional.empty()).thenAnswer(invocation -> {
             assertTrue(20 >= ((Set<?>) Whitebox.getInternalState(processingManager, "activePartitions", ProcessingManager.class)).size());
             if (count.getAndIncrement() < numOfMessages) {
-                return Optional.of(getConsumerRecord(TEST_TOPIC, count.get() % defaultNumOfProcessors));
+                return Optional.of(getKafkaConsumerRecord(TEST_TOPIC, count.get() % defaultNumOfProcessors));
             } else {
                 return Optional.empty();
             }
@@ -635,8 +667,8 @@ public class ProcessingManagerTest {
 
         TestUtils.sleep(1000);
 
-        verify(controller, times(numOfMessages)).processConsumerRecord(any(KafkaConsumerRecord.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID));
-        verify(offsetManager, times(numOfMessages)).onCompletedProcessing(any(KafkaConsumerRecord.class));
+        verify(controller, times(numOfMessages)).processConsumerRecord(any(MessageHolder.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID));
+        verify(offsetManager, times(numOfMessages)).onCompletedProcessing(any(MessageHolder.class));
         verify(workQueueManager, times(numOfMessages)).onCompletedProcessing(any(KafkaConsumerRecord.class));
         verify(processorIdleTimer, atLeastOnce()).record(anyLong(), any(TimeUnit.class));
     }
@@ -645,32 +677,32 @@ public class ProcessingManagerTest {
     public void testSqsProcessesFirst() {
         RxJavaPlugins.setIoSchedulerHandler(s -> Schedulers.trampoline());
         when(sqsWorkQueueManager.takeRecord(any(WorkClassification.class)))
-                .thenReturn(Optional.of(mockSqsRecord))
-                .thenReturn(Optional.of(mockSqsRecord))
+                .thenReturn(Optional.of(mockSqsRecord.getConsumerRecord()))
+                .thenReturn(Optional.of(mockSqsRecord.getConsumerRecord()))
                 .thenReturn(Optional.empty());
         when(workQueueManager.takeRecord(any(WorkClassification.class)))
-                .thenReturn(Optional.of(mockRecord))
+                .thenReturn(Optional.of(mockRecord.getConsumerRecord()))
                 .thenReturn(Optional.empty());
         processingManager.startProcessing(Set.of(simpleWorkClassification));
 
         TestUtils.sleep(1000);
-        ArgumentCaptor<KafkaConsumerRecord<String, String>> recordCaptor = ArgumentCaptor.forClass(KafkaConsumerRecord.class);
+        ArgumentCaptor<MessageHolder> recordCaptor = ArgumentCaptor.forClass(MessageHolder.class);
         verify(controller, times(3)).processConsumerRecord(recordCaptor.capture(), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID));
-        verify(offsetManager, times(3)).onCompletedProcessing(any(KafkaConsumerRecord.class));
+        verify(offsetManager, times(3)).onCompletedProcessing(any(MessageHolder.class));
         verify(workQueueManager, times(1)).onCompletedProcessing(any(KafkaConsumerRecord.class));
         verify(sqsWorkQueueManager, times(2)).onCompletedProcessing(any(KafkaConsumerRecord.class));
-        List<KafkaConsumerRecord<String, String>> capturedRecords = recordCaptor.getAllValues();
-        assertEquals(mockSqsRecord, capturedRecords.get(0));
-        assertEquals(mockSqsRecord, capturedRecords.get(1));
-        assertEquals(mockRecord, capturedRecords.get(2));
+        List<MessageHolder> capturedRecords = recordCaptor.getAllValues();
+        assertEquals(mockSqsRecord.getConsumerRecord(), capturedRecords.get(0).getConsumerRecord());
+        assertEquals(mockSqsRecord.getConsumerRecord(), capturedRecords.get(1).getConsumerRecord());
+        assertEquals(mockRecord.getConsumerRecord(), capturedRecords.get(2).getConsumerRecord());
     }
 
     @Test
     public void testProcessingError() {
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID)))
+        when(controller.processConsumerRecord(any(MessageHolder.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID)))
                 .thenReturn(Completable.error(S3Exception.builder().build()));
         when(workQueueManager.takeRecord(any(WorkClassification.class)))
-                .thenReturn(Optional.of(getConsumerRecord(TEST_TOPIC, 0)))
+                .thenReturn(Optional.of(MPFBaseUtil.getMessageHolder(TEST_TOPIC, 0).getConsumerRecord()))
                 .thenReturn(Optional.empty());
         TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
         when(pipelineManager.handleSqsRateLimitError(anyList())).thenReturn(Completable.complete());
@@ -714,9 +746,10 @@ public class ProcessingManagerTest {
 
     @Test
     public void testProcessingErrorBackoffFunctionError() {
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID)))
+        ArgumentCaptor<MessageHolder> onCompledtedProcessingCaptor = ArgumentCaptor.forClass(MessageHolder.class);
+        when(controller.processConsumerRecord(any(MessageHolder.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID)))
                 .thenReturn(Completable.error(S3Exception.builder().build()));
-        KafkaConsumerRecord<String, String> record = getConsumerRecord(TEST_TOPIC, 0);
+        KafkaConsumerRecord<String, String> record = getKafkaConsumerRecord(TEST_TOPIC, 0);
         when(workQueueManager.takeRecord(any(WorkClassification.class)))
                 .thenReturn(Optional.of(record))
                 .thenReturn(Optional.empty());
@@ -730,17 +763,18 @@ public class ProcessingManagerTest {
         Set<TopicPartition> activePartitions = Whitebox.getInternalState(processingManager, "activePartitions", ProcessingManager.class);
         assertFalse(activePartitions.contains(new TopicPartition(TEST_TOPIC, 0)));
         verify(pipelineManager).handleSqsRateLimitError(anyList());
-        verify(offsetManager).onCompletedProcessing(eq(record));
+        verify(offsetManager).onCompletedProcessing(onCompledtedProcessingCaptor.capture());
         verify(workQueueManager).onCompletedProcessing(eq(record));
+        assertEquals(record, onCompledtedProcessingCaptor.getValue().getConsumerRecord());
     }
 
     @Test
     public void testProcessingWaitCycleError() {
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID)))
+        when(controller.processConsumerRecord(any(MessageHolder.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID)))
                 .thenReturn(Completable.error(new MPFWaitCycleException("Not enough memory")));
-        KafkaConsumerRecord<String, String> record = getConsumerRecord(TEST_TOPIC, 0);
+        MessageHolder record = MPFBaseUtil.getMessageHolder(TEST_TOPIC, 0);
         when(workQueueManager.takeRecord(any(WorkClassification.class)))
-                .thenReturn(Optional.of(record))
+                .thenReturn(Optional.of(record.getConsumerRecord()))
                 .thenReturn(Optional.empty());
         AtomicBoolean invoked = new AtomicBoolean(false);
         processingManager = new ProcessingManager(controller, workQueueManager, workQueueManager, offsetManager, parallelConsumerConfig, contextLogger,
@@ -749,18 +783,18 @@ public class ProcessingManagerTest {
 
         TestUtils.sleep(1000);
         assertFalse(invoked.get());
-        verify(workQueueManager).onThrottledProcessing(eq(record));
-        verify(workQueueManager, never()).onCompletedProcessing(eq(record));
+        verify(workQueueManager).onThrottledProcessing(eq(record.getConsumerRecord()));
+        verify(workQueueManager, never()).onCompletedProcessing(eq(record.getConsumerRecord()));
         verify(offsetManager, never()).onCompletedProcessing(eq(record));
     }
 
     @Test
     public void testSqsProcessingWaitCycleError() {
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID)))
+        when(controller.processConsumerRecord(any(MessageHolder.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID)))
                 .thenReturn(Completable.error(new MPFWaitCycleException("Not enough memory")));
-        KafkaConsumerRecord<String, String> record = getConsumerRecord(TEST_TOPIC, 0, 0L, true, false);
+        MessageHolder record = getMessageHolder(TEST_TOPIC, 0, 0L, true, false);
         when(sqsWorkQueueManager.takeRecord(any(WorkClassification.class)))
-                .thenReturn(Optional.of(record))
+                .thenReturn(Optional.of(record.getConsumerRecord()))
                 .thenReturn(Optional.empty());
         AtomicBoolean invoked = new AtomicBoolean(false);
         processingManager = new ProcessingManager(controller, workQueueManager, sqsWorkQueueManager, offsetManager, parallelConsumerConfig, contextLogger,
@@ -769,8 +803,8 @@ public class ProcessingManagerTest {
 
         TestUtils.sleep(1000);
         assertFalse(invoked.get());
-        verify(sqsWorkQueueManager).onThrottledProcessing(eq(record));
-        verify(sqsWorkQueueManager, never()).onCompletedProcessing(eq(record));
+        verify(sqsWorkQueueManager).onThrottledProcessing(eq(record.getConsumerRecord()));
+        verify(sqsWorkQueueManager, never()).onCompletedProcessing(eq(record.getConsumerRecord()));
         verify(offsetManager, never()).onCompletedProcessing(eq(record));
     }
 }

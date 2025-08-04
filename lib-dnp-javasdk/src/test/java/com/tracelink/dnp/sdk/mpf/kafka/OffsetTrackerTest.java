@@ -201,10 +201,10 @@ public class OffsetTrackerTest {
 
     @Test
     public void postMessageProcessNullTracker() {
-        offsetTracker.postMessageProcessing(MPFControllerTest.getMockKafkaConsumerRecordV2(), true)
+        offsetTracker.postMessageProcessing(MPFControllerTest.getMockMessageHolderV2().getConsumerRecord(), true)
                 .observeOn(Schedulers.io())
                 .andThen(Completable.defer(() ->
-                        offsetTracker.postMessageProcessing(MPFControllerTest.getMockKafkaConsumerRecordV2())))
+                        offsetTracker.postMessageProcessing(MPFControllerTest.getMockMessageHolderV2().getConsumerRecord())))
                 .test()
                 .awaitCount(1)
                 .assertResult();

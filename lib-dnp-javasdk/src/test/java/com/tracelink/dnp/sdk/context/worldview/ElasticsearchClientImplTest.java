@@ -130,7 +130,7 @@ public class ElasticsearchClientImplTest {
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
         WvAccessControls wvAccessControls = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger,

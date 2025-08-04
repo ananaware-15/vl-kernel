@@ -1,14 +1,16 @@
 package com.tracelink.dnp.sdk.context.synchronize.js;
 
 import com.tracelink.dnp.api.context.synchronize.LeaderElectClient;
+import com.tracelink.dnp.api.context.synchronize.LeadershipEventListener;
 import com.tracelink.dnp.polyglot.PolyglotContext;
-import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
 import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
 import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
+import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 import com.tracelink.dnp.sdk.models.js.JsEmptyCallbackToVoid;
 import org.graalvm.polyglot.HostAccess;
+import org.graalvm.polyglot.Value;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -48,6 +50,42 @@ public class LeaderElectClientJs implements LeaderElectClient {
         }
 
         delegate.addElectionListener(new ElectionListenerJsImpl(electionListener, contextRef));
+        return this;
+    }
+
+    /**
+     * Adds a leadership event listener.
+     *
+     * @param listener - Leadership event listener.
+     * @return The current LeaderElectClient, for chaining
+     */
+    @Override
+    public LeaderElectClient addListener(LeadershipEventListener listener) {
+        return addListener(Value.asValue(listener));
+    }
+
+    /**
+     * Adds a leadership event listener.
+     *
+     * @param listener - Leadership event listener.
+     * @return The current LeaderElectClient, for chaining
+     */
+    @JsFunction(description = "Attach a listener object that is called on state changes",
+            parameters = {
+                    @JsParameter(type = LeadershipEventListenerJsImpl.class,
+                            name = "listener",
+                            description = "Listener")
+            },
+            returnType = @JsReturnType(type = LeaderElectClientJs.class,
+                    description = "The current LeaderElectClient, for chaining"))
+    @HostAccess.Export
+    public LeaderElectClient addListener(Value listener) {
+        if (refIncrement.compareAndSet(false, true)) {
+            // Only retain once even if multiple listeners are added
+            contextRef.retain();
+        }
+
+        delegate.addListener(new LeadershipEventListenerJsImpl(listener, contextRef));
         return this;
     }
 

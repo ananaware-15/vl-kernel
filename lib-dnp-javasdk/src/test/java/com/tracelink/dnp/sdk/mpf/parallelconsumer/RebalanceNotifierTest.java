@@ -6,9 +6,11 @@
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement.OffsetManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SimpleWorkQueueManager;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.vertx.kafka.client.common.TopicPartition;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -67,6 +69,8 @@ public class RebalanceNotifierTest {
         Set<TopicPartition> partitions = getTopicPartitions();
         rebalanceNotifier.onPartitionsAssigned(partitions);
 
+        TestUtils.sleep(100);
+
         verify(offsetManager).partitionsAssigned(eq(partitions));
         verify(partitionQueueManager).partitionsAssigned(eq(partitions));
         verify(workQueueManager).assignPartitions(eq(partitions));
@@ -77,6 +81,8 @@ public class RebalanceNotifierTest {
     public void partitionsRevokedTest() {
         Set<TopicPartition> partitions = getTopicPartitions();
         rebalanceNotifier.onPartitionsRevoked(partitions);
+
+        TestUtils.sleep(100);
 
         verify(partitionQueueManager).partitionsRevoked(eq(partitions));
         verify(workQueueManager).partitionsRevoked(eq(partitions));

@@ -69,7 +69,7 @@ public class HeadersImpl implements Headers {
      * @param logger  - Context logger
      */
     public HeadersImpl(Headers headers, ContextLogger logger) {
-        this.requestHeader = InternalHeadersUtils.copyHeaders(((HeadersImpl) headers).requestHeader)
+        this.requestHeader = InternalHeadersUtils.cloneHeaders(((HeadersImpl) headers).requestHeader)
                 .withLicensePlate(logger.getLicensePlate());
         this.eventHeaders = new EventHeadersImpl(headers.event(), this.requestHeader);
         this.messageHeaders = new MessageHeadersImpl(headers.message(), this.requestHeader);

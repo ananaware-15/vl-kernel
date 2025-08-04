@@ -44,6 +44,7 @@ function getEventHeader(context, event) {
         'processNetworkId': eventHeaders.processNetworkId(),
         'partnerNetworkNodeId': eventHeaders.partnerNetworkNodeId(),
         'businessObjectTypeId': eventHeaders.businessObjectTypeId(),
+        'subscriptionTopicName': eventHeaders.subscriptionTopicName(),
         'contextualOwner': eventHeaders.contextualOwner()
     };
 }

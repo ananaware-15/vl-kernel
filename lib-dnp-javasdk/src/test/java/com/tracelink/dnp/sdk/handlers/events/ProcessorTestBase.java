@@ -33,6 +33,7 @@ public class ProcessorTestBase extends ContextTestHelper {
     protected static final String PARTNER_NETWORK_NODE_ID = uuid();
     protected static final String BUSINESS_OBJECT_TYPE_ID = uuid();
     protected static final String SERVICE_ID = uuid();
+    protected static final String SUBSCRIPTION_TOPIC_NAME = "gql-sub-topic";
     protected ErrorHandlingUtils errorHandlingUtils;
     protected JsonObject defaultConfig;
 
@@ -113,6 +114,7 @@ public class ProcessorTestBase extends ContextTestHelper {
                 .withPartnerNetworkNodeId(PARTNER_NETWORK_NODE_ID)
                 .withBusinessObjectTypeId(BUSINESS_OBJECT_TYPE_ID)
                 .withServiceId(SERVICE_ID)
+                .withSubscriptionTopicName(SUBSCRIPTION_TOPIC_NAME)
                 .withContext(headerContext);
 
         if (withLicensePlate) {

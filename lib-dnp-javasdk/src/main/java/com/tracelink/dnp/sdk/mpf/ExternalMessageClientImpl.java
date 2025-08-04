@@ -546,6 +546,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     /**
      * Takes in a list of message processing IDs to mark the state of those messages as POISON
      *
+     * @param dnpContextRx DNP Context
      * @param messageProcessingIdOwnerIdPairs - List of message processing IDs and owner ID pairs
      * @param skipMessageTypeCheck - Indicates whether we should skip checking if a message is a request or response
      * @return Completable

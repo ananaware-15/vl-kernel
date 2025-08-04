@@ -582,28 +582,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     /**
-     * Check if a message is a poison message by reading its REDIS state
-     *
-     * @param messageProcessingIdToCheck String indicating the message processing ID whose state needs to be checked
-     * @return Boolean indicating whether this message is a poison message or not
-     */
-    public Single<Boolean> checkForPoisonMessage(String messageProcessingIdToCheck) {
-        return Single.defer(() -> getMessageStateFromRedis(messageProcessingIdToCheck))
-                .map(messageState -> {
-                    if (messageState.isEmpty()) {
-                        return false;
-                    }
-                    String msgState = messageState.get();
-                    if (msgState.contains(MPFMessageState.POISON.toString())) {
-                        messageLogger.info("Message with id {} has POISON message state, "
-                                + "throwing a non-retryable exception.", messageProcessingIdToCheck);
-                        return true;
-                    }
-                    return false;
-                });
-    }
-
-    /**
      * Check if the message is error response and is intended for this app to process.
      *
      * @return true if message is error response and intended for this app to process, false otherwise.

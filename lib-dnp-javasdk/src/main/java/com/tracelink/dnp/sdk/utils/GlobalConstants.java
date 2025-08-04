@@ -72,6 +72,9 @@ public class GlobalConstants {
             "opensearch-manager:document-object-message-type:v1";
     public static final String CURRENT_STATE = "currentState";
 
+    // 12 Hours converted to seconds
+    public static final long POISON_MESSAGE_STATE_TTL = 12 * 60 * 60L;
+
     public enum WorkflowType {
         INTERACTIVE("interactive workflow"),
         MESSAGE_FLOW("message flow");

@@ -563,7 +563,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                         return Single.just(messageProcessingId);
                     }
 
-                    String ownerId = messageProcessingIdOwnerIdPair.getData().getOnwerId();
+                    String ownerId = messageProcessingIdOwnerIdPair.getData().getOwnerId();
                     String messageFileKey = generateMessageFileKey(messageProcessingId, ownerId);
 
                     return client.getDecodedMessageFile(messageFileKey)

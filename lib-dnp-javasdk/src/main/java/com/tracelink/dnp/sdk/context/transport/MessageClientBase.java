@@ -94,6 +94,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isOutgoing
 import static com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils.isResponseOrErrorMessageClass;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.POISON_MESSAGE_STATE_TTL;
 
 /**
  * The class for MessageClientBase that has common methods for rx and non-rx message client
@@ -789,11 +790,9 @@ public class MessageClientBase {
         MPFMessageStateHolder messageStateToUpdate = new MPFMessageStateHolder();
         messageStateToUpdate.setMessageProcessingIdKey(messageProcessingId);
         messageStateToUpdate.setMessageState(messageState);
-        // 12 Hours converted to seconds
-        long messageStateExpiryInSec = 12 * 60 * 60L;
 
         return MPFRedisClient.getInstance()
-                .setKeyWithExpiry(messageStateToUpdate.getMessageStateKeyForRedis(), messageStateExpiryInSec,
+                .setKeyWithExpiry(messageStateToUpdate.getMessageStateKeyForRedis(), POISON_MESSAGE_STATE_TTL,
                         messageStateToUpdate.getMessageStateValueForRedis(), logger)
                 .doOnError(err -> logger.error("Failed to update message state in Redis with key '"
                         + messageStateToUpdate.getMessageStateKeyForRedis() + "' and value '"

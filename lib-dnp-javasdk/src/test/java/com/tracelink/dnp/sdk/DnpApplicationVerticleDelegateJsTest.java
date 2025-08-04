@@ -168,7 +168,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                     jsVerticleDelegate.startupContext = dnpContextJsSpy.get();
                 }))
                 .test()
-                .awaitCount(1)
+                .await()
                 .assertNoErrors();
 
         assertThat(jsVerticleDelegate.appModules.size(), is(1));
@@ -188,7 +188,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         jsVerticleDelegate.onStartup()
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
-                .awaitCount(1);
+                .await();
 
         TestUtils.sleep(100);
         isStarted = true;
@@ -214,7 +214,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         jsVerticleDelegate.onConfigChange(config)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
-                .awaitCount(1);
+                .await();
 
         // module-qe onConfigChange function logs a special message
         ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);

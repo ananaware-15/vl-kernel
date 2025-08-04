@@ -551,10 +551,11 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
      * @return Completable
      */
     public Single<List<String>> markMessagesAsPoison(
+            DnpContextRx dnpContextRx,
             List<MessageProcessingIdOwnerIdTypeDefinition> messageProcessingIdOwnerIdPairs,
             boolean skipMessageTypeCheck
     ) {
-        MessageClientRxImpl client = (MessageClientRxImpl) context.transport().messages();
+        MessageClientRxImpl client = (MessageClientRxImpl) dnpContextRx.transport().messages();
 
         return Observable.fromIterable(messageProcessingIdOwnerIdPairs)
                 .flatMapSingle(messageProcessingIdOwnerIdPair -> {

@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.MPFVersion;
@@ -571,16 +572,29 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                     String messageFileKey = MPFS3Client.generateKeyV2(
                             messageProcessingId, ownerId, dataSpace);
 
-                    return client.getDecodedMessageFile(messageFileKey)
-                            .map(message -> {
-                                boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
-                                        message.getMessageClass());
-                                return isResponse ? message.getParentProcessingId() : messageProcessingId;
-                            })
-                            .onErrorReturn(throwable -> {
-                                defaultLogger.error(
-                                        "Failed to decode message for ID: " + messageProcessingId, throwable);
-                                return null; // signal failure by returning null
+                    return context.worldview().s3().doesObjectExist(S3TypeEnum.STATIC, messageFileKey)
+                            .flatMap(fileExists -> {
+                                if (!fileExists) {
+                                    defaultLogger.info(
+                                            String.format(
+                                                    "Message file for message with Processing ID: %s was not found",
+                                                    messageProcessingId
+                                            ));
+                                    return null; // signal failure by returning null
+                                }
+                                return client.getDecodedMessageFile(messageFileKey)
+                                        .map(message -> {
+                                            boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
+                                                    message.getMessageClass());
+                                            return isResponse ? message.getParentProcessingId() : messageProcessingId;
+                                        })
+                                        .onErrorReturn(throwable -> {
+                                            defaultLogger.error(
+                                                    String.format("Failed to decode message for processing ID: %s",
+                                                            messageProcessingId),
+                                                    throwable);
+                                            return null; // signal failure by returning null
+                                        });
                             });
                 })
                 .filter(Objects::nonNull) // skip failed ones

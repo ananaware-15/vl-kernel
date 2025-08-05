@@ -115,7 +115,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({Utils.class})
-public class MessageUtilsTest extends MPFTestBaseHelper{
+public class MessageUtilsTest extends MPFTestBaseHelper {
 
     private ModuleContext moduleContext;
     private ContextLogger contextLogger;

@@ -220,6 +220,15 @@ public class CoreHeadersImpl implements CoreHeaders {
         return StringUtils.defaultIfBlank(eventHeaders.getContextualOwner(), ownerId());
     }
 
+    @JsFunction(description = "The Subscription Topic Name",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "GraphQL Subscription Topic Name"))
+    @Override
+    @HostAccess.Export
+    public String subscriptionTopicName() {
+        return eventHeaders.getSubscriptionTopicName();
+    }
+
     @JsFunction(description = "The company memberships",
             parameters = {},
             returnType = @JsReturnType(type = TLCollectionImpl.class,

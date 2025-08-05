@@ -23,6 +23,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.TypeAheadQuery;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.metadatamanager.getcustomandbasetypeschemaresponsev3.ActionBatchGetSchemaDetailsSubTypesTypeDef;
@@ -51,7 +52,6 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
-import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -148,8 +148,11 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_DOCKER_IMAGE;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_PASSWORD;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_USERNAME;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.COMPLEX_RFT_PROPERTIES_PATTERN;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_CREATE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_UPDATE;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -205,9 +208,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
             "/elasticsearch/data/dnpPlayer2.data.json",
             "/elasticsearch/data/dnpPlayer3.data.json");
 
-    public static List<String> defaultDataEsMappings = List.of(
+    public static List<String> defaultDataEsMappings = new ArrayList<>(List.of(
             ResourceUtils.loadResource("/elasticsearch/mappings/dnpPlayer.mapping.json"),
-            ResourceUtils.loadResource("/elasticsearch/mappings/dnpPlayer_withMultiplePartners.mapping.json"));
+            ResourceUtils.loadResource("/elasticsearch/mappings/dnpPlayer_withMultiplePartners.mapping.json")
+    ));
 
     private final List<String> defaultSubTypeData = List.of("/elasticsearch/data/dnpUserSubType_2.data.json");
     private final List<String> defaultMultiSubTypeData = List.of("/elasticsearch/data/dnpUserSubType_2.data.json", "/elasticsearch/data/dnpUserSubType_1.data.json");
@@ -307,7 +311,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Mockito.when(eventHeaders.processNetworkId()).thenReturn("e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a");
 
         WvAccessControls ownerWvAccessControlsMock = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -347,7 +351,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 elasticsearchClientRxFactory));
 
         WvAccessControls disabledWvAccessControlMock = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger,
@@ -664,7 +668,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
 
         WvAccessControls wvAccessControls = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null, null),
                 false,
                 Sets.newHashSet(),
                 contextLogger
@@ -911,7 +915,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         WvAccessControls wvAccessControlsOwner = WvAccessControls.create(
                 WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName
-                        ,defaultProcessNetworkId),
+                        ,defaultProcessNetworkId, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -992,7 +996,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         System.out.println("***** " + name.getMethodName() + " *****");
 
         WvAccessControls wvAccessControls = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null, null),
                 false,
                 Sets.newHashSet(),
                 contextLogger
@@ -1027,7 +1031,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         System.out.println("***** " + name.getMethodName() + " *****");
 
         WvAccessControls wvAccessControls = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null, null),
                 false,
                 Sets.newHashSet(),
                 contextLogger
@@ -1069,7 +1073,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         System.out.println("***** " + name.getMethodName() + " *****");
 
         WvAccessControls wvAccessControls = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null, null),
                 false,
                 Sets.newHashSet(),
                 contextLogger
@@ -1242,7 +1246,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         String nonMatchingOwnerId = "00000000";
         WvAccessControls owner2WvAccessControls = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(nonMatchingOwnerId, defaultAppName, null),
+                WorldviewClientTestUtil.mockOwnerMemberships(nonMatchingOwnerId, defaultAppName, null, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -2206,13 +2210,13 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         String processNetworkId2 = "processNetworkId2";
 
         WvAccessControls wvAccessControlsMock1 = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId1),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId1, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
         );
         WvAccessControls wvAccessControlsMock2 = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId2),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId2, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -2269,7 +2273,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         assertException(action, AccessDeniedException.class, "User doesn't have permission for doc");
 
         WvAccessControls wvAccessControlsMock = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, defaultProcessNetworkId),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, defaultProcessNetworkId, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -2312,7 +2316,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.INDEX);
 
         testUpdatePartnerNetworkNodeIdWhenEmpty(WorldviewClientTestUtil
-                .mockOwnerMemberships(defaultOwnerId, defaultAppName, null));
+                .mockOwnerMemberships(defaultOwnerId, defaultAppName, null, null));
 
         // verify metrics
         verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 2, 0);
@@ -2576,6 +2580,75 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 3, 0);
     }
 
+    /**
+     * Verifies that an update request for a non-existent document fails with a NotFoundException.
+     * Ensures that the operation does not proceed and no update metrics are recorded.
+     */
+    @Test
+    public void testUpdateFailsWhenDocumentIsMissing() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        PowerMockito.when(FeatureToggleClient.check(
+                                eq(TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_UPDATE),
+                                anyBoolean(), (DnpContextRx) any()))
+                .thenReturn(true);
+
+        // Get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.UPDATE);
+
+        // Step: Attempt update with non-existent document ID
+        String nonExistingDoc = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
+        List<String> updatePayload = List.of(nonExistingDoc);
+
+        defaultElasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, updatePayload)
+                .test()
+                .assertError(throwable -> {
+                    assertTrue(throwable instanceof NotFoundException);
+                    assertTrue(throwable.getMessage().contains("update operation cannot proceed"));
+                    return true;
+                });
+
+        // Verify that no metrics were recorded for a successful update
+        verifyMetrics(ElasticsearchMetricsEnum.UPDATE, previousCounterValues, previousTimerValues, 0, 1);
+    }
+
+    /**
+     * Verifies that a create request for an already existing document fails with a BadRequestException.
+     * Confirms the operation is blocked and no additional metrics are recorded for the failed attempt.
+     */
+    @Test
+    public void testCreateFailsWhenDocumentAlreadyExists() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        PowerMockito.when(FeatureToggleClient.check(
+                                eq(TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_CREATE),
+                                anyBoolean(), (DnpContextRx) any()))
+                .thenReturn(true);
+
+        // Get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.UPDATE);
+
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
+        List<String> indexPayload = List.of(dnpUserData);
+        Single<BulkResponse> indexResponse = defaultElasticsearchClientRx.create(ESIndexTypeEnum.MUTABLE, indexPayload);
+        assertEquals(200, indexResponse.blockingGet().status().getStatus());
+        Thread.sleep(3000);
+
+        defaultElasticsearchClientRx.create(ESIndexTypeEnum.MUTABLE, indexPayload)
+                .test()
+                .assertError(throwable -> {
+                    assertTrue(throwable instanceof BadRequestException);
+                    assertTrue(throwable.getMessage().contains("create operation cannot proceed"));
+                    return true;
+                });
+
+        // Verify that no metrics were recorded for a successful update
+        verifyMetrics(ElasticsearchMetricsEnum.CREATE, previousCounterValues, previousTimerValues, 1, 1);
+    }
+
+
     @Test
     public void testCreateAnExistingDocumentShouldReturnConflict() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
@@ -2670,13 +2743,13 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         String processNetworkId2 = "processNetworkId2";
 
         WvAccessControls wvAccessControlsMock1 = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, defaultProcessNetworkId),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, defaultProcessNetworkId, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
         );
         WvAccessControls wvAccessControlsMock2 = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId2),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId2, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -2902,7 +2975,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         String dataspace = "deleteByApp";
 
         WvAccessControls ownerWvAccessControlsMock = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, appName, defaultProcessNetworkId),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, appName, defaultProcessNetworkId, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -2946,7 +3019,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         String dataspace = "deleteByDataspace";
 
         WvAccessControls ownerWvAccessControlsMock = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, appName, defaultProcessNetworkId),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, appName, defaultProcessNetworkId, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -3437,7 +3510,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         // Step #1: Load documents
         WvAccessControls wvAccessControls = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null, null),
                 false,
                 Sets.newHashSet(),
                 contextLogger
@@ -3707,7 +3780,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 //        doThrow(new OpenSearchStatusException("Unable to parse response body", RestStatus.fromCode(403), responseException)).doCallRealMethod().when(restHighLevelClientRxSpy).rxSearchAsync(any(), any());
 
         WvAccessControls wvAccessControls = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null, null),
                 false,
                 Sets.newHashSet(),
                 contextLogger
@@ -4851,6 +4924,77 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         assertEquals(2, searchResponse.getHits().getTotalHits().value);
         assertTrue(searchResponse.getHits().getHits()[0].getSourceAsString().contains("ext_CustAttr"));
         assertFalse(searchResponse.getHits().getHits()[0].getSourceAsString().contains("phone"));
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    /***
+     * Ensure that on search the complex rft type defs are excluded from being returned to the user
+     * even if they exist in ES.
+     * @throws Exception
+     */
+    @Test
+    public void testSearchWithExcludeFieldsForComplexAttributes() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        String redisResponse = ResourceUtils.loadResource("/redis/"
+                + "SMDM_CUSTOMIAZATION_TABLE-dnpUserSubType.json");
+        ObjectMapper objectMapper = new ObjectMapper();
+        ActionBatchGetSchemaDetailsSubTypesTypeDef actionBatchGetSchemaDetailsSubTypesTypeDef
+                = objectMapper.readValue(redisResponse, ActionBatchGetSchemaDetailsSubTypesTypeDef.class);
+        PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
+                .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_4.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("subType:ext_custom");
+
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .withIncludeFields("tlqe:dnpUser.ext_CustAttr")
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(1, searchResponse.getHits().getTotalHits().value);
+        assertTrue(!searchResponse.getHits().getHits()[0]
+                .getSourceAsString().matches(COMPLEX_RFT_PROPERTIES_PATTERN));
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    /***
+     * Ensure that on get the complex rft type defs are excluded from being returned to the user
+     * even if they exist in ES.
+     * @throws Exception
+     */
+    @Test
+    public void testSearchWithExcludeFieldsOnGetForComplexAttributes() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        String redisResponse = ResourceUtils.loadResource("/redis/"
+                + "SMDM_CUSTOMIAZATION_TABLE-dnpUserSubType.json");
+        ObjectMapper objectMapper = new ObjectMapper();
+        ActionBatchGetSchemaDetailsSubTypesTypeDef actionBatchGetSchemaDetailsSubTypesTypeDef
+                = objectMapper.readValue(redisResponse, ActionBatchGetSchemaDetailsSubTypesTypeDef.class);
+        PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
+                .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_4.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("subType:ext_custom");
+
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .withIncludeFields("tlqe:dnpUser.ext_CustAttr")
+                .build();
+        MultiGetResponse getResponse = defaultElasticsearchClientRx.get(ESIndexTypeEnum.MUTABLE,
+                        List.of("123456_tlqe_default_tlqe:dnpUser_123"))
+                .blockingGet();
+        //Assert
+        assertEquals(1, getResponse.getResponses().length);
+        assertTrue(!getResponse.getResponses()[0].getResponse().toString()
+                .matches(COMPLEX_RFT_PROPERTIES_PATTERN));
         deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
     }
 

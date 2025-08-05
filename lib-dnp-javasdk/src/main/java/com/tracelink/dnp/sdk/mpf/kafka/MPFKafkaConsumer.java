@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -420,15 +421,30 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     private Completable initAndPoll() {
-        return init().doOnComplete(() -> poll().subscribe(() -> {
-            contextLogger.info("MPF consumer polling has completed. The consumer is {}"
-                    + "shutting down", shuttingDown ? "" : "not ");
-            if (shuttingDown) {
-                stop().subscribe();
-            }
-        }))
+        return init().doOnComplete(this::subscribeToPoll)
         .doOnError(err -> contextLogger.error("Failed to initialize MPFKafkaConsumer", err))
         .doOnComplete(() -> contextLogger.info("Successfully initialized MPFKafkaConsumer"));
+    }
+
+    /**
+     * Subscribe to start polling the Kafka consumer. When polling completes close the kafka consumer if shutting down
+     */
+    private void subscribeToPoll() {
+        poll()
+                .doOnEvent(err -> cleanupAfterPollCompletion())
+                .doOnDispose(this::cleanupAfterPollCompletion)
+                .subscribeOn(Schedulers.io()).subscribe();
+    }
+
+    /**
+     * Close the Kafka consumer after polling completes if this MPF consumer is shutting down
+     */
+    private void cleanupAfterPollCompletion() {
+        contextLogger.info("MPF consumer polling has completed. The consumer is {}"
+                + "shutting down", shuttingDown ? "" : "not ");
+        if (shuttingDown) {
+            stop().subscribe();
+        }
     }
 
     /**
@@ -592,7 +608,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
                     if (th instanceof MPFReBalancingInProgressException || th instanceof CommitFailedException) {
-                        poll().subscribeOn(Schedulers.io()).subscribe();
+                        subscribeToPoll();
                         return Completable.complete();
                     }
                     return closeAndRecreateConsumer();
@@ -631,7 +647,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     isProcessing.set(0);
                     // Don't re-poll on commit failure because may not have processed all messages in current poll.
                     if (th instanceof MPFReBalancingInProgressException) {
-                        poll().subscribeOn(Schedulers.io()).subscribe();
+                        subscribeToPoll();
                         return Completable.complete();
                     }
                     return closeAndRecreateConsumer();
@@ -841,11 +857,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .flatMapSingle(record ->
                         wrapMetricInCompletable(config.isBatchProcessingEnabled()
                                         ? wrapInMetricsCompletable(mpfController
-                                        .processConsumerRecordWithBatchProcessing(record, offsetTracker,
-                                                consumerClientId, consumerBatchId),
+                                        .processConsumerRecordWithBatchProcessing(new MessageHolder(record),
+                                                offsetTracker, consumerClientId, consumerBatchId),
                                         "message.process.consumer.record")
-                                        : mpfController.processConsumerRecord(record, consumerClientId,
-                                        consumerBatchId), messageProcessingTimer)
+                                        : mpfController.processConsumerRecord(new MessageHolder(record),
+                                        consumerClientId, consumerBatchId), messageProcessingTimer)
                                 .subscribeOn(Schedulers.io())
                                 .andThen(Single.fromCallable(() -> Pair.of(record, Timer.start())))
                                 .onErrorResumeNext(throwable -> {

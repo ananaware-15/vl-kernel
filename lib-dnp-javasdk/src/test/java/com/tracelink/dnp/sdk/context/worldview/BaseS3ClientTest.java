@@ -13,7 +13,9 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
@@ -124,7 +126,7 @@ public class BaseS3ClientTest {
         Mockito.when(dnpPolicyClientRxImplMock.verify("policy that returns false")).thenReturn(Single.just(false));
         Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
 
-        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
 
@@ -264,7 +266,7 @@ public class BaseS3ClientTest {
             super(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig,
                     contextLogger, clientSchemaManager, worldviewMetricRegistry,
                     messageClient, messageClientRx, redisClient, solutionClient,
-                    wvFactGenerationConfig, wvAccessControls, moduleContext);
+                    wvFactGenerationConfig, wvAccessControls, moduleContext, null);
         }
     }
 

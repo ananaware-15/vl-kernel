@@ -41,11 +41,11 @@ import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MetricUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -57,7 +57,6 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -112,19 +111,19 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     /**
      * Constructor for V2 message adapter.
      *
-     * @param incomingMessage Incoming message from Kafka
-     * @param moduleContext   module context
-     * @param contextLogger   context logger
-     * @param contextReqs     required objects for context
-     * @param vertx           Vertx
+     * @param incomingMessage       Incoming message from Kafka
+     * @param moduleContext         module context
+     * @param contextLogger         context logger
+     * @param contextReqs           required objects for context
+     * @param preSignedUrlExpiry    Value to use for static bucket pre-signed URL expiry
      */
     private MessageAdapterV2Impl(Message incomingMessage, ModuleContext moduleContext,
                                  ContextLogger contextLogger, MPFContextReqsCarrier contextReqs,
-                                 Vertx vertx) {
+                                 Integer preSignedUrlExpiry) {
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         kafkaMetricThrottle = metricRegistry.summary(MPFKafkaConsumer.class, KAFKA_THROTTLE_TIME_SUMMARY);
         invalidPartitionGroupsCounter = metricRegistry.counter(MPFKafkaProducer.class, PARTITION_GROUP_INVALID_COUNTER);
-        this.mpfS3Helper = new MPFS3Helper(contextLogger, moduleContext);
+        this.mpfS3Helper = new MPFS3Helper(contextLogger, moduleContext, preSignedUrlExpiry);
 
         this.incomingMessage = incomingMessage;
         this.moduleContext = moduleContext;
@@ -156,19 +155,21 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     /**
      * Initialization of the message adapter.
      *
-     * @param pipelineManager Pipeline manager for app
-     * @param incomingMessage Incoming message from Kafka
-     * @param consumerClientId consumerClientID to track in logs
-     * @param consumerBatchId  consumerBatchId to track in logs
+     * @param pipelineManager       Pipeline manager for app
+     * @param incomingMessage       Incoming message from Kafka
+     * @param consumerClientId      consumerClientID to track in logs
+     * @param consumerBatchId       consumerBatchId to track in logs
+     * @param preSignedUrlExpiry    Value to use for static bucket pre-signed URL expiry
      * @return this message adapter to allow processing to continue
      */
     public static Single<MessageAdapter> createAdapter(Message incomingMessage,
                                                        TLMessagePipelineManager pipelineManager,
-                                                       String consumerClientId, String consumerBatchId) {
+                                                       String consumerClientId, String consumerBatchId,
+                                                       Integer preSignedUrlExpiry) {
         return Single.fromCallable(() -> {
             MessageAdapterV2Impl messageAdapter = new MessageAdapterV2Impl(incomingMessage,
                     pipelineManager.getModuleContext(), pipelineManager.getContextLogger(),
-                    pipelineManager.getContextReqs(), pipelineManager.getVertx());
+                    pipelineManager.getContextReqs(), preSignedUrlExpiry);
 
             messageAdapter.messageLogger = Utils.createLogger(
                     GlobalConstants.STARTUP_DATASPACE,
@@ -505,6 +506,11 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public Single<Boolean> shouldMessageBeSkipped() {
+        return shouldMessageBeSkipped(false);
+    }
+
+    @Override
+    public Single<Boolean> shouldMessageBeSkipped(boolean skipMessageStateCheck) {
         boolean isMessageFromDLQ = StringUtils.isBlank(incomingMessage.getS3MessageFile());
         if (isMessageFromDLQ) {
             setSkipMessage(true);
@@ -518,7 +524,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             return Single.just(skipMessage);
         }
 
-        return shouldSkipMessageOnDuplicate();
+        return skipMessageStateCheck ? Single.just(skipMessage) : shouldSkipMessageOnDuplicate();
     }
 
     /**
@@ -595,6 +601,11 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public boolean isInconclusiveTransactionConfig() {
         return this.inconclusiveTransactionConfiguration;
+    }
+
+    @Override
+    public String getMessageProcessingId() {
+        return incomingMessage.getMessageProcessingId();
     }
 
     @Override

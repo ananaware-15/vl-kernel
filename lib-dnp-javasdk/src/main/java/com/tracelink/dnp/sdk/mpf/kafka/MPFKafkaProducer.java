@@ -234,6 +234,7 @@ public class MPFKafkaProducer implements TLKafkaProducer {
         String partitionGroupName = kafkaOutboundMessageWrapper.getPartitionGroupConfiguration()
                 .getPartitionGroupName();
         return kafkaProducer.rxSend(record)
+                .observeOn(Schedulers.io())
                 .doOnSuccess(recordMetadata -> {
                     incrementProducerPartitionCounters(
                             recordMetadata.getTopic(),

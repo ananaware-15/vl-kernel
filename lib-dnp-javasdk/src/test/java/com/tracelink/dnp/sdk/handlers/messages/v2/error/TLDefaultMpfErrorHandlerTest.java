@@ -15,7 +15,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
-import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
@@ -272,8 +271,8 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
 
         defaultMpfErrorHandler.processMessage(context, new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2))
                 .test()
-                .assertError(err -> err instanceof MPFException)
-                .assertError(err -> 404 == ((MPFException) err).getErrorCode());
+                .assertError(err -> err instanceof NonRetryableException)
+                .assertError(err -> 400 == ((NonRetryableException) err).getErrorCode());
     }
 
     @Test
@@ -296,8 +295,8 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
 
         defaultMpfErrorHandler.processMessage(context, new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2))
                 .test()
-                .assertError(err -> err instanceof MPFException)
-                .assertError(err -> 500 == ((MPFException) err).getErrorCode());
+                .assertError(err -> err instanceof NonRetryableException)
+                .assertError(err -> 400 == ((NonRetryableException) err).getErrorCode());
     }
 
     @Test

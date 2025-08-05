@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.carrotsearch.hppc.procedures.ObjectProcedure;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -47,6 +48,7 @@ import org.opensearch.client.indices.PutIndexTemplateRequest;
 import org.opensearch.client.indices.PutMappingRequest;
 import org.opensearch.cluster.metadata.AliasMetadata;
 import org.opensearch.common.settings.Settings;
+import org.opensearch.common.unit.TimeValue;
 import org.opensearch.common.xcontent.XContentFactory;
 import org.opensearch.common.xcontent.XContentType;
 import org.opensearch.core.rest.RestStatus;
@@ -306,7 +308,7 @@ public class ElasticsearchUtils {
 
     protected static Single<LockClientRx> acquireLock(LockClientRx esMappingPushLockClient, String actualLockName,
                                                     ContextLogger contextLogger, String uuid) {
-        return esMappingPushLockClient.tryAcquire(0, 180000, TimeUnit.MILLISECONDS)
+        return esMappingPushLockClient.tryAcquire(0, 300000, TimeUnit.MILLISECONDS)
                 .doOnSuccess(lock -> {
                     if (lock != null) {
                         contextLogger.debug("Lock acquired with lockName: {}, UUID: {}", actualLockName, uuid);
@@ -404,6 +406,8 @@ public class ElasticsearchUtils {
             PutMappingRequest request = new PutMappingRequest(BaseElasticsearchClient
                     .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
             request.source(mapping, XContentType.JSON);
+            request.setTimeout(TimeValue.timeValueSeconds(300));
+            request.setMasterTimeout(TimeValue.timeValueSeconds(60));
             var response = restHighLevelClient.indices().putMapping(request, RequestOptions.DEFAULT);
 
             GetMappingsRequest getMappingsRequest = new GetMappingsRequest()
@@ -455,6 +459,7 @@ public class ElasticsearchUtils {
             if (getTemplatesResponse.getIndexTemplates().size() == 1) {
                 var templateFromServer = getTemplatesResponse.getIndexTemplates().get(0);
                 PutIndexTemplateRequest putIndexTemplateRequest = new PutIndexTemplateRequest(indexTemplateName);
+                putIndexTemplateRequest.masterNodeTimeout(TimeValue.timeValueSeconds(300));
 
                 //A. Settings
                 Settings.Builder settingsBuilder = Settings.builder();

@@ -47,11 +47,14 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.configuration.js.ConfigurationClientJs;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
+import com.tracelink.dnp.sdk.exceptions.MPFSubmitTimerException;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
+import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeMainHandlerV1;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
@@ -114,6 +117,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_RESPONSE_MESSA
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V6;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
@@ -157,6 +161,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -185,6 +190,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
     private final DnpContextRx context = mock(DnpContextRx.class);
+    private final DnpContextRxImpl contextImp = mock(DnpContextRxImpl.class);
     private final DnpContextJs contextJs = mock(DnpContextJs.class);
     private Message message;
     private MPFIntermediateMessageV2 intermediateMessageV2;
@@ -194,6 +200,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     private MPFIntermediateMessageV2 responseIntermediateMessageV2;
     private Message parentDeciderMessage;
     private MPFS3Helper mpfS3Helper;
+    private TransactionWorkflowRuntimeMainHandlerV1 mainHandler;
     private ArgumentCaptor<Message> s3StaticMessageCaptor;
     private ArgumentCaptor<Message> s3TransferMessageCaptor;
     private ArgumentCaptor<JsonObject> jsonObjectCaptor;
@@ -227,6 +234,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 metricRegistry);
         init();
         when(context.log()).thenReturn(contextLogger);
+        when(contextImp.log()).thenReturn(contextLogger);
         when(contextJs.log()).thenReturn(contextLogger);
         when(contextJs.contextRx()).thenReturn(context);
         mockStatic(Utils.class);
@@ -257,6 +265,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         initTLBuilderMock(context, responseIntermediateMessageV2);
 
         mpfS3Helper = mock(MPFS3Helper.class);
+        mainHandler = mock(TransactionWorkflowRuntimeMainHandlerV1.class);
         when(mpfS3Helper.getAndDecodeS3File(eq(MessageUtils.getLatestMessageStackEntry(responseMessage)), anyBoolean(),
                 any(ContextLogger.class)))
                 .thenReturn(Single.just(parentDeciderMessage));
@@ -524,6 +533,23 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testHandleTwrNonRetryableErrorFactPublish() {
+        setupContextJs();
+        intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
+                .test()
+                .assertNoErrors();
+
+        JsonObject jsonObject = jsonObjectCaptor.getValue();
+        assertEquals(TransactionProcessStatus.ERROR.toString(),
+                jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
+        assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getString(ERROR_MESSAGE),"app.resource.err"));
+    }
+
+
+    @Test
     public void testHandleTwrObjectNotFound() {
         intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
 
@@ -556,6 +582,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     @Test
     public void testHandleGetTwrError() {
         intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
+        when(mainHandler.errorStatusInvokeFactMessage(any(), any())).thenReturn(Completable.complete());
 
         when(mpfS3Helper.getTransactionWorkflowObject(any(Message.class), eq(APP_NAME)))
                 .thenReturn(Maybe.error(new RuntimeException()));
@@ -2620,6 +2647,23 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         assertEquals(2 * payloadV2.getData().getCurrentRetryCount() * CUSTOM_WAIT_INTERVAL, waitInterval);
     }
 
+    @Test
+    public void testMPFSubmitTimerException() {
+        intermediateMessageV2.getMessage().setMessageType(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V6);
+
+        RetryableException originalException = new RetryableException("retryable failure");
+
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        moduleContext, true, originalException, mpfS3Helper)
+                .test()
+                .assertError(throwable -> {
+                    assertTrue(throwable instanceof MPFSubmitTimerException);
+                    assertEquals("retryable failure", throwable.getMessage());
+                    assertSame(originalException, throwable.getCause());
+                    return true;
+                });
+    }
+
     private void setupContextJs() {
         PolyglotInterop interop = PolyglotInterop.builder()
                 .withLanguage(Language.JavaScript)
@@ -2634,8 +2678,26 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
         DnpContextJs spy = Mockito.spy(contextJs);
         PowerMockito.when(spy.configuration()).thenReturn(configClient);
+        intermediateMessageV2.setContext(spy);
         responseIntermediateMessageV2.setContext(spy);
         when(spy.contextRx()).thenReturn(context);
+        when(spy.log()).thenReturn(contextLogger);
+    }
+    private void setupContextImpl() {
+        PolyglotInterop interop = PolyglotInterop.builder()
+                .withLanguage(Language.JavaScript)
+                .withLogger(contextLogger)
+                .withContext(ContextPoolHelper.borrowContext().contents())
+                .build();
+        Map<String, Object> theConfig = new HashMap<>();
+        theConfig.put(MAX_BACKOFF_IN_SECONDS, 100);
+        theConfig.put(USE_LINEAR_BACKOFF, false);
+        JsonObject configuration = JsonObject.mapFrom(theConfig).getOrElseGet(ex -> null);
+        ConfigurationClientJs configClient = new ConfigurationClientJs(new ConfigurationClientImpl(configuration), interop);
+
+        DnpContextRxImpl spy = Mockito.spy(contextImp);
+        intermediateMessageV2.setContext(spy);
+        responseIntermediateMessageV2.setContext(spy);
         when(spy.log()).thenReturn(contextLogger);
     }
 }

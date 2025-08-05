@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.context.synchronize;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.synchronize.LeaderElectClient;
-import io.vavr.control.Try;
+import com.tracelink.dnp.utils.functional.Try;
 
 import java.io.Closeable;
 import java.util.Collection;

@@ -34,15 +34,15 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.adminutils.authorization.PermissionUtils.generateObjectOperationPermissionName;
-import static com.tracelink.dnp.sdk.context.headers.membership.accessrole.AccessRoleImpl.getAccessRoleV2;
 import static com.tracelink.dnp.sdk.authzclient.AuthzConstants.TokenClaimKeyName.USER;
+import static com.tracelink.dnp.sdk.context.headers.membership.accessrole.AccessRoleImpl.getAccessRoleV2;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.CONDITION_HANDLER_EVENT;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.ENV_MANAGER_APP_NAME;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.LIBRARY_SOURCE_EVENT_NAME;
-import static com.tracelink.dnp.sdk.context.transport.EventClientBase.TRANSACTION_MAIN_HANDLER_MESSAGE;
-import static com.tracelink.dnp.sdk.context.transport.EventClientBase.TRANSACTION_TRANSITION_HANDLER_MESSAGE;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.MODULE_CONFIGURE_HOT_RELOAD;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.MODULE_SOURCE_EVENT_NAME;
+import static com.tracelink.dnp.sdk.context.transport.EventClientBase.TRANSACTION_MAIN_HANDLER_MESSAGE;
+import static com.tracelink.dnp.sdk.context.transport.EventClientBase.TRANSACTION_TRANSITION_HANDLER_MESSAGE;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.TRANSITION_HANDLER_EVENT;
 
 public class DnpOpaInput {
@@ -117,13 +117,15 @@ public class DnpOpaInput {
                             Set.of("solution-builder"))
             );
 
+    private static final JsonObject DATA_SECTION_FOR_DERIVED_STANDARD_OPERATION_PERMISSION = new JsonObject()
+            .put("includesMappedStandardObjectOperationPermission", true);
     private static final String VERSIONLESS_PATTERN = "([\\w:-]+):v\\d+";
     private final JsonObject authorizationSection;
     private final JsonObject dataSection;
     private final String ownerId;
     private final ContextLogger logger;
     private final HeadersInternalRequestHeaderV2 internalHeader;
-    private JsonArray processingOperationsPermissions;
+    private String processingOperationPermission;
 
     /**
      * DnpOpaInput constructor
@@ -138,25 +140,46 @@ public class DnpOpaInput {
                         ContextLogger logger,
                         HeadersInternalRequestHeaderV2 internalHeader) {
         this.authorizationSection = authorizationSection;
-        this.dataSection = dataSection;
         this.ownerId = ownerId;
         this.logger = logger;
         this.internalHeader = internalHeader;
+        this.dataSection = computePermissionAndReturnDefaultData(dataSection);
+    }
+
+    private JsonObject computePermissionAndReturnDefaultData(JsonObject dataSection) {
+        //attempt to compute the operation permission based on the received necessary headers
         String objHeader = StringUtils.defaultIfEmpty(internalHeader.getBusinessObject(),
                 internalHeader.getBaseObjectType());
-        if (Objects.nonNull(internalHeader.getContext().getAppName())
-                && Objects.nonNull(objHeader)
+        if (Objects.nonNull(objHeader)
                 && Objects.nonNull(internalHeader.getOperationType())) {
             String[] objectOperationSplit = StringUtils.split(objHeader, ":");
             if (objectOperationSplit.length > 1) {
-                this.processingOperationsPermissions = new JsonArray(List
-                        .of(generateObjectOperationPermissionName(objectOperationSplit[0], objectOperationSplit[1],
-                                internalHeader.getOperationType())));
+                this.processingOperationPermission = generateObjectOperationPermissionName(
+                        objectOperationSplit[0],
+                        objectOperationSplit[1],
+                        internalHeader.getOperationType());
+                return dataSection instanceof HandlerVerificationContext ? null : dataSection;
             } else {
-                logger.error("BaseType/subType header does not follow pattern <appName>:<objectType>");
+                logger.error("BaseType/subType header " + objHeader + " doesn't follow pattern <appName>:<objectType>");
             }
-
         }
+
+        //generate the standard operation permission if possible
+        if (StringUtils.isBlank(this.processingOperationPermission)
+                && Objects.nonNull(dataSection) && dataSection instanceof HandlerVerificationContext) {
+            var eventNameInfo = EventUtils.StandardEventNameInfo.parse(
+                    ((HandlerVerificationContext) dataSection).getEventHandlerName());
+            if (Objects.nonNull(eventNameInfo)) {
+                this.processingOperationPermission = generateObjectOperationPermissionName(
+                        eventNameInfo.getAppName(),
+                        eventNameInfo.getObjectTypeName(),
+                        eventNameInfo.getEventType().getOperationPermissionName());
+                return DATA_SECTION_FOR_DERIVED_STANDARD_OPERATION_PERMISSION;
+            }
+            return null;
+        }
+
+        return dataSection;
     }
 
     public ContextLogger getLogger() {
@@ -352,11 +375,18 @@ public class DnpOpaInput {
             inputPayload.put("licensePlate", this.logger.getLicensePlate());
         }
 
-        if (Objects.nonNull(processingOperationsPermissions)
-                && CollectionUtils.isNotEmpty(processingOperationsPermissions.getList())
+        if (StringUtils.isNotBlank(processingOperationPermission)
+                //this check will include processingOperationPermission to the opa request
+                //only if the permission arrived at the target app that the permission is intended for.
                 && StringUtils.equalsIgnoreCase(internalHeader.getContext().getAppName(),
-                StringUtils.substringBefore(processingOperationsPermissions.getString(0), ":"))) {
-            inputPayload.put("processingOperationsPermissions", processingOperationsPermissions);
+                StringUtils.substringBefore(processingOperationPermission, ":"))) {
+            inputPayload.put("processingOperationPermission", processingOperationPermission);
+            //TO BE REMOVED when no policies are using this field anymore.
+            //For now, it is included for backward compatibility
+            if (!DATA_SECTION_FOR_DERIVED_STANDARD_OPERATION_PERMISSION.equals(this.dataSection)) {
+                inputPayload.put("processingOperationsPermissions", new JsonArray(
+                        List.of(processingOperationPermission)));
+            }
         }
 
         return new JsonObject().put("input", inputPayload);

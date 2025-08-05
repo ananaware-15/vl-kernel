@@ -164,6 +164,7 @@ public class EventHeadersImplJsTest extends JsTestBase {
                             assertThat(json.getString("processNetworkId"), is("xyz"));
                             assertThat(json.getString("partnerNetworkNodeId"), is(not(emptyString())));
                             assertThat(json.getString("businessObjectTypeId"), is(not(emptyString())));
+                            assertThat(json.getString("subscriptionTopicName"), is("gql-sub-topic"));
                             assertThat(json.getString("contextualOwner"), is("contextOwner"));
                         }))
                 .test()

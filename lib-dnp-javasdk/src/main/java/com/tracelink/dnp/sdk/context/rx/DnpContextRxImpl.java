@@ -61,6 +61,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WvCacheConfig;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLS3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -318,18 +319,21 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .doOnEvent((ign, ex) -> memcachedSample.stop(
                         metricRegistry.timer(getClass(), metric + ".memcached")))
                 .map(memcachedClientRx -> {
+                    S3ClientRxCacheAdapter cacheAdapter = getS3CacheAdapter(memcachedClientRx, moduleContext);
                     var s3Client = getS3(vertx, moduleContext, tokenClient, redisClient,
-                            getS3CacheAdapter(memcachedClientRx, moduleContext),
+                            cacheAdapter,
                             this, isLinking, s3ClientOwner);
                     var esClient = getElasticsearch(vertx,
                             headers.event(),
-                            logger,
+                            this.log(),
                             moduleContext,
                             tokenClient,
                             redisClient,
                             this,
                             isLinking);
-                    var tlS3Client = new TLS3ClientRxFactory(esClient, s3Client, logger).createClient();
+                    var tlS3Client = getTLS3(vertx, moduleContext,
+                            tokenClient, redisClient, cacheAdapter,
+                            isLinking, s3ClientOwner, s3Client, esClient);
                     var wvClientRx = WorldviewClientRxImpl.builder()
                             .withMemcached(memcachedClientRx)
                             .withS3(s3Client)
@@ -356,51 +360,10 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .doOnEvent((ign, ex) -> fullSample.stop(metricRegistry.timer(getClass(), metric)));
     }
 
-    /**
-     * This function returns a Tls3Client
-     * @param vertx vertx
-     * @param eventHeaders eventHeaders
-     * @param logger logger
-     * @param moduleContext moduleContext
-     * @param tokenClient tokenClient
-     * @param redisClient redisClient
-     * @param dnpContextRx dnpContextRx
-     * @param isLinking isLinking
-     * @param s3ClientOwner s3ClientOwner
-     * @param memcachedClientRx memcachedClientRx
-     * @return tls3
-     */
-    private TLS3ClientRx getTLS3Client(Vertx vertx,
-                                       EventHeaders eventHeaders,
-                                       ContextLogger logger,
-                                       ModuleContext moduleContext,
-                                       TLAuthzTokenClient tokenClient,
-                                       RedisClient redisClient,
-                                       DnpContextRxImpl dnpContextRx,
-                                       boolean isLinking,
-                                       S3ClientOwner s3ClientOwner,
-                                       MemcachedClientRxImpl memcachedClientRx) {
-        var elasticsearchClientRx = getElasticsearch(vertx,
-                headers.event(),
-                logger,
-                moduleContext,
-                tokenClient,
-                redisClient,
-                this,
-                isLinking);
-
-        var s3ClientRx = getS3(vertx, moduleContext, tokenClient, redisClient,
-                getS3CacheAdapter(memcachedClientRx, moduleContext),
-                this, isLinking, s3ClientOwner);
-
-        return new TLS3ClientRxFactory(elasticsearchClientRx, s3ClientRx, logger).createClient();
-
-    }
-
     private boolean excludeTldbForApp(Headers headers) {
         boolean exclude = getExcludeTldbForApps().contains(headers.event().appName());
         if (exclude) {
-            logger.info("DnpContextRx - app {} found in list of apps to skip worldview client",
+            logger.debug("DnpContextRx - app {} found in list of apps to skip worldview client",
                     headers.event().appName());
         }
         return exclude;
@@ -567,6 +530,40 @@ public class DnpContextRxImpl implements DnpContextRx {
                         false));
 
         return new S3ClientRxFactory(bldr).createClient();
+    }
+
+    private TLS3ClientRx getTLS3(Vertx vertx,
+                                 ModuleContext moduleContext,
+                                 TLAuthzTokenClient tokenClient,
+                                 RedisClient redisClient,
+                                 S3ClientRxCacheAdapter cacheAdapter,
+                                 boolean isLinking,
+                                 S3ClientOwner s3ClientOwner,
+                                 S3ClientRx s3ClientRx,
+                                 ElasticsearchClientRx elasticsearchClientRx) {
+        TLS3ClientRxBuilder bldr = new TLS3ClientRxBuilder();
+        bldr.withVertx(vertx)
+                .withDnpContextRx(this)
+                .withModuleContext(moduleContext)
+                .withDnpHeaderData(DnpHeaderDataAdapter.from(this.headers().event()))
+                .withContextLogger(this.log())
+                .withPolicyClientRx(this.policy())
+                .withMessageClientRx(this.transport().messages())
+                .withWvFactGenerationConfig(WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap()))
+                .withSolutionClient(this.solution())
+                .withRedisClient(redisClient)
+                .withEventClientRx(this.transport().events())
+                .withCacheAdapter(cacheAdapter)
+                .withS3ClientOwner(s3ClientOwner)
+                .withElasticsearchClientRx(elasticsearchClientRx)
+                .withS3ClientRx(s3ClientRx)
+                .withWvAccessControls(WvAccessControls.create(tokenClient,
+                        isLinking,
+                        moduleContext.getLinkingOff(),
+                        this.log(),
+                        false));
+
+        return new TLS3ClientRxFactory(elasticsearchClientRx, s3ClientRx, this.log(),bldr).createClient();
     }
 
     /**

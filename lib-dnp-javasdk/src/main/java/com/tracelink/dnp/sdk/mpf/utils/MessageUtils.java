@@ -35,13 +35,11 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.Ac
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
-import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
@@ -49,6 +47,7 @@ import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.InternalHeadersUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -216,57 +215,6 @@ public class MessageUtils {
     }
 
     /**
-     * The method to create DNP message header based on HeadersInternalRequestHeaderV2
-     *
-     * @param headerV2 - HeadersInternalRequestHeaderV2
-     * @return DNP Message header
-     */
-    public static DNPMessageHeaderInternal createDNPMessageHeader(HeadersInternalRequestHeaderV2 headerV2) {
-        HeaderContextV2 contextV2 = headerV2.getContext();
-
-        DNPMessageHeaderInternal dnpMessageHeaderInternal = new DNPMessageHeaderInternal();
-        dnpMessageHeaderInternal.setLicensePlate(headerV2.getLicensePlate());
-        dnpMessageHeaderInternal.setLocalizationCode(headerV2.getLocalizationCode());
-        dnpMessageHeaderInternal.setOwnerId(contextV2.getOwnerId());
-        dnpMessageHeaderInternal.setNetworkNodeId(StringUtils.EMPTY);
-        dnpMessageHeaderInternal.setPublishingAppName(contextV2.getAppName());
-        dnpMessageHeaderInternal.setDataSpace(headerV2.getDataspace());
-        dnpMessageHeaderInternal.setProcessNetworkId(headerV2.getProcessNetworkId());
-        dnpMessageHeaderInternal.setPartnerNetworkNodeId(headerV2.getPartnerNetworkNodeId());
-        dnpMessageHeaderInternal.setBusinessObjectTypeId(headerV2.getBusinessObjectTypeId());
-        dnpMessageHeaderInternal.setContextualOwner(headerV2.getContextualOwner());
-        dnpMessageHeaderInternal.setAuthzToken(contextV2.getAuthzToken());
-        dnpMessageHeaderInternal.setSpanId(headerV2.getSpanId());
-        dnpMessageHeaderInternal.setTraceId(headerV2.getTraceId());
-        dnpMessageHeaderInternal.setStack(headerV2.getStack());
-        dnpMessageHeaderInternal.setProcessNetworkId(headerV2.getProcessNetworkId());
-        return dnpMessageHeaderInternal;
-    }
-
-    /**
-     * The method to create DNP message header based on HeadersInternalRequestHeaderV2
-     *
-     * @param headerV2   HeadersInternalRequestHeaderV2
-     * @param factHolder timerFactHolder with header values
-     * @return DNP Message header
-     */
-    public static DNPMessageHeaderInternal createDNPTimerMessageHeader(HeadersInternalRequestHeaderV2 headerV2,
-                                                                       TimerFactHolder factHolder) {
-        DNPMessageHeaderInternal dnpMessageHeaderInternal = createDNPMessageHeader(headerV2);
-
-        dnpMessageHeaderInternal.setAuthzToken(factHolder.getAuthzToken());
-        dnpMessageHeaderInternal.setLicensePlate(factHolder.getLicensePlate());
-        dnpMessageHeaderInternal.setLocalizationCode(factHolder.getLocalizationCode());
-        dnpMessageHeaderInternal.setProcessNetworkId(factHolder.getProcessNetworkId());
-        dnpMessageHeaderInternal.setContextualOwner(factHolder.getContextualOwner());
-        dnpMessageHeaderInternal.setOwnerId(factHolder.getOwnerId());
-        Map<String, Object> stackMap = Json.decodeValue(
-                factHolder.getHeaderStack(), TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
-        dnpMessageHeaderInternal.setStack(stackMap);
-        return dnpMessageHeaderInternal;
-    }
-
-    /**
      * Creates a clone of the given internal request header, replacing some fields with the header values provided
      * in the given TimerFactHolder.
      *
@@ -277,7 +225,7 @@ public class MessageUtils {
     public static HeadersInternalRequestHeaderV2 createTimerMessageInternalRequestHeader(
             HeadersInternalRequestHeaderV2 headerV2,
             TimerFactHolder factHolder) {
-        HeadersInternalRequestHeaderV2 timerPublishedMessageHeader = cloneInternalRequestHeaders(headerV2);
+        HeadersInternalRequestHeaderV2 timerPublishedMessageHeader = InternalHeadersUtils.cloneHeaders(headerV2);
         timerPublishedMessageHeader.getContext().setAuthzToken(factHolder.getAuthzToken());
         timerPublishedMessageHeader.setLicensePlate(factHolder.getLicensePlate());
         timerPublishedMessageHeader.setLocalizationCode(factHolder.getLocalizationCode());
@@ -300,18 +248,6 @@ public class MessageUtils {
     }
 
     /**
-     * Create a new instance of HeadersInternalRequestHeaderV2 that has the same content as the headers given.
-     *
-     * @param headerV2 Headers to clone.
-     * @return A new instance of HeadersInternalRequestHeaderV2 that has the same content as the given headers.
-     */
-    private static HeadersInternalRequestHeaderV2 cloneInternalRequestHeaders(HeadersInternalRequestHeaderV2 headerV2) {
-        return Json.encode(headerV2)
-                .flatMap(jsonStr -> Json.decodeValue(jsonStr, HeadersInternalRequestHeaderV2.class))
-                .orElseThrow(err -> new IllegalStateException("Failed to clone HeadersInternalRequestHeaderV2", err));
-    }
-
-    /**
      * Creates a logger to be used for message handler processing.
      *
      * @param headers          Internal Headers
@@ -323,7 +259,6 @@ public class MessageUtils {
                                                        String handlerClassName, ModuleContext moduleContext) {
         return Utils.createLogger(headers, handlerClassName, moduleContext);
     }
-
 
     /**
      * Get epoch mili from Instant.

@@ -30,6 +30,8 @@ import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
+import com.tracelink.dnp.routemanager.RouteManager;
+import com.tracelink.dnp.routemanager.RouteManagerFactory;
 import com.tracelink.dnp.pojos.workflowmanager.actionretrieveworkflowresponsev5.BaseState;
 import com.tracelink.dnp.pojos.workflowmanager.actionretrieveworkflowresponsev5.SubWorkflowInfo;
 import com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.WorkflowManagerActionTransitionMessageV1;
@@ -40,6 +42,7 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1
 import com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.WorkflowManagerRebuildCacheMessageV1;
 import com.tracelink.dnp.pojos.workflowmanager.repopulateworkflowrequestdatav1.WorkflowManagerRepopulateWorkflowRequestDataV1;
 import com.tracelink.dnp.pojos.workflowmanager.actionretrieveworkflowresponsev5.WorkflowManagerActionRetrieveWorkflowResponseV5;
+import com.tracelink.dnp.pojos.workflowmanager.transactionworkflowpausemessagepayloadv1.WorkflowManagerTransactionWorkflowPauseMessagePayloadV1;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
@@ -81,6 +84,7 @@ import java.util.stream.Stream;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_RESUBMIT_REQUEST_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
 
 public class WorldviewWorkflowHelper {
@@ -685,8 +689,8 @@ public class WorldviewWorkflowHelper {
         if (!condition.getData().getFromState().getBaseState()
                 .equals(condition.getData().getToState().getBaseState())) {
             context.log().debug("Workflow TLDBClientRxImpl invoking the condition handler");
-            result = checkRebuildFlag(context, redisClient,
-                    (String) condition.getAdditionalProperties().get(ROUTE_OWNER_ID))
+
+            result = checkRoutingTableAndRebuildFlag(context, condition, redisClient, "condition")
                     .flatMap(flagResponse -> context.transport().events().sendCondition(condition)
                         .map(response -> ((CommonConditionResponseV1) response).getData().getIsConditionSuccess()));
         }
@@ -699,6 +703,51 @@ public class WorldviewWorkflowHelper {
                                 condition.getData().getToState().getSubState(),
                                 condition.getData().getObjectType())))
         );
+    }
+
+    /**
+     * Checks if Routing details are present in Manifest_Route
+     * if it is not present check in redis if the process of being rebuilt.
+     * True is redis is in the process of being rebuilt, false otherwise.
+     *
+     * @param context DNP Context
+     * @param condition Evnet ot send
+     * @param redisClient Redis client to check for rebuild
+     * @param eventType Type of event transition or condition
+     * @return Return the workflow rebuild flag or throw ex workflow processing is suspended.
+     */
+    private static Single<String> checkRoutingTableAndRebuildFlag(
+            DnpContextRx context, CommonConditionV1 condition, RedisClient redisClient, String eventType) {
+        RouteManager routeManager = RouteManagerFactory.getInstance().createRouteManager(context);
+        var appName = context.headers().event().appName();
+        String contextualOwner = context.headers().event().contextualOwner();
+        return routeManager.getCurrentManifestForApp(appName, contextualOwner, false)
+                .flatMap(manifestId -> StringUtils.isEmpty(manifestId)
+                        ? routeManager.getDefaultManifestForApp(appName)
+                        : Single.just(manifestId))
+                .flatMap(manifestId -> {
+                    if (StringUtils.isEmpty(manifestId)) {
+                        context.log().debug("ManifestId is missing in the MANIFEST_ROUTES table, "
+                                + "Hence falling back to checkRebuildFlag.");
+                        return checkRebuildFlag(context, redisClient,
+                                (String) condition.getAdditionalProperties().get(ROUTE_OWNER_ID));
+                    }
+                    String eventName = String.join(":", eventType,
+                            condition.getData().getFromState().getBaseState(),
+                            condition.getData().getToState().getBaseState(),
+                            condition.getData().getObjectType());
+                    var key = StringUtils.joinWith(COLON_DELIMITER, appName, eventName);
+                    return routeManager.getRouteFQNForAppManifest(appName, manifestId, key)
+                            .flatMap(fqn -> {
+                                context.log().debug("Response from the MANIFEST_ROUTES table for key: " + key
+                                        + " and Value: " + fqn);
+                                if (StringUtils.isEmpty(fqn)) {
+                                    return checkRebuildFlag(context, redisClient,
+                                            (String) condition.getAdditionalProperties().get(ROUTE_OWNER_ID));
+                                }
+                                return Single.just("false");
+                            });
+                });
     }
 
     /**
@@ -977,6 +1026,23 @@ public class WorldviewWorkflowHelper {
     }
 
     /**
+     * Invokes the handler responsible for processing a pause status message in the workflow.
+     *
+     * @param context             the execution context containing necessary dependencies and configurations
+     * @param pauseStatusMessage the pause status message that needs to be processed
+     * @param messageType         a string indicating the type/category of the pause message
+     * @return a {@link Completable} that completes when the message handling logic finishes;
+     *         emits an error if message processing fails
+     */
+    public static Completable invokePauseMessageHandler(
+            DnpContextRx context,
+            WorkflowManagerTransactionWorkflowPauseMessagePayloadV1 pauseStatusMessage, String messageType) {
+        context.log().debug("Workflow TLDBClientRxImpl invoking the pause processStatus message "
+                + "notification on messageType : " + messageType);
+        return context.transport().messages().publishFact(messageType, pauseStatusMessage);
+    }
+
+    /**
      * Sent event to CommonTransitionEventHandler to delegate the transition.
      *
      * @param condition   Condition request to be populated
@@ -1007,7 +1073,7 @@ public class WorldviewWorkflowHelper {
                     .setSubState(condition.getData().getToState().getSubState());
         }
         context.log().debug("Workflow TLDBClientRxImpl invoking the transition handler");
-        return checkRebuildFlag(context, redisClient, (String) condition.getAdditionalProperties().get(ROUTE_OWNER_ID))
+        return checkRoutingTableAndRebuildFlag(context, condition, redisClient, "transition")
                 .flatMap(flagValue -> {
                     context.log().debug("Attempting to send transition event with object type "
                             + transition.getData().getObjectType());
@@ -1282,7 +1348,7 @@ public class WorldviewWorkflowHelper {
         String contextualOwner = context.headers().event().contextualOwner();
         String workflowVersionKey = String.join(":", contextualOwner, objectType);
         context.log().debug("Searching for workflow version in cache for: {}", workflowVersionKey);
-        return getWorkflowRedisResults(redisClient, objectType, contextualOwner, workflowVersionKey)
+        return getWorkflowRedisResults(context, redisClient, objectType, contextualOwner, workflowVersionKey)
                 .flatMap(workflowVersionRedisMapPair -> checkRebuildFlag(context, workflowVersionRedisMapPair.getLeft(),
                         workflowVersionRedisMapPair.getRight()))
                 .onErrorResumeNext(err -> {
@@ -1297,6 +1363,67 @@ public class WorldviewWorkflowHelper {
     }
 
     /**
+     * Retrieves the workflow version mapping from Redis based on the provided workflow
+     * version key and contextual owner.
+     * @param contextRx        the reactive DnpContext used for logging and contextual operations.
+     * @param redisClient      the Redis client used to interact with the Redis cache.
+     * @param workflowVersionKey the key used to fetch the workflow version from Redis.
+     * @param contextualOwner  the contextual owner ID.
+     * @return  emitting a {@link Map} with workflow version metadata.
+     */
+    private static Single<Map<String, String>> getWorkflowVersion(
+            DnpContextRx contextRx, RedisClient redisClient, String workflowVersionKey, String contextualOwner) {
+        var appName = contextRx.headers().event().appName();
+        RouteManager routeManager = RouteManagerFactory.getInstance().createRouteManager(contextRx);
+        return routeManager.getCurrentManifestForApp(appName, contextualOwner, false)
+                .flatMap(manifestId -> StringUtils.isEmpty(manifestId)
+                        ? routeManager.getDefaultManifestForApp(appName)
+                        : Single.just(manifestId))
+                .flatMap(manifestId -> {
+                    if (StringUtils.isEmpty(manifestId)) {
+                        contextRx.log().debug("ManifestId is missing in the MANIFEST_ROUTES table, Hence falling "
+                                + "back to fetch workflowVersionId from the GLOBAL_WORKFLOW_VERSION table.");
+                        return retrieveWorkflowVersionData(redisClient, workflowVersionKey);
+                    }
+                    var wfVersionKey = workflowVersionKey.split(":", 2)[1];
+                    return routeManager.getRouteFQNForAppManifest(appName, manifestId, wfVersionKey)
+                            .flatMap(workflowVersionId -> {
+                                contextRx.log().debug("WorkflowVersionId from the MANIFEST_ROUTES table is: "
+                                        + workflowVersionId);
+                                if (workflowVersionId.isEmpty()) {
+                                    return retrieveWorkflowVersionData(redisClient, workflowVersionKey);
+                                }
+                                contextRx.log().debug("RebuildFlag is not supported by MANIFEST_ROUTES table, "
+                                        + "Hence adding false to skip the check rebuild functionality.");
+                                return Single.just(Map.of(workflowVersionKey, workflowVersionId,
+                                        REDIS_REBUILD_FLAG, "false"));
+                            });
+                })
+                .onErrorResumeNext(err -> {
+                    contextRx.log().warn("WorkflowVersionId not found in MANIFEST_ROUTES table. "
+                            + "Checking into %s table", REDIS_WORKFLOW_VERSION_HASH);
+                    return retrieveWorkflowVersionData(redisClient, workflowVersionKey);
+                });
+    }
+
+    /**
+     * Retrieves workflow version data from Redis for the given workflow version key.
+     *
+     * @param redisClient         the Redis client used to interact with the Redis cache
+     * @param workflowVersionKey  the key for which the workflow version and rebuild flag are to be retrieved
+     * @return a {@link Single} emitting a {@link Map} containing:
+     *         <ul>
+     *           <li>{@code workflowVersionKey} mapped to its workflow version value (if found)</li>
+     *           <li>{@code REDIS_REBUILD_FLAG} mapped to its associated value</li>
+     *         </ul>
+     */
+    private static Single<Map<String, String>> retrieveWorkflowVersionData(
+            RedisClient redisClient, String workflowVersionKey) {
+        return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
+                List.of(workflowVersionKey, REDIS_REBUILD_FLAG));
+    }
+
+    /**
      * Gets the redis key map with contextual owner, if that fails, then prometheus company.
      *
      * @param redisClient        Access to redis
@@ -1305,11 +1432,10 @@ public class WorldviewWorkflowHelper {
      * @param workflowVersionKey original key to use for contextual owner
      * @return Pair of workflow version key and redis result map
      */
-    private static Single<Pair<String, Map<String, String>>> getWorkflowRedisResults(
+    private static Single<Pair<String, Map<String, String>>> getWorkflowRedisResults(DnpContextRx context,
             RedisClient redisClient, String objectType, String contextualOwner, String workflowVersionKey) {
         String workflowPrometheusKey = String.join(":", PROMETHEUS_OWNER_ID, objectType);
-        return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
-                        List.of(workflowVersionKey, REDIS_REBUILD_FLAG))
+        return getWorkflowVersion(context, redisClient, workflowVersionKey, contextualOwner)
                 .flatMap(redisMap -> StringUtils.isEmpty(redisMap.get(workflowVersionKey))
                         && !StringUtils.equals(PROMETHEUS_OWNER_ID, contextualOwner)
                         ? redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,

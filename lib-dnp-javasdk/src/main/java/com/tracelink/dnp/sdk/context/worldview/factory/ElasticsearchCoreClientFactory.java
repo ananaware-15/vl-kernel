@@ -60,6 +60,10 @@ public interface ElasticsearchCoreClientFactory extends CoreClientFactory {
             org.opensearch.client.RestHighLevelClient restHighLevelClient =
                     new org.opensearch.client.RestHighLevelClient(
                             RestClient.builder(HttpHost.create(esEndpoint))
+                                    .setRequestConfigCallback(requestConfigCallbackBuilder ->
+                                            requestConfigCallbackBuilder
+                                                    .setSocketTimeout(300000)
+                                    )
                                     .setHttpClientConfigCallback(httpAsyncClientBuilder ->
                                             httpAsyncClientBuilder
                                                     .addInterceptorLast(interceptor)

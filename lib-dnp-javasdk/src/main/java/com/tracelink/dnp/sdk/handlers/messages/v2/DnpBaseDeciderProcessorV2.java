@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -32,6 +32,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
@@ -80,9 +81,11 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_P
 public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV2<TLDeciderReturnV2> {
 
     protected static final String MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE = "decider";
+    protected final boolean isDefaultHandler;
 
     protected DnpBaseDeciderProcessorV2(DnpMessageProcessorV2Builder builder) {
         super(builder);
+        isDefaultHandler = builder.isDefaultHandler();
     }
 
     /**
@@ -110,7 +113,16 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      */
     @Override
     public Completable unregister(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
+        if (isDefaultHandler && !TLMessagePipelineManager.isPodShuttingDown()) {
+            return Completable.fromAction(() ->
+                    defaultLogger.info("Skipped unregistering of default runtime message handler: {}", getName()));
+        }
         return Completable.fromRunnable(() -> messageHandlerRegistry.getDeciderHandlers().removeDeciderHandler(this));
+    }
+
+    @Override
+    public String getFQN() {
+        return isDefaultHandler || disableRouting() ? getName() : getPrefix() + getName();
     }
 
     protected abstract <T extends TLObject> Single<TLDeciderReturnV2> handleMessage(

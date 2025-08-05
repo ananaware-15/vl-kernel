@@ -9,11 +9,13 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.pojos.workflowmanager.transactionworkflowpausemessagepayloadv1.WorkflowManagerTransactionWorkflowPauseMessagePayloadV1;
 import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
@@ -22,11 +24,11 @@ import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.redis.RedisClient;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
+import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.subjects.PublishSubject;
@@ -36,7 +38,6 @@ import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
@@ -45,6 +46,7 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.NULL_SUB_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.isStatusPaused;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.CURRENT_STATE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_PAUSE_TYPE;
 
 /**
@@ -316,6 +318,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                             List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2);
                 })
+                .onErrorResumeNext(err -> Single.error(new NonRetryableException(err.getMessage(), err)))
                 .map(esResponse -> deciderMessage);
     }
 
@@ -565,6 +568,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                                 List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2);
                     })
+                    .onErrorResumeNext(err -> Single.error(new NonRetryableException(err.getMessage())))
                     .flatMap(esResponse -> Single.just(transaction));
         } else {
             return Single.just(transaction);
@@ -828,7 +832,117 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                             List.of(json.toString()), ESApiVersionEnum.V2);
                 })
-                .flatMap(esResponse -> Single.just(new TLRequestMessageV2()
-                        .withMessageType(TRANSACTION_WORKFLOW_PAUSE_TYPE)));
+                .onErrorResumeNext(err -> Single.error(new NonRetryableException(err.getMessage(), err)))
+                .flatMap(resp -> WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(
+                        context, transaction, redisClient, false))
+                .flatMap(subWorkflowVersionOwner -> WorldviewWorkflowHelper.getWorkflowData(
+                                context, subWorkflowVersionOwner.getLeft(),
+                        subWorkflowVersionOwner.getMiddle(), redisClient))
+                .flatMap(workflowData -> {
+                    String pauseMessageType = workflowData.getPauseMessageFlowTypeFqn();
+                    if (StringUtils.isNotEmpty(pauseMessageType)) {
+                        return pauseTransactionInvokeMessageHandler(context, transaction, pauseMessageType)
+                                .onErrorResumeNext(err -> {
+                                    context.log().warn("Publishing the fact to app for pauseProcessStatus is failed. "
+                                            + "Continuing with legacy behaviour : " + err);
+                                    return Single.just(new TLRequestMessageV2()
+                                            .withMessageType(TRANSACTION_WORKFLOW_PAUSE_TYPE));
+                                });
+                    }
+                    return Single.just(new TLRequestMessageV2()
+                            .withMessageType(TRANSACTION_WORKFLOW_PAUSE_TYPE));
+                });
+    }
+
+    /**
+     * Handles the pausing of a transaction workflow by:
+     *
+     * @param context      the reactive context holding metadata and logging information
+     * @param transaction  the transaction object to be paused
+     * @param messageType  the message type used to classify or route the pause message
+     * @return a {@link Single} that emits a {@link TLRequestMessageV2} once the pause is initiated
+     */
+    private Single<TLRequestMessageV2> pauseTransactionInvokeMessageHandler(
+            DnpContextRx context, TLJsonObject transaction, String messageType) {
+        return createPauseMessage(transaction)
+                .flatMapCompletable(pauseMessage ->
+                        WorldviewWorkflowHelper.invokePauseMessageHandler(context, pauseMessage, messageType))
+                .toSingleDefault(new TLRequestMessageV2()
+                        .withMessageType(TRANSACTION_WORKFLOW_PAUSE_TYPE));
+    }
+
+    /**
+     * Creates a pause status fact message for the given transaction.
+     *
+     * @param transaction the transaction object based on which the pause fact message will be constructed
+     * @return a {@link Single} emitting the constructed {@link WorkflowManagerTransactionWorkflowPauseMessagePayloadV1}
+     */
+    public static Single<WorkflowManagerTransactionWorkflowPauseMessagePayloadV1> createPauseMessage(
+            TLJsonObject transaction) {
+        var pauseFactMessageTypeDefinitionData = new com.tracelink.dnp.pojos.workflowmanager
+                .transactionworkflowpausemessagepayloadv1.Data();
+        var transactionDetailsTypeDefinition = new com.tracelink.dnp.pojos.workflowmanager
+                .transactionworkflowpausemessagepayloadv1.TransactionDetailsTypeDefinition();
+        WorkflowManagerTransactionWorkflowPauseMessagePayloadV1 pauseMessage =
+                new WorkflowManagerTransactionWorkflowPauseMessagePayloadV1()
+                        .withData(pauseFactMessageTypeDefinitionData
+                        .withCurrentBaseState(transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                        .withCurrentSubState(transaction.getString(JsonAttributes.WORKFLOW_SUB_STATE))
+                        .withPayload(transaction.toString())
+                        .withObjectTypeFqn(transaction.getString(JsonAttributes.OBJECT_TYPE))
+                        .withCurrentState(transaction.getJsonObject(JsonAttributes.DATA).getString(CURRENT_STATE))
+                        .withTransactionObjectId(transaction.getString(JsonAttributes.ID))
+                        .withTransactionDetails(transactionDetailsTypeDefinition
+                                .withProcessStatus(
+                                        transaction.getJsonObject(MPFErrorHandlingUtil.TRANSACTION_DETAILS)
+                                                .getString(MPFErrorHandlingUtil.PROCESS_STATUS))
+                                .withErrorMessage(
+                                        transaction.getJsonObject(MPFErrorHandlingUtil.TRANSACTION_DETAILS)
+                                                .getString(MPFErrorHandlingUtil.ERROR_MESSAGE))));
+        return Single.just(pauseMessage);
+    }
+
+
+    /**
+     * Sends a fact message based on the provided transaction workflow object and context.
+     *
+     * @param context        the {@link DnpContextRx} instance containing the context information for the operation
+     * @param workflowObject the {@link JsonObject} representing the transaction workflow details
+     * @return a {@link Completable} that completes when the operation finishes;
+     *                           it may complete normally or with an error
+     */
+    public Completable errorStatusInvokeFactMessage(DnpContextRx context, JsonObject workflowObject) {
+        TLJsonObject transaction = TLJsonObject.of(workflowObject.getMap());
+        Map<String, Object> map = transaction.getMap();
+        Object dataObject = map.get(JsonAttributes.DATA);
+        Object transactionDetailsObj = map.get(JsonAttributes.TRANSACTION_DETAILS);
+
+        if (dataObject instanceof JsonObject) {
+            TLJsonObject data = TLJsonObject.tlMapFrom(workflowObject.getMap().get(JsonAttributes.DATA)).get();
+            transaction.put(JsonAttributes.DATA, data);
+        }
+        if (transactionDetailsObj instanceof JsonObject) {
+            TLJsonObject transactionDetails = TLJsonObject.tlMapFrom(
+                    workflowObject.getMap().get(JsonAttributes.TRANSACTION_DETAILS)).get();
+            transaction.put(JsonAttributes.TRANSACTION_DETAILS, transactionDetails);
+        }
+
+        return createPauseMessage(transaction)
+                .flatMapCompletable(errorFactMessage -> {
+                    return getWorkflowData(context, transaction)
+                            .flatMapCompletable(workflowData -> {
+                                String pauseMessageType = workflowData.getPauseMessageFlowTypeFqn();
+                                if (StringUtils.isNotEmpty(pauseMessageType)) {
+                                    return WorldviewWorkflowHelper.invokePauseMessageHandler(
+                                            context, errorFactMessage,
+                                            pauseMessageType);
+                                }
+                                return Completable.complete();
+                            });
+                })
+                .doOnError(err -> {
+                    context.log().warn("Publishing the fact to app for errorProcessStatus is failed. "
+                            + "Continuing with legacy behaviour. Error : " + err);
+                }).onErrorComplete();
     }
 }

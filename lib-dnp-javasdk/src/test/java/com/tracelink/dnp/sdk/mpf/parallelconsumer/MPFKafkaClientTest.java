@@ -233,6 +233,7 @@ public class MPFKafkaClientTest {
         initClient();
         mpfKafkaClient.getCommittedOffset(t1p0)
                 .test()
+                .awaitCount(1)
                 .assertValue(101L)
                 .assertNoErrors();
         verify(kafkaConsumer).rxCommitted(t1p0);
@@ -241,6 +242,7 @@ public class MPFKafkaClientTest {
                 .thenReturn(Single.error(new RuntimeException("Error getting committed offsets")));
         mpfKafkaClient.getCommittedOffset(t1p1)
                 .test()
+                .awaitCount(1)
                 .assertError(RuntimeException.class);
         verify(kafkaConsumer).rxCommitted(t1p1);
 
@@ -261,6 +263,7 @@ public class MPFKafkaClientTest {
         initClient();
         mpfKafkaClient.getLatestOffsets(Set.of(t1p0, t1p1, t2p0))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(Map.of(t1p0, 101L, t1p1, 202L, t2p0, 301L));
 
@@ -281,6 +284,7 @@ public class MPFKafkaClientTest {
         initClient();
         mpfKafkaClient.getLatestOffsets(Set.of(t1p0, t1p1, t2p0))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(val -> val.size() == 3)
                 .assertValue(Map.of(t1p0, 400L, t1p1, 202L, t2p0, 301L));
@@ -305,6 +309,7 @@ public class MPFKafkaClientTest {
         initClient();
         mpfKafkaClient.getLatestOffsets(Set.of(t1p0, t1p1, t2p0))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(Map.of(t1p0, 102L, t1p1, 202L, t2p0, 301L));
 
@@ -342,6 +347,7 @@ public class MPFKafkaClientTest {
         initClient();
         mpfKafkaClient.getLatestOffsets(Set.of(t1p0, t1p1, t2p0))
                 .test()
+                .awaitCount(1)
                 .assertValue(Map.of(t1p1, 202L, t2p0, 301L));
 
         verify(kafkaConsumer, never()).rxAssignment();

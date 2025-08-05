@@ -28,7 +28,9 @@ import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
 import com.tracelink.dnp.sdk.TLLauncher;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -40,6 +42,7 @@ import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.metrics.ContainerMetricRegistry;
 import com.tracelink.dnp.sdk.models.moduledef.ApplicationStartupPriority;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
+import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -395,7 +398,27 @@ public class TLKernelVerticle extends TLBaseVerticle {
         TitleBanner.logAlert(kernelLogger, alert.toString());
         isShutdown.set(true);
         TLLauncher.setShutdownInProgress();
-        createUndeployWork(mapModuleToDeployIdAndIsoGroup.keySet())
+
+        /*
+         Shutdown sequence:
+         - Stop all Message Pipeline Managers.  This needs to be done before opening the circuit breakers.
+         - Force open the Kafka Consumer circuit breaker.  This will deregister all handlers and cause the readiness
+           probe to start failing.
+         - Delay a few seconds to allow handlers to unregister and any work that is in-progress to complete.
+           - Delay can be increased if/when TLDB and OPA become true sidecar containers.  Currently, they shut down
+             at the same time as the kernel so any delays to wait for work to complete might be futile.
+         - Stop all modules.
+         - Stop Vertx.
+         - Exit the kernel.
+         */
+        MPFMessagePipelineManagerRegistry.getInstance().shutdown()
+                .onErrorComplete()
+                .andThen(Single.defer(() -> Single.fromCallable(ResourceCircuitBreakerRegistry::getInstance)))
+                .map(registry -> registry.getCircuitBreaker(TLKafkaConsumer.class))
+                .doOnSuccess(TLCircuitBreaker::transitionToForcedOpenState)
+                .delay(5000, TimeUnit.MILLISECONDS)
+                .doOnSuccess(ign -> TitleBanner.logAlert(kernelLogger, "Proceeding to stop all modules"))
+                .flatMap(ign -> createUndeployWork(mapModuleToDeployIdAndIsoGroup.keySet()))
                 .ignoreElement()
                 .onErrorComplete()
                 .andThen(Completable.defer(() -> rxStop()
@@ -597,7 +620,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         configChangeExecutor.submit(() -> {
             while (!this.isShutdown.get()) {
                 try {
-                    ConfigChange configChange = configChangeQueue.pollFirst(30, TimeUnit.SECONDS);
+                    ConfigChange configChange = configChangeQueue.pollFirst(10, TimeUnit.SECONDS);
                     if (configChange != null) {
                         kernelLogger.info("onConfigChange : accepted configuration change {}",
                                 configChange.getNewConfiguration().toString());

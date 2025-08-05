@@ -570,8 +570,14 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                         return Maybe.just(messageProcessingId);
                     }
 
-                    String ownerId = messageProcessingIdOwnerIdPair.getOwnerId();
                     String dataSpace = dnpContextRx.headers().event().dataSpace();
+                    String ownerId = messageProcessingIdOwnerIdPair.getOwnerId();
+
+                    if (StringUtils.isEmpty(ownerId)) {
+                        return Maybe.error(new BadRequestException("If skipMessageTypeCheck is false, "
+                                + "then ownerId needs to be provided"));
+                    }
+
                     String messageFileKey = MPFS3Client.generateKeyV2(
                             messageProcessingId, ownerId, dataSpace);
 

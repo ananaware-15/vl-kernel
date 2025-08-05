@@ -580,7 +580,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                     return dnpContextRx.worldview().s3().doesObjectExist(S3TypeEnum.STATIC, messageFileKey)
                             .flatMapMaybe(fileExists -> {
                                 if (!fileExists) {
-                                    defaultLogger.info(
+                                    dnpContextRx.log().info(
                                             String.format("Message file for message with Processing ID: %s "
                                                             + "was not found",
                                                     messageProcessingId));
@@ -595,7 +595,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                         })
                                         .toMaybe()
                                         .onErrorResumeNext(throwable -> {
-                                            defaultLogger.error(
+                                            dnpContextRx.log().error(
                                                     String.format("Failed to decode message for processing ID: %s",
                                                             messageProcessingId),
                                                     throwable);
@@ -607,7 +607,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                 resolvedMessageProcessingId, MPFMessageState.POISON)
                         .andThen(Maybe.just(resolvedMessageProcessingId))
                         .onErrorResumeNext(throwable -> {
-                            defaultLogger.error(
+                            dnpContextRx.log().error(
                                     String.format("Failed to mark message as poison for processing ID: %s",
                                             resolvedMessageProcessingId),
                                     throwable);

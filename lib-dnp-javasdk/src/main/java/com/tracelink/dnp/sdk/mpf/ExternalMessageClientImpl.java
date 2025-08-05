@@ -81,10 +81,6 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     private DnpContextRx context;
     private final Timer presignedS3MessageTimer;
 
-    private static final String MPF_SYSTEM = "mpf-system";
-    private static final String PARTITION_BY_DATASPACE = "dataspace=";
-    private static final String PARTITION_BY_OWNER_ID = "ownerid=";
-
     ExternalMessageClientImpl() {
         Map<String, Object> moduleConfigMap = Map.of(
                 "initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID,

@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.MPFVersion;
@@ -597,14 +598,15 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                         });
                             });
                 })
-                .flatMapSingle(resolvedMessageProcessingId -> client.setMessageStateInRedisByMessageProcessingId(
-                        resolvedMessageProcessingId, MPFMessageState.POISON)
-                        .toSingleDefault(resolvedMessageProcessingId)
+                .flatMapMaybe(resolvedMessageProcessingId -> client.setMessageStateInRedisByMessageProcessingId(
+                                resolvedMessageProcessingId, MPFMessageState.POISON)
+                        .andThen(Maybe.just(resolvedMessageProcessingId))
                         .onErrorResumeNext(throwable -> {
                             defaultLogger.error(
-                                    "Failed to mark message as poison for ID: " + resolvedMessageProcessingId,
+                                    String.format("Failed to mark message as poison for processing ID: %s",
+                                            resolvedMessageProcessingId),
                                     throwable);
-                            return Single.never(); // Continue with next
+                            return Maybe.empty(); // Continue with next
                         }))
                 .toList();
     }

@@ -386,7 +386,7 @@ public class LuceneToOpenSearchQueryConverter {
                                                   String multiFieldSearchFieldName,
                                                   Set<String> fieldsWithMultipleIndexes)
             throws BadRequestException {
-        Pattern pattern = Pattern.compile("([^\\s:()]+):((?::|[^\\s:()])+)");
+        Pattern pattern = Pattern.compile("([^\\s:()]+):(\"(?:[^\"]|\\\\\")*\"|\\([^)]*\\)|[^()\\s]+(?::[^()\\s]+)*)");
         Matcher matcher = pattern.matcher(inputQueryStringQuery);
 
         StringBuilder sb = new StringBuilder();

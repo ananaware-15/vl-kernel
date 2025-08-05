@@ -33,6 +33,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
@@ -566,7 +567,9 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                     }
 
                     String ownerId = messageProcessingIdOwnerIdPair.getOwnerId();
-                    String messageFileKey = generateMessageFileKey(messageProcessingId, ownerId);
+                    String dataSpace = context.headers().event().dataSpace();
+                    String messageFileKey = MPFS3Client.generateKeyV2(
+                            messageProcessingId, ownerId, dataSpace);
 
                     return client.getDecodedMessageFile(messageFileKey)
                             .map(message -> {
@@ -643,19 +646,5 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                 .withPolicyVerifier(mpfContextReqsCarrier.getPolicyVerifier()))
                 .map(ignore -> timerFactHolder.getMessageClient())
                 .map(MessageClientRxImpl.class::cast);
-    }
-
-    private String generateMessageFileKey(String messageProcessingId, String ownerId) {
-        return String.join("/",
-                MPF_SYSTEM,
-                getGuidFirst2CharsFromId(messageProcessingId),
-                PARTITION_BY_DATASPACE + context.headers().event().dataSpace(),
-                PARTITION_BY_OWNER_ID + ownerId,
-                messageProcessingId);
-    }
-
-    private static String getGuidFirst2CharsFromId(String messageProcessingId) {
-        int strLength = messageProcessingId.length();
-        return StringUtils.substring(messageProcessingId, strLength - 36, strLength - 34);
     }
 }

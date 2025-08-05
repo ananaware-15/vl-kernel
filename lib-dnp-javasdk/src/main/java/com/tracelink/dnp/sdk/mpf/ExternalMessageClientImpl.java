@@ -54,6 +54,7 @@ import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -561,43 +562,41 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
         MessageClientRxImpl client = (MessageClientRxImpl) dnpContextRx.transport().messages();
 
         return Observable.fromIterable(messageProcessingIdOwnerIdPairs)
-                .flatMapSingle(messageProcessingIdOwnerIdPair -> {
-                    String messageProcessingId  = messageProcessingIdOwnerIdPair.getMessageProcessingId();
+                .flatMapMaybe(messageProcessingIdOwnerIdPair -> {
+                    String messageProcessingId = messageProcessingIdOwnerIdPair.getMessageProcessingId();
+
                     if (skipMessageTypeCheck) {
-                        return Single.just(messageProcessingId);
+                        return Maybe.just(messageProcessingId);
                     }
 
                     String ownerId = messageProcessingIdOwnerIdPair.getOwnerId();
-                    String dataSpace = context.headers().event().dataSpace();
+                    String dataSpace = dnpContextRx.headers().event().dataSpace();
                     String messageFileKey = MPFS3Client.generateKeyV2(
                             messageProcessingId, ownerId, dataSpace);
 
-                    return context.worldview().s3().doesObjectExist(S3TypeEnum.STATIC, messageFileKey)
-                            .flatMap(fileExists -> {
+                    return dnpContextRx.worldview().s3().doesObjectExist(S3TypeEnum.STATIC, messageFileKey)
+                            .flatMapMaybe(fileExists -> {
                                 if (!fileExists) {
                                     defaultLogger.info(
-                                            String.format(
-                                                    "Message file for message with Processing ID: %s was not found",
-                                                    messageProcessingId
-                                            ));
-                                    return null; // signal failure by returning null
+                                            String.format("Message file for message with Processing ID: %s was not found", messageProcessingId));
+                                    return Maybe.empty(); // gracefully skip
                                 }
+
                                 return client.getDecodedMessageFile(messageFileKey)
                                         .map(message -> {
                                             boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
                                                     message.getMessageClass());
                                             return isResponse ? message.getParentProcessingId() : messageProcessingId;
                                         })
-                                        .onErrorReturn(throwable -> {
+                                        .toMaybe()
+                                        .onErrorResumeNext(throwable -> {
                                             defaultLogger.error(
-                                                    String.format("Failed to decode message for processing ID: %s",
-                                                            messageProcessingId),
+                                                    String.format("Failed to decode message for processing ID: %s", messageProcessingId),
                                                     throwable);
-                                            return null; // signal failure by returning null
+                                            return Maybe.empty(); // skip on error
                                         });
                             });
                 })
-                .filter(Objects::nonNull) // skip failed ones
                 .flatMapSingle(resolvedMessageProcessingId -> client.setMessageStateInRedisByMessageProcessingId(
                         resolvedMessageProcessingId, MPFMessageState.POISON)
                         .toSingleDefault(resolvedMessageProcessingId)

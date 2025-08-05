@@ -585,7 +585,9 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                             .flatMapMaybe(fileExists -> {
                                 if (!fileExists) {
                                     defaultLogger.info(
-                                            String.format("Message file for message with Processing ID: %s was not found", messageProcessingId));
+                                            String.format("Message file for message with Processing ID: %s "
+                                                            + "was not found",
+                                                    messageProcessingId));
                                     return Maybe.empty(); // gracefully skip
                                 }
 
@@ -598,7 +600,8 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                         .toMaybe()
                                         .onErrorResumeNext(throwable -> {
                                             defaultLogger.error(
-                                                    String.format("Failed to decode message for processing ID: %s", messageProcessingId),
+                                                    String.format("Failed to decode message for processing ID: %s",
+                                                            messageProcessingId),
                                                     throwable);
                                             return Maybe.empty(); // skip on error
                                         });

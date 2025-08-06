@@ -564,33 +564,8 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
         }
 
         return Observable.fromIterable(messageProcessingIdOwnerIdPairs)
-                .flatMapSingle(messageProcessingIdOwnerIdPair -> {
-                    String messageProcessingId = messageProcessingIdOwnerIdPair.getMessageProcessingId();
-
-                    if (skipMessageTypeCheck) {
-                        return Single.just(Pair.of(messageProcessingId, ""));
-                    }
-
-                    String ownerId = messageProcessingIdOwnerIdPair.getOwnerId();
-                    String dataSpace = dnpContextRx.headers().event().dataSpace();
-                    String messageFileKey = MPFS3Client.generateKeyV2(
-                            messageProcessingId, ownerId, dataSpace);
-
-                    return client.getDecodedMessageFile(messageFileKey)
-                            .map(message -> {
-                                boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
-                                        message.getMessageClass());
-                                String resolvedId =  isResponse ? message.getParentProcessingId() : messageProcessingId;
-                                return Pair.of(resolvedId, "");
-                            })
-                            .onErrorResumeNext(throwable -> {
-                                dnpContextRx.log().error(
-                                        String.format("Failed to decode message for processing ID: %s",
-                                                messageProcessingId),
-                                        throwable);
-                                return Single.just(Pair.of(messageProcessingId, throwable.getMessage()));
-                            });
-                })
+                .flatMapSingle(messageProcessingIdOwnerIdPair -> getResolvedMessageProcessingIds(
+                        client, messageProcessingIdOwnerIdPair, skipMessageTypeCheck, dnpContextRx))
                 .flatMapSingle(pair -> {
                     String resolvedMessageProcessingId = pair.getLeft();
                     String errorMessage = pair.getRight();
@@ -615,6 +590,50 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 })
                 .toList();
     }
+
+    /**
+     * Returns the resolved message processing ID and also returns the error message upon failure
+     *
+     * @param client Message Client
+     * @param messageProcessingIdOwnerIdPair - Message processing IDs and Owner ID pair
+     * @param skipMessageTypeCheck - Indicates whether we should skip checking if a message is a request or response
+     * @param dnpContextRx DNP Context
+     * @return A list of message processing IDs we were successfully able to mark as poison
+     */
+    public Single<Pair<String, String>> getResolvedMessageProcessingIds(
+            MessageClientRxImpl client,
+            MessageProcessingIdOwnerIdTypeDefinition messageProcessingIdOwnerIdPair,
+            boolean skipMessageTypeCheck,
+            DnpContextRx dnpContextRx
+    ) {
+        String messageProcessingId = messageProcessingIdOwnerIdPair.getMessageProcessingId();
+
+        if (skipMessageTypeCheck) {
+            return Single.just(Pair.of(messageProcessingId, ""));
+        }
+
+        String ownerId = messageProcessingIdOwnerIdPair.getOwnerId();
+        String dataSpace = dnpContextRx.headers().event().dataSpace();
+        String messageFileKey = MPFS3Client.generateKeyV2(
+                messageProcessingId, ownerId, dataSpace);
+
+        return client.getDecodedMessageFile(messageFileKey)
+                .map(message -> {
+                    boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
+                            message.getMessageClass());
+                    String resolvedId =  isResponse ? message.getParentProcessingId() : messageProcessingId;
+                    return Pair.of(resolvedId, "");
+                })
+                .onErrorResumeNext(throwable -> {
+                    dnpContextRx.log().error(
+                            String.format("Failed to decode message for processing ID: %s",
+                                    messageProcessingId),
+                            throwable);
+                    return Single.just(Pair.of(messageProcessingId, throwable.getMessage()));
+                });
+    }
+
+
 
     @Override
     public MPFVersion getMpfVersion() {

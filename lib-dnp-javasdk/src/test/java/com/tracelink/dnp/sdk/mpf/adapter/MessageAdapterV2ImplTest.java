@@ -1000,11 +1000,21 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testErrorOnPoisonMessageState() {
-        spiedMessageAdapter.setSkipMessage(false);
+    public void testErrorOnPoisonMessageState_skipMessageStateCheck_False() {
         when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
                 .thenReturn(Single.just(MPFMessageState.POISON.toString()));
         TestObserver<Boolean> testObserver = spiedMessageAdapter.shouldMessageBeSkipped().test();
+
+        testObserver.assertError(MPFPoisonMessageException.class);
+        testObserver.assertNotComplete();
+        testObserver.assertNoValues();
+    }
+
+    @Test
+    public void testErrorOnPoisonMessageState_skipMessageStateCheck_True() {
+        when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
+                .thenReturn(Single.just(MPFMessageState.POISON.toString()));
+        TestObserver<Boolean> testObserver = spiedMessageAdapter.shouldMessageBeSkipped(true).test();
 
         testObserver.assertError(MPFPoisonMessageException.class);
         testObserver.assertNotComplete();

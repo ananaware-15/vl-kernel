@@ -671,9 +671,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         List<Pair<String, String>> expected = input.stream()
                 .map(def -> {
                     String messageId = def.getMessageProcessingId();
-                    String ownerId = def.getOwnerId();
-
-                    return Pair.of(messageId, Objects.requireNonNullElse(ownerId, ""));
+                    return Pair.of(messageId, "");
                 })
                 .collect(Collectors.toList());
 
@@ -763,7 +761,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .thenReturn(Single.just(true));
 
         List<Pair<String, String>> expected = input.stream()
-                .map(def -> Pair.of(parentId, def.getOwnerId()))
+                .map(def -> Pair.of(parentId, ""))
                 .collect(Collectors.toList());
 
         createClient()
@@ -794,17 +792,23 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         when(s3ClientRx.doesObjectExist(eq(S3TypeEnum.STATIC), anyString()))
                 .thenReturn(Single.just(true));
 
+        Exception exception = new RuntimeException("Decode failed");
+
+        List<Pair<String, String>> expected = input.stream()
+                .map(pair -> Pair.of(pair.getMessageProcessingId(), exception.getMessage()))
+                .collect(Collectors.toList());
+
         createClient()
                 .flatMap(client -> {
                     when(messageClientRx.getDecodedMessageFile(anyString()))
-                            .thenReturn(Single.error(new RuntimeException("Decode failed")));
+                            .thenReturn(Single.error(exception));
 
                     return client.markMessagesAsPoison(dnpContextRx, input, false);
                 })
                 .test()
                 .assertComplete()
                 .assertNoErrors()
-                .assertValue(Collections.emptyList()); // message skipped due to decoding error
+                .assertValue(expected); // message skipped due to decoding error
     }
 
     @Test
@@ -827,17 +831,23 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         when(messageClientRx.getDecodedMessageFile(anyString()))
                 .thenReturn(Single.just(mockDecodedMessage));
 
+        Exception exception = new RuntimeException("Redis failure");
+
+        List<Pair<String, String>> expected = input.stream()
+                .map(pair -> Pair.of(pair.getMessageProcessingId(), exception.getMessage()))
+                .collect(Collectors.toList());
+
         createClient()
                 .flatMap(client -> {
                     when(messageClientRx.setMessageStateInRedisByMessageProcessingId(eq("msg1"), eq(MPFMessageState.POISON)))
-                            .thenReturn(Completable.error(new RuntimeException("Redis failure")));
+                            .thenReturn(Completable.error(exception));
 
                     return client.markMessagesAsPoison(dnpContextRx, input, false);
                 })
                 .test()
                 .assertComplete()
                 .assertNoErrors()
-                .assertValue(Collections.emptyList()); // message skipped due to redis failure
+                .assertValue(expected); // message skipped due to redis failure
     }
 
     private Single<ExternalMessageClient> createClient() {

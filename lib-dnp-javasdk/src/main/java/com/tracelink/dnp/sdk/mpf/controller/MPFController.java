@@ -321,11 +321,7 @@ public class MPFController {
                 // bubble up error to retry with wait cycles
                 return Completable.error(err);
             } else if (err instanceof MPFPoisonMessageException) {
-                Timer.Sample sample = Timer.start();
-                return updateAndReturnMessageForError(messageAdapter, consumerRecord, err, Timer.start())
-                        .flatMapCompletable(messages -> uploadAndPublishMessages(
-                                messageAdapter, messages, consumerRecord, true, sample))
-                        .andThen(Completable.defer(messageAdapter::setMessageStateInRedis));
+                return handleMPFPoisonMessageException(messageAdapter, consumerRecord, err);
             }
             messageAdapter.setErrorMessageState();
             messageAdapter.getMessageLogger().error("Error occurred while processing message with key "
@@ -450,6 +446,8 @@ public class MPFController {
         .doOnError(err -> {
             if (err instanceof MPFWaitCycleException) {
                 return;
+            } else if (err instanceof MPFPoisonMessageException) {
+                handleMPFPoisonMessageException(messageAdapter, consumerRecord, err);
             }
             messageAdapter.setErrorMessageState();
             offsetTracker.setMessageAdapterOnMessageTracker(consumerRecord, messageAdapter);
@@ -1242,5 +1240,30 @@ public class MPFController {
                             recordCounterMetricData(metric, ex);
                             recordTimerMetricData(metric, sample, ex);
                         })).observeOn(Schedulers.io());
+    }
+
+    /**
+     * Wrapper to wrap the result of the APIs in their respective metrics
+     *
+     * @param messageAdapter Message adapter
+     * @param consumerRecord Consumer record
+     * @param err The MPFPoisonMessageException that was thrown
+     * @return Completable
+     */
+    public Completable handleMPFPoisonMessageException(
+            MessageAdapter messageAdapter, KafkaConsumerRecord<String, String> consumerRecord, Throwable err) {
+        Timer.Sample sample = Timer.start();
+        return updateAndReturnMessageForError(messageAdapter, consumerRecord, err, sample)
+                .flatMapCompletable(messages -> uploadAndPublishMessages(
+                            messageAdapter, messages, consumerRecord, true, sample
+                        )
+                        .onErrorResumeNext(throwable -> {
+                            ContextLogger contextLogger = messageAdapter.getMessageLogger();
+                            contextLogger.warn(
+                                    "Failed to publish error message when MPFPoisonMessageException occurred, "
+                                            + "suppressing error", throwable);
+                            return Completable.complete();
+                        })
+                );
     }
 }

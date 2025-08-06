@@ -525,8 +525,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             return Single.just(skipMessage);
         }
 
-        boolean checkForPoisonMessageOnly = skipMessageStateCheck;
-        return shouldSkipMessageOnDuplicateOrThrowErrOnPoison(checkForPoisonMessageOnly);
+        return shouldSkipMessageOnDuplicateOrThrowErrOnPoison(skipMessageStateCheck);
     }
 
     /**

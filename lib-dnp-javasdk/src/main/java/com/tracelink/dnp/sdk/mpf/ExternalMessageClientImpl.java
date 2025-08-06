@@ -577,30 +577,19 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                     String messageFileKey = MPFS3Client.generateKeyV2(
                             messageProcessingId, ownerId, dataSpace);
 
-                    return dnpContextRx.worldview().s3().doesObjectExist(S3TypeEnum.STATIC, messageFileKey)
-                            .flatMapMaybe(fileExists -> {
-                                if (!fileExists) {
-                                    dnpContextRx.log().info(
-                                            String.format("Message file for message with Processing ID: %s "
-                                                            + "was not found",
-                                                    messageProcessingId));
-                                    return Maybe.empty(); // gracefully skip
-                                }
-
-                                return client.getDecodedMessageFile(messageFileKey)
-                                        .map(message -> {
-                                            boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
-                                                    message.getMessageClass());
-                                            return isResponse ? message.getParentProcessingId() : messageProcessingId;
-                                        })
-                                        .toMaybe()
-                                        .onErrorResumeNext(throwable -> {
-                                            dnpContextRx.log().error(
-                                                    String.format("Failed to decode message for processing ID: %s",
-                                                            messageProcessingId),
-                                                    throwable);
-                                            return Maybe.empty(); // skip on error
-                                        });
+                    return client.getDecodedMessageFile(messageFileKey)
+                            .map(message -> {
+                                boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
+                                        message.getMessageClass());
+                                return isResponse ? message.getParentProcessingId() : messageProcessingId;
+                            })
+                            .toMaybe()
+                            .onErrorResumeNext(throwable -> {
+                                dnpContextRx.log().error(
+                                        String.format("Failed to decode message for processing ID: %s",
+                                                messageProcessingId),
+                                        throwable);
+                                return Maybe.empty(); // skip on error
                             });
                 })
                 .flatMapMaybe(resolvedMessageProcessingId -> client.setMessageStateInRedisByMessageProcessingId(

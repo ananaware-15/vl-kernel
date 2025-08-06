@@ -544,7 +544,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
      * @param dnpContextRx DNP Context
      * @param messageProcessingIdOwnerIdPairs - List of message processing IDs and owner ID pairs
      * @param skipMessageTypeCheck - Indicates whether we should skip checking if a message is a request or response
-     * @return A list of message processing IDs we were successfully able to mark as poison
+     * @return List of pairs of message processing IDs and error messages (Will be present only if there was a failure)
      */
     public Single<List<Pair<String, String>>> markMessagesAsPoison(
             DnpContextRx dnpContextRx,
@@ -598,7 +598,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
      * @param messageProcessingIdOwnerIdPair - Message processing IDs and Owner ID pair
      * @param skipMessageTypeCheck - Indicates whether we should skip checking if a message is a request or response
      * @param dnpContextRx DNP Context
-     * @return A list of message processing IDs we were successfully able to mark as poison
+     * @return List of pairs of message processing IDs and error messages (Will be present only if there was a failure)
      */
     public Single<Pair<String, String>> getResolvedMessageProcessingIds(
             MessageClientRxImpl client,

@@ -52,6 +52,7 @@ import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -94,7 +95,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isOutgoing
 import static com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils.isResponseOrErrorMessageClass;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.POISON_MESSAGE_STATE_TTL;
 
 /**
  * The class for MessageClientBase that has common methods for rx and non-rx message client
@@ -791,8 +791,10 @@ public class MessageClientBase {
         messageStateToUpdate.setMessageProcessingIdKey(messageProcessingId);
         messageStateToUpdate.setMessageState(messageState);
 
+        long ttl = EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L;
+
         return MPFRedisClient.getInstance()
-                .setKeyWithExpiry(messageStateToUpdate.getMessageStateKeyForRedis(), POISON_MESSAGE_STATE_TTL,
+                .setKeyWithExpiry(messageStateToUpdate.getMessageStateKeyForRedis(), ttl,
                         messageStateToUpdate.getMessageStateValueForRedis(), logger)
                 .doOnError(err -> logger.error("Failed to update message state in Redis with key '"
                         + messageStateToUpdate.getMessageStateKeyForRedis() + "' and value '"
@@ -1110,6 +1112,4 @@ public class MessageClientBase {
                                     + "whether message should be sent multi-region.")));
         }
     }
-
-//    private setMessageS
 }

@@ -47,6 +47,7 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import org.apache.commons.lang3.tuple.Pair;
 import io.reactivex.rxjava3.observers.TestObserver;
 import io.vertx.core.json.Json;
 import org.apache.commons.math3.analysis.function.Pow;
@@ -66,9 +67,11 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.lang.reflect.InvocationHandler;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -641,19 +644,18 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 new MessageProcessingIdOwnerIdTypeDefinition().withMessageProcessingId("msg2").withOwnerId("owner2")
         );
 
-        for (MessageProcessingIdOwnerIdTypeDefinition item : input) {
-            String msgId = item.getMessageProcessingId();
-            when(messageClientRx.setMessageStateInRedisByMessageProcessingId(eq(msgId), eq(MPFMessageState.POISON)))
-                    .thenReturn(Completable.complete());
-        }
+        when(messageClientRx.setMessageStateInRedisByMessageProcessingId(anyString(), eq(MPFMessageState.POISON)))
+                .thenReturn(Completable.complete());
+
+        List<Pair<String, String>> expected = input.stream()
+                .map(pair -> Pair.of(pair.getMessageProcessingId(), ""))
+                .collect(Collectors.toList());
 
         createClient()
                 .flatMap(client -> client.markMessagesAsPoison(dnpContextRx, input, true))
                 .test()
                 .assertComplete()
-                .assertValue(input.stream()
-                        .map(MessageProcessingIdOwnerIdTypeDefinition::getMessageProcessingId)
-                        .collect(Collectors.toList()));
+                .assertValue(expected);
     }
 
     @Test
@@ -663,19 +665,23 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 new MessageProcessingIdOwnerIdTypeDefinition().withMessageProcessingId("msg2").withOwnerId("owner2")
         );
 
-        for (MessageProcessingIdOwnerIdTypeDefinition item : input) {
-            String msgId = item.getMessageProcessingId();
-            when(messageClientRx.setMessageStateInRedisByMessageProcessingId(eq(msgId), eq(MPFMessageState.POISON)))
-                    .thenReturn(Completable.complete());
-        }
+        when(messageClientRx.setMessageStateInRedisByMessageProcessingId(anyString(), eq(MPFMessageState.POISON)))
+                .thenReturn(Completable.complete());
+
+        List<Pair<String, String>> expected = input.stream()
+                .map(def -> {
+                    String messageId = def.getMessageProcessingId();
+                    String ownerId = def.getOwnerId();
+
+                    return Pair.of(messageId, Objects.requireNonNullElse(ownerId, ""));
+                })
+                .collect(Collectors.toList());
 
         createClient()
                 .flatMap(client -> client.markMessagesAsPoison(dnpContextRx, input, true))
                 .test()
                 .assertComplete()
-                .assertValue(input.stream()
-                        .map(MessageProcessingIdOwnerIdTypeDefinition::getMessageProcessingId)
-                        .collect(Collectors.toList()));
+                .assertValue(expected);
     }
 
     @Test
@@ -699,19 +705,18 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         when(messageClientRx.getDecodedMessageFile(anyString()))
                 .thenReturn(Single.just(mockDecodedMessage));
 
-        for (MessageProcessingIdOwnerIdTypeDefinition item : input) {
-            String msgId = item.getMessageProcessingId();
-            when(messageClientRx.setMessageStateInRedisByMessageProcessingId(eq(msgId), eq(MPFMessageState.POISON)))
-                    .thenReturn(Completable.complete());
-        }
+        when(messageClientRx.setMessageStateInRedisByMessageProcessingId(anyString(), eq(MPFMessageState.POISON)))
+                .thenReturn(Completable.complete());
+
+        List<Pair<String, String>> expected = input.stream()
+                .map(pair -> Pair.of(pair.getMessageProcessingId(), ""))
+                .collect(Collectors.toList());
 
         createClient()
                 .flatMap(client -> client.markMessagesAsPoison(dnpContextRx, input, false))
                 .test()
                 .assertComplete()
-                .assertValue(input.stream()
-                        .map(MessageProcessingIdOwnerIdTypeDefinition::getMessageProcessingId)
-                        .collect(Collectors.toList()));
+                .assertValue(expected);
     }
 
     @Test
@@ -757,6 +762,10 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         when(s3ClientRx.doesObjectExist(eq(S3TypeEnum.STATIC), anyString()))
                 .thenReturn(Single.just(true));
 
+        List<Pair<String, String>> expected = input.stream()
+                .map(def -> Pair.of(parentId, def.getOwnerId()))
+                .collect(Collectors.toList());
+
         createClient()
                 .flatMap(client -> {
                     when(messageClientRx.setMessageStateInRedisByMessageProcessingId(eq(parentId), eq(MPFMessageState.POISON)))
@@ -767,7 +776,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .test()
                 .assertComplete()
                 .assertNoErrors()
-                .assertValue(List.of(parentId));
+                .assertValue(expected);
     }
 
     @Test

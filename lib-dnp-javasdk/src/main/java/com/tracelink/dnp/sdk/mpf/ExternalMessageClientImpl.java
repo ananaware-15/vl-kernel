@@ -546,29 +546,33 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
      * @param skipMessageTypeCheck - Indicates whether we should skip checking if a message is a request or response
      * @return A list of message processing IDs we were successfully able to mark as poison
      */
-    public Single<List<String>> markMessagesAsPoison(
+    public Single<List<Pair<String, String>>> markMessagesAsPoison(
             DnpContextRx dnpContextRx,
             List<MessageProcessingIdOwnerIdTypeDefinition> messageProcessingIdOwnerIdPairs,
             boolean skipMessageTypeCheck
     ) {
         MessageClientRxImpl client = (MessageClientRxImpl) dnpContextRx.transport().messages();
 
+        if (!skipMessageTypeCheck) {
+            for (MessageProcessingIdOwnerIdTypeDefinition pair : messageProcessingIdOwnerIdPairs) {
+                String ownerId = pair.getOwnerId();
+                if (StringUtils.isEmpty(ownerId)) {
+                    return Single.error(new BadRequestException("If skipMessageTypeCheck is false, "
+                            + "then ownerId needs to be provided"));
+                }
+            }
+        }
+
         return Observable.fromIterable(messageProcessingIdOwnerIdPairs)
-                .flatMapMaybe(messageProcessingIdOwnerIdPair -> {
+                .flatMapSingle(messageProcessingIdOwnerIdPair -> {
                     String messageProcessingId = messageProcessingIdOwnerIdPair.getMessageProcessingId();
 
                     if (skipMessageTypeCheck) {
-                        return Maybe.just(messageProcessingId);
+                        return Single.just(Pair.of(messageProcessingId, ""));
                     }
 
-                    String dataSpace = dnpContextRx.headers().event().dataSpace();
                     String ownerId = messageProcessingIdOwnerIdPair.getOwnerId();
-
-                    if (StringUtils.isEmpty(ownerId)) {
-                        return Maybe.error(new BadRequestException("If skipMessageTypeCheck is false, "
-                                + "then ownerId needs to be provided"));
-                    }
-
+                    String dataSpace = dnpContextRx.headers().event().dataSpace();
                     String messageFileKey = MPFS3Client.generateKeyV2(
                             messageProcessingId, ownerId, dataSpace);
 
@@ -576,27 +580,39 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                             .map(message -> {
                                 boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
                                         message.getMessageClass());
-                                return isResponse ? message.getParentProcessingId() : messageProcessingId;
+                                String resolvedId =  isResponse ? message.getParentProcessingId() : messageProcessingId;
+                                return Pair.of(resolvedId, "");
                             })
-                            .toMaybe()
                             .onErrorResumeNext(throwable -> {
                                 dnpContextRx.log().error(
                                         String.format("Failed to decode message for processing ID: %s",
                                                 messageProcessingId),
                                         throwable);
-                                return Maybe.empty(); // skip on error
+                                return Single.just(Pair.of(messageProcessingId, throwable.getMessage()));
                             });
                 })
-                .flatMapMaybe(resolvedMessageProcessingId -> client.setMessageStateInRedisByMessageProcessingId(
-                                resolvedMessageProcessingId, MPFMessageState.POISON)
-                        .andThen(Maybe.just(resolvedMessageProcessingId))
-                        .onErrorResumeNext(throwable -> {
-                            dnpContextRx.log().error(
-                                    String.format("Failed to mark message as poison for processing ID: %s",
-                                            resolvedMessageProcessingId),
-                                    throwable);
-                            return Maybe.empty(); // Continue with next
-                        }))
+                .flatMapSingle(pair -> {
+                    String resolvedMessageProcessingId = pair.getLeft();
+                    String errorMessage = pair.getRight();
+
+                    // If decoding already failed, skip setting poison
+                    if (!StringUtils.isEmpty(errorMessage)) {
+                        return Single.just(Pair.of(resolvedMessageProcessingId, errorMessage));
+                    }
+
+                    return client.setMessageStateInRedisByMessageProcessingId(
+                                    resolvedMessageProcessingId, MPFMessageState.POISON)
+                            .andThen(Single.just(Pair.of(resolvedMessageProcessingId, "")))
+                            .onErrorResumeNext(throwable -> {
+                                dnpContextRx.log().error(
+                                        String.format("Failed to mark message as poison for processing ID: %s",
+                                                resolvedMessageProcessingId),
+                                        throwable);
+
+                                // Continue with next
+                                return Single.just(Pair.of(resolvedMessageProcessingId, throwable.getMessage()));
+                            });
+                })
                 .toList();
     }
 

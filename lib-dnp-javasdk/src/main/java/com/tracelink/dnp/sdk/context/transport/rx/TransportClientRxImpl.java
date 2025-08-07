@@ -69,7 +69,7 @@ public class TransportClientRxImpl implements TransportClientRx {
     }
 
     @Override
-    public MemoClientRx memo() {
+    public MemoClientRx memos() {
         return memoClient;
     }
 

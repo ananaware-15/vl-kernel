@@ -24,7 +24,7 @@ public class TransportClientJs {
     public TransportClientJs(TransportClientRx delegate, PolyglotInterop jsJava) {
         this.eventClient = new EventClientJs(delegate.events(), jsJava);
         this.messageClient = new MessageClientJs(delegate.messages(), jsJava);
-        this.memoClient = new MemoClientJs(delegate.memo(), jsJava);
+        this.memoClient = new MemoClientJs(delegate.memos(), jsJava);
         this.httpsClient = new HttpsClientJs(delegate.https(), jsJava);
     }
 

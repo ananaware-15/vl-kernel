@@ -1243,7 +1243,7 @@ public class MPFController {
     }
 
     /**
-     * Wrapper to wrap the result of the APIs in their respective metrics
+     * Handles error for SQS retry or DLQ when MPFPoisonMessageException is thrown
      *
      * @param messageAdapter Message adapter
      * @param consumerRecord Consumer record

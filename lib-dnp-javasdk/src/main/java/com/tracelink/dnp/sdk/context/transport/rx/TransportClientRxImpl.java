@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.HttpsClientRx;
+import com.tracelink.dnp.api.context.transport.rx.MemoClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.SQSSubscriberClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
@@ -16,6 +17,7 @@ public class TransportClientRxImpl implements TransportClientRx {
 
     private final EventClientRx eventClient;
     private final MessageClientRx messageClient;
+    private final MemoClientRx memoClient;
     private final HttpsClientRx httpsClient;
     private final SQSSubscriberClientRx sqsSubscriberClient;
 
@@ -27,8 +29,8 @@ public class TransportClientRxImpl implements TransportClientRx {
     public TransportClientRxImpl(DnpContextBuilder builder) {
         this.eventClient = createEventClient(builder);
         this.messageClient = createMessageClient(builder);
-        this.httpsClient = new HttpsClientRxImpl(
-                builder.getModuleContext(), builder.getLogger(), builder.getVertx());
+        this.memoClient = createMemoClient(builder);
+        this.httpsClient = createHttpsClient(builder);
         this.sqsSubscriberClient = null;    // TODO
     }
 
@@ -42,6 +44,7 @@ public class TransportClientRxImpl implements TransportClientRx {
     public TransportClientRxImpl(TransportClientRx client, Headers headers, ContextLogger logger) {
         this.eventClient = new EventClientRxImpl(client.events(), headers, logger);
         this.messageClient = new MessageClientRxImpl(client.messages(), headers, logger);
+        this.memoClient = new MemoClientRxImpl(headers, logger);
         this.httpsClient = new HttpsClientRxImpl(client.https(), logger);
         this.sqsSubscriberClient = client.sqsSubscriber();
     }
@@ -66,6 +69,11 @@ public class TransportClientRxImpl implements TransportClientRx {
     }
 
     @Override
+    public MemoClientRx memo() {
+        return memoClient;
+    }
+
+    @Override
     public HttpsClientRx https() {
         return httpsClient;
     }
@@ -86,5 +94,13 @@ public class TransportClientRxImpl implements TransportClientRx {
                 builder.getVertx(),
                 eventClient,
                 MPFContextReqsCarrier.createContextReqsCarrier(builder));
+    }
+
+    private MemoClientRx createMemoClient(DnpContextBuilder builder) {
+        return new MemoClientRxImpl(builder);
+    }
+
+    private HttpsClientRx createHttpsClient(DnpContextBuilder builder) {
+        return new HttpsClientRxImpl(builder.getModuleContext(), builder.getLogger(), builder.getVertx());
     }
 }

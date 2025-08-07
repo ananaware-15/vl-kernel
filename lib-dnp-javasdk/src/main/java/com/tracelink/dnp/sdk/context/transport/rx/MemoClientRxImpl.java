@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.InternalHeadersUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import io.reactivex.Completable;
+import org.apache.commons.lang3.StringUtils;
 import org.redisson.api.RReliableTopicRx;
 
 import java.util.Map;
@@ -67,6 +68,13 @@ public class MemoClientRxImpl implements MemoClientRx {
      */
     @Override
     public <T extends TLObject> Completable dispatch(String topic, T payload) {
+        if (StringUtils.isBlank(topic)) {
+            return Completable.error(new IllegalArgumentException("Topic cannot be null or empty"));
+        }
+        if (payload == null) {
+            return Completable.error(new IllegalArgumentException("Payload cannot be null"));
+        }
+
         return RedissonClientRegistry.getProvider().getClient().flatMapCompletable(client -> {
             RReliableTopicRx reliableTopic = client.getReliableTopic(topic);
             var updatedHeader = InternalHeadersUtils.cloneHeaders(header).withEventName(topic);
@@ -105,6 +113,15 @@ public class MemoClientRxImpl implements MemoClientRx {
      */
     @Override
     public <T extends TLObject> String addListener(String topic, Class<T> payloadType, MemoListenerRx<T> listener) {
+        if (StringUtils.isBlank(topic)) {
+            throw new IllegalArgumentException("Topic cannot be null or empty");
+        }
+        if (payloadType == null) {
+            throw new IllegalArgumentException("PayloadType cannot be null");
+        }
+        if (listener == null) {
+            throw new IllegalArgumentException("Listener cannot be null");
+        }
         return "";
     }
 

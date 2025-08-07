@@ -89,7 +89,7 @@ public class MemoClientRxImplTest {
 
     @SuppressWarnings("unchecked")
     @Test
-    public void testDispatch() {
+    public void testDispatchSuccess() {
         var header = createRequestHeader();
         MemoClientRx memoClientRx = createClient(header);
         TLJsonObject payload = new TLJsonObject()
@@ -125,6 +125,34 @@ public class MemoClientRxImplTest {
         ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);
         Mockito.verify(logger).trace(logMsg.capture());
         assertThat(logMsg.getValue(), is(startsWith("MemoClient dispatch topic=" + TOPIC_NAME)));
+    }
+
+    @Test
+    public void testDispatchParameterChecks() {
+        MemoClientRx memoClientRx = createClient(createRequestHeader());
+        TLJsonObject payload = new TLJsonObject()
+                .put("key1", "value1")
+                .put("key2", "value2");
+
+        memoClientRx.dispatch(null, payload)
+                .test()
+                .assertError(IllegalArgumentException.class)
+                .assertErrorMessage("Topic cannot be null or empty");
+
+        memoClientRx.dispatch("", payload)
+                .test()
+                .assertError(IllegalArgumentException.class)
+                .assertErrorMessage("Topic cannot be null or empty");
+
+        memoClientRx.dispatch("    ", payload)
+                .test()
+                .assertError(IllegalArgumentException.class)
+                .assertErrorMessage("Topic cannot be null or empty");
+
+        memoClientRx.dispatch(TOPIC_NAME, null)
+                .test()
+                .assertError(IllegalArgumentException.class)
+                .assertErrorMessage("Payload cannot be null");
     }
 
     private HeadersInternalRequestHeaderV2 createRequestHeader() {

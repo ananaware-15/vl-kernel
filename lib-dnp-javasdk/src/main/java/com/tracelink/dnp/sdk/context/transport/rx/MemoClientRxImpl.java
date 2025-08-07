@@ -1,28 +1,60 @@
 package com.tracelink.dnp.sdk.context.transport.rx;
 
+import com.google.common.annotations.VisibleForTesting;
+import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.MemoClientRx;
 import com.tracelink.dnp.api.memos.MemoListenerRx;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.utils.InternalHeadersUtils;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import io.reactivex.Completable;
+import org.redisson.api.RReliableTopicRx;
+
+import java.util.Map;
+import java.util.Objects;
+
+import static hu.akarnokd.rxjava3.bridge.RxJavaBridge.toV2Single;
 
 public class MemoClientRxImpl implements MemoClientRx {
 
+    @VisibleForTesting
+    static final String TOPIC_FIELD_HEADER = "header";
+    static final String TOPIC_FIELD_PAYLOAD = "payload";
+    static final String METRIC_MEMO_DISPATCH_PREFIX = "memo.tx.";
+
     private final HeadersInternalRequestHeaderV2 header;
     private final ContextLogger logger;
+    private final MetricRegistry metricRegistry;
 
+    /**
+     * Construct MemoClientRxImpl.
+     *
+     * @param builder - DNP context builder
+     */
     public MemoClientRxImpl(DnpContextBuilder builder) {
         this.header = builder.getHeader();
         this.logger = builder.getLogger();
+        this.metricRegistry = ModuleCollection.getItem(builder.getModuleContext(), MetricRegistry.class);
     }
 
-    public MemoClientRxImpl(Headers headers, ContextLogger logger) {
+    /**
+     * Construct MemoClientRxImpl.
+     *
+     * @param client  - Memo client
+     * @param headers - Headers
+     * @param logger  - Context logger
+     */
+    public MemoClientRxImpl(MemoClientRx client, Headers headers, ContextLogger logger) {
         this.header = ((HeadersImpl) headers).getRequestHeader();
         this.logger = logger;
+        this.metricRegistry = ((MemoClientRxImpl) client).metricRegistry;
     }
 
     /**
@@ -35,7 +67,31 @@ public class MemoClientRxImpl implements MemoClientRx {
      */
     @Override
     public <T extends TLObject> Completable dispatch(String topic, T payload) {
-        return Completable.complete();
+        return RedissonClientRegistry.getProvider().getClient().flatMapCompletable(client -> {
+            RReliableTopicRx reliableTopic = client.getReliableTopic(topic);
+            var updatedHeader = InternalHeadersUtils.cloneHeaders(header).withEventName(topic);
+            TLJsonObject headerJson = TLJsonObject.tlMapFrom(updatedHeader).get();
+            TLJsonObject payloadJson = TLJsonObject.tlMapFrom(payload).get();
+            var redisPayload = new TLJsonObject()
+                    .put(TOPIC_FIELD_HEADER, headerJson)
+                    .put(TOPIC_FIELD_PAYLOAD, payloadJson)
+                    .toString();
+
+            return toV2Single(reliableTopic.publish(redisPayload))
+                    .doOnEvent((ign, ex) -> {
+                        Map<String, String> tags = Map.of("isSuccess", String.valueOf(Objects.isNull(ex)));
+                        String name = METRIC_MEMO_DISPATCH_PREFIX + topic.replaceAll(":", "_");
+                        metricRegistry.summary(name, tags).record(redisPayload.length());
+                        if (ex == null) {
+                            logger.trace(() -> String.format("MemoClient dispatch topic=%s payload_size=%d",
+                                    topic, redisPayload.length()));
+                        } else {
+                            logger.warn(String.format("MemoClient dispatch failed topic=%s payload_size=%d",
+                                    topic, redisPayload.length()), ex);
+                        }
+                    })
+                    .ignoreElement();
+        });
     }
 
     /**

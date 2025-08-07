@@ -252,7 +252,7 @@ public class ContextTestHelper {
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
-                metricRegistry,
+                Mockito.spy(metricRegistry),
                 new ContextCacheRepo(),
                 new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
         ResourceCircuitBreakerRegistry.getInstance().registerMessenger(verticleMessenger);

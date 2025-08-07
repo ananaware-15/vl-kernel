@@ -779,7 +779,7 @@ public class MessageClientBase {
     }
 
     /**
-     * Retrieve and decode the message file from S3 using its key
+     * Function to set a provided message state in redis by message processing ID
      *
      * @param messageProcessingId the full S3 message key.
      * @param messageState the enum MPFMessageState to be set in redis

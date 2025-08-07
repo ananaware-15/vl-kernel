@@ -782,8 +782,8 @@ public class MessageClientBase {
      * Retrieve and decode the message file from S3 using its key
      *
      * @param messageProcessingId the full S3 message key.
-     * @param messageState the full S3 message key.
-     * @return The decoded message file
+     * @param messageState the enum MPFMessageState to be set in redis
+     * @return Completable
      */
     public Completable setMessageStateInRedisByMessageProcessingId(String messageProcessingId,
                                                                    MPFMessageState messageState) {

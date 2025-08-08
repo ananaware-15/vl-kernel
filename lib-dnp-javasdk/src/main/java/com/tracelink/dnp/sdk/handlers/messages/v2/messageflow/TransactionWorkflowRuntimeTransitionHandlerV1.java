@@ -94,9 +94,9 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                             MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE),
                                     transaction))
                             .onErrorResumeNext(error -> {
-                                  context.log().error("Failed during the transitionWorkflow processing due to: {}",
+                                context.log().error("Failed during the transitionWorkflow processing due to: {}",
                                           error);
-                                  return formatResponse(context, message,
+                                return formatResponse(context, message,
                                           Pair.of(message.getPayloadWrapper().getMessageService(),
                                                   MPF_DECIDER_ERROR_MESSAGE_TYPE),
                                           transaction);

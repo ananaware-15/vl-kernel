@@ -32,6 +32,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
@@ -263,11 +264,15 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // NOTE: the use of defer here since we want to chain completables
         // but wait for the previous one to complete
 
-        baseLogger.info("Shutting down verticle");
-        return onStop()
+        return Completable.complete()
+                .observeOn(Schedulers.io())
+                .doOnComplete(() -> baseLogger.info("Shutting down verticle {}:{}",
+                        moduleContext.getModuleName(), moduleContext.getBuildName()))
+                .andThen(Completable.defer(this::onStop))
                 // unregister the consumers
                 .andThen(Completable.defer(this::rxUnRegisterConsumers)
-                        .doOnComplete(() -> baseLogger.info("Stopped app"))
+                        .doOnComplete(() -> baseLogger.info("Stopped app module {}:{}",
+                                moduleContext.getModuleName(), moduleContext.getBuildName()))
                         .onErrorComplete())
                 .andThen(Completable.fromAction(() ->
                         ResourceCircuitBreakerRegistry.getInstance().unregisterMessenger(verticleMessenger)))

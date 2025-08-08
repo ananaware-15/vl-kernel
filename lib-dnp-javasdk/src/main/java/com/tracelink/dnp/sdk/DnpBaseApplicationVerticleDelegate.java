@@ -762,9 +762,13 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         /*
          * Unregister processors.
          */
-        return Completable.merge(List.of(unregisterEventProcessors(),
+        var unregisterProcessors = List.of(
+                unregisterEventProcessors(),
                 unregisterMessageProcessors(),
-                unregisterErrorMessageProcessors()));
+                unregisterErrorMessageProcessors());
+
+        return Completable.mergeDelayError(unregisterProcessors)
+                .observeOn(Schedulers.io());
     }
 
     private Completable unregisterMessageProcessors() {

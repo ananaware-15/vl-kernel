@@ -14,10 +14,10 @@ import hu.akarnokd.rxjava3.bridge.RxJavaBridge;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.impl.VertxThread;
 import org.redisson.api.RBucketRx;
 
 import java.time.Duration;
-import java.util.concurrent.ExecutionException;
 import java.util.function.Function;
 
 public class RemoteFeatureFlagClient implements FeatureFlagClient {
@@ -75,22 +75,37 @@ public class RemoteFeatureFlagClient implements FeatureFlagClient {
 
     private FeatureFlagClient getDelegate(DnpContextRx context) {
         try {
-            return CLIENT_CACHE.get(CACHE_KEY, () -> getProvider(context.log())
-                    .flatMap(provider -> provider.createRx(context))
-                    .blockingGet());
-        } catch (ExecutionException ex) {
+            return CLIENT_CACHE.get(CACHE_KEY, () ->
+                    createFeatureFlagClient(context.log(), provider -> provider.createRx(context)));
+        } catch (Exception ex) {
             throw new RuntimeException("Failed to create FeatureFlagClient", ex);
         }
     }
 
     private FeatureFlagClient getDelegate(DnpContext context) {
         try {
-            return CLIENT_CACHE.get(CACHE_KEY, () -> getProvider(context.log())
-                    .flatMap(provider -> provider.create(context).toSingle())
-                    .blockingGet());
-        } catch (ExecutionException ex) {
+            return CLIENT_CACHE.get(CACHE_KEY, () ->
+                    createFeatureFlagClient(context.log(), provider -> provider.create(context).toSingle()));
+        } catch (Exception ex) {
             throw new RuntimeException("Failed to create FeatureFlagClient", ex);
         }
+    }
+
+    private FeatureFlagClient createFeatureFlagClient(
+            ContextLogger logger,
+            Function<FeatureFlagClientProvider, Single<FeatureFlagClient>> clientFactory) {
+
+        Thread thread = Thread.currentThread();
+        if (thread instanceof VertxThread) {
+            VertxThread vertxThread = (VertxThread) thread;
+            if (!vertxThread.isWorker()) {
+                throw new IllegalStateException(String.format("Operation would block [%s]", thread.getName()));
+            }
+        }
+
+        return getProvider(logger)
+                .flatMap(clientFactory::apply)
+                .blockingGet();
     }
 
     private Single<FeatureFlagClientProvider> getProvider(ContextLogger logger) {

@@ -625,16 +625,18 @@ public class MPFController {
      */
     private void onFinishProcessing(MessageHolder messageHolder,
                                     Throwable err) {
-        Message message = ((Message) messageHolder.getMessageAdapter().getMessage());
-        String memoryMapKey = getMemoryMapKey(message);
-        MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry
-                .getInstance();
-        if (Objects.isNull(err)) {
-            recordMessageSize(message, memoryMapKey, messageHolder.getConsumerRecord().topic());
-        }
+        if (Objects.nonNull(messageHolder.getMessageAdapter())) {
+            Message message = ((Message) messageHolder.getMessageAdapter().getMessage());
+            String memoryMapKey = getMemoryMapKey(message);
+            MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry
+                    .getInstance();
+            if (Objects.isNull(err)) {
+                recordMessageSize(message, memoryMapKey, messageHolder.getConsumerRecord().topic());
+            }
 
-        registry.removeMessageFromQueue(memoryMapKey);
-        trimMessageHolder(messageHolder);
+            registry.removeMessageFromQueue(memoryMapKey);
+            trimMessageHolder(messageHolder);
+        }
     }
 
     /**

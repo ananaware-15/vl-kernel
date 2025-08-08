@@ -44,7 +44,7 @@ public class TransportClientRxImpl implements TransportClientRx {
     public TransportClientRxImpl(TransportClientRx client, Headers headers, ContextLogger logger) {
         this.eventClient = new EventClientRxImpl(client.events(), headers, logger);
         this.messageClient = new MessageClientRxImpl(client.messages(), headers, logger);
-        this.memoClient = new MemoClientRxImpl(client.memo(), headers, logger);
+        this.memoClient = new MemoClientRxImpl(client.memos(), headers, logger);
         this.httpsClient = new HttpsClientRxImpl(client.https(), logger);
         this.sqsSubscriberClient = client.sqsSubscriber();
     }

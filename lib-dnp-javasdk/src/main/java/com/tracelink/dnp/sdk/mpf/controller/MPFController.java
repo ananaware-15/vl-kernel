@@ -443,11 +443,11 @@ public class MPFController {
                                         .postMessageProcessing(consumerRecord), "message.post.process")))));
                     }
                 }))
-        .doOnError(err -> {
+        .onErrorResumeNext(err -> {
             if (err instanceof MPFWaitCycleException) {
-                return;
+                return Completable.error(err);
             } else if (err instanceof MPFPoisonMessageException) {
-                handleMPFPoisonMessageException(messageAdapter, consumerRecord, err);
+                return handleMPFPoisonMessageException(messageAdapter, consumerRecord, err);
             }
             messageAdapter.setErrorMessageState();
             offsetTracker.setMessageAdapterOnMessageTracker(consumerRecord, messageAdapter);
@@ -458,6 +458,7 @@ public class MPFController {
             long time = sample.get().stop(mpfMetricRegistry.getTimer("message.post.process.failure"));
             mpfMetricRegistry.getFailureTimer("message.post.process", err)
                     .record(time, TimeUnit.NANOSECONDS);
+            return Completable.error(err);
         })
         .observeOn(Schedulers.io());
     }
@@ -1255,15 +1256,7 @@ public class MPFController {
         Timer.Sample sample = Timer.start();
         return updateAndReturnMessageForError(messageAdapter, consumerRecord, err, sample)
                 .flatMapCompletable(messages -> uploadAndPublishMessages(
-                            messageAdapter, messages, consumerRecord, true, sample
-                        )
-                        .onErrorResumeNext(throwable -> {
-                            ContextLogger contextLogger = messageAdapter.getMessageLogger();
-                            contextLogger.warn(
-                                    "Failed to publish error message when MPFPoisonMessageException occurred, "
-                                            + "suppressing error", throwable);
-                            return Completable.complete();
-                        })
-                );
+                    messageAdapter, messages, consumerRecord, true, sample
+                ));
     }
 }

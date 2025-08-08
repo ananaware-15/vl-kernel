@@ -45,6 +45,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_ID;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
@@ -91,7 +92,15 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                             .flatMap(value -> formatResponse(context, message,
                                     Pair.of(message.getPayloadWrapper().getMessageService(),
                                             MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE),
-                                    transaction));
+                                    transaction))
+                            .onErrorResumeNext(error -> {
+                                  context.log().error("Failed during the transitionWorkflow processing due to: {}",
+                                          error);
+                                  return formatResponse(context, message,
+                                          Pair.of(message.getPayloadWrapper().getMessageService(),
+                                                  MPF_DECIDER_ERROR_MESSAGE_TYPE),
+                                          transaction);
+                            });
                 });
     }
 

@@ -329,7 +329,7 @@ public class MPFErrorHandlingUtil {
                                                                   boolean disableTranslate, Throwable err,
                                                                   MPFS3Helper mpfS3Helper) {
         if (isMPFPoisonMessageException(err)) {
-            return Single.just(List.of(messageV2.getMessage()));
+            return Single.error(err);
         }
         messageV2.getMessage().setMessageState(MPFMessageState.ERROR);
         messageV2.setErrorMessageState();

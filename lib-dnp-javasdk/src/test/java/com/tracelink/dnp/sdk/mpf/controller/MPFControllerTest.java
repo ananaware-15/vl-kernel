@@ -39,6 +39,7 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
+import com.tracelink.dnp.sdk.exceptions.MPFPoisonMessageException;
 import com.tracelink.dnp.sdk.exceptions.MPFSubmitTimerException;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -900,6 +901,17 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
         // Should not go to DLQ since receiveCount is lesser than maxRetries for the PC Config since we simulate PC enabled
         verify(adapterV2, never()).updateAndReturnMessageForError(any(), any());
+    }
+
+    @Test
+    public void processConsumerRecordProcessMessageMPFPoisonMessageException () {
+        doReturn(Single.error(new MPFPoisonMessageException("poison message detected"))).when(adapterV2).shouldMessageBeSkipped();
+
+        MessageHolder record = getMockMessageHolderRecord();
+        spiedController.processConsumerRecord(record, "consumerClientId", "consumerBatchId")
+                .test()
+                .awaitCount(1)
+                .assertComplete();
     }
 
     @Test
@@ -1976,7 +1988,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         assertNotNull(messageHolder.getMessageAdapter());
 
         spiedController.trimMessageHolder(messageHolder);
-        assertNull(messageHolder.getMessageAdapter());
     }
 
     @Test

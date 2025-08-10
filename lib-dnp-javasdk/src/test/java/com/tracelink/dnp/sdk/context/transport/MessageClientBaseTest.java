@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.context.transport;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
@@ -43,6 +44,7 @@ import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
@@ -1736,6 +1738,26 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(existingMessage, outgoingMessage);
         verify(redisClient, times(1)).rxDeleteKey(
                 eq(MESSAGE_STATE_PREFIX + MessageUtils.getLatestMessageStackEntry(existingMessage).getMessageProcessingId()));
+    }
+
+    @Test
+    public void testSetMessageStateInRedisByMessageProcessingId() {
+        String mockProcessingId = "msg-processing-id";
+
+        MPFRedisClient mocMPFRedisClient = mock(MPFRedisClient.class);
+        PowerMockito.mockStatic(MPFRedisClient.class);
+        when(MPFRedisClient.getInstance()).thenReturn(mocMPFRedisClient);
+
+        when(mocMPFRedisClient.setKeyWithExpiry(
+                anyString(),
+                anyLong(),
+                anyString(),
+                any()
+        )).thenReturn(Single.just(""));
+
+        spiedMessageClientBase.setMessageStateInRedisByMessageProcessingId(mockProcessingId, MPFMessageState.POISON)
+                .test()
+                .assertComplete();
     }
 
     /**

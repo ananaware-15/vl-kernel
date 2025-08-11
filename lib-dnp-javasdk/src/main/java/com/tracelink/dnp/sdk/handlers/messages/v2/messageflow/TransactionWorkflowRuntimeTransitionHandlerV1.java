@@ -103,7 +103,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                     context.log().debug("onErrorResumeNext: formatResponse Transaction Id: "
                                             + transaction.getString(JsonAttributes.ID));
                                     id = WorldviewWorkflowHelper.getKeyRelativeFromTransaction(id);
-                                    ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).setTransactionObjectId(id);
+                                    ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper())
+                                            .setTransactionObjectId(id);
                                     context.log().debug("onErrorResumeNext: Adding Transaction reference {} to "
                                               + "new transaction.", id);
                                 }

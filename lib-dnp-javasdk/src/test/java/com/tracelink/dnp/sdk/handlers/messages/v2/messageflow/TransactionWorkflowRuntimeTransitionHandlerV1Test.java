@@ -71,6 +71,7 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
 import static com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeTransitionHandlerV1.B2B_TRANSACTION;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeTransitionHandlerV1.SENDER_NETWORK_NODE_ID;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -1357,6 +1358,24 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(1));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
     }
+
+    @Test
+    public void testBeginToNextStateErrorTransition() {
+            mpfIntermediateMessage.getMessage().setTransactionObjectId(null);
+            transformablePayload.put(JsonAttributes.WORKFLOW_BASE_STATE, "next");
+          PowerMockito.when(s3ClientRx.putModeledObject(any(), anyString(), any(), any()))
+                  .thenReturn(Single.error(new BadRequestException("The event saved changes to your object and "
+                          + "transitioned, but post-transition events failed.")));
+            SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
+            handler.processMessage(context, payload)
+                    .test()
+                    .assertError(BadRequestException.class)
+                    .assertErrorMessage("The event saved changes to your object and transitioned, but post-transition"
+                            + " events failed.");
+            assertTrue(payload.getPayloadWrapper().getTransactionObjectId() != null);
+            PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
+            WorldviewWorkflowHelper.processTransition(any(), anyBoolean(), any(),any(), any(), any(),any(), any());
+      }
 
     private Single<WorkflowData> mockWorkflowBlob(
             boolean addMpfToTransition, boolean includeSubWorkflow, boolean isSubWorkflowEmpty, boolean addCtpa) {

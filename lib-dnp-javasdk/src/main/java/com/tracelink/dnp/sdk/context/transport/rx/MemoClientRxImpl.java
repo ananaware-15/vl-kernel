@@ -86,13 +86,13 @@ public class MemoClientRxImpl implements MemoClientRx {
                     .toString();
 
             return toV2Single(reliableTopic.publish(redisPayload))
-                    .doOnEvent((ign, ex) -> {
+                    .doOnEvent((count, ex) -> {
                         Map<String, String> tags = Map.of("isSuccess", String.valueOf(Objects.isNull(ex)));
                         String name = METRIC_MEMO_DISPATCH_PREFIX + topic.replaceAll(":", "_");
                         metricRegistry.summary(name, tags).record(redisPayload.length());
                         if (ex == null) {
-                            logger.trace(() -> String.format("MemoClient dispatch topic=%s payload_size=%d",
-                                    topic, redisPayload.length()));
+                            logger.trace(() -> String.format("MemoClient dispatch topic=%s payload_size=%d (rx: %d)",
+                                    topic, redisPayload.length(), count));
                         } else {
                             logger.warn(String.format("MemoClient dispatch failed topic=%s payload_size=%d",
                                     topic, redisPayload.length()), ex);

@@ -95,11 +95,19 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                     transaction))
                             .onErrorResumeNext(error -> {
                                 context.log().error("Failed during the transitionWorkflow processing due to: {}",
-                                          error);
-                                return formatResponse(context, message,
-                                          Pair.of(message.getPayloadWrapper().getMessageService(),
-                                                  MPF_DECIDER_ERROR_MESSAGE_TYPE),
-                                          transaction);
+                                        error);
+                                if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())) {
+                                      String id = WorldviewWorkflowHelper.convertGuidToS3Identifier(
+                                              transaction.getString(JsonAttributes.ID),
+                                              transaction.getString(JsonAttributes.SCHEMA_ID));
+                                      context.log().debug("onErrorResumeNext: formatResponse Transaction Id: "
+                                              + transaction.getString(JsonAttributes.ID));
+                                      id = WorldviewWorkflowHelper.getKeyRelativeFromTransaction(id);
+                                      ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).setTransactionObjectId(id);
+                                      context.log().debug("onErrorResumeNext: Adding Transaction reference {} to " +
+                                              "new transaction.", id);
+                                }
+                                return Single.error(error);
                             });
                 });
     }

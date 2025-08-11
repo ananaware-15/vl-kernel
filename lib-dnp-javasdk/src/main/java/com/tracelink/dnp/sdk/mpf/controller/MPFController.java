@@ -21,7 +21,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
-import com.tracelink.dnp.sdk.exceptions.MPFPoisonMessageException;
+import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;

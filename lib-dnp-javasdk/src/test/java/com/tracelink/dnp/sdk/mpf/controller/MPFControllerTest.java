@@ -39,7 +39,7 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
-import com.tracelink.dnp.sdk.exceptions.MPFPoisonMessageException;
+import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
 import com.tracelink.dnp.sdk.exceptions.MPFSubmitTimerException;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;

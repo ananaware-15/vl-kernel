@@ -120,7 +120,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.95.0</version>
+            <version>4.96.0-integration-TL-72075-poison-message-marking-and-consumption-SNAPSHOT</version>
         </dependency>
 
         <dependency>

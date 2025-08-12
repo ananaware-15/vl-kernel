@@ -1988,6 +1988,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         assertNotNull(messageHolder.getMessageAdapter());
 
         spiedController.trimMessageHolder(messageHolder);
+        assertNull(messageHolder.getMessageAdapter());
     }
 
     @Test

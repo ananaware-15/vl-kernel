@@ -27,7 +27,7 @@ public class MemoClientJs {
     }
 
     MemoClientJs(MemoClientJs clientJs, Headers headers, ContextLogger logger) {
-        this.delegate = new MemoClientRxImpl(headers, logger);
+        this.delegate = new MemoClientRxImpl(clientJs.delegate, headers, logger);
         this.polyglotInterop = clientJs.polyglotInterop;
     }
 

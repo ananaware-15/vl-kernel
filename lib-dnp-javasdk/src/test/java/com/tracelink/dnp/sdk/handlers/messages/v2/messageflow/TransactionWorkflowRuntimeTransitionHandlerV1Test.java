@@ -1361,21 +1361,21 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
 
     @Test
     public void testBeginToNextStateErrorTransition() {
-            mpfIntermediateMessage.getMessage().setTransactionObjectId(null);
-            transformablePayload.put(JsonAttributes.WORKFLOW_BASE_STATE, "next");
-          PowerMockito.when(s3ClientRx.putModeledObject(any(), anyString(), any(), any()))
-                  .thenReturn(Single.error(new BadRequestException("The event saved changes to your object and "
-                          + "transitioned, but post-transition events failed.")));
-            SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
-            handler.processMessage(context, payload)
-                    .test()
-                    .assertError(BadRequestException.class)
-                    .assertErrorMessage("The event saved changes to your object and transitioned, but post-transition"
-                            + " events failed.");
-            assertTrue(payload.getPayloadWrapper().getTransactionObjectId() != null);
-            PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
-            WorldviewWorkflowHelper.processTransition(any(), anyBoolean(), any(),any(), any(), any(),any(), any());
-      }
+        mpfIntermediateMessage.getMessage().setTransactionObjectId(null);
+        transformablePayload.put(JsonAttributes.WORKFLOW_BASE_STATE, "next");
+        PowerMockito.when(s3ClientRx.putModeledObject(any(), anyString(), any(), any()))
+                .thenReturn(Single.error(new BadRequestException("The event saved changes to your object and "
+                        + "transitioned, but post-transition events failed.")));
+        SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
+        handler.processMessage(context, payload)
+                .test()
+                .assertError(BadRequestException.class)
+                .assertErrorMessage("The event saved changes to your object and transitioned, but post-transition"
+                        + " events failed.");
+        assertTrue(payload.getPayloadWrapper().getTransactionObjectId() != null);
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
+        WorldviewWorkflowHelper.processTransition(any(), anyBoolean(), any(), any(), any(), any(), any(), any());
+    }
 
     private Single<WorkflowData> mockWorkflowBlob(
             boolean addMpfToTransition, boolean includeSubWorkflow, boolean isSubWorkflowEmpty, boolean addCtpa) {

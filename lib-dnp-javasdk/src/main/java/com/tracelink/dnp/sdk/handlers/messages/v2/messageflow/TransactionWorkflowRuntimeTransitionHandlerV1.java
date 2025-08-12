@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.InvalidTransitionConditionsException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
+import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
@@ -93,14 +94,12 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                             MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE),
                                     transaction))
                             .onErrorResumeNext(error -> {
-                                context.log().error("Failed during the transitionWorkflow processing due to: {}",
+                                context.log().error("Failed during the transitionWorkflow processing due to: ",
                                         error);
                                 if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())) {
                                     String id = WorldviewWorkflowHelper.convertGuidToS3Identifier(
                                             transaction.getString(JsonAttributes.ID),
                                             transaction.getString(JsonAttributes.SCHEMA_ID));
-                                    context.log().debug("onErrorResumeNext: formatResponse Transaction Id: "
-                                            + transaction.getString(JsonAttributes.ID));
                                     id = WorldviewWorkflowHelper.getKeyRelativeFromTransaction(id);
                                     ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper())
                                             .setTransactionObjectId(id);

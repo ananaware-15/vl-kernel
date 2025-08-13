@@ -2680,7 +2680,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     public void testIsMPFPoisonMessageException() {
         MPFPoisonMessageException mockPoisonException = new MPFPoisonMessageException("poison message detected");
         assertTrue(isMPFPoisonMessageException(mockPoisonException));
-        assertFalse(isS3ThrottlingException(new MPFException("Not an MPFPoisonMessageException")));
+        assertFalse(isMPFPoisonMessageException(new MPFException("Not an MPFPoisonMessageException")));
     }
 
     private void setupContextJs() {

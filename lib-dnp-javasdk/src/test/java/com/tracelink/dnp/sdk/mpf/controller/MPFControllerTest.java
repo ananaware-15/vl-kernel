@@ -904,14 +904,77 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void processConsumerRecordProcessMessageMPFPoisonMessageException () {
-        doReturn(Single.error(new MPFPoisonMessageException("poison message detected"))).when(adapterV2).shouldMessageBeSkipped();
+    public void processConsumerRecord_processMessageMPFPoisonMessageException() {
+        MPFPoisonMessageException mockPoisonException = new MPFPoisonMessageException("poison message detected");
+        doReturn(Single.error(mockPoisonException)).when(adapterV2).shouldMessageBeSkipped();
+        doReturn(Single.just(mock(Message.class))).when(adapterV2).updateAndReturnMessageForError(eq(mockPoisonException), any());
 
         MessageHolder record = getMockMessageHolderRecord();
         spiedController.processConsumerRecord(record, "consumerClientId", "consumerBatchId")
                 .test()
                 .awaitCount(1)
-                .assertComplete();
+                .assertComplete()
+                .assertNoErrors();
+
+        verify(spiedController, times(1)).handleMPFPoisonMessageException(
+                eq(adapterV2), eq(record.getConsumerRecord()), eq(mockPoisonException));
+        verify(adapterV2, never()).setErrorMessageState();
+    }
+
+    @Test
+    public void processConsumerRecordWithBatchProcessing_processMessageMPFPoisonMessageException() {
+        MPFPoisonMessageException mockPoisonException = new MPFPoisonMessageException("poison message detected");
+        doReturn(Single.error(mockPoisonException)).when(adapterV2).shouldMessageBeSkipped(true);
+        doReturn(Single.just(mock(Message.class))).when(adapterV2).updateAndReturnMessageForError(eq(mockPoisonException), any());
+
+        MessageHolder record = getMockMessageHolderRecord();
+        spiedController.processConsumerRecordWithBatchProcessing(record, offsetTracker,
+                        "consumerClientId", "consumerBatchId")
+                .test()
+                .awaitCount(1)
+                .assertComplete()
+                .assertNoErrors();
+
+        verify(spiedController, times(1)).handleMPFPoisonMessageException(
+                eq(adapterV2), eq(record.getConsumerRecord()), eq(mockPoisonException));
+        verify(adapterV2, never()).setErrorMessageState();
+    }
+
+    @Test
+    public void processConsumerRecord_processMessageMPFPoisonMessageException_errorInHandling() {
+        MPFPoisonMessageException mockPoisonException = new MPFPoisonMessageException("poison message detected");
+        doReturn(Single.error(mockPoisonException)).when(adapterV2).shouldMessageBeSkipped();
+
+        MessageHolder record = getMockMessageHolderRecord();
+        String mockRuntimeErrorMessage = "Mock error message";
+        RuntimeException mockRuntimeException = new RuntimeException(mockRuntimeErrorMessage);
+        doReturn(Completable.error(mockRuntimeException)).when(spiedController)
+                .handleMPFPoisonMessageException(eq(adapterV2), eq(record.getConsumerRecord()), eq(mockPoisonException));
+
+        spiedController.processConsumerRecord(record, "consumerClientId", "consumerBatchId")
+                .test()
+                .awaitCount(1)
+                .assertError(RuntimeException.class)
+                .assertErrorMessage(mockRuntimeErrorMessage);
+    }
+
+    @Test
+    public void processConsumerRecordWithBatchProcessing_processMessageMPFPoisonMessageException_errorInHandling() {
+        MPFPoisonMessageException mockPoisonException = new MPFPoisonMessageException("poison message detected");
+        doReturn(Single.error(mockPoisonException)).when(adapterV2).shouldMessageBeSkipped(true);
+
+        MessageHolder record = getMockMessageHolderRecord();
+        String mockRuntimeErrorMessage = "Mock error message";
+        RuntimeException mockRuntimeException = new RuntimeException(mockRuntimeErrorMessage);
+        doReturn(Completable.error(mockRuntimeException)).when(spiedController)
+                .handleMPFPoisonMessageException(eq(adapterV2), eq(record.getConsumerRecord()), eq(mockPoisonException));
+
+        spiedController.processConsumerRecordWithBatchProcessing(record, offsetTracker,
+                        "consumerClientId", "consumerBatchId")
+                .test()
+                .awaitCount(1)
+                .assertError(RuntimeException.class)
+                .assertErrorMessage(mockRuntimeErrorMessage);
     }
 
     @Test

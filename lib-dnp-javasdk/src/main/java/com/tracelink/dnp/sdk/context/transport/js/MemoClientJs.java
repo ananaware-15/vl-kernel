@@ -12,6 +12,7 @@ import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.polyglot.js.Promise;
 import com.tracelink.dnp.sdk.context.transport.rx.MemoClientRxImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
@@ -56,17 +57,18 @@ public class MemoClientJs {
                             type = GenericTLObject.class,
                             description = "Memo listener")
             },
-            returnType = @JsReturnType(type = String.class, description = "Listener ID"))
+            returnType = @JsReturnType(type = Promise.class, genericType = String.class, description = "Listener ID"))
     @HostAccess.Export
-    public String addListener(String topic, Value listener) {
-        return "";
+    public Value addListener(String topic, Value listener) {
+        return polyglotInterop.toAsyncString(Single.just(""));
     }
 
     @JsFunction(description = "Remove the topic listener.",
             parameters = {},
-            returnType = @JsReturnType(type = Void.class))
+            returnType = @JsReturnType(type = Promise.class, genericType = Void.class))
     @HostAccess.Export
-    public void removeListener(String listenerId) {
-
+    public Value removeListener(String listenerId) {
+        var result = delegate.removeListener(listenerId);
+        return polyglotInterop.toAsyncEmpty(result);
     }
 }

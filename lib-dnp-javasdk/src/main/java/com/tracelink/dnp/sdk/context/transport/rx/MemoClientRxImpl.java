@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.InternalHeadersUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import io.reactivex.Completable;
+import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import org.redisson.api.RReliableTopicRx;
 
@@ -112,7 +113,9 @@ public class MemoClientRxImpl implements MemoClientRx {
      * @return Locally unique listener ID
      */
     @Override
-    public <T extends TLObject> String addListener(String topic, Class<T> payloadType, MemoListenerRx<T> listener) {
+    public <T extends TLObject> Single<String> addListener(String topic,
+                                                           Class<T> payloadType,
+                                                           MemoListenerRx<T> listener) {
         if (StringUtils.isBlank(topic)) {
             throw new IllegalArgumentException("Topic cannot be null or empty");
         }
@@ -122,16 +125,20 @@ public class MemoClientRxImpl implements MemoClientRx {
         if (listener == null) {
             throw new IllegalArgumentException("Listener cannot be null");
         }
-        return "";
+        return Single.just("");
     }
 
     /**
      * Remove the topic listener.
      *
      * @param listenerId - Listener ID
+     * @return Completable
      */
     @Override
-    public void removeListener(String listenerId) {
-
+    public Completable removeListener(String listenerId) {
+        if (StringUtils.isBlank(listenerId)) {
+            throw new IllegalArgumentException("Listener ID cannot be null or empty");
+        }
+        return Completable.complete();
     }
 }

@@ -72,6 +72,7 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.WAIT_CYCLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
 import static com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient.MPF_SQS_RETRIES_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isMPFPoisonMessageException;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.censorSensitiveData;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isTransactionWorkflowClass;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
@@ -320,7 +321,7 @@ public class MPFController {
             if (err instanceof MPFWaitCycleException) {
                 // bubble up error to retry with wait cycles
                 return Completable.error(err);
-            } else if (err instanceof MPFPoisonMessageException) {
+            } else if (isMPFPoisonMessageException(err)) {
                 return handleMPFPoisonMessageException(messageAdapter, consumerRecord, err);
             }
             messageAdapter.setErrorMessageState();
@@ -446,7 +447,7 @@ public class MPFController {
         .onErrorResumeNext(err -> {
             if (err instanceof MPFWaitCycleException) {
                 return Completable.error(err);
-            } else if (err instanceof MPFPoisonMessageException) {
+            } else if (isMPFPoisonMessageException(err)) {
                 return handleMPFPoisonMessageException(messageAdapter, consumerRecord, err);
             }
             messageAdapter.setErrorMessageState();

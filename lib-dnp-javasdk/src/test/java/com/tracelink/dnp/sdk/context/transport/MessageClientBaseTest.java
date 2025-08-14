@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.context.transport;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
@@ -40,14 +41,17 @@ import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
+import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
@@ -72,7 +76,9 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 
+import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
@@ -134,6 +140,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -1736,6 +1743,76 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(existingMessage, outgoingMessage);
         verify(redisClient, times(1)).rxDeleteKey(
                 eq(MESSAGE_STATE_PREFIX + MessageUtils.getLatestMessageStackEntry(existingMessage).getMessageProcessingId()));
+    }
+
+    @Test
+    public void testSetMessageStateInRedisByMessageProcessingId() {
+        String mockProcessingId = "msg-processing-id";
+        MPFMessageStateHolder messageStateToUpdate = new MPFMessageStateHolder();
+        messageStateToUpdate.setMessageProcessingIdKey(mockProcessingId);
+        messageStateToUpdate.setMessageState(MPFMessageState.POISON);
+
+        MPFRedisClient mockMPFRedisClient = mock(MPFRedisClient.class);
+        PowerMockito.mockStatic(MPFRedisClient.class);
+        when(MPFRedisClient.getInstance()).thenReturn(mockMPFRedisClient);
+
+        when(mockMPFRedisClient.setKeyWithExpiry(
+                eq(messageStateToUpdate.getMessageStateKeyForRedis()),
+                eq(EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L),
+                eq(messageStateToUpdate.getMessageStateValueForRedis()),
+                eq(contextLogger)
+        )).thenReturn(Single.just(""));
+
+        spiedMessageClientBase.setMessageStateInRedisByMessageProcessingId(mockProcessingId, MPFMessageState.POISON)
+                .test()
+                .assertComplete()
+                .assertNoErrors();
+
+        verify(mockMPFRedisClient, times(1)).setKeyWithExpiry(
+                eq(messageStateToUpdate.getMessageStateKeyForRedis()),
+                eq(EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L),
+                eq(messageStateToUpdate.getMessageStateValueForRedis()),
+                eq(contextLogger)
+        );
+    }
+
+    @Test
+    public void testSetMessageStateInRedisByMessageProcessingId_error() {
+        String mockProcessingId = "msg-processing-id";
+        MPFMessageStateHolder messageStateToUpdate = new MPFMessageStateHolder();
+        messageStateToUpdate.setMessageProcessingIdKey(mockProcessingId);
+        messageStateToUpdate.setMessageState(MPFMessageState.POISON);
+
+        MPFRedisClient mockMPFRedisClient = mock(MPFRedisClient.class);
+        PowerMockito.mockStatic(MPFRedisClient.class);
+        when(MPFRedisClient.getInstance()).thenReturn(mockMPFRedisClient);
+
+        String mockErrorMessage = "Mock Error Message";
+        Throwable mockException = new RuntimeException(mockErrorMessage);
+
+        when(mockMPFRedisClient.setKeyWithExpiry(
+                eq(messageStateToUpdate.getMessageStateKeyForRedis()),
+                eq(EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L),
+                eq(messageStateToUpdate.getMessageStateValueForRedis()),
+                eq(contextLogger)
+        )).thenReturn(Single.error(mockException));
+
+        spiedMessageClientBase.setMessageStateInRedisByMessageProcessingId(mockProcessingId, MPFMessageState.POISON)
+                .test()
+                .assertError(mockException)
+                .assertErrorMessage(mockErrorMessage);
+
+        verify(mockMPFRedisClient, times(1)).setKeyWithExpiry(
+                eq(messageStateToUpdate.getMessageStateKeyForRedis()),
+                eq(EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L),
+                eq(messageStateToUpdate.getMessageStateValueForRedis()),
+                eq(contextLogger)
+        );
+
+        verify(contextLogger).error(eq("Failed to update message state in Redis with key '"
+                + messageStateToUpdate.getMessageStateKeyForRedis() + "' and value '"
+                + messageStateToUpdate.getMessageStateValueForRedis() + "'"),
+                eq(mockException));
     }
 
     /**

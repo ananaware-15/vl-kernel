@@ -36,6 +36,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpActivityProcessorRxV2Test;
@@ -61,6 +62,7 @@ import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.observers.TestObserver;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang.StringUtils;
@@ -995,6 +997,28 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(mpfRedisClient).setKeyWithExpiry(anyString(), eq(DEFAULT_MPF_MESSAGE_STATE_EXPIRY * 60L), anyString(), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testErrorOnPoisonMessageState_skipMessageStateCheck_False() {
+        when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
+                .thenReturn(Single.just(MPFMessageState.POISON.toString()));
+        TestObserver<Boolean> testObserver = spiedMessageAdapter.shouldMessageBeSkipped().test();
+
+        testObserver.assertError(MPFPoisonMessageException.class);
+        testObserver.assertNotComplete();
+        testObserver.assertNoValues();
+    }
+
+    @Test
+    public void testErrorOnPoisonMessageState_skipMessageStateCheck_True() {
+        when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
+                .thenReturn(Single.just(MPFMessageState.POISON.toString()));
+        TestObserver<Boolean> testObserver = spiedMessageAdapter.shouldMessageBeSkipped(true).test();
+
+        testObserver.assertError(MPFPoisonMessageException.class);
+        testObserver.assertNotComplete();
+        testObserver.assertNoValues();
     }
 
     private void assertMessageStateRequest() {

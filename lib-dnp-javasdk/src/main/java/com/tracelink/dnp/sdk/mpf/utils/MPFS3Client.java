@@ -264,7 +264,7 @@ public class MPFS3Client {
      * @param dataspace      data space
      * @return String key
      */
-    protected static String generateKeyV2(String keyRelative, String ownerId, String dataspace) {
+    public static String generateKeyV2(String keyRelative, String ownerId, String dataspace) {
         String delimiter = "/";
         return String.join(delimiter,
                 GlobalConstants.MPF_SYSTEM_NAME,

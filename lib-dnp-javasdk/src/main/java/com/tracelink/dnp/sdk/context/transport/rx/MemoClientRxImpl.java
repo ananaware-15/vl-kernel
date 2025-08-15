@@ -8,6 +8,8 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.MemoClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.memos.MemoDispatchListenerRx;
 import com.tracelink.dnp.api.memos.MemoListenerRx;
 import com.tracelink.dnp.api.models.TLJsonObject;
@@ -22,6 +24,7 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.redisson.api.RPatternTopicRx;
 import org.redisson.api.RReliableTopicRx;
 import org.redisson.api.RedissonRxClient;
@@ -326,15 +329,11 @@ public class MemoClientRxImpl implements MemoClientRx {
         private void processMessage(String channel, String msg) {
             String metricChannel = channel.replaceAll(":", "_");
             Timer.Sample processSample = Timer.start();
-            TLJsonObject.tlFromJson(msg).toSingle()
-                    .map(obj -> obj.getJsonObject(TOPIC_FIELD_PAYLOAD))
-                    .flatMap(payload -> payload.mapTo(payloadType).toSingle())
-                    .doOnError(ex -> logger.error(
-                            "MemoClient failed to decode memo on [" + channel + "]", ex))
-                    .flatMapCompletable(payload -> {
+            parseChannelMessage(channel, msg)
+                    .flatMapCompletable(pair -> {
                         Timer.Sample handleSample = Timer.start();
-                        return createContext(channel)
-                                .flatMapCompletable(context -> listener.processMemo(context, payload))
+                        return createContext(pair.getLeft())
+                                .flatMapCompletable(context -> listener.processMemo(context, pair.getRight()))
                                 .doOnComplete(() -> logger.debug("MemoClient processed memo [{}]", channel))
                                 .doOnError(ex -> logger.error(
                                         "MemoClient listener failed to process memo [" + channel + "]", ex))
@@ -348,11 +347,25 @@ public class MemoClientRxImpl implements MemoClientRx {
                     .subscribe();
         }
 
-        private Single<DnpContextRx> createContext(String channel) {
-            DnpContextBuilder builder = dnpContextBuilder.clone();
-            builder.getHeader().setEventName(channel);
+        private Single<Pair<HeadersInternalRequestHeaderV2, T>> parseChannelMessage(String channel, String msg) {
+            return TLJsonObject.tlFromJson(msg).toSingle()
+                    .map(obj -> {
+                        HeadersInternalRequestHeaderV2 headers = obj.getJsonObject(TOPIC_FIELD_HEADER)
+                                .mapTo(HeadersInternalRequestHeaderV2.class)
+                                .orElseThrow(ex -> new InternalServerErrorException(
+                                        "Error decoding memo headers"));
+                        T payload = obj.getJsonObject(TOPIC_FIELD_PAYLOAD)
+                                .mapTo(payloadType)
+                                .orElseThrow(ex -> new BadRequestException(
+                                        "Error decoding decode memo payload"));
+                        return Pair.of(headers.withEventName(channel), payload);
+                    })
+                    .doOnError(ex -> logger.error(
+                            "MemoClient failed to decode memo on [" + channel + "]", ex));
+        }
 
-            return builder.buildRx().toSingle().map(DnpContextRx.class::cast);
+        private Single<DnpContextRx> createContext(HeadersInternalRequestHeaderV2 headers) {
+            return dnpContextBuilder.clone().withHeader(headers).buildRx().toSingle().map(DnpContextRx.class::cast);
         }
 
         private Timer getTimer(String prefix, String channelForMetric, String channel, Throwable ex) {

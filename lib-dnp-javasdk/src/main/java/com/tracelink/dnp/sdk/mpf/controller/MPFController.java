@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
+import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -71,6 +72,7 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.WAIT_CYCLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
 import static com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient.MPF_SQS_RETRIES_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isMPFPoisonMessageException;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.censorSensitiveData;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isTransactionWorkflowClass;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
@@ -319,6 +321,8 @@ public class MPFController {
             if (err instanceof MPFWaitCycleException) {
                 // bubble up error to retry with wait cycles
                 return Completable.error(err);
+            } else if (isMPFPoisonMessageException(err)) {
+                return handleMPFPoisonMessageException(messageAdapter, consumerRecord, err);
             }
             messageAdapter.setErrorMessageState();
             messageAdapter.getMessageLogger().error("Error occurred while processing message with key "
@@ -440,9 +444,11 @@ public class MPFController {
                                         .postMessageProcessing(consumerRecord), "message.post.process")))));
                     }
                 }))
-        .doOnError(err -> {
+        .onErrorResumeNext(err -> {
             if (err instanceof MPFWaitCycleException) {
-                return;
+                return Completable.error(err);
+            } else if (isMPFPoisonMessageException(err)) {
+                return handleMPFPoisonMessageException(messageAdapter, consumerRecord, err);
             }
             messageAdapter.setErrorMessageState();
             offsetTracker.setMessageAdapterOnMessageTracker(consumerRecord, messageAdapter);
@@ -453,6 +459,7 @@ public class MPFController {
             long time = sample.get().stop(mpfMetricRegistry.getTimer("message.post.process.failure"));
             mpfMetricRegistry.getFailureTimer("message.post.process", err)
                     .record(time, TimeUnit.NANOSECONDS);
+            return Completable.error(err);
         })
         .observeOn(Schedulers.io());
     }
@@ -1237,5 +1244,22 @@ public class MPFController {
                             recordCounterMetricData(metric, ex);
                             recordTimerMetricData(metric, sample, ex);
                         })).observeOn(Schedulers.io());
+    }
+
+    /**
+     * Handles error for SQS retry or DLQ when MPFPoisonMessageException is thrown
+     *
+     * @param messageAdapter Message adapter
+     * @param consumerRecord Consumer record
+     * @param err The MPFPoisonMessageException that was thrown
+     * @return Completable
+     */
+    public Completable handleMPFPoisonMessageException(
+            MessageAdapter messageAdapter, KafkaConsumerRecord<String, String> consumerRecord, Throwable err) {
+        Timer.Sample sample = Timer.start();
+        return updateAndReturnMessageForError(messageAdapter, consumerRecord, err, sample)
+                .flatMapCompletable(messages -> uploadAndPublishMessages(
+                    messageAdapter, messages, consumerRecord, true, sample
+                ));
     }
 }

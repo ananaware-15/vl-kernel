@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
@@ -524,49 +525,54 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             return Single.just(skipMessage);
         }
 
-        return skipMessageStateCheck ? Single.just(skipMessage) : shouldSkipMessageOnDuplicate();
+        return shouldSkipMessageOnDuplicateOrThrowErrOnPoison(skipMessageStateCheck);
     }
 
     /**
-     * Check if the incomingMessage is a duplicate by reading REDIS state of incomingMessage
+     * Check if the incomingMessage is a duplicate or poisonous by reading REDIS state of incomingMessage
      *
-     * @return whether the incomingMessage should be skipped because it is a duplicate
+     * @return whether the incomingMessage should be skipped because it is a duplicate or poisonous
      */
-    private Single<Boolean> shouldSkipMessageOnDuplicate() {
+    private Single<Boolean> shouldSkipMessageOnDuplicateOrThrowErrOnPoison(boolean checkForPoisonMessageOnly) {
         if (!MPFConfigRetriever.getInstance().useMessageStateInRedis()) {
             return Single.just(skipMessage);
         }
         boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
                 incomingMessage.getMessageClass());
-        return Single.just(isResponse)
-                .flatMapCompletable(isResponseMessage ->
-                        isResponseMessage && CollectionUtils.isEmpty(incomingMessage.getStack())
-                                ? this.retrievePayload()
-                                : Completable.complete())
-                .andThen(Single.defer(() -> getMessageStateFromRedis(determineMessageProcessingIdToUpdate()))
-                        .map(messageState -> {
-                            if (messageState.isEmpty()) {
-                                return skipMessage;
-                            }
-                            String msgState = messageState.get();
-                            String messageProcessingIdToCheck = determineMessageProcessingIdToUpdate();
-                            if (msgState.equals(MPFMessageState.COMPLETED.toString())) {
-                                messageLogger.info("Message with id {} has COMPLETED message state, skipping message.",
-                                        messageProcessingIdToCheck);
-                                setSkipMessage(true);
-                            } else if (msgState.contains(MPFMessageState.AWAITING_RESPONSE.toString())) {
-                                if (!isResponse || !msgState.substring(msgState.indexOf(":") + 1).equals(
-                                        incomingMessage.getMessageProcessingId())) {
-                                    messageLogger.info("Message with id {} has {} message state, while incoming"
-                                                    + " message has id {} and class {}, skipping message.",
-                                            messageProcessingIdToCheck, msgState,
-                                            incomingMessage.getMessageProcessingId(),
-                                            incomingMessage.getMessageClass());
-                                    setSkipMessage(true);
-                                }
-                            }
+        return Single.defer(() -> getMessageStateFromRedis(determineMessageProcessingIdToUpdate()))
+                    .map(messageState -> {
+                        if (messageState.isEmpty()) {
                             return skipMessage;
-                        }));
+                        }
+                        String msgState = messageState.get();
+                        String messageProcessingIdToCheck = determineMessageProcessingIdToUpdate();
+                        if (msgState.contains(MPFMessageState.POISON.toString())) {
+                            messageLogger.info("Message with id {} has POISON message state, "
+                                    + "throwing a non-retryable exception.", messageProcessingIdToCheck);
+                            throw new MPFPoisonMessageException(String.format(
+                                    "POISON message state detected for message with id: %s",
+                                    messageProcessingIdToCheck));
+                        }
+                        if (checkForPoisonMessageOnly) {
+                            return skipMessage;
+                        }
+                        if (msgState.equals(MPFMessageState.COMPLETED.toString())) {
+                            messageLogger.info("Message with id {} has COMPLETED message state, skipping message.",
+                                    messageProcessingIdToCheck);
+                            setSkipMessage(true);
+                        } else if (msgState.contains(MPFMessageState.AWAITING_RESPONSE.toString())) {
+                            if (!isResponse || !msgState.substring(msgState.indexOf(":") + 1).equals(
+                                    incomingMessage.getMessageProcessingId())) {
+                                messageLogger.info("Message with id {} has {} message state, while incoming"
+                                                + " message has id {} and class {}, skipping message.",
+                                        messageProcessingIdToCheck, msgState,
+                                        incomingMessage.getMessageProcessingId(),
+                                        incomingMessage.getMessageClass());
+                                setSkipMessage(true);
+                            }
+                        }
+                        return skipMessage;
+                    });
     }
 
     /**
@@ -782,7 +788,11 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     public String determineCallerProcessingId() {
         MessageStackEntry latestStackEntry = getLatestMessageStackEntry(incomingMessage);
         if (Objects.isNull(latestStackEntry)) {
-            return "unknownCallerId";
+            String parentProcessingId = incomingMessage.getParentProcessingId();
+            if (StringUtils.isEmpty(parentProcessingId)) {
+                return "unknownCallerId";
+            }
+            return parentProcessingId;
         }
         return latestStackEntry.getMessageProcessingId();
     }

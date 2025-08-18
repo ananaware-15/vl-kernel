@@ -1,0 +1,136 @@
+package com.tracelink.dnp.sdk.memos;
+
+import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.memos.MemoDispatchListenerRx;
+import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import io.micrometer.core.instrument.Timer;
+import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.lang3.tuple.Pair;
+import org.redisson.api.listener.MessageListener;
+import org.redisson.api.listener.PatternMessageListener;
+
+import java.util.Map;
+import java.util.Objects;
+
+import static com.tracelink.dnp.sdk.memos.MemoConstants.METRIC_MEMO_HANDLE_PREFIX;
+import static com.tracelink.dnp.sdk.memos.MemoConstants.METRIC_MEMO_PROCESS_PREFIX;
+import static com.tracelink.dnp.sdk.memos.MemoConstants.TOPIC_FIELD_HEADER;
+import static com.tracelink.dnp.sdk.memos.MemoConstants.TOPIC_FIELD_PAYLOAD;
+
+/**
+ * A Redisson message listener that calls the application memo listener.
+ *
+ * @param <T> Memo payload type
+ */
+public class TLMessageListener<T extends TLObject>
+        implements MessageListener<String>, PatternMessageListener<String> {
+
+    private final DnpContextBuilder dnpContextBuilder;
+    private final ContextLogger logger;
+    private final MetricRegistry metricRegistry;
+    private final Class<T> payloadType;
+    private final MemoDispatchListenerRx<T> listener;
+
+    /**
+     * Construct TLMessageListener.
+     *
+     * @param dnpContextBuilder - DNP context builder
+     * @param logger            - Context logger
+     * @param metricRegistry    - Metric registry
+     * @param payloadType       - Memo payload type
+     * @param listener          - Memo listener
+     */
+    public TLMessageListener(DnpContextBuilder dnpContextBuilder,
+                             ContextLogger logger,
+                             MetricRegistry metricRegistry,
+                             Class<T> payloadType,
+                             MemoDispatchListenerRx<T> listener) {
+        this.dnpContextBuilder = dnpContextBuilder;
+        this.logger = logger;
+        this.metricRegistry = metricRegistry;
+        this.payloadType = payloadType;
+        this.listener = listener;
+    }
+
+    /**
+     * Invoked for every message received on a Redis reliable topic.
+     *
+     * @param channel - Topic name
+     * @param msg     - Message
+     */
+    @Override
+    public void onMessage(CharSequence channel, String msg) {
+        logger.trace("MemoClient onMessage [{}]", channel);
+        processMessage(channel.toString(), msg);
+    }
+
+    /**
+     * Invoked for every message received on a Redis pattern topic.
+     *
+     * @param pattern - Channel pattern
+     * @param channel - Topic name
+     * @param msg     - Message
+     */
+    @Override
+    public void onMessage(CharSequence pattern, CharSequence channel, String msg) {
+        logger.trace("MemoClient onMessage [{}] ({})", channel, pattern);
+        processMessage(channel.toString(), msg);
+    }
+
+    private void processMessage(String channel, String msg) {
+        String metricChannel = channel.replaceAll(":", "_");
+        Timer.Sample processSample = Timer.start();
+        parseChannelMessage(channel, msg)
+                .flatMapCompletable(pair -> {
+                    Timer.Sample handleSample = Timer.start();
+                    return createContext(pair.getLeft())
+                            .flatMapCompletable(context -> listener.processMemo(context, pair.getRight()))
+                            .doOnComplete(() -> logger.debug("MemoClient processed memo [{}]", channel))
+                            .doOnError(ex -> logger.error(
+                                    "MemoClient listener failed to process memo [" + channel + "]", ex))
+                            .doOnEvent(ex -> handleSample.stop(
+                                    getTimer(METRIC_MEMO_HANDLE_PREFIX, metricChannel, channel, ex)));
+                })
+                // Use trampoline to ensure messages are processed in order
+                .subscribeOn(Schedulers.trampoline())
+                .doOnEvent(ex -> processSample.stop(
+                        getTimer(METRIC_MEMO_PROCESS_PREFIX, metricChannel, channel, ex)))
+                .subscribe();
+    }
+
+    private Single<Pair<HeadersInternalRequestHeaderV2, T>> parseChannelMessage(String channel, String msg) {
+        return TLJsonObject.tlFromJson(msg).toSingle()
+                .map(obj -> {
+                    HeadersInternalRequestHeaderV2 headers = obj.getJsonObject(TOPIC_FIELD_HEADER)
+                            .mapTo(HeadersInternalRequestHeaderV2.class)
+                            .orElseThrow(ex -> new InternalServerErrorException(
+                                    "Error decoding memo headers"));
+                    T payload = obj.getJsonObject(TOPIC_FIELD_PAYLOAD)
+                            .mapTo(payloadType)
+                            .orElseThrow(ex -> new BadRequestException(
+                                    "Error decoding decode memo payload"));
+                    return Pair.of(headers.withEventName(channel), payload);
+                })
+                .doOnError(ex -> logger.error(
+                        "MemoClient failed to decode memo on [" + channel + "]", ex));
+    }
+
+    private Single<DnpContextRx> createContext(HeadersInternalRequestHeaderV2 headers) {
+        return dnpContextBuilder.clone().withHeader(headers).buildRx().toSingle().map(DnpContextRx.class::cast);
+    }
+
+    private Timer getTimer(String prefix, String channelForMetric, String channel, Throwable ex) {
+        Map<String, String> tags = Map.of(
+                "topic", channel,
+                "isSuccess", String.valueOf(Objects.isNull(ex)));
+        return metricRegistry.timer(prefix + channelForMetric, tags);
+    }
+}

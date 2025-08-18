@@ -2,19 +2,22 @@ package com.tracelink.dnp.sdk.context.transport.rx;
 
 import com.tracelink.dnp.adminutils.redis.RedissonClientProvider;
 import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
-import com.tracelink.dnp.api.context.headers.MemoHeaders;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.transport.rx.MemoClientRx;
 import com.tracelink.dnp.api.memos.MemoDispatchListenerRx;
 import com.tracelink.dnp.api.memos.MemoListenerRx;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.JavaTestBase;
+import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
+import com.tracelink.dnp.sdk.memos.MemoListenerCollection;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.InternalHeadersUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestUtils;
-import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.junit.After;
@@ -33,17 +36,11 @@ import org.redisson.api.RReliableTopicRx;
 import org.redisson.api.RedissonRxClient;
 
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.context.transport.rx.MemoClientRxImpl.METRIC_MEMO_DISPATCH_PREFIX;
-import static com.tracelink.dnp.sdk.context.transport.rx.MemoClientRxImpl.METRIC_MEMO_HANDLE_PREFIX;
-import static com.tracelink.dnp.sdk.context.transport.rx.MemoClientRxImpl.METRIC_MEMO_PROCESS_PREFIX;
-import static com.tracelink.dnp.sdk.context.transport.rx.MemoClientRxImpl.TOPIC_FIELD_HEADER;
-import static com.tracelink.dnp.sdk.context.transport.rx.MemoClientRxImpl.TOPIC_FIELD_PAYLOAD;
+import static com.tracelink.dnp.sdk.memos.MemoConstants.METRIC_MEMO_DISPATCH_PREFIX;
+import static com.tracelink.dnp.sdk.memos.MemoConstants.TOPIC_FIELD_HEADER;
+import static com.tracelink.dnp.sdk.memos.MemoConstants.TOPIC_FIELD_PAYLOAD;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.instanceOf;
@@ -51,6 +48,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 
@@ -64,6 +62,7 @@ public class MemoClientRxImplTest extends JavaTestBase {
     private RReliableTopicRx reliableTopicRx;
     private RPatternTopicRx patternTopicRx;
     private MetricRegistry metricRegistry;
+    private MemoListenerCollection memoListenerCollection;
 
     @BeforeClass
     public static void beforeAll() {
@@ -84,8 +83,12 @@ public class MemoClientRxImplTest extends JavaTestBase {
         PowerMockito.mockStatic(RedissonClientRegistry.class);
         PowerMockito.when(RedissonClientRegistry.getProvider()).thenReturn(provider);
 
+        memoListenerCollection = Mockito.mock(MemoListenerCollection.class);
+        Mockito.when(memoListenerCollection.addListener(any(), anyString())).thenReturn(uuid());
+        Mockito.when(memoListenerCollection.addListener(any(), anyInt())).thenReturn(uuid());
+
         metricRegistry = Mockito.spy(new MetricRegistry(moduleContext));
-        ModuleCollection.addItems(moduleContext, metricRegistry);
+        ModuleCollection.addItems(moduleContext, memoListenerCollection, metricRegistry);
     }
 
     @After
@@ -165,7 +168,7 @@ public class MemoClientRxImplTest extends JavaTestBase {
 
     @Test
     public void testAddListenerSuccess() {
-        TestListener listener = new TestListener();
+        var listener = Mockito.mock(MemoDispatchListenerRx.class);
 
         String listenerId = uuid();
         Mockito.when(reliableTopicRx.addListener(any(Class.class), any()))
@@ -189,7 +192,7 @@ public class MemoClientRxImplTest extends JavaTestBase {
 
     @Test
     public void testAddPatternListenerSuccess() {
-        TestListener listener = new TestListener();
+        var listener = Mockito.mock(MemoDispatchListenerRx.class);
 
         int listenerId = 12345;
         Mockito.when(patternTopicRx.addListener(any(Class.class), any()))
@@ -214,7 +217,7 @@ public class MemoClientRxImplTest extends JavaTestBase {
 
     @Test
     public void testAddListenerParameterChecks() {
-        TestListener listener = new TestListener();
+        var listener = Mockito.mock(MemoDispatchListenerRx.class);
 
         MemoClientRx memoClientRx = createClient(createRequestHeader());
         memoClientRx.addListener(null, TLJsonObject.class, listener)
@@ -245,182 +248,70 @@ public class MemoClientRxImplTest extends JavaTestBase {
     }
 
     @Test
-    public void testReceiveMemoProcessSuccess() throws InterruptedException {
-        // Setup listener
-        AtomicReference<MemoHeaders> memoHeadersRef = new AtomicReference<>();
-        AtomicReference<TLJsonObject> receivedMemoRef = new AtomicReference<>();
-        CountDownLatch countDownLatch = new CountDownLatch(1);
-        TestListener listener = new TestListener(memoHeadersRef, receivedMemoRef, countDownLatch, null);
+    public void testRemoveListenerSuccess() {
+        Mockito.when(memoListenerCollection.removeListener(anyString())).thenAnswer(inv -> {
+            String id = inv.getArgument(0);
+            return Maybe.just(id);
+        });
 
-        Mockito.when(reliableTopicRx.addListener(any(Class.class), any()))
-                .thenReturn(io.reactivex.rxjava3.core.Single.just(uuid()));
-
-        AtomicReference<String> listenerIdRef = new AtomicReference<>();
-        var header = createRequestHeader();
-        MemoClientRx memoClientRx = createClient(header);
-        memoClientRx.addListener(TOPIC_NAME, TLJsonObject.class, listener)
-                .doOnSuccess(listenerIdRef::set)
+        MemoClientRx memoClientRx = createClient(createRequestHeader());
+        String listenerId = uuid();
+        memoClientRx.removeListener(listenerId)
                 .test()
                 .assertNoErrors();
 
-        // Simulate receiving a message on the topic
-        TLJsonObject payload = new TLJsonObject()
-                .put("key1", "value1")
-                .put("key2", "value2");
+        Mockito.verify(memoListenerCollection).removeListener(eq(listenerId));
 
-        String redisPayload = new TLJsonObject()
-                .put(TOPIC_FIELD_HEADER, TLJsonObject.tlMapFrom(header).get())
-                .put(TOPIC_FIELD_PAYLOAD, payload)
-                .toString();
-
-        var listenerMap = ((MemoClientRxImpl) memoClientRx).getRedisListenerMap();
-        assertThat(listenerMap.containsKey(listenerIdRef.get()), is(true));
-        var info = listenerMap.get(listenerIdRef.get());
-        info.getMessageListener().onMessage(TOPIC_NAME, redisPayload);
-
-        // Wait for listener to receive the message and assert it matches the expected payload
-        boolean await = countDownLatch.await(5, TimeUnit.SECONDS);
-        assertThat(await, is(true));
-        assertThat(receivedMemoRef.get(), is(payload));
-        assertThat(memoHeadersRef.get().memoTopic(), is(TOPIC_NAME));
-
-        // Verify metrics
-        var meters = BackendRegistries.getDefaultNow().getMeters().stream()
-                .filter(m -> m.getId().getName().contains(TOPIC_NAME))
-                .collect(Collectors.toList());
-        assertThat(meters.size(), is(2));
-
-        var names = meters.stream().map(m -> m.getId().getName()).collect(Collectors.toList());
-        assertThat(names.stream().filter(n -> n.contains(METRIC_MEMO_PROCESS_PREFIX)).count(), is(1L));
-        assertThat(names.stream().filter(n -> n.contains(METRIC_MEMO_HANDLE_PREFIX)).count(), is(1L));
-
-        meters.forEach(meter -> {
-            AtomicBoolean successTag = new AtomicBoolean(false);
-            AtomicBoolean topicTag = new AtomicBoolean(false);
-
-            meter.getId().getTags().forEach(tag -> {
-                if (tag.getKey().equals("isSuccess")) {
-                    assertThat(tag.getValue(), is("true"));
-                    successTag.set(true);
-                } else if (tag.getKey().equals("topic")) {
-                    assertThat(tag.getValue(), is(TOPIC_NAME));
-                    topicTag.set(true);
-                }
-            });
-            assertThat("Expecting 'isSuccess' tag", successTag.get(), is(true));
-            assertThat("Expecting 'topic' tag", topicTag.get(), is(true));
-        });
+        ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object> logArg0 = ArgumentCaptor.forClass(Object.class);
+        Mockito.verify(contextLogger).info(logMsg.capture(), logArg0.capture());
+        assertThat(logMsg.getValue(), is("MemoClient removed listener [{}]"));
+        assertThat(logArg0.getValue(), is(listenerId));
     }
 
     @Test
-    public void testReceiveMemoProcessException() throws InterruptedException {
-        // Setup listener
-        AtomicReference<MemoHeaders> memoHeadersRef = new AtomicReference<>();
-        AtomicReference<TLJsonObject> receivedMemoRef = new AtomicReference<>();
-        CountDownLatch countDownLatch = new CountDownLatch(1);
-        Exception error = new RuntimeException("Expected exception");
-        TestListener listener = new TestListener(memoHeadersRef, receivedMemoRef, countDownLatch, error);
+    public void testRemoveListenerSuccess_NotFound() {
+        Mockito.when(memoListenerCollection.removeListener(anyString())).thenReturn(Maybe.empty());
 
-        Mockito.when(reliableTopicRx.addListener(any(Class.class), any()))
-                .thenReturn(io.reactivex.rxjava3.core.Single.just(uuid()));
-
-        AtomicReference<String> listenerIdRef = new AtomicReference<>();
-        var header = createRequestHeader();
-        MemoClientRx memoClientRx = createClient(header);
-        memoClientRx.addListener(TOPIC_NAME, TLJsonObject.class, listener)
-                .doOnSuccess(listenerIdRef::set)
+        MemoClientRx memoClientRx = createClient(createRequestHeader());
+        String listenerId = uuid();
+        memoClientRx.removeListener(listenerId)
                 .test()
                 .assertNoErrors();
 
-        // Simulate receiving a message on the topic
-        TLJsonObject payload = new TLJsonObject()
-                .put("key1", "value1")
-                .put("key2", "value2");
-
-        String redisPayload = new TLJsonObject()
-                .put(TOPIC_FIELD_HEADER, TLJsonObject.tlMapFrom(header).get())
-                .put(TOPIC_FIELD_PAYLOAD, payload)
-                .toString();
-
-        var listenerMap = ((MemoClientRxImpl) memoClientRx).getRedisListenerMap();
-        assertThat(listenerMap.containsKey(listenerIdRef.get()), is(true));
-        var info = listenerMap.get(listenerIdRef.get());
-        info.getMessageListener().onMessage(TOPIC_NAME, redisPayload);
-
-        // Wait for listener to receive the message and assert it matches the expected payload
-        boolean await = countDownLatch.await(5, TimeUnit.SECONDS);
-        assertThat(await, is(true));
-        assertThat(receivedMemoRef.get(), is(payload));
-        assertThat(memoHeadersRef.get().memoTopic(), is(TOPIC_NAME));
+        Mockito.verify(memoListenerCollection).removeListener(eq(listenerId));
 
         ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<Throwable> logEx = ArgumentCaptor.forClass(Throwable.class);
-        Mockito.verify(contextLogger, Mockito.atLeastOnce()).error(logMsg.capture(), logEx.capture());
-        assertThat(logMsg.getValue(), is(String.format("MemoClient listener failed to process memo [%s]", TOPIC_NAME)));
-        assertThat(logEx.getValue(), is(error));
+        ArgumentCaptor<Object> logArg0 = ArgumentCaptor.forClass(Object.class);
+        Mockito.verify(contextLogger).warn(logMsg.capture(), logArg0.capture());
+        assertThat(logMsg.getValue(), is("Attempted to remove listener for non-existent listener ID [{}]"));
+        assertThat(logArg0.getValue(), is(listenerId));
+    }
 
-        // Verify metrics
-        var meters = BackendRegistries.getDefaultNow().getMeters().stream()
-                .filter(m -> m.getId().getName().contains(TOPIC_NAME))
-                .collect(Collectors.toList());
-        assertThat(meters.size(), is(2));
+    @Test
+    public void testRemoveListenerParameterChecks() {
+        MemoClientRx memoClientRx = createClient(createRequestHeader());
+        memoClientRx.removeListener("")
+                .test()
+                .assertError(IllegalArgumentException.class)
+                .assertErrorMessage("ListenerId cannot be null or empty");
 
-        var names = meters.stream().map(m -> m.getId().getName()).collect(Collectors.toList());
-        assertThat(names.stream().filter(n -> n.contains(METRIC_MEMO_PROCESS_PREFIX)).count(), is(1L));
-        assertThat(names.stream().filter(n -> n.contains(METRIC_MEMO_HANDLE_PREFIX)).count(), is(1L));
+        memoClientRx.removeListener("");
+    }
 
-        meters.forEach(meter -> {
-            AtomicBoolean successTag = new AtomicBoolean(false);
-            AtomicBoolean topicTag = new AtomicBoolean(false);
+    @Test
+    public void testCopyConstructor() {
+        var requestHeader = createRequestHeader();
+        MemoClientRx memoClientRx = createClient(requestHeader);
 
-            meter.getId().getTags().forEach(tag -> {
-                if (tag.getKey().equals("isSuccess")) {
-                    assertThat(tag.getValue(), is("false"));
-                    successTag.set(true);
-                } else if (tag.getKey().equals("topic")) {
-                    assertThat(tag.getValue(), is(TOPIC_NAME));
-                    topicTag.set(true);
-                }
-            });
-            assertThat("Expecting 'isSuccess' tag", successTag.get(), is(true));
-            assertThat("Expecting 'topic' tag", topicTag.get(), is(true));
-        });
+        TLAuthzTokenClient tokenClient = Mockito.mock(TLAuthzTokenClient.class);
+        MPFContext mpfContext = Mockito.mock(MPFContext.class);
+        Headers headers = new HeadersImpl(moduleContext, requestHeader, tokenClient, mpfContext, contextLogger);
+        MemoClientRx copyClient = new MemoClientRxImpl(memoClientRx, headers, contextLogger);
+        assertThat(copyClient, (is(notNullValue())));
     }
 
     private MemoClientRx createClient(HeadersInternalRequestHeaderV2 headerV2) {
         return new MemoClientRxImpl(dnpContextBuilder.withHeader(headerV2));
-    }
-
-    private static class TestListener implements MemoDispatchListenerRx<TLJsonObject> {
-        private final AtomicReference<MemoHeaders> memoHeadersRef;
-        private final AtomicReference<TLJsonObject> receivedMemoRef;
-        private final CountDownLatch countDownLatch;
-        private final Exception error;
-
-        TestListener() {
-            this(null, null, null, null);
-        }
-
-        TestListener(AtomicReference<MemoHeaders> memoHeadersRef,
-                     AtomicReference<TLJsonObject> receivedMemoRef,
-                     CountDownLatch countDownLatch,
-                     Exception error) {
-            this.receivedMemoRef = receivedMemoRef;
-            this.memoHeadersRef = memoHeadersRef;
-            this.countDownLatch = countDownLatch;
-            this.error = error;
-        }
-
-        @Override
-        public Completable processMemo(DnpContextRx context, TLJsonObject memo) {
-            return Completable.fromAction(() -> {
-                memoHeadersRef.set(context.headers().memo());
-                receivedMemoRef.set(memo);
-                countDownLatch.countDown();
-                if (error != null) {
-                    throw error;
-                }
-            });
-        }
     }
 }

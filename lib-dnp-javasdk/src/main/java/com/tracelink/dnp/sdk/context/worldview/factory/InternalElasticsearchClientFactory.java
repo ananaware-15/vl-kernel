@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import io.vertx.reactivex.core.Vertx;
+import org.opensearch.client.RestHighLevelClient;
 
 import java.util.Collections;
 
@@ -36,16 +37,33 @@ public class InternalElasticsearchClientFactory implements ElasticsearchCoreClie
     /**
      * @return RestHighLevelClient
      */
-    public org.opensearch.client.RestHighLevelClient getClient() {
+    public RestHighLevelClient getClient() {
+        contextLogger.debug("getClient request is being processed");
         var coreClients = loadClients(this,
                 awsHub,
                 contextLogger,
                 DEFAULT_DATASPACE,
                 awsClientConfiguration,
-                Collections.singletonList(org.opensearch.client.RestHighLevelClient.class));
+                Collections.singletonList(RestHighLevelClient.class));
+        contextLogger.debug("getClient client:{} ", coreClients.get(RestHighLevelClient.class).hashCode());
 
-        return (org.opensearch.client.RestHighLevelClient)
-                coreClients.get(org.opensearch.client.RestHighLevelClient.class);
+        return (RestHighLevelClient) coreClients.get(RestHighLevelClient.class);
+    }
+
+    @Override
+    public RestHighLevelClient getClient(boolean createNewClient) {
+        contextLogger.debug("getClient with createNewClient request is being processed. "
+                + "createNewClient : {}", createNewClient);
+        var coreClients = loadClients(this,
+                awsHub,
+                contextLogger,
+                DEFAULT_DATASPACE,
+                awsClientConfiguration,
+                Collections.singletonList(RestHighLevelClient.class),
+                createNewClient);
+        contextLogger.debug("getClient client:{} ", coreClients.get(RestHighLevelClient.class).hashCode());
+
+        return (RestHighLevelClient) coreClients.get(RestHighLevelClient.class);
     }
 
 }

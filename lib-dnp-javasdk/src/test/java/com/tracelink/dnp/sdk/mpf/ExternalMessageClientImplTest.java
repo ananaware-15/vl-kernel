@@ -6,20 +6,27 @@ import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.authorization.exception.TokenValidationException;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.mpfdlqmanager.markmessageaspoisonv1.MessageProcessingIdOwnerIdTypeDefinition;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
@@ -40,7 +47,10 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import org.apache.commons.lang3.tuple.Pair;
+import io.reactivex.rxjava3.observers.TestObserver;
 import io.vertx.core.json.Json;
+import org.apache.commons.math3.analysis.function.Pow;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -56,8 +66,14 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.lang.reflect.InvocationHandler;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
@@ -79,6 +95,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
+import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -618,6 +635,219 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 })
                 .test()
                 .assertNoErrors();
+    }
+
+    @Test
+    public void testMarkMessagesAsPoison_skipMessageTypeCheckTrue_marksAll() {
+        List<MessageProcessingIdOwnerIdTypeDefinition> input = List.of(
+                new MessageProcessingIdOwnerIdTypeDefinition().withMessageProcessingId("msg1").withOwnerId("owner1"),
+                new MessageProcessingIdOwnerIdTypeDefinition().withMessageProcessingId("msg2").withOwnerId("owner2")
+        );
+
+        when(messageClientRx.setMessageStateInRedisByMessageProcessingId(anyString(), eq(MPFMessageState.POISON)))
+                .thenReturn(Completable.complete());
+
+        List<Pair<String, String>> expected = input.stream()
+                .map(pair -> Pair.of(pair.getMessageProcessingId(), ""))
+                .collect(Collectors.toList());
+
+        createClient()
+                .flatMap(client -> client.markMessagesAsPoison(dnpContextRx, input, true))
+                .test()
+                .assertComplete()
+                .assertValue(expected);
+    }
+
+    @Test
+    public void testMarkMessagesAsPoison_skipMessageTypeCheckTrue_marksAllEvenWithoutOwnerId() {
+        List<MessageProcessingIdOwnerIdTypeDefinition> input = List.of(
+                new MessageProcessingIdOwnerIdTypeDefinition().withMessageProcessingId("msg1"),
+                new MessageProcessingIdOwnerIdTypeDefinition().withMessageProcessingId("msg2").withOwnerId("owner2")
+        );
+
+        when(messageClientRx.setMessageStateInRedisByMessageProcessingId(anyString(), eq(MPFMessageState.POISON)))
+                .thenReturn(Completable.complete());
+
+        List<Pair<String, String>> expected = input.stream()
+                .map(def -> {
+                    String messageId = def.getMessageProcessingId();
+                    return Pair.of(messageId, "");
+                })
+                .collect(Collectors.toList());
+
+        createClient()
+                .flatMap(client -> client.markMessagesAsPoison(dnpContextRx, input, true))
+                .test()
+                .assertComplete()
+                .assertValue(expected);
+    }
+
+    @Test
+    public void testMarkMessagesAsPoison_skipMessageTypeCheckFalse_marksAll() {
+        List<MessageProcessingIdOwnerIdTypeDefinition> input = List.of(
+                new MessageProcessingIdOwnerIdTypeDefinition().withMessageProcessingId("msg1").withOwnerId("owner1"),
+                new MessageProcessingIdOwnerIdTypeDefinition().withMessageProcessingId("msg2").withOwnerId("owner2")
+        );
+
+        Headers mockHeaders = mock(Headers.class);
+        when(dnpContextRx.headers()).thenReturn(mockHeaders);
+        EventHeaders mockEventHeaders = mock(EventHeaders.class);
+        when(mockHeaders.event()).thenReturn(mockEventHeaders);
+        when(mockEventHeaders.dataSpace()).thenReturn("default");
+
+        when(s3ClientRx.doesObjectExist(eq(S3TypeEnum.STATIC), anyString()))
+                .thenReturn(Single.just(true));
+
+        Message mockDecodedMessage = mock(Message.class);
+        when(mockDecodedMessage.getMessageClass()).thenReturn(MPFMessageClass.DECIDER_REQUEST);
+        when(messageClientRx.getDecodedMessageFile(anyString()))
+                .thenReturn(Single.just(mockDecodedMessage));
+
+        when(messageClientRx.setMessageStateInRedisByMessageProcessingId(anyString(), eq(MPFMessageState.POISON)))
+                .thenReturn(Completable.complete());
+
+        List<Pair<String, String>> expected = input.stream()
+                .map(pair -> Pair.of(pair.getMessageProcessingId(), ""))
+                .collect(Collectors.toList());
+
+        createClient()
+                .flatMap(client -> client.markMessagesAsPoison(dnpContextRx, input, false))
+                .test()
+                .assertComplete()
+                .assertValue(expected);
+    }
+
+    @Test
+    public void testMarkMessagesAsPoison_skipMessageTypeCheckFalse_failsDueToMissingOwnerId() {
+        List<MessageProcessingIdOwnerIdTypeDefinition> input = List.of(
+                new MessageProcessingIdOwnerIdTypeDefinition().withMessageProcessingId("msg1"),
+                new MessageProcessingIdOwnerIdTypeDefinition().withMessageProcessingId("msg2").withOwnerId("owner2")
+        );
+
+        Headers mockHeaders = mock(Headers.class);
+        when(dnpContextRx.headers()).thenReturn(mockHeaders);
+        EventHeaders mockEventHeaders = mock(EventHeaders.class);
+        when(mockHeaders.event()).thenReturn(mockEventHeaders);
+        when(mockEventHeaders.dataSpace()).thenReturn("default");
+
+        createClient()
+                .flatMap(client -> client.markMessagesAsPoison(dnpContextRx, input, false))
+                .test()
+                .assertError(BadRequestException.class)
+                .assertErrorMessage("If skipMessageTypeCheck is false, "
+                        + "then ownerId needs to be provided");
+    }
+
+    @Test
+    public void testMarkMessagesAsPoison_skipMessageTypeCheckFalse_responseMessageUsesParentId() {
+        String parentId = "parent-msg1";
+        List<MessageProcessingIdOwnerIdTypeDefinition> input = List.of(
+                new MessageProcessingIdOwnerIdTypeDefinition().withMessageProcessingId("msg1").withOwnerId("owner1")
+        );
+
+        Message mockDecodedMessage = mock(Message.class);
+        when(mockDecodedMessage.getMessageClass()).thenReturn(MPFMessageClass.DECIDER_RESPONSE);
+        when(mockDecodedMessage.getParentProcessingId()).thenReturn(parentId);
+
+        Headers mockHeaders = mock(Headers.class);
+        when(dnpContextRx.headers()).thenReturn(mockHeaders);
+        EventHeaders mockEventHeaders = mock(EventHeaders.class);
+        when(mockHeaders.event()).thenReturn(mockEventHeaders);
+        when(mockEventHeaders.dataSpace()).thenReturn("default");
+
+        when(messageClientRx.getDecodedMessageFile(anyString()))
+                .thenReturn(Single.just(mockDecodedMessage));
+        when(s3ClientRx.doesObjectExist(eq(S3TypeEnum.STATIC), anyString()))
+                .thenReturn(Single.just(true));
+
+        List<Pair<String, String>> expected = input.stream()
+                .map(def -> Pair.of(parentId, ""))
+                .collect(Collectors.toList());
+
+        createClient()
+                .flatMap(client -> {
+                    when(messageClientRx.setMessageStateInRedisByMessageProcessingId(eq(parentId), eq(MPFMessageState.POISON)))
+                            .thenReturn(Completable.complete());
+
+                    return client.markMessagesAsPoison(dnpContextRx, input, false);
+                })
+                .test()
+                .assertComplete()
+                .assertNoErrors()
+                .assertValue(expected);
+    }
+
+    @Test
+    public void testMarkMessagesAsPoison_decodingFails_skipsMessageMarking() {
+        List<MessageProcessingIdOwnerIdTypeDefinition> input = List.of(
+                new MessageProcessingIdOwnerIdTypeDefinition().withMessageProcessingId("msg1").withOwnerId("owner1")
+        );
+
+        Headers mockHeaders = mock(Headers.class);
+        when(dnpContextRx.headers()).thenReturn(mockHeaders);
+        EventHeaders mockEventHeaders = mock(EventHeaders.class);
+        when(mockHeaders.event()).thenReturn(mockEventHeaders);
+        when(mockEventHeaders.dataSpace()).thenReturn("default");
+
+        when(s3ClientRx.doesObjectExist(eq(S3TypeEnum.STATIC), anyString()))
+                .thenReturn(Single.just(true));
+
+        Exception exception = new RuntimeException("Decode failed");
+
+        List<Pair<String, String>> expected = input.stream()
+                .map(pair -> Pair.of(pair.getMessageProcessingId(), exception.getMessage()))
+                .collect(Collectors.toList());
+
+        createClient()
+                .flatMap(client -> {
+                    when(messageClientRx.getDecodedMessageFile(anyString()))
+                            .thenReturn(Single.error(exception));
+
+                    return client.markMessagesAsPoison(dnpContextRx, input, false);
+                })
+                .test()
+                .assertComplete()
+                .assertNoErrors()
+                .assertValue(expected); // message skipped due to decoding error
+    }
+
+    @Test
+    public void testMarkMessagesAsPoison_redisSetFails_skipsMessageMarking() {
+        List<MessageProcessingIdOwnerIdTypeDefinition> input = List.of(
+                new MessageProcessingIdOwnerIdTypeDefinition().withMessageProcessingId("msg1").withOwnerId("owner1")
+        );
+
+        Message mockDecodedMessage = mock(Message.class);
+        when(mockDecodedMessage.getMessageClass()).thenReturn(MPFMessageClass.DECIDER_REQUEST);
+
+        Headers mockHeaders = mock(Headers.class);
+        when(dnpContextRx.headers()).thenReturn(mockHeaders);
+        EventHeaders mockEventHeaders = mock(EventHeaders.class);
+        when(mockHeaders.event()).thenReturn(mockEventHeaders);
+        when(mockEventHeaders.dataSpace()).thenReturn("default");
+
+        when(s3ClientRx.doesObjectExist(eq(S3TypeEnum.STATIC), anyString()))
+                .thenReturn(Single.just(true));
+        when(messageClientRx.getDecodedMessageFile(anyString()))
+                .thenReturn(Single.just(mockDecodedMessage));
+
+        Exception exception = new RuntimeException("Redis failure");
+
+        List<Pair<String, String>> expected = input.stream()
+                .map(pair -> Pair.of(pair.getMessageProcessingId(), exception.getMessage()))
+                .collect(Collectors.toList());
+
+        createClient()
+                .flatMap(client -> {
+                    when(messageClientRx.setMessageStateInRedisByMessageProcessingId(eq("msg1"), eq(MPFMessageState.POISON)))
+                            .thenReturn(Completable.error(exception));
+
+                    return client.markMessagesAsPoison(dnpContextRx, input, false);
+                })
+                .test()
+                .assertComplete()
+                .assertNoErrors()
+                .assertValue(expected); // message skipped due to redis failure
     }
 
     private Single<ExternalMessageClient> createClient() {

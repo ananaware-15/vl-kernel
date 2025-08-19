@@ -1,0 +1,85 @@
+package com.tracelink.dnp.sdk.memos;
+
+import com.google.common.annotations.VisibleForTesting;
+import com.google.common.collect.Maps;
+import io.reactivex.Completable;
+import io.reactivex.Maybe;
+import org.redisson.api.RPatternTopicRx;
+import org.redisson.api.RReliableTopicRx;
+
+import java.io.Closeable;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
+
+public class MemoListenerCollection implements Closeable {
+
+    private final Map<String, RedisTopicInfo> redisListenerMap = Maps.newConcurrentMap();
+
+    /**
+     * Add a message listener to the collection.
+     *
+     * @param redisTopic      - Redis topic
+     * @param listenerId      - Redis listener ID
+     * @return Memo listener ID
+     */
+    public String addListener(RReliableTopicRx redisTopic,
+                              String listenerId) {
+        String cacheId = uuid();
+        var topicInfo = new RedisReliableTopicInfo(redisTopic, listenerId);
+        redisListenerMap.put(cacheId, topicInfo);
+        return cacheId;
+    }
+
+    /**
+     * Add a message listener to the collection.
+     *
+     * @param redisTopic      - Redis topic
+     * @param listenerId      - Redis listener ID
+     * @return Memo listener ID
+     */
+    public String addListener(RPatternTopicRx redisTopic, int listenerId) {
+        String cacheId = uuid();
+        var topicInfo = new RedisPatternTopicInfo(redisTopic, listenerId);
+        redisListenerMap.put(cacheId, topicInfo);
+        return cacheId;
+    }
+
+    /**
+     * Close and remove the topic listener.
+     *
+     * @param listenerId - Listener ID
+     * @return Completable
+     */
+    public Maybe<String> removeListener(String listenerId) {
+        var info = redisListenerMap.get(listenerId);
+        if (info == null) {
+            return Maybe.empty();
+        }
+
+        return info.close()
+                .doOnComplete(() -> redisListenerMap.remove(listenerId))
+                .andThen(Maybe.just(listenerId));
+    }
+
+    /**
+     * Close all topic listeners.
+     */
+    @Override
+    public void close() {
+        List<Completable> toClose = redisListenerMap.values().stream()
+                .map(RedisTopicInfo::close)
+                .collect(Collectors.toList());
+
+        Completable.mergeDelayError(toClose)
+                .doOnEvent(ex -> redisListenerMap.clear())
+                .subscribe();
+    }
+
+    @VisibleForTesting
+    Map<String, RedisTopicInfo> getRedisListenerMap() {
+        return redisListenerMap;
+    }
+}

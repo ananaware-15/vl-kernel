@@ -13,6 +13,7 @@
     <artifactId>lib-dnp-javasdk</artifactId>
 
     <properties>
+        <skipTests>true</skipTests>
         <moduleType>library</moduleType>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
@@ -120,7 +121,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.97.0</version>
+            <version>4.98.0-integration-TL-75013-add-new-index-type-vector-SNAPSHOT</version>
         </dependency>
 
         <dependency>

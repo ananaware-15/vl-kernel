@@ -230,6 +230,8 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
                 ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, esEndpoint,
                         shouldPushISMPolicyAndUltrawarmEnabled);
+                ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.VECTOR, esEndpoint,
+                        shouldPushISMPolicyAndUltrawarmEnabled);
                 ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE,
                         esEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
             }

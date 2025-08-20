@@ -269,10 +269,15 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         // Create elasticsearch indices
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE,  elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, false, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.VECTOR, false, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
 
         String mutableIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE);
         GetIndexRequest mutableIndexGetRequest = new GetIndexRequest(mutableIndexName);
         assertTrue(restHighLevelClient.indices().exists(mutableIndexGetRequest, RequestOptions.DEFAULT));
+
+        String vectorIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.VECTOR);
+        GetIndexRequest vectorIndexGetRequest = new GetIndexRequest(vectorIndexName);
+        assertTrue(restHighLevelClient.indices().exists(vectorIndexGetRequest, RequestOptions.DEFAULT));
 
         //TODO: Comment this when running locally, this fails otherwise.
         String mutableIndexAltName = "alt_" + mutableIndexName;

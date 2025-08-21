@@ -51,6 +51,9 @@ import static org.apache.commons.lang3.StringUtils.isNotEmpty;
 
 public class SolutionIdCache {
 
+    private static final String BUSINESS_CTX_S3_FALLBACK = "s3SolutionIdFallback";
+    private static final String BUSINESS_CTX_USE_REDIS = "useRedisForSolutionIdLookup";
+
     private static final SolutionIdCache INSTANCE = new SolutionIdCache();
     private static final String DELIMITER = ".";
     private static final long MAX_SIZE = 2000;
@@ -83,14 +86,6 @@ public class SolutionIdCache {
     public static void setBuilder(DnpContextBuilder builder) {
         dnpContextBuilder = builder;
         metricRegistry = DefaultMetricRegistry.instance(dnpContextBuilder.getModuleContext());
-    }
-
-    public static DnpContextRx getStartupContextRx() {
-        return startupContextRx;
-    }
-
-    public static DnpContext getStartupContext() {
-        return startupContext;
     }
 
     /**
@@ -261,12 +256,10 @@ public class SolutionIdCache {
         Single<Boolean> useRedisForSolutionIdLookup = Single.just(true);
 
         var sample = Timer.start();
-        var featureCheckSample = Timer.start();
         return useRedisForSolutionIdLookup
-                .doOnEvent((ign, ex) -> recordGetSolutionIdTimer(featureCheckSample, "featureCheck"))
                 .flatMap(useRedis -> {
-                    logger.addBusinessContext("s3SolutionIdFallback", String.valueOf(s3SolutionIdFallback));
-                    logger.addBusinessContext("useRedisForSolutionIdLookup", String.valueOf(useRedis));
+                    logger.addBusinessContext(BUSINESS_CTX_S3_FALLBACK, String.valueOf(s3SolutionIdFallback));
+                    logger.addBusinessContext(BUSINESS_CTX_USE_REDIS, String.valueOf(useRedis));
 
                     if (useRedis) {
                         // Create SolutionIdUtils instance
@@ -313,8 +306,8 @@ public class SolutionIdCache {
                     }
                 })
                 .doOnEvent((ign, ex) -> {
-                    logger.removeBusinessContext("s3SolutionIdFallback");
-                    logger.removeBusinessContext("useRedisForSolutionIdLookup");
+                    logger.removeBusinessContext(BUSINESS_CTX_S3_FALLBACK);
+                    logger.removeBusinessContext(BUSINESS_CTX_USE_REDIS);
                     recordTimer(sample, GET_SOLUTION_ID_METRIC);
                 });
     }
@@ -330,8 +323,8 @@ public class SolutionIdCache {
         // If the config map is non-null, then use the value in the config map if it is there
         boolean useRedisForSolutionIdLookup = true;
 
-        logger.addBusinessContext("s3SolutionIdFallback", String.valueOf(s3SolutionIdFallback));
-        logger.addBusinessContext("useRedisForSolutionIdLookup", String.valueOf(useRedisForSolutionIdLookup));
+        logger.addBusinessContext(BUSINESS_CTX_S3_FALLBACK, String.valueOf(s3SolutionIdFallback));
+        logger.addBusinessContext(BUSINESS_CTX_USE_REDIS, String.valueOf(useRedisForSolutionIdLookup));
 
         if (useRedisForSolutionIdLookup) {
             // Create SolutionIdUtils instance
@@ -348,8 +341,8 @@ public class SolutionIdCache {
                         .flatMap(solutionId -> validateSolutionId(logger, eventClient, appName, ownerId,
                                 serviceId, solutionId, useRedisForSolutionIdLookup, s3SolutionIdFallback))
                         .map(solutionId -> {
-                            logger.removeBusinessContext("s3SolutionIdFallback");
-                            logger.removeBusinessContext("useRedisForSolutionIdLookup");
+                            logger.removeBusinessContext(BUSINESS_CTX_S3_FALLBACK);
+                            logger.removeBusinessContext(BUSINESS_CTX_USE_REDIS);
                             return solutionId;
                         });
             });
@@ -372,8 +365,8 @@ public class SolutionIdCache {
                         return Single.just(EMPTY);
                     })
                     .map(solutionId -> {
-                        logger.removeBusinessContext("s3SolutionIdFallback");
-                        logger.removeBusinessContext("useRedisForSolutionIdLookup");
+                        logger.removeBusinessContext(BUSINESS_CTX_S3_FALLBACK);
+                        logger.removeBusinessContext(BUSINESS_CTX_USE_REDIS);
                         return solutionId;
                     });
         }
@@ -384,11 +377,10 @@ public class SolutionIdCache {
                 serviceId, EMPTY, useRedisForSolutionIdLookup, s3SolutionIdFallback)
                 .map(solutionId -> updateCache(solutionId, serviceId, appName, ownerId, processNetworkId))
                 .map(solutionId -> {
-                    logger.removeBusinessContext("s3SolutionIdFallback");
-                    logger.removeBusinessContext("useRedisForSolutionIdLookup");
+                    logger.removeBusinessContext(BUSINESS_CTX_S3_FALLBACK);
+                    logger.removeBusinessContext(BUSINESS_CTX_USE_REDIS);
                     return solutionId;
                 });
-
     }
 
     /**

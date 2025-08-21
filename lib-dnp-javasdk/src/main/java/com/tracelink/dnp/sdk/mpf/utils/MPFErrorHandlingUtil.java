@@ -40,6 +40,7 @@ import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
+import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.exceptions.MPFSubmitTimerException;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
@@ -233,6 +234,16 @@ public class MPFErrorHandlingUtil {
     }
 
     /**
+     * Returns true if the throwable is an MPFPoisonMessageException
+     *
+     * @param exception Exception to check if it is a poison message exception.
+     * @return True if exception is an MPFPoisonMessageException. False, otherwise.
+     */
+    public static boolean isMPFPoisonMessageException(Throwable exception) {
+        return exception instanceof MPFPoisonMessageException;
+    }
+
+    /**
      * Returns true if the throwable is an exception thrown by MPF indicating the message was memory throttled.
      *
      * @param exception Exception to check if it is for memory throttling
@@ -317,6 +328,9 @@ public class MPFErrorHandlingUtil {
                                                                   ModuleContext moduleContext,
                                                                   boolean disableTranslate, Throwable err,
                                                                   MPFS3Helper mpfS3Helper) {
+        if (isMPFPoisonMessageException(err)) {
+            return Single.error(err);
+        }
         messageV2.getMessage().setMessageState(MPFMessageState.ERROR);
         messageV2.setErrorMessageState();
         if (isS3ThrottlingException(err)) {

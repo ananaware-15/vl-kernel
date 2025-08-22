@@ -590,7 +590,7 @@ public class SolutionIdCache {
                     .flatMap(response -> handleGetPopulationStatusResponse(response, tlContext.log()));
         } else {
             // If it failed for any other reason,
-            // log the error, for debugging purposes if this is frequently logged (it shouldnt)
+            // log the error, for debugging purposes if this is frequently logged (it shouldn't)
             tlContext.log().error(err.getMessage(), err);
             return Single.error(err);
         }

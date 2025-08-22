@@ -209,13 +209,12 @@ public class ProcessingManager {
     /**
      * Process a record after pulling it from the work queue.
      *
-     * @param record    Record to process
+     * @param messageHolder Message holder of record to process
      * @return Completable
      */
-    private Completable processRecord(KafkaConsumerRecord<String, String> record) {
-        MessageHolder messageHolder = new MessageHolder(record);
+    private Completable processRecord(MessageHolder messageHolder) {
         TopicPartition topicPartition = messageHolder.getTopicPartition();
-        if (!isMessageFromSqs(record)) {
+        if (!isMessageFromSqs(messageHolder.getConsumerRecord())) {
             // Only track active kafka partitions
             activePartitions.add(topicPartition);
             logger.debug(() -> "Processing record from topicPartition " + topicPartition + ". Currently there are "
@@ -241,13 +240,13 @@ public class ProcessingManager {
         TopicPartition topicPartition = messageHolder.getTopicPartition();
         if (Objects.nonNull(err)) {
             if (err instanceof MPFWaitCycleException) {
-                getWorkQueueManager(record).onThrottledProcessing(record);
+                getWorkQueueManager(record).onThrottledProcessing(messageHolder);
                 return;
             }
             // TODO add check for message too large for sqs error
             if (MPFConfigRetriever.getInstance().blockConsumptionOnSqsError()) {
                 // todo increment metric with tag
-                getWorkQueueManager(record).onProcessingError(record);
+                getWorkQueueManager(record).onProcessingError(messageHolder);
             } else {
                 logger.error("Error encountered processing record with offset of {} from partition {}. To "
                                 + "avoid blocking further processing from this partition, this message will be skipped",

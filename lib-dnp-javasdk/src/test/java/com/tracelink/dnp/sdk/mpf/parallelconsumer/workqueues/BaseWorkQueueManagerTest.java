@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.SqsPartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
@@ -77,7 +78,6 @@ public class BaseWorkQueueManagerTest {
     private SimpleWorkQueueManager workQueueManager;
     private SimpleWorkQueueManager sqsWorkQueueManager;
     private PartitionQueueManager partitionQueueManager;
-    private SqsPartitionQueueManager sqsPartitionQueueManager;
     private BaseWorkQueueManager spiedWorkQueueManager;
     private BaseWorkQueueManager spiedSqsWorkQueueManager;
     private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(BaseWorkQueueManagerTest.class);
@@ -113,7 +113,7 @@ public class BaseWorkQueueManagerTest {
         when(partitionQueueManager.seekToLatestOffsets(anySet())).thenReturn(Completable.complete());
         when(partitionQueueManager.getConsumerGroupName()).thenReturn(consumerGroupName);
 
-        sqsPartitionQueueManager = mock(SqsPartitionQueueManager.class);
+        SqsPartitionQueueManager sqsPartitionQueueManager = mock(SqsPartitionQueueManager.class);
         when(sqsPartitionQueueManager.getConsumerGroupName()).thenReturn("app:pipeline");
         when(sqsPartitionQueueManager.seekToLatestOffsets(anySet())).thenReturn(Completable.complete());
         when(sqsPartitionQueueManager.getConsumerGroupName()).thenReturn(consumerGroupName);
@@ -582,14 +582,15 @@ public class BaseWorkQueueManagerTest {
 
 
         KafkaConsumerRecord<String, String> mockRecord = mock(KafkaConsumerRecord.class);
+        MessageHolder holder = new MessageHolder(mockRecord);
         when(mockRecord.topic()).thenReturn(TOPIC_NAME);
         when(mockRecord.partition()).thenReturn(0);
-        when(partitionQueueManager.reprocessRecord(any(KafkaConsumerRecord.class)))
+        when(partitionQueueManager.reprocessRecord(holder))
                 .thenReturn(Optional.of(topicPartition0));
         when(partitionQueueManager.peekRecord(eq(topicPartition0))).thenReturn(Optional.of(mockRecord));
         spiedWorkQueueManager.partitionsNotProcessing.clear();
 
-        spiedWorkQueueManager.onThrottledProcessing(mockRecord);
+        spiedWorkQueueManager.onThrottledProcessing(holder);
 
         assertFalse(spiedWorkQueueManager.partitionToWaitCycleTimerId.isEmpty());
         assertTrue(spiedWorkQueueManager.partitionToWaitCycleTimerId.containsKey(topicPartition0));
@@ -618,10 +619,10 @@ public class BaseWorkQueueManagerTest {
         );
         spiedWorkQueueManager.assignPartitions(assignedPartitions);
 
-        KafkaConsumerRecord<String, String> mockRecord = mock(KafkaConsumerRecord.class);
+        MessageHolder mockRecord = mock(MessageHolder.class);
         when(mockRecord.topic()).thenReturn(TOPIC_NAME);
         when(mockRecord.partition()).thenReturn(0);
-        when(partitionQueueManager.reprocessRecord(any(KafkaConsumerRecord.class)))
+        when(partitionQueueManager.reprocessRecord(any(MessageHolder.class)))
                 .thenReturn(Optional.of(topicPartition0));
         assertTrue(spiedWorkQueueManager.partitionToWaitCycleTimerId.isEmpty());
 
@@ -635,12 +636,12 @@ public class BaseWorkQueueManagerTest {
         spiedWorkQueueManager.partitionsRevoked(Set.of(topicPartition0));
         verify(vertx).cancelTimer(timerId);
         assertTrue(spiedWorkQueueManager.partitionToWaitCycleTimerId.isEmpty());
-        verify(spiedWorkQueueManager, never()).onCompletedProcessing(mockRecord);
+        verify(spiedWorkQueueManager, never()).onCompletedProcessing(any());
     }
 
     @Test
     public void testOnThrottledProcessingForUnassignedPartition() {
-        KafkaConsumerRecord<String, String> mockRecord = mock(KafkaConsumerRecord.class);
+        MessageHolder mockRecord = mock(MessageHolder.class);
         TopicPartition mockTopicPartition = new TopicPartition("unassigned-topic", 0);
 
         when(mockRecord.topic()).thenReturn("unassigned-topic");
@@ -687,7 +688,7 @@ public class BaseWorkQueueManagerTest {
         }
 
         @Override
-        public Optional<KafkaConsumerRecord<String, String>> takeRecord(WorkClassification workClassification) {
+        public Optional<MessageHolder> takeRecord(WorkClassification workClassification) {
             return Optional.empty();
         }
 

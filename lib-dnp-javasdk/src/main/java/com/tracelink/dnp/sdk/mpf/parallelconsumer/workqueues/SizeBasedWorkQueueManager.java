@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.SizeBasedWorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
@@ -83,12 +84,12 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
     }
 
     @Override
-    public Optional<KafkaConsumerRecord<String, String>> takeRecord(WorkClassification workClassification) {
+    public Optional<MessageHolder> takeRecord(WorkClassification workClassification) {
         if (isPaused.get()) {
             logger.debug("Work queue is currently paused. No record will be queued for processing");
             return Optional.empty();
         }
-        Optional<KafkaConsumerRecord<String, String>> recordOptional = takeRecordForClass(workClassification);
+        Optional<MessageHolder> recordOptional = takeRecordForClass(workClassification);
         if (recordOptional.isPresent()) {
             return recordOptional;
         }
@@ -112,9 +113,9 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
      * Get a kafka record from the queue by work classification
      *
      * @param workClassification work classification
-     * @return Kafka record if one exists
+     * @return Message holder of Kafka record if one exists
      */
-    protected Optional<KafkaConsumerRecord<String, String>> takeRecordForClass(WorkClassification workClassification) {
+    protected Optional<MessageHolder> takeRecordForClass(WorkClassification workClassification) {
         TopicPartition topicPartition = workQueueMap.get(workClassification).poll();
         if (Objects.isNull(topicPartition)) {
             return Optional.empty();

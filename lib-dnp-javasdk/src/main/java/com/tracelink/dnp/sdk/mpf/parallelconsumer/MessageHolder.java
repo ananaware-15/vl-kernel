@@ -23,7 +23,7 @@ import java.util.Set;
 public class MessageHolder {
 
     private final KafkaConsumerRecord<String, String> consumerRecord;
-    private final  Set<TLMessageProcessor> messageProcessors;
+    private final Set<TLMessageProcessor> messageProcessors;
     private MessageAdapter messageAdapter;
 
     public MessageHolder(KafkaConsumerRecord<String, String> consumerRecord) {
@@ -50,6 +50,33 @@ public class MessageHolder {
 
     public KafkaConsumerRecord<String, String> getConsumerRecord() {
         return consumerRecord;
+    }
+
+    /**
+     * Get topic of wrapped consumer record.
+     *
+     * @return Kafka consumer record topic
+     */
+    public String topic() {
+        return consumerRecord.topic();
+    }
+
+    /**
+     * Get partition of wrapped consumer record.
+     *
+     * @return Kafka consumer record partition
+     */
+    public int partition() {
+        return consumerRecord.partition();
+    }
+
+    /**
+     * Get offset of wrapped consumer record.
+     *
+     * @return Kafka consumer record offset
+     */
+    public long offset() {
+        return consumerRecord.offset();
     }
 
     public MessageAdapter getMessageAdapter() {

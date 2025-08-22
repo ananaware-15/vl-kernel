@@ -243,9 +243,29 @@ public abstract class BaseWorkQueueManager {
         } else {
             logger.info("Topic {} partition {} encountered wait cycle for offset {}. Partition is no longer assigned "
                     + "and so record will be re-processed by another consumer",
-                    record.topic(), record.partition(), record.offset(), waitCycleIntervalMs);
+                    record.topic(), record.partition(), record.offset());
         }
     }
+
+    /**
+     * Report that processing failed for a record. Queue the record back at the front of its partition queue.
+     *
+     * @param record Record that failed to process or be sent to SQS
+     */
+    public void onProcessingError(KafkaConsumerRecord<String, String> record) {
+        Optional<TopicPartition> partitionOptional = partitionQueueManager.reprocessRecord(record);
+        if (partitionOptional.isPresent()) {
+            logger.info("Topic {} partition {} encountered error during processing for offset {}. "
+                    + "Will re-poll the record.", record.topic(), record.partition(), record.offset());
+            // TODO  do we want a timer for this?
+        } else {
+            logger.info("Topic {} partition {} encountered error during processing for offset {}. "
+                            + "Partition is no longer assigned and so record will be re-processed by another consumer",
+                    record.topic(), record.partition(), record.offset());
+        }
+    }
+
+
 
     /**
      * Returns the set of classes of work associated with this WorkQueueManager.

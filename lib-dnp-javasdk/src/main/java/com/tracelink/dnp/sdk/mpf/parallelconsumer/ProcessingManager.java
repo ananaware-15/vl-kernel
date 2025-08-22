@@ -244,9 +244,16 @@ public class ProcessingManager {
                 getWorkQueueManager(record).onThrottledProcessing(record);
                 return;
             }
-            logger.error("Error encountered processing record with offset of {} from partition {}. To "
-                    + "avoid blocking further processing from this partition, this message will be skipped",
-                    record.offset(), topicPartition, err);
+            // TODO add check for message too large for sqs error
+            if (MPFConfigRetriever.getInstance().blockConsumptionOnSqsError()) {
+                // todo increment metric with tag
+                getWorkQueueManager(record).onProcessingError(record);
+            } else {
+                logger.error("Error encountered processing record with offset of {} from partition {}. To "
+                                + "avoid blocking further processing from this partition, this message will be skipped",
+                        record.offset(), topicPartition, err);
+                // todo increment metric
+            }
         } else {
             logger.debug(() -> "Completed processing record from topicPartition " + topicPartition);
         }

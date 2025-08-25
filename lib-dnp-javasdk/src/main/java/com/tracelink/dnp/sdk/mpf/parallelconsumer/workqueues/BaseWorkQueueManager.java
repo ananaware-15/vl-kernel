@@ -256,17 +256,13 @@ public abstract class BaseWorkQueueManager {
     public void onProcessingError(MessageHolder record) {
         Optional<TopicPartition> partitionOptional = partitionQueueManager.reprocessRecord(record);
         if (partitionOptional.isPresent()) {
-            logger.info("Topic {} partition {} encountered error during processing for offset {}. "
-                    + "Will re-poll the record.", record.topic(), record.partition(), record.offset());
-            // TODO  do we want a timer for this?
+            onCompletedProcessing(record.getConsumerRecord());
         } else {
             logger.info("Topic {} partition {} encountered error during processing for offset {}. "
                             + "Partition is no longer assigned and so record will be re-processed by another consumer",
                     record.topic(), record.partition(), record.offset());
         }
     }
-
-
 
     /**
      * Returns the set of classes of work associated with this WorkQueueManager.

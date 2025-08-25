@@ -49,6 +49,9 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_GROUP_NAME_TA
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_PROCESSOR_IDLE_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORK_CLASSIFICATION_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_ERROR_RETRY_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_RETRY_COUNT_TAG;
 import static java.lang.Boolean.TRUE;
 
 /**
@@ -113,6 +116,18 @@ public class ProcessingManager {
                 MESSAGE_S3_THROTTLING_ERROR_COUNTER);
         this.metricRegistry = metricRegistry;
         this.consumerGroupName = consumerGroupName;
+        initializeMetrics();
+    }
+
+    /**
+     * Initialize metrics for number of skips and retries after failing to send a message to SQS
+     */
+    private void initializeMetrics() {
+        metricRegistry.counter(ProcessingManager.class, SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER).increment(0);
+        for (int i = 1; i <= 10; i++) {
+            metricRegistry.counter(ProcessingManager.class, SQS_SEND_MESSAGE_ERROR_RETRY_COUNTER,
+                    Pair.of(SQS_SEND_MESSAGE_RETRY_COUNT_TAG, String.valueOf(i))).increment(0);
+        }
     }
 
     /**
@@ -241,23 +256,14 @@ public class ProcessingManager {
         if (Objects.nonNull(err)) {
             if (err instanceof MPFWaitCycleException) {
                 getWorkQueueManager(record).onThrottledProcessing(messageHolder);
-                return;
-            }
-            // TODO add check for message too large for sqs error
-            if (MPFConfigRetriever.getInstance().blockConsumptionOnSqsError()) {
-                // todo increment metric with tag
-                getWorkQueueManager(record).onProcessingError(messageHolder);
             } else {
-                logger.error("Error encountered processing record with offset of {} from partition {}. To "
-                                + "avoid blocking further processing from this partition, this message will be skipped",
-                        record.offset(), topicPartition, err);
-                // todo increment metric
+                handleSqsPublishError(err, messageHolder);
             }
         } else {
             logger.debug(() -> "Completed processing record from topicPartition " + topicPartition);
+            offsetManager.onCompletedProcessing(messageHolder);
+            getWorkQueueManager(record).onCompletedProcessing(record);
         }
-        offsetManager.onCompletedProcessing(messageHolder);
-        getWorkQueueManager(record).onCompletedProcessing(record);
         if (!isMessageFromSqs(record)) {
             activePartitions.remove(topicPartition);
             revokedPartitionRefreshCountMap.remove(topicPartition);
@@ -283,6 +289,51 @@ public class ProcessingManager {
         messageHolder.getConsumerRecord().getDelegate().record().headers().add(S3_EXCEPTION_ENCOUNTERED_HEADER,
                 TRUE.toString().getBytes(StandardCharsets.UTF_8));
         return backoffFunction.apply(List.of(messageHolder.getConsumerRecord()));
+    }
+
+    /**
+     * Catch any errors that occur when trying to send errors to SQS backoff function.
+     *
+     * @param err           Error encountered when trying to send message to SQS
+     * @param messageHolder Message holder of record that failed to send to SQS
+     */
+    private void handleSqsPublishError(Throwable err, MessageHolder messageHolder) {
+        KafkaConsumerRecord<String, String> record = messageHolder.getConsumerRecord();
+        // TODO add check for message too large for sqs error
+        if (MPFConfigRetriever.getInstance().blockConsumptionOnSqsError()) {
+            metricRegistry.counter(ProcessingManager.class, SQS_SEND_MESSAGE_ERROR_RETRY_COUNTER,
+                    Pair.of(SQS_SEND_MESSAGE_RETRY_COUNT_TAG,
+                            getRetryCountTagValue(messageHolder.incrementCurrentRetryCount()))).increment();
+            logger.error("Error encountered processing record with offset of " + messageHolder.offset()
+                    + " from partition " + messageHolder.getTopicPartition() + ". This message will be re-processed "
+                    + "to avoid data loss. This is retry " + messageHolder.getCurrentRetryCount(), err);
+            getWorkQueueManager(record).onProcessingError(messageHolder);
+        } else {
+            logger.error("Error encountered processing record with offset of " + messageHolder.offset()
+                    + " from partition " + messageHolder.getTopicPartition() + ". To avoid"
+                    + " blocking further processing from this partition, this message will be skipped", err);
+            metricRegistry.counter(ProcessingManager.class, SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER).increment();
+            offsetManager.onCompletedProcessing(messageHolder);
+            getWorkQueueManager(record).onCompletedProcessing(record);
+        }
+    }
+
+    /**
+     * Get string tag value indicating number of times message has been retried
+     *
+     * @param retryCount Number of retries
+     * @return Tag value for number of retries
+     */
+    private static String getRetryCountTagValue(int retryCount) {
+        if (retryCount <= 10) {
+            return String.valueOf(retryCount);
+        } else if (retryCount <= 100) {
+            int lowerBound = ((retryCount - 1) / 10) * 10 + 1;
+            int upperBound = lowerBound + 9;
+            return lowerBound + "-" + upperBound;
+        } else {
+            return "100+";
+        }
     }
 
     /**

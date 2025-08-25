@@ -52,14 +52,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.LOCK_EXPIRY_BUFFER_MS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMessageHolder;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_PROCESSOR_IDLE_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_ERROR_RETRY_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_RETRY_COUNT_TAG;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertNotNull;
@@ -74,6 +79,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -102,6 +109,8 @@ public class ProcessingManagerTest {
     private MPFConfigRetriever mpfConfigRetriever;
     private DefaultMetricRegistry metricRegistry;
     private Timer processorIdleTimer;
+    private Counter sqsSendErrorRetryCounter;
+    private Counter sqsSendErrorSkipCounter;
     private ParallelConsumer parallelConsumerConfig;
     private final int defaultNumOfProcessors = 20;
     private final String consumerGroupName = "dummyConsumerGroup";
@@ -117,7 +126,6 @@ public class ProcessingManagerTest {
     private TopicPartition tp3;
     public final String CONSUMER_CLIENT_ID = "pc_no_consumer_id";
     public final String CONSUMER_BATCH_ID = "pc_no_batch_id";
-
 
     @BeforeClass
     public static void before() {
@@ -143,12 +151,19 @@ public class ProcessingManagerTest {
         when(controller.processConsumerRecord(any(MessageHolder.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID))).thenReturn(Completable.complete());
         Counter s3ThrottlingCounter = mock(Counter.class);
         processorIdleTimer = mock(Timer.class);
+        sqsSendErrorSkipCounter = mock(Counter.class);
+        sqsSendErrorRetryCounter = mock(Counter.class);
 
         metricRegistry = mock(DefaultMetricRegistry.class);
         doReturn(processorIdleTimer).when(metricRegistry)
                 .timer(any(Class.class), eq(PC_PROCESSOR_IDLE_TIMER), anyList());
         doReturn(s3ThrottlingCounter).when(metricRegistry)
                 .counter(any(Class.class), eq(MESSAGE_S3_THROTTLING_ERROR_COUNTER), ArgumentMatchers.<Pair<String, String>>any());
+        doReturn(sqsSendErrorRetryCounter).when(metricRegistry)
+                .counter(any(Class.class), eq(SQS_SEND_MESSAGE_ERROR_RETRY_COUNTER), ArgumentMatchers.<Pair<String, String>>any());
+        doReturn(sqsSendErrorSkipCounter).when(metricRegistry)
+                .counter(any(Class.class), eq(SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER), ArgumentMatchers.<Pair<String, String>>any());
+
         offsetManager = mock(OffsetManager.class);
         workQueueManager = mock(BaseWorkQueueManager.class);
         sqsWorkQueueManager = mock(BaseWorkQueueManager.class);
@@ -160,6 +175,8 @@ public class ProcessingManagerTest {
         processingManager = new ProcessingManager(controller, workQueueManager, sqsWorkQueueManager, offsetManager,
                 parallelConsumerConfig, contextLogger,
                 records -> Completable.complete(), metricRegistry, consumerGroupName);
+        verify(sqsSendErrorSkipCounter).increment(0);
+        verify(sqsSendErrorRetryCounter, times(10)).increment(0);
         simpleWorkClassification = new WorkClassification(SimpleWorkQueueManager.SIMPLE_CLASS_NAME,
                 defaultNumOfProcessors);
 
@@ -173,6 +190,7 @@ public class ProcessingManagerTest {
         mockStatic(MPFConfigRetriever.class);
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
         when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(true);
+        when(mpfConfigRetriever.blockConsumptionOnSqsError()).thenReturn(true);
 
         testScheduler = new TestScheduler();
 
@@ -743,26 +761,156 @@ public class ProcessingManagerTest {
 
     @Test
     public void testProcessingErrorBackoffFunctionError() {
-        ArgumentCaptor<MessageHolder> onCompletedProcessingCaptor = ArgumentCaptor.forClass(MessageHolder.class);
+        MessageHolder record = getMessageHolder(TEST_TOPIC, 0);
+        assertEquals(0, record.getCurrentRetryCount());
+        mockProcessingErrorBackoffFunctionError(record);
+        verifyMessageNotSkippedAfterBackoffError(record, 1, false);
+        assertEquals(1, record.getCurrentRetryCount());
+        mockProcessingErrorBackoffFunctionError(record);
+        verifyMessageNotSkippedAfterBackoffError(record, 2, false);
+        assertEquals(2, record.getCurrentRetryCount());
+    }
+
+    @Test
+    public void testSqsProcessingErrorBackoffFunctionError() {
+        MessageHolder record = getMessageHolder(TEST_TOPIC, 0, 0, true, true);
+        assertEquals(0, record.getCurrentRetryCount());
+        mockProcessingErrorBackoffFunctionError(record);
+        verifyMessageNotSkippedAfterBackoffError(record, 1, true);
+        assertEquals(1, record.getCurrentRetryCount());
+        mockProcessingErrorBackoffFunctionError(record);
+        verifyMessageNotSkippedAfterBackoffError(record, 2, true);
+        assertEquals(2, record.getCurrentRetryCount());
+    }
+
+    @Test
+    public void testProcessingErrorBackoffFunctionErrorTag() {
+        MessageHolder record = getMessageHolder(TEST_TOPIC, 0);
+        doNothing().when(contextLogger).error(anyString(), any(Throwable.class)); // Reduce noise from many error logs
+        testAndVerifyTagValue(record, 9, "11-20", 0, 1); // 10
+        testAndVerifyTagValue(record, 0, "11-20", 1, 2); // 11
+        testAndVerifyTagValue(record, 8, "11-20", 2, 3); // 20
+        testAndVerifyTagValue(record, 5, "21-30", 1, 4); // 26
+        testAndVerifyTagValue(record, 7, "31-40", 1, 5); // 34
+        testAndVerifyTagValue(record, 15, "41-50", 1, 6); // 50
+        testAndVerifyTagValue(record, 2, "51-60", 1, 7); // 53
+        testAndVerifyTagValue(record, 13, "61-70", 1, 8); // 67
+        testAndVerifyTagValue(record, 3, "71-80", 1, 9); // 71
+        testAndVerifyTagValue(record, 17, "81-90", 1, 10); // 89
+        testAndVerifyTagValue(record, 10, "91-100", 1, 11); // 100
+        testAndVerifyTagValue(record, 0, "100+", 1, 12); // 101
+        testAndVerifyTagValue(record, 300, "100+", 2, 13); // 402
+    }
+
+    @Test
+    public void testProcessingErrorBackoffFunctionErrorSkip() {
+        when(MPFConfigRetriever.getInstance().blockConsumptionOnSqsError()).thenReturn(false);
+        MessageHolder record = getMessageHolder(TEST_TOPIC, 0);
+        mockProcessingErrorBackoffFunctionError(record);
+        verifyMessageSkippedAfterBackoffError(record);
+    }
+
+    /**
+     * Mock a message that fails to process and fails to be sent to SQS.
+     * Verifies that we try to send the message to SQS. Uses a CountDownLatch to wait until done processing the message.
+     *
+     * @param record Message holder of record to fail to process.
+     */
+    private void mockProcessingErrorBackoffFunctionError(MessageHolder record) {
+        TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
         when(controller.processConsumerRecord(any(MessageHolder.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID)))
                 .thenReturn(Completable.error(S3Exception.builder().build()));
-        MessageHolder record = getMessageHolder(TEST_TOPIC, 0);
+
+        workQueueManager = mock(BaseWorkQueueManager.class);
         when(workQueueManager.takeRecord(any(WorkClassification.class)))
                 .thenReturn(Optional.of(record))
                 .thenReturn(Optional.empty());
-        TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
+
         when(pipelineManager.handleSqsRateLimitError(anyList())).thenReturn(Completable.error(SqsException.builder().build()));
-        processingManager = new ProcessingManager(controller, workQueueManager, workQueueManager, offsetManager, parallelConsumerConfig, contextLogger,
+        processingManager = new ProcessingManager(controller, workQueueManager, sqsWorkQueueManager, offsetManager, parallelConsumerConfig, contextLogger,
                 pipelineManager::handleSqsRateLimitError, metricRegistry, consumerGroupName);
+
+        CountDownLatch latch = new CountDownLatch(1);
+        doAnswer(inv -> {
+            latch.countDown();
+            return null;
+        }).when(workQueueManager).onProcessingError(any());
+        doAnswer(inv -> {
+            latch.countDown();
+            return null;
+        }).when(sqsWorkQueueManager).onProcessingError(any());
+        doAnswer(inv -> {
+            latch.countDown();
+            return null;
+        }).when(offsetManager).onCompletedProcessing(any());
+
         processingManager.startProcessing(Set.of(simpleWorkClassification));
 
-        TestUtils.sleep(2000);
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            contextLogger.warn("Interrupted while awaiting execution of processRecord. Unit test might fail");
+        }
         Set<TopicPartition> activePartitions = Whitebox.getInternalState(processingManager, "activePartitions", ProcessingManager.class);
         assertFalse(activePartitions.contains(new TopicPartition(TEST_TOPIC, 0)));
         verify(pipelineManager).handleSqsRateLimitError(anyList());
+    }
+
+    /**
+     * Verify that onCompletedProcessing is not called for a failed message that should be reprocessed until success.
+     *
+     * @param record              Message holder of failed record
+     * @param expectedRetryNumber Expected number of times that this message has retried
+     * @param isSqs               True if message was mocked as coming from SQS, false from Kafka.
+     */
+    private void verifyMessageNotSkippedAfterBackoffError(MessageHolder record, int expectedRetryNumber, boolean isSqs) {
+        verify(offsetManager, never()).onCompletedProcessing(any(MessageHolder.class));
+        verify(workQueueManager, never()).onCompletedProcessing(eq(record.getConsumerRecord()));
+        verify(sqsWorkQueueManager, never()).onCompletedProcessing(eq(record.getConsumerRecord()));
+        if (isSqs) {
+            verify(sqsWorkQueueManager, times(expectedRetryNumber)).onProcessingError(eq(record));
+            verify(workQueueManager, times(0)).onProcessingError(eq(record));
+        } else {
+            // kafka work queue is reset between calls to onProcessingError
+            verify(workQueueManager, times(1)).onProcessingError(eq(record));
+            verify(sqsWorkQueueManager, times(0)).onProcessingError(eq(record));
+        }
+        verify(sqsSendErrorRetryCounter, times(expectedRetryNumber)).increment();
+        verify(sqsSendErrorSkipCounter, never()).increment();
+    }
+
+    /**
+     * Run test that will process a record, have it fail to send to SQS, and then verify the counter tag used.
+     *
+     * @param record                 Message holder of record to fail
+     * @param incrementRetryCount    Number of times to initially increment the retry count for the record
+     * @param expectedTagValue       Expected value to retry count tag
+     * @param expectedTagOccurrences Expected number of times to see the given retry count tag value
+     * @param totalActualRetries     Total number of times we've invoked this method for a test
+     */
+    private void testAndVerifyTagValue(MessageHolder record, int incrementRetryCount,
+                                       String expectedTagValue, int expectedTagOccurrences, int totalActualRetries) {
+        IntStream.range(0, incrementRetryCount).forEach(ign -> record.incrementCurrentRetryCount());
+        mockProcessingErrorBackoffFunctionError(record);
+        verify(metricRegistry, times(expectedTagOccurrences)).counter(ProcessingManager.class,
+                SQS_SEND_MESSAGE_ERROR_RETRY_COUNTER, Pair.of(SQS_SEND_MESSAGE_RETRY_COUNT_TAG, expectedTagValue));
+        verify(sqsSendErrorRetryCounter, times(totalActualRetries)).increment();
+    }
+
+    /**
+     * Verify that onCompletedProcessing is called for a failed message that should not be reprocessed until success.
+     *
+     * @param record Message holder of failed record
+     */
+    private void verifyMessageSkippedAfterBackoffError(MessageHolder record) {
+        ArgumentCaptor<MessageHolder> onCompletedProcessingCaptor = ArgumentCaptor.forClass(MessageHolder.class);
+
         verify(offsetManager).onCompletedProcessing(onCompletedProcessingCaptor.capture());
         verify(workQueueManager).onCompletedProcessing(eq(record.getConsumerRecord()));
         assertEquals(record, onCompletedProcessingCaptor.getValue());
+        verify(workQueueManager, never()).onProcessingError(eq(record));
+        verify(sqsSendErrorRetryCounter, never()).increment();
+        verify(sqsSendErrorSkipCounter).increment();
     }
 
     @Test

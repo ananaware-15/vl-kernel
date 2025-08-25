@@ -17,18 +17,25 @@ import java.util.Set;
 
 /**
  * Class for holding information for an incoming message.
- *
- * Created on 23JUL2025 by ALex Stucki
+ * <p>
+ * Created on 23JUL2025 by Alex Stucki
  */
 public class MessageHolder {
 
     private final KafkaConsumerRecord<String, String> consumerRecord;
     private final Set<TLMessageProcessor> messageProcessors;
     private MessageAdapter messageAdapter;
+    private int currentRetryCount;
 
+    /**
+     * Constructor of Message Holder wrapper around given Kafka consumer record.
+     *
+     * @param consumerRecord Kafka consumer record to wrap in Message Holder
+     */
     public MessageHolder(KafkaConsumerRecord<String, String> consumerRecord) {
         this.consumerRecord = consumerRecord;
         this.messageProcessors = new HashSet<>();
+        this.currentRetryCount = 0;
     }
 
     public Set<TLMessageProcessor> getHandlers() {
@@ -90,5 +97,23 @@ public class MessageHolder {
 
     public TopicPartition getTopicPartition() {
         return new TopicPartition(consumerRecord.topic(), consumerRecord.partition());
+    }
+
+    /**
+     * Get the current retry count for this message
+     *
+     * @return Current retry count for processing this message.
+     */
+    public int getCurrentRetryCount() {
+        return this.currentRetryCount;
+    }
+
+    /**
+     * Increment the current retry count for this message and return the new value.
+     *
+     * @return Current retry count for processing this message, after incrementing for a new retry.
+     */
+    public int incrementCurrentRetryCount() {
+        return ++this.currentRetryCount;
     }
 }

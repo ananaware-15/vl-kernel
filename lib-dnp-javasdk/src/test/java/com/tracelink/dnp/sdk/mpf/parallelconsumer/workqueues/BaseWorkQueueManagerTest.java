@@ -657,6 +657,47 @@ public class BaseWorkQueueManagerTest {
     }
 
     @Test
+    public void testOnProcessingErrorForAssignedPartition() {
+        TopicPartition topicPartition0 = new TopicPartition(TOPIC_NAME, 0);
+        Set<TopicPartition> assignedPartitions = Set.of(
+                topicPartition0,
+                new TopicPartition(TOPIC_NAME, 1)
+        );
+        spiedWorkQueueManager.assignPartitions(assignedPartitions);
+
+        KafkaConsumerRecord<String, String> mockRecord = mock(KafkaConsumerRecord.class);
+        MessageHolder holder = new MessageHolder(mockRecord);
+        when(mockRecord.topic()).thenReturn(TOPIC_NAME);
+        when(mockRecord.partition()).thenReturn(0);
+        when(partitionQueueManager.reprocessRecord(holder))
+                .thenReturn(Optional.of(topicPartition0));
+        when(partitionQueueManager.peekRecord(eq(topicPartition0))).thenReturn(Optional.of(mockRecord));
+        spiedWorkQueueManager.partitionsNotProcessing.clear();
+
+        spiedWorkQueueManager.onProcessingError(holder);
+
+        verify(spiedWorkQueueManager).onCompletedProcessing(mockRecord);
+        assertFalse(spiedWorkQueueManager.partitionsNotProcessing.contains(topicPartition0));
+        verify(spiedWorkQueueManager).queuePartitionForProcessing(eq(mockRecord), eq(topicPartition0));
+    }
+
+    @Test
+    public void testOnProcessingErrorForUnassignedPartition() {
+        MessageHolder mockRecord = mock(MessageHolder.class);
+        TopicPartition mockTopicPartition = new TopicPartition("unassigned-topic", 0);
+
+        when(mockRecord.topic()).thenReturn("unassigned-topic");
+        when(mockRecord.partition()).thenReturn(0);
+        when(partitionQueueManager.reprocessRecord(mockRecord)).thenReturn(Optional.empty());
+
+        spiedWorkQueueManager.onProcessingError(mockRecord);
+
+        Set<TopicPartition> partitionsNotProcessing = Whitebox.getInternalState(spiedWorkQueueManager, "partitionsNotProcessing");
+        assertFalse(partitionsNotProcessing.contains(mockTopicPartition));
+        verify(spiedWorkQueueManager, never()).onCompletedProcessing(mockRecord.getConsumerRecord());
+    }
+
+    @Test
     public void testGetProcessorClassificationsWithSingleClassification() {
         SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 1, parallelConsumerConfig, metricRegistry, vertx, logger);
 

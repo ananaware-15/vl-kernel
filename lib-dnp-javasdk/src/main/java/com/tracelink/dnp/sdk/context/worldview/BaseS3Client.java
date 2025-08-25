@@ -32,7 +32,7 @@ import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
-import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv4.DatameshPipelineManagerDataMeshFactV4;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv5.DatameshPipelineManagerDataMeshFactV5;
 import com.tracelink.dnp.pojos.opensearchmanager.documentobjecttypedefinitionv1.OpensearchManagerDocumentObjectTypeDefinitionV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -2295,7 +2295,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Completable
      * @throws WvClientException in case of MessageClientRx is not initialized
      */
-    public Completable publishFactMessageRx(DatameshPipelineManagerDataMeshFactV4 factMessage)
+    public Completable publishFactMessageRx(DatameshPipelineManagerDataMeshFactV5 factMessage)
             throws WvClientException {
         if (messageClientRx == null) {
             String message = "Unable to publish fact message: MessageClientRx passed to S3ClientRx instance is null";
@@ -3253,6 +3253,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                                                 factData.setUpdatedObject(null);
                                                                                 factData.setPreviousobjectPresignedUrl(
                                                                                                     prevObjUrl);
+                                                                                factData.setSolutionIdentifier(
+                                                                                        getSolutionId());
                                                                                 factMessage.setData(factData);
                                                                             }
                                                                             contextLogger.debug("S3ClientRxImpl"

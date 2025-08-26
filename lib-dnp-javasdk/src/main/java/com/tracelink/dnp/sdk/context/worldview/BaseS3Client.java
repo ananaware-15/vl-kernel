@@ -2423,6 +2423,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                                        String keyRelative,
                                                                         String solutionId) {
 
+        contextLogger.info("s3Client: putObject: solutionId: {}", solutionId);
+
         String schemaId = null;
         String subType = null;
         int schemaVersion = 0;
@@ -3055,8 +3057,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         // fetch schemas, models and business rules from Redis
         io.micrometer.core.instrument.Timer.Sample customizationSample = Timer.start();
         solutionId.set(getSolutionId());
-        contextLogger.info("s3Client: putObject: solutionId: {}", solutionId.get());
-        contextLogger.info("s3Client: putObject: solutionId with getSolutionId: {}", getSolutionId());
         Single<PutObjectResponse> putObjectResponseSingle =
                 preparePipelineRequestContext(fullKey, originalJsonObject, objectFromStore,
                         actionForContext, keyRelative, solutionId.get())

@@ -32,6 +32,7 @@ import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv5.DataMeshFactCapturesObjectId;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv5.DatameshPipelineManagerDataMeshFactV5;
 import com.tracelink.dnp.pojos.opensearchmanager.documentobjecttypedefinitionv1.OpensearchManagerDocumentObjectTypeDefinitionV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -2418,7 +2419,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                                        JsonObject objectFromRequest,
                                                                        JsonObject objectFromStore,
                                                                        FactGenerator.Action action,
-                                                                       String keyRelative) {
+                                                                       String keyRelative,
+                                                                        String solutionId) {
 
         String schemaId = null;
         String subType = null;
@@ -2522,7 +2524,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .setReasonForChange(reasonForChange)
                 .setIsLargeObject(isLargeObject)
                 .setSubType(subType)
+                .setSolutionId(solutionId)
                 .build();
+
 
         return Single.just(pipelineRequestContext);
     }
@@ -3050,7 +3054,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         io.micrometer.core.instrument.Timer.Sample customizationSample = Timer.start();
         Single<PutObjectResponse> putObjectResponseSingle =
                 preparePipelineRequestContext(fullKey, originalJsonObject, objectFromStore,
-                        actionForContext, keyRelative)
+                        actionForContext, keyRelative, solutionId.get())
                         .map(prc -> {
                             pipelineRequestContext.set(prc);
                             return prc;
@@ -3256,10 +3260,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                                                 factData.setUpdatedObject(null);
                                                                                 factData.setPreviousobjectPresignedUrl(
                                                                                                     prevObjUrl);
-                                                                                factData.setSolutionIdentifier(
-                                                                                        solutionId.get());
-                                                                                contextLogger.info("TL-80608 "
-                                                                                        + "solutionId: {}", solutionId);
                                                                                 factMessage.setData(factData);
                                                                             }
                                                                             contextLogger.debug("S3ClientRxImpl"

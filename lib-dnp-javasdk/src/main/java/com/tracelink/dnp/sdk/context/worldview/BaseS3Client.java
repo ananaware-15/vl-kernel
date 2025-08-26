@@ -3057,13 +3057,16 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         })
                         .flatMap(pipelineRequestContext1 ->
                                 validateSubTypeField(pipelineRequestContext1, contextLogger, clientSchemaManager))
-                        .flatMap(prc -> getLatestCustomizationFromRedis(getSolutionId(),
-                                schemaId, this.eventClientRx, subType))
+                        .flatMap(prc -> {
+                            solutionId.set(getSolutionId());
+                            return getLatestCustomizationFromRedis(solutionId.get(),
+                                    schemaId, this.eventClientRx, subType);
+                        })
                         .map(customizationFromRedis -> {
                             customizationFromRedis.ifPresent(customization::set);
                             return customization;
                         })
-                        .flatMap(customizationRef -> getROTSchemaInfo(getSolutionId(),
+                        .flatMap(customizationRef -> getROTSchemaInfo(solutionId.get(),
                                 schemaId, subType, customizationRef.get() != null
                                         && customizationRef.get().isPrimaryObjectType(),
                                 contextLogger))
@@ -3104,7 +3107,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             return validateJsonObject(jsonObject,
                                     customization.get() != null
                                             && customization.get().isPrimaryObjectType(),
-                                    getSolutionId(), subType, update).get();
+                                    solutionId.get(), subType, update).get();
                         }).map(modifiedJsonObject -> {
                             contextLogger.debug("modified json payload {}", modifiedJsonObject);
                             jsonObject.clear().mergeIn(modifiedJsonObject, true);
@@ -3116,7 +3119,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             //hence setting the subtype as null as we're interested only in base schema for
                             // access control.
                             String keyToGetSchema = getKeyToFetchSchema(owningAppName, schemaId, null,
-                                    getSolutionId());
+                                    solutionId.get());
                             Schema schema = fetchSchema(keyToGetSchema, schemaVersion);
                             return filterPartnerNetworkFieldsFromMetadata(metadata, schema);
                         }).map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,
@@ -3254,7 +3257,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                                                 factData.setPreviousobjectPresignedUrl(
                                                                                                     prevObjUrl);
                                                                                 factData.setSolutionIdentifier(
-                                                                                        getSolutionId());
+                                                                                        solutionId.get());
+                                                                                contextLogger.info("TL-80608 "
+                                                                                        + "solutionId: {}", solutionId);
                                                                                 factMessage.setData(factData);
                                                                             }
                                                                             contextLogger.debug("S3ClientRxImpl"

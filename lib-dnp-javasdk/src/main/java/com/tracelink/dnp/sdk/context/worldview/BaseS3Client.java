@@ -3030,7 +3030,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      */
     private Single<PutObjectResponse> putObjectIntoS3(
             S3TypeEnum s3TypeEnum, String keyRelative, JsonObject originalJsonObject, boolean update,
-            JsonObject objectFromStore, JsonObject jsonObject, String s3ETag) throws BadRequestException {
+            JsonObject objectFromStore, JsonObject jsonObject, String s3ETag) throws BadRequestException,
+            WvClientException {
         String fullKey = generateKey(s3TypeEnum, keyRelative);
         String schemaId = getSchemaIdFromJsonObject(jsonObject);
         String subType = getSubtypeFromJsonObject(jsonObject);
@@ -3053,6 +3054,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
         // fetch schemas, models and business rules from Redis
         io.micrometer.core.instrument.Timer.Sample customizationSample = Timer.start();
+        solutionId.set(getSolutionId());
         Single<PutObjectResponse> putObjectResponseSingle =
                 preparePipelineRequestContext(fullKey, originalJsonObject, objectFromStore,
                         actionForContext, keyRelative, solutionId.get())
@@ -3063,7 +3065,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         .flatMap(pipelineRequestContext1 ->
                                 validateSubTypeField(pipelineRequestContext1, contextLogger, clientSchemaManager))
                         .flatMap(prc -> {
-                            solutionId.set(getSolutionId());
                             return getLatestCustomizationFromRedis(solutionId.get(),
                                     schemaId, this.eventClientRx, subType);
                         })

@@ -172,7 +172,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .put(JsonAttributes.MESSAGE_SERVICE, message.getPayloadWrapper().getMessageService());
         }
-        if (!TransactionProcessStatus.ERROR.equals(processStatus)) {
+        if (!TransactionProcessStatus.RETRYING.equals(processStatus)
+                && !TransactionProcessStatus.ERROR.equals(processStatus)) {
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .remove(MPFErrorHandlingUtil.ERROR_MESSAGE);
         }

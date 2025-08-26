@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
@@ -93,7 +94,7 @@ public class TLLauncher extends TLLauncherInternal {
         // Needs to be done before creating the Redis client.
         BackendRegistries.setupBackend(micrometerMetricsOptions);
 
-        RedissonClientRegistry.getProvider().getBlockingClient()
+        RedissonClientRegistry.getProvider().getBlockingClient(new TLRedisClientConfig().withOwner("ocm"))
                 .doOnSuccess(client -> {
                     var redisClientConfig = RedisClientConfig.getDefaultConfig();
                     // run with default config

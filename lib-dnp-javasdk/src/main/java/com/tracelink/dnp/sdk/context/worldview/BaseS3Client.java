@@ -2412,6 +2412,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param objectFromStore objectFromStore
      * @param action action
      * @param keyRelative keyRelative
+     * @param solutionId solutionId
      * @return PipelineRequestContext
      * @throws Exception exception
      */

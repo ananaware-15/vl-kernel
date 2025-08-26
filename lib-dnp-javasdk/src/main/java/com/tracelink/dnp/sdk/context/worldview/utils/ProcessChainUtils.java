@@ -30,7 +30,7 @@ public class ProcessChainUtils {
     public static final String DATAMESH_FACT_MESSAGE_TYPE_SOURCE_FACT_PRESIGNED_URL =
             "datamesh-pipeline-manager:datamesh-fact-messageType-sourceFactPresignedUrl:v1";
     public static final String DATAMESH_FACT_MESSAGE_TYPE_SUB_TYPE =
-            "datamesh-pipeline-manager:datamesh-fact-messageType-subType:v1";
+            "datamesh-pipeline-manager:datamesh-fact-messageType-subType:v2";
 
     /**
      * extract schemaId from TLDB request payload

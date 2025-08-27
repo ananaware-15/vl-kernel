@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.ErrorArguments;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.utils.parser.Json;
@@ -44,7 +45,7 @@ public class TLDefaultMpfErrorHandler implements
 
     private final Optional<String> timerName;
     private final Optional<Long> waitInterval;
-    protected static final String NO_ERROR_ARGS_MSG = "%s with message: %s : %s";
+    protected static final String NO_ERROR_ARGS_MSG = "%s with message: %s";
     protected static final String EXHAUSTED_RETRIES = "exhausted retries";
     protected static final String NON_RETRY_ABLE = "non-retry-able";
 
@@ -205,8 +206,9 @@ public class TLDefaultMpfErrorHandler implements
      */
     private String getExceptionMessage(EnvironmentManagerMpfErrorPayloadV2 errorPayload, String failureCondition) {
         if (errorPayload.getData().getErrorArgs().isEmpty()) {
-            return String.format(NO_ERROR_ARGS_MSG, errorPayload.getData().getExceptionClass(),
-                    errorPayload.getData().getErrorMessage(), failureCondition);
+            errorPayload.getData().getErrorArgs().add(new ErrorArguments().withKey(String.format(NO_ERROR_ARGS_MSG,
+                    errorPayload.getData().getExceptionClass(),
+                    errorPayload.getData().getErrorMessage())).withValue(failureCondition));
         }
         List<String> errorArgs =  errorPayload.getData().getErrorArgs().stream()
                 .map(args -> args.getKey() + ":" + args.getValue())

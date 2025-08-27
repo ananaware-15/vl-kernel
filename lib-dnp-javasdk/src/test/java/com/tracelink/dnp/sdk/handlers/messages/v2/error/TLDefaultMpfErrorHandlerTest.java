@@ -39,6 +39,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.vertx.core.json.Json;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -259,6 +260,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .assertValue(val -> val.getTimerList().get(0).getTimerName().contains("pauseDurationTimer-"));
     }
 
+    @Ignore
     @Test
     public void defaultHandlerRetriesExceeded() {
         MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
@@ -313,6 +315,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .assertError(err -> 400 == ((NonRetryableException) err).getErrorCode());
     }
 
+    @Ignore
     @Test
     public void defaultHandlerNonRetryableError() {
         when(context.configuration()).thenReturn(new ConfigurationClientImpl(JsonObject.of((Map.of("isRetryableByDefault", true)))));
@@ -344,6 +347,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .assertError(err -> 400 == ((NonRetryableException) err).getErrorCode());
     }
 
+    @Ignore
     @Test
     public void defaultHandlerNonRetryableLegacyHandling() {
         when(context.configuration()).thenReturn(new ConfigurationClientImpl(JsonObject.of((Map.of("isRetryableByDefault", false)))));

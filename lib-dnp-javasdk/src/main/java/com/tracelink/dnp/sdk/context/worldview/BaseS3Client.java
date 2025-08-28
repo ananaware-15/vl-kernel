@@ -2423,7 +2423,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                                        String keyRelative,
                                                                         String solutionId) {
 
-        contextLogger.info("s3Client: putObject: solutionId: {}", solutionId);
 
         String schemaId = null;
         String subType = null;

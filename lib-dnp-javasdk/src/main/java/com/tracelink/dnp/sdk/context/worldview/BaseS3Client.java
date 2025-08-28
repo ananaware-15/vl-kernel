@@ -32,7 +32,6 @@ import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
-import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv5.DataMeshFactCapturesObjectId;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv5.DatameshPipelineManagerDataMeshFactV5;
 import com.tracelink.dnp.pojos.opensearchmanager.documentobjecttypedefinitionv1.OpensearchManagerDocumentObjectTypeDefinitionV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -2421,7 +2420,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                                        JsonObject objectFromStore,
                                                                        FactGenerator.Action action,
                                                                        String keyRelative,
-                                                                        String solutionId) {
+                                                                       String solutionId) {
 
 
         String schemaId = null;
@@ -2528,7 +2527,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .setSubType(subType)
                 .setSolutionId(solutionId)
                 .build();
-
 
         return Single.just(pipelineRequestContext);
     }
@@ -3039,7 +3037,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
         AtomicBoolean processNetworkIdExistsInSchema = new AtomicBoolean(false);
         AtomicBoolean currentStateExistsInSchema = new AtomicBoolean(false);
-        AtomicReference<String> solutionId = new AtomicReference<>(null);
         AtomicReference<TLCustomizationCache.Customization> customization =
                 new AtomicReference<>(null);
         AtomicReference<TLROTSchemaInfoCache.ROTSchemaInfo> rotSchemaInfo =
@@ -3055,25 +3052,22 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
         // fetch schemas, models and business rules from Redis
         io.micrometer.core.instrument.Timer.Sample customizationSample = Timer.start();
-        solutionId.set(getSolutionId());
         Single<PutObjectResponse> putObjectResponseSingle =
                 preparePipelineRequestContext(fullKey, originalJsonObject, objectFromStore,
-                        actionForContext, keyRelative, solutionId.get())
+                        actionForContext, keyRelative, getSolutionId())
                         .map(prc -> {
                             pipelineRequestContext.set(prc);
                             return prc;
                         })
                         .flatMap(pipelineRequestContext1 ->
                                 validateSubTypeField(pipelineRequestContext1, contextLogger, clientSchemaManager))
-                        .flatMap(prc -> {
-                            return getLatestCustomizationFromRedis(solutionId.get(),
-                                    schemaId, this.eventClientRx, subType);
-                        })
+                        .flatMap(prc -> getLatestCustomizationFromRedis(getSolutionId(),
+                                schemaId, this.eventClientRx, subType))
                         .map(customizationFromRedis -> {
                             customizationFromRedis.ifPresent(customization::set);
                             return customization;
                         })
-                        .flatMap(customizationRef -> getROTSchemaInfo(solutionId.get(),
+                        .flatMap(customizationRef -> getROTSchemaInfo(getSolutionId(),
                                 schemaId, subType, customizationRef.get() != null
                                         && customizationRef.get().isPrimaryObjectType(),
                                 contextLogger))
@@ -3114,7 +3108,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             return validateJsonObject(jsonObject,
                                     customization.get() != null
                                             && customization.get().isPrimaryObjectType(),
-                                    solutionId.get(), subType, update).get();
+                                    getSolutionId(), subType, update).get();
                         }).map(modifiedJsonObject -> {
                             contextLogger.debug("modified json payload {}", modifiedJsonObject);
                             jsonObject.clear().mergeIn(modifiedJsonObject, true);
@@ -3126,7 +3120,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             //hence setting the subtype as null as we're interested only in base schema for
                             // access control.
                             String keyToGetSchema = getKeyToFetchSchema(owningAppName, schemaId, null,
-                                    solutionId.get());
+                                    getSolutionId());
                             Schema schema = fetchSchema(keyToGetSchema, schemaVersion);
                             return filterPartnerNetworkFieldsFromMetadata(metadata, schema);
                         }).map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,

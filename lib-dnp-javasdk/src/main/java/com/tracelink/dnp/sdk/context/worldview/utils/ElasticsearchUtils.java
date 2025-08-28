@@ -400,7 +400,7 @@ public class ElasticsearchUtils {
                                                            String mapping,
                                                            RestHighLevelClient restHighLevelClient,
                                                            ContextLogger contextLogger) {
-        contextLogger.debug("makeMappingRequest for type:{}, mapping:{}", type, mapping);
+        contextLogger.debug("makeMappingRequest for type: {}, mapping:{}", type, mapping);
         AtomicReference<Map<String, Object>> mappingFromServer = new AtomicReference<>(new HashMap<>());
         return Try.of(() -> {
             PutMappingRequest request = new PutMappingRequest(BaseElasticsearchClient

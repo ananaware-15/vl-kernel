@@ -10,6 +10,7 @@ import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Single;
@@ -20,6 +21,7 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Before;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 
@@ -48,7 +50,7 @@ public class JavaTestBase extends ContextTestHelper {
         super.beforeEach();
         RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.trampoline());
 
-        contextLogger = PowerMockito.mock(ContextLogger.class);
+        contextLogger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         PowerMockito.when(prefixLookupManager.resolvePrefix(any(), any()))
                 .thenAnswer(inv -> {
@@ -81,6 +83,7 @@ public class JavaTestBase extends ContextTestHelper {
                 .withVertx(vertx)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withApplicationCoordinator(applicationCoordinator)
                 .withPolicyVerifier(mock(PolicyVerifier.class));
         dnpContext = (DnpContextRx) dnpContextBuilder
                 .buildRx()

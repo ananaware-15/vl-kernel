@@ -400,6 +400,11 @@ public class ElasticsearchUtils {
                                                            String mapping,
                                                            RestHighLevelClient restHighLevelClient,
                                                            ContextLogger contextLogger) {
+        //TODO Will address pushing mapping into vector index as a part of https://tracelink.jira.com/browse/TL-75014
+        if (type.equals(ESIndexTypeEnum.VECTOR)) {
+            contextLogger.debug("skipping makeMappingRequest for index type: {}", type);
+            return new AcknowledgedResponse(true);
+        }
         contextLogger.debug("makeMappingRequest for type: {}, mapping:{}", type, mapping);
         AtomicReference<Map<String, Object>> mappingFromServer = new AtomicReference<>(new HashMap<>());
         return Try.of(() -> {

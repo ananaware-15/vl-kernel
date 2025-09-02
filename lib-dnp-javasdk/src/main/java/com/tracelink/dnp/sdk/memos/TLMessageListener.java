@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -17,6 +18,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.redisson.api.listener.MessageListener;
 import org.redisson.api.listener.PatternMessageListener;
 
+import java.io.Closeable;
 import java.util.Map;
 import java.util.Objects;
 
@@ -83,6 +85,16 @@ public class TLMessageListener<T extends TLObject>
     public void onMessage(CharSequence pattern, CharSequence channel, String msg) {
         logger.trace("MemoClient onMessage [{}] ({})", channel, pattern);
         processMessage(channel.toString(), msg);
+    }
+
+    /**
+     * Close the message listener.
+     * If the app listener implements Closeable, close it.
+     */
+    public void close() {
+        if (listener instanceof Closeable) {
+            Try.run(() -> ((Closeable) listener).close());
+        }
     }
 
     private void processMessage(String channel, String msg) {

@@ -20,6 +20,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.io.Closeable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -221,6 +222,17 @@ public class TLMessageListenerTest extends JavaTestBase {
         });
     }
 
+    @Test
+    public void testClose() throws InterruptedException {
+        AtomicReference<MemoHeaders> memoHeadersRef = new AtomicReference<>();
+        AtomicReference<TLJsonObject> receivedMemoRef = new AtomicReference<>();
+        CountDownLatch countDownLatch = new CountDownLatch(1);
+        var listener = createMessageListener(memoHeadersRef, receivedMemoRef, countDownLatch, null);
+        listener.close();
+
+        assertThat(countDownLatch.await(1, TimeUnit.MILLISECONDS), is(true));
+    }
+
     private TLMessageListener<TLJsonObject> createMessageListener(
             AtomicReference<MemoHeaders> memoHeadersRef,
             AtomicReference<TLJsonObject> receivedMemoRef,
@@ -232,7 +244,7 @@ public class TLMessageListenerTest extends JavaTestBase {
                 TLJsonObject.class, listener);
     }
 
-    private static class TestListener implements MemoDispatchListenerRx<TLJsonObject> {
+    private static class TestListener implements MemoDispatchListenerRx<TLJsonObject>, Closeable {
         private final AtomicReference<MemoHeaders> memoHeadersRef;
         private final AtomicReference<TLJsonObject> receivedMemoRef;
         private final CountDownLatch countDownLatch;
@@ -258,6 +270,11 @@ public class TLMessageListenerTest extends JavaTestBase {
                     throw error;
                 }
             });
+        }
+
+        @Override
+        public void close() {
+            countDownLatch.countDown();
         }
     }
 }

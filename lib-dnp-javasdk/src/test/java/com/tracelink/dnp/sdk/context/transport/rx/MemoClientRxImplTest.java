@@ -84,8 +84,8 @@ public class MemoClientRxImplTest extends JavaTestBase {
         PowerMockito.when(RedissonClientRegistry.getProvider()).thenReturn(provider);
 
         memoListenerCollection = Mockito.mock(MemoListenerCollection.class);
-        Mockito.when(memoListenerCollection.addListener(any(), anyString())).thenReturn(uuid());
-        Mockito.when(memoListenerCollection.addListener(any(), anyInt())).thenReturn(uuid());
+        Mockito.when(memoListenerCollection.addListener(any(), any(), anyString())).thenReturn(uuid());
+        Mockito.when(memoListenerCollection.addListener(any(), any(), anyInt())).thenReturn(uuid());
 
         metricRegistry = Mockito.spy(new MetricRegistry(moduleContext));
         ModuleCollection.addItems(moduleContext, memoListenerCollection, metricRegistry);

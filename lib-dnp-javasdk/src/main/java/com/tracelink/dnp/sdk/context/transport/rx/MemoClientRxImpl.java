@@ -190,7 +190,7 @@ public class MemoClientRxImpl implements MemoClientRx {
 
         var redisTopic = client.getReliableTopic(topic);
         return toV2Single(redisTopic.addListener(String.class, messageListener))
-                .map(id -> collection.addListener(redisTopic, id));
+                .map(id -> collection.addListener(messageListener, redisTopic, id));
     }
 
     /**
@@ -212,6 +212,6 @@ public class MemoClientRxImpl implements MemoClientRx {
 
         var redisTopic = client.getPatternTopic(topic);
         return toV2Single(redisTopic.addListener(String.class, messageListener))
-                .map(id -> collection.addListener(redisTopic, id));
+                .map(id -> collection.addListener(messageListener, redisTopic, id));
     }
 }

@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.memos.MemoDispatchListenerRx;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
@@ -123,6 +124,7 @@ public class TLMessageListener<T extends TLObject>
                 .map(obj -> {
                     HeadersInternalRequestHeaderV2 headers = obj.getJsonObject(TOPIC_FIELD_HEADER)
                             .mapTo(HeadersInternalRequestHeaderV2.class)
+                            .map(this::appendChildLicensePlate)
                             .orElseThrow(ex -> new InternalServerErrorException(
                                     "Error decoding memo headers"));
                     T payload = obj.getJsonObject(TOPIC_FIELD_PAYLOAD)
@@ -133,6 +135,11 @@ public class TLMessageListener<T extends TLObject>
                 })
                 .doOnError(ex -> logger.error(
                         "MemoClient failed to decode memo on [" + channel + "]", ex));
+    }
+
+    private HeadersInternalRequestHeaderV2 appendChildLicensePlate(HeadersInternalRequestHeaderV2 header) {
+        LogLicensePlate logLicensePlate = new LogLicensePlate(header.getLicensePlate());
+        return header.withLicensePlate(logLicensePlate.generateChildLicensePlate());
     }
 
     private Single<DnpContextRx> createContext(HeadersInternalRequestHeaderV2 headers) {

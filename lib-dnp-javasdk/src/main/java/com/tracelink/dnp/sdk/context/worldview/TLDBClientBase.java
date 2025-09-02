@@ -288,17 +288,18 @@ public abstract class TLDBClientBase {
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_PREPARE_TO_GET_CUSTOMIZATION_TIME)
                 .record(() -> Single.just(map)
                         .flatMap(jsonMap -> {
+                            String solutionId = packContext.getSolutionId();
                             for (FactGenerator.Action type : jsonMap.keySet()) {
                                 if (type.equals(FactGenerator.Action.CREATE)) {
                                     checkMaxPayloadSize(jsonMap.get(type), contextLogger);
-                                    processCreateRequest(jsonMap.get(type), contextLogger, contextMap);
+                                    processCreateRequest(jsonMap.get(type), contextLogger, contextMap, solutionId);
                                 } else if (type.equals(FactGenerator.Action.UPDATE)) {
                                     checkMaxPayloadSize(jsonMap.get(type), contextLogger);
                                     processUpdateRequest(jsonMap.get(type), contextLogger, contextMap,
-                                            primaryKeyMap);
+                                            primaryKeyMap, solutionId);
                                 } else if (type.equals(FactGenerator.Action.DELETE)) {
                                     processDeleteRequest(jsonMap.get(type), contextLogger, contextMap,
-                                            primaryKeyMap);
+                                            primaryKeyMap, solutionId);
                                 } else {
                                     throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
                                             "ProcessorChain: unsupported operation.");
@@ -312,7 +313,8 @@ public abstract class TLDBClientBase {
 
     protected void processCreateRequest(List<String> jsons,
                                         ContextLogger contextLogger,
-                                        Map<String, List<PipelineRequestContext>> contextMap) throws Exception {
+                                        Map<String, List<PipelineRequestContext>> contextMap,
+                                        String solutionId) throws Exception {
         List<JsonNode> jsonNodes = ProcessChainUtils.convertToJsonNode(jsons);
         for (JsonNode jsonNode : jsonNodes) {
             contextLogger.debug("ProcessorChain-createRequest: processing jsonNode: {}", jsonNode);
@@ -345,6 +347,7 @@ public abstract class TLDBClientBase {
             pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
             pipelineRequestContext.setObjectSchemaName(schemaId);
             pipelineRequestContext.setSubType(subType);
+            pipelineRequestContext.setSolutionId(solutionId);
             setReasonForChange(pipelineRequestContext);
             setOnBehalfOfApplication(pipelineRequestContext);
             contextLogger.debug("ProcessorChain InsertProcessor: extracted schemaId: {}, schemaVersion: {}",
@@ -363,7 +366,8 @@ public abstract class TLDBClientBase {
     protected void processUpdateRequest(List<String> jsons,
                                         ContextLogger contextLogger,
                                         Map<String, List<PipelineRequestContext>> contextMap,
-                                        Map<String, PipelineRequestContext> primaryKeyMap) throws Exception {
+                                        Map<String, PipelineRequestContext> primaryKeyMap,
+                                        String solutionId) throws Exception {
         List<JsonNode> jsonNodes = ProcessChainUtils.convertToJsonNode(jsons);
         for (JsonNode jsonNode : jsonNodes) {
             contextLogger.debug("ProcessorChain-updateRequest: processing jsonNode: {}", jsonNode);
@@ -394,6 +398,7 @@ public abstract class TLDBClientBase {
             pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
             pipelineRequestContext.setObjectSchemaName(schemaId);
             pipelineRequestContext.setSubType(subType);
+            pipelineRequestContext.setSolutionId(solutionId);
             setReasonForChange(pipelineRequestContext);
             setOnBehalfOfApplication(pipelineRequestContext);
             contextLogger.debug("ProcessorChain UpdateProcessor: extracted schemaId: {}, schemaVersion: {}",
@@ -416,7 +421,8 @@ public abstract class TLDBClientBase {
     protected void processDeleteRequest(List<String> keys,
                                         ContextLogger contextLogger,
                                         Map<String, List<PipelineRequestContext>> contextMap,
-                                        Map<String, PipelineRequestContext> primaryKeyMap) {
+                                        Map<String, PipelineRequestContext> primaryKeyMap,
+                                        String solutionId) {
 
         for (String key : keys) {
             tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_DELETE_REQUEST).increment();
@@ -436,6 +442,7 @@ public abstract class TLDBClientBase {
             pipelineRequestContext.setPayloadFromRequest(ProcessChainUtils.createEmptyNode());
             pipelineRequestContext.setAction(FactGenerator.Action.DELETE);
             pipelineRequestContext.setObjectSchemaName(schemaId);
+            pipelineRequestContext.setSolutionId(solutionId);
             setReasonForChange(pipelineRequestContext);
             setOnBehalfOfApplication(pipelineRequestContext);
             if (split.length > 1) {

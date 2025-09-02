@@ -30,6 +30,7 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.TLDBContext;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv5.DatameshPipelineManagerDataMeshFactV5;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -46,7 +47,7 @@ import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionRespons
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
-import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv4.DatameshPipelineManagerDataMeshFactV4;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv5.DatameshPipelineManagerDataMeshFactV5;
 import com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.WorkflowManagerActionTransitionMessageV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.ActionGetTransitionActionsResponseData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.WorkflowManagerGetTransitionActionsResponseV1;
@@ -1993,7 +1994,7 @@ public class TLDBClientRxPositiveTest {
     @Test
     public void publishFactsFailureTest() {
         createMockContextPack();
-        DatameshPipelineManagerDataMeshFactV4 failingFact = new DatameshPipelineManagerDataMeshFactV4().withId(UUID.randomUUID().toString());
+        DatameshPipelineManagerDataMeshFactV5 failingFact = new DatameshPipelineManagerDataMeshFactV5().withId(UUID.randomUUID().toString());
         PipelineRequestContext failingContext = new PipelineRequestContext();
         failingContext.setDataMeshFactMessage(failingFact);
         contextPack.getPipelineRequestContextList().set(5, failingContext);
@@ -2014,7 +2015,7 @@ public class TLDBClientRxPositiveTest {
             return;
         }
         contextPack = new PipelineRequestContextPack();
-        DatameshPipelineManagerDataMeshFactV4 factv4 = new DatameshPipelineManagerDataMeshFactV4()
+        DatameshPipelineManagerDataMeshFactV5 factv4 = new DatameshPipelineManagerDataMeshFactV5()
                 .withId(UUID.randomUUID().toString());
         List<PipelineRequestContext> list = new ArrayList<>();
         PipelineRequestContext context1 = new PipelineRequestContext();

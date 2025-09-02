@@ -886,6 +886,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         switch (indexType) {
             case WRITE_ONCE:
                 return "write_once";
+            case VECTOR:
+                return "vector";
             case MUTABLE:
             default:
                 return "mutable";

@@ -11,6 +11,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -137,8 +138,11 @@ public class TLMessageListener<T extends TLObject>
     }
 
     private Single<DnpContextRx> createContext(HeadersInternalRequestHeaderV2 headers) {
-        return dnpContextBuilder.clone().withHeader(headers).buildRx().toSingle().map(DnpContextRx.class::cast)
-                .doOnSuccess(ctx -> ctx.log().info("SJK created new DNP context"));
+        var newLogger = Utils.createLogger(headers, logger.getName(), dnpContextBuilder.getModuleContext());
+        return dnpContextBuilder.clone().withHeader(headers).withLogger(newLogger)
+                .buildRx()
+                .toSingle()
+                .map(DnpContextRx.class::cast);
     }
 
     private Completable handleMemo(DnpContextRx context, String topic, T memo) {

@@ -79,6 +79,8 @@ public class PolyglotMessageListener implements MemoDispatchListenerRx<TLJsonObj
                     .build();
 
             DnpContextJs contextJs = contextJsFactory.create(context, moduleContext, contextRef);
+            contextJs.initialize(contextRef);
+
             var polyglotContext = contextRef.contents();
             return Completable.fromAction(polyglotContext::enter)
                     .andThen(Completable.defer(() -> executor.execute(polyglotContext, 0L, toExecute, contextJs, memo)

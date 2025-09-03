@@ -772,6 +772,7 @@ public class ProcessingManagerTest {
         mockProcessingErrorBackoffFunctionError(record);
         verifyMessageNotSkippedAfterBackoffError(record, 2, false);
         assertEquals(2, record.getCurrentRetryCount());
+        verifyNoActivePartitionsAfterBackoffError();
     }
 
     @Test
@@ -784,6 +785,7 @@ public class ProcessingManagerTest {
         mockProcessingErrorBackoffFunctionError(record);
         verifyMessageNotSkippedAfterBackoffError(record, 2, true);
         assertEquals(2, record.getCurrentRetryCount());
+        verifyNoActivePartitionsAfterBackoffError();
     }
 
     @Test
@@ -803,6 +805,7 @@ public class ProcessingManagerTest {
         testAndVerifyTagValue(record, 10, "91-100", 1, 11); // 100
         testAndVerifyTagValue(record, 0, "100+", 1, 12); // 101
         testAndVerifyTagValue(record, 300, "100+", 2, 13); // 402
+        verifyNoActivePartitionsAfterBackoffError();
     }
 
     @Test
@@ -832,6 +835,7 @@ public class ProcessingManagerTest {
         MessageHolder record = getMessageHolder(TEST_TOPIC, 0);
         mockProcessingErrorBackoffFunctionError(record);
         verifyMessageSkippedAfterBackoffError(record);
+        verifyNoActivePartitionsAfterBackoffError();
     }
 
     @Test
@@ -841,6 +845,7 @@ public class ProcessingManagerTest {
         mockProcessingErrorBackoffFunctionError(record,
                 SqsException.builder().statusCode(REQUEST_TOO_LARGE_STATUS_CODE).build());
         verifyMessageSkippedAfterBackoffError(record);
+        verifyNoActivePartitionsAfterBackoffError();
     }
 
     /**
@@ -895,8 +900,7 @@ public class ProcessingManagerTest {
         } catch (InterruptedException e) {
             contextLogger.warn("Interrupted while awaiting execution of processRecord. Unit test might fail");
         }
-        Set<TopicPartition> activePartitions = Whitebox.getInternalState(processingManager, "activePartitions", ProcessingManager.class);
-        assertFalse(activePartitions.contains(new TopicPartition(TEST_TOPIC, 0)));
+
         verify(pipelineManager).handleSqsRateLimitError(anyList());
     }
 
@@ -921,6 +925,20 @@ public class ProcessingManagerTest {
         }
         verify(sqsSendErrorRetryCounter, times(expectedRetryNumber)).increment();
         verify(sqsSendErrorSkipCounter, never()).increment();
+    }
+
+    /**
+     * Verify that there are no active partitions after handling error sending message to SQS.
+     * This should be called at the end of the test as uses a sleep to ensure handleCompletedProcessing completes.
+     */
+    private void verifyNoActivePartitionsAfterBackoffError() {
+        try {
+            Thread.sleep(500);
+        } catch (InterruptedException e) {
+            contextLogger.warn("Interrupted while sleeping before verify of active partitions, verify may fail.");
+        }
+        Set<TopicPartition> activePartitions = Whitebox.getInternalState(processingManager, "activePartitions", ProcessingManager.class);
+        assertFalse(activePartitions.contains(new TopicPartition(TEST_TOPIC, 0)));
     }
 
     /**

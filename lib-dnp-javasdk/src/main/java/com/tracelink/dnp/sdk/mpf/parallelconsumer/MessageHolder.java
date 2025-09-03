@@ -13,6 +13,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -53,6 +54,15 @@ public class MessageHolder {
 
     public Pair<String, String> getMessageProcessingIdTypePair() {
         return Pair.of(messageAdapter.getMessageProcessingId(), messageAdapter.getMessageType());
+    }
+
+    /**
+     * Get messageProcessingId for the wrapped message if available in the message adapter.
+     *
+     * @return Optional of message processing id from message adapter.
+     */
+    public Optional<String> getMessageProcessingId() {
+        return Optional.ofNullable(messageAdapter).map(MessageAdapter::getMessageProcessingId);
     }
 
     public KafkaConsumerRecord<String, String> getConsumerRecord() {

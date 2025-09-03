@@ -52,6 +52,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -59,6 +60,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.LOCK_EXPIRY_BUFFER_MS;
+import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.getRetryCountTagValue;
+import static com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient.REQUEST_TOO_LARGE_STATUS_CODE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMessageHolder;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_PROCESSOR_IDLE_TIMER;
@@ -224,8 +227,8 @@ public class ProcessingManagerTest {
         }
 
         // Ensure processors only created once
-        String testClassification = "TestClass";
-        processingManager.startProcessing(Set.of(new WorkClassification(testClassification, 20)));
+        WorkClassification testClassification = new WorkClassification("TestClass", 20);
+        processingManager.startProcessing(Set.of(testClassification));
         processorMap = Whitebox
                 .getInternalState(processingManager, "processors", ProcessingManager.class);
         assertEquals(1, processorMap.size());
@@ -803,6 +806,27 @@ public class ProcessingManagerTest {
     }
 
     @Test
+    public void testGetRetryCountTagValue() {
+        IntStream.range(1, 11).forEach(i -> assertEquals(String.valueOf(i), getRetryCountTagValue(i)));
+        assertEquals("11-20", getRetryCountTagValue(11));
+        assertEquals("11-20", getRetryCountTagValue(17));
+        assertEquals("11-20", getRetryCountTagValue(20));
+        assertEquals("21-30", getRetryCountTagValue(21));
+        assertEquals("31-40", getRetryCountTagValue(40));
+        assertEquals("41-50", getRetryCountTagValue(45));
+        assertEquals("51-60", getRetryCountTagValue(51));
+        assertEquals("61-70", getRetryCountTagValue(65));
+        assertEquals("71-80", getRetryCountTagValue(80));
+        assertEquals("81-90", getRetryCountTagValue(85));
+        assertEquals("91-100", getRetryCountTagValue(91));
+        assertEquals("91-100", getRetryCountTagValue(100));
+        assertEquals("100+", getRetryCountTagValue(101));
+        assertEquals("100+", getRetryCountTagValue(150));
+        assertEquals("100+", getRetryCountTagValue(1000));
+
+    }
+
+    @Test
     public void testProcessingErrorBackoffFunctionErrorSkip() {
         when(MPFConfigRetriever.getInstance().blockConsumptionOnSqsError()).thenReturn(false);
         MessageHolder record = getMessageHolder(TEST_TOPIC, 0);
@@ -810,13 +834,33 @@ public class ProcessingManagerTest {
         verifyMessageSkippedAfterBackoffError(record);
     }
 
+    @Test
+    public void testProcessingErrorBackoffFunctionRequestTooLargeErrorSkip() {
+        when(MPFConfigRetriever.getInstance().blockConsumptionOnSqsError()).thenReturn(true);
+        MessageHolder record = getMessageHolder(TEST_TOPIC, 0);
+        mockProcessingErrorBackoffFunctionError(record,
+                SqsException.builder().statusCode(REQUEST_TOO_LARGE_STATUS_CODE).build());
+        verifyMessageSkippedAfterBackoffError(record);
+    }
+
     /**
      * Mock a message that fails to process and fails to be sent to SQS.
      * Verifies that we try to send the message to SQS. Uses a CountDownLatch to wait until done processing the message.
      *
-     * @param record Message holder of record to fail to process.
+     * @param record       Message holder of record to fail to process.
      */
     private void mockProcessingErrorBackoffFunctionError(MessageHolder record) {
+        mockProcessingErrorBackoffFunctionError(record, SqsException.builder().build());
+    }
+
+    /**
+     * Mock a message that fails to process and fails to be sent to SQS.
+     * Verifies that we try to send the message to SQS. Uses a CountDownLatch to wait until done processing the message.
+     *
+     * @param record       Message holder of record to fail to process.
+     * @param backoffError Error to throw from backoff function
+     */
+    private void mockProcessingErrorBackoffFunctionError(MessageHolder record, Throwable backoffError) {
         TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
         when(controller.processConsumerRecord(any(MessageHolder.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID)))
                 .thenReturn(Completable.error(S3Exception.builder().build()));
@@ -826,7 +870,7 @@ public class ProcessingManagerTest {
                 .thenReturn(Optional.of(record))
                 .thenReturn(Optional.empty());
 
-        when(pipelineManager.handleSqsRateLimitError(anyList())).thenReturn(Completable.error(SqsException.builder().build()));
+        when(pipelineManager.handleSqsRateLimitError(anyList())).thenReturn(Completable.error(new CompletionException(backoffError)));
         processingManager = new ProcessingManager(controller, workQueueManager, sqsWorkQueueManager, offsetManager, parallelConsumerConfig, contextLogger,
                 pipelineManager::handleSqsRateLimitError, metricRegistry, consumerGroupName);
 

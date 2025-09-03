@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MPFKafkaClient;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -61,16 +62,22 @@ import software.amazon.awssdk.services.sqs.model.SqsException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
+import static com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient.REQUEST_TOO_LARGE_STATUS_CODE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingException;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_REDIS_COMMIT_SIZE;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_ERROR_RETRY_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_RETRY_COUNT_TAG;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
@@ -107,6 +114,8 @@ public class BatchOffsetManagerTest {
     private DefaultMetricRegistry metricRegistry;
     private DistributionSummary summary;
     private Counter counter;
+    private Counter sqsSendRetryCounter;
+    private Counter sqsSendSkipCounter;
     private Vertx vertx;
     private TLMessagePipelineManager pipelineManager;
     private ContextLogger logger;
@@ -115,7 +124,6 @@ public class BatchOffsetManagerTest {
     private DnpContextRx context;
     private ArgumentCaptor<List<Pair<String, String>>> preCommitHookCaptor;
     private static TestScheduler testScheduler;
-    private static int TIME_TO_SLEEP = 2400;
 
     @BeforeClass
     public static void before() {
@@ -146,6 +154,7 @@ public class BatchOffsetManagerTest {
         mpfConfigRetriever = mock(MPFConfigRetriever.class);
         Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFConfigRetriever.class, "INSTANCE", mpfConfigRetriever, true));
         when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(true);
+        when(mpfConfigRetriever.blockConsumptionOnSqsError()).thenReturn(true);
 
         ActionFetchAppMessageInfoMessagePipelineTypeDef pipelineConfig = new ActionFetchAppMessageInfoMessagePipelineTypeDef()
                 .withParallelConsumer(new ParallelConsumer()
@@ -188,6 +197,8 @@ public class BatchOffsetManagerTest {
 
         summary = mock(DistributionSummary.class);
         counter = mock(Counter.class);
+        sqsSendRetryCounter = mock(Counter.class);
+        sqsSendSkipCounter = mock(Counter.class);
 
         metricRegistry = mock(DefaultMetricRegistry.class);
         when(metricRegistry.summary(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE), anyList()))
@@ -196,6 +207,10 @@ public class BatchOffsetManagerTest {
                 .thenReturn(summary);
         when(metricRegistry.counter(any(Class.class), eq(MESSAGE_S3_THROTTLING_ERROR_COUNTER), ArgumentMatchers.<Pair<String, String>>any()))
                 .thenReturn(counter);
+        when(metricRegistry.counter(any(Class.class), eq(SQS_SEND_MESSAGE_ERROR_RETRY_COUNTER), ArgumentMatchers.<Pair<String, String>>any()))
+                .thenReturn(sqsSendRetryCounter);
+        when(metricRegistry.counter(any(Class.class), eq(SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER), ArgumentMatchers.<Pair<String, String>>any()))
+                .thenReturn(sqsSendSkipCounter);
 
         batchOffsetManager = spy(new BatchOffsetManager(messagePipeline, mpfKafkaClient, metricRegistry));
 
@@ -472,16 +487,66 @@ public class BatchOffsetManagerTest {
 
     @Test
     public void tests3ThrottlingFailToSendToSqs() {
+        mockS3ThrottlingAndFailToSendSqs(SqsException.builder().build(), false, Map.of("1", 5));
+    }
+
+    @Test
+    public void tests3ThrottlingFailToSendToSqsDifferentRetryCounts() {
+        mockS3ThrottlingAndFailToSendSqs(SqsException.builder().build(), false,
+                // Put messages with retry at even indices to be on partition 0 to ensure will be sent to precommithook
+                Map.of("1", 3, "21-30", 2), List.of(0, 0, 20, 0, 20));
+    }
+
+    @Test
+    public void testS3ThrottlingSkipMessagesWhenBlockConsumptionOnSqsErrorIsFalse() {
+        when(mpfConfigRetriever.blockConsumptionOnSqsError()).thenReturn(false);
+        mockS3ThrottlingAndFailToSendSqs(SqsException.builder().build(), true, Map.of());
+    }
+
+    @Test
+    public void testS3ThrottlingSkipMessagesWhenSqsRequestTooLarge() {
+        mockS3ThrottlingAndFailToSendSqs(SqsException.builder().statusCode(REQUEST_TOO_LARGE_STATUS_CODE).build(), true, Map.of());
+    }
+
+    /**
+     * Mock s3 throttling error in preCommitHook and provided error when sending to SQS to test that messages will
+     * be re-queued or skipped based on shouldSkip and that the appropriate metrics are incremented.
+     * Will not increment retry count for any messages, all will only have 1 retry
+     *
+     * @param sqsError          Error to throw (wrapped in CompletionException) when sending messages to SQS.
+     * @param shouldSkip        True if messages should be skipped after error sending to SQS, false if should requeue
+     * @param expectedTagCounts Map of expected metric retry count tag value to count of messages.
+     *                          Only applicable if shouldSkip is false
+     */
+    private void mockS3ThrottlingAndFailToSendSqs(Throwable sqsError, boolean shouldSkip,
+                                                  Map<String, Integer> expectedTagCounts) {
+        mockS3ThrottlingAndFailToSendSqs(sqsError, shouldSkip, expectedTagCounts, List.of(0));
+    }
+
+    /**
+     * Mock s3 throttling error in preCommitHook and provided error when sending to SQS to test that messages will
+     * be re-queued or skipped based on shouldSkip and that the appropriate metrics are incremented.
+     *
+     * @param sqsError          Error to throw (wrapped in CompletionException) when sending messages to SQS.
+     * @param shouldSkip        True if messages should be skipped after error sending to SQS, false if should requeue
+     * @param expectedTagCounts Map of expected metric retry count tag value to count of messages.
+     *                          Only applicable if shouldSkip is false
+     * @param retryCounts       List of retry counts to set on the mock message holders, not including this test's retry
+     *                          These values are mapped by index to the message holder, defaulting to the first value
+     *                          if this list is shorter than the number of mocked message holders.
+     */
+    private void mockS3ThrottlingAndFailToSendSqs(Throwable sqsError, boolean shouldSkip,
+                                                  Map<String, Integer> expectedTagCounts,
+                                                  List<Integer> retryCounts) {
         when(pipelineManager.handleSqsRateLimitError(anyList()))
-                .thenReturn(Completable.error(SqsException.builder().build()));
+                .thenReturn(Completable.error(new CompletionException(sqsError)));
         when(processor.preCommitHook(any(DnpContextRx.class), anyList()))
                 .thenReturn(Completable.error(getMockS3ThrottlingException()));
-        List<Pair<String, String>> mpIdMsgTypePairs = new ArrayList<>();
-        for (int i = 0; i < BATCH_MAX_SIZE * 2; i++) {
+        for (int i = 0; i < BATCH_MAX_SIZE * 2 - 1; i++) {
             String mpId = "mpId-" + i;
             MessageAdapter messageAdapter = mockAdapter(mpId);
-            mpIdMsgTypePairs.add(Pair.of(mpId, MESSAGE_TYPE));
-            batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i % 2, messageAdapter, i));
+            int retryCount = retryCounts.size() > i ? retryCounts.get(i) : retryCounts.get(retryCounts.get(0));
+            batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i % 2, messageAdapter, i, retryCount));
         }
 
         TestUtils.sleep(2000);
@@ -491,30 +556,46 @@ public class BatchOffsetManagerTest {
         verify(processor, atLeastOnce()).preCommitHook(eq(context), preCommitHookCaptor.capture());
         verify(pipelineManager).handleSqsRateLimitError(anyList());
         verify(counter).increment();
+
         LinkedMap<TopicPartition, ConcurrentLinkedDeque<MessageHolder>> processedMessageQueueByPartition =
                 Whitebox.getInternalState(batchOffsetManager, "processedMessageQueueByPartition", BatchOffsetManager.class);
-        assertEquals(2, processedMessageQueueByPartition.size());
         ConcurrentLinkedDeque<MessageHolder> partition0 = processedMessageQueueByPartition.get(new TopicPartition(TOPIC, 0));
         ConcurrentLinkedDeque<MessageHolder> partition1 = processedMessageQueueByPartition.get(new TopicPartition(TOPIC, 1));
-        assertEquals(5, partition0.size());
-        assertEquals(5, partition1.size());
-
-        long previousOffset = -1;
-        for (MessageHolder messageHolder : partition0) {
-            long currentOffset = messageHolder.getConsumerRecord().offset();
-            assertTrue(currentOffset > previousOffset);
-            previousOffset = currentOffset;
-        }
-
-        previousOffset = -1;
-        for (MessageHolder messageHolder : partition1) {
-            long currentOffset = messageHolder.getConsumerRecord().offset();
-            assertTrue(currentOffset > previousOffset);
-            previousOffset = currentOffset;
-        }
-
         AtomicInteger messagesReadyToCommit = Whitebox.getInternalState(batchOffsetManager, "messagesReadyToCommit", BatchOffsetManager.class);
-        assertEquals(10, messagesReadyToCommit.get());
+
+        if (shouldSkip) {
+            verify(sqsSendSkipCounter).increment(5.0);
+            assertFalse(processedMessageQueueByPartition.isEmpty());
+            assertEquals(4, messagesReadyToCommit.get());
+            assertEquals(4, Optional.ofNullable(partition0).map(ConcurrentLinkedDeque::size).orElse(0)
+                    + Optional.ofNullable(partition1).map(ConcurrentLinkedDeque::size).orElse(0));
+        } else {
+            assertEquals(2, processedMessageQueueByPartition.size());
+            assertEquals(5, partition0.size());
+            assertEquals(4, partition1.size());
+            assertEquals(9, messagesReadyToCommit.get());
+            expectedTagCounts.forEach((tag, count) -> {
+                verify(metricRegistry).counter(ProcessingManager.class, SQS_SEND_MESSAGE_ERROR_RETRY_COUNTER,
+                        Pair.of(SQS_SEND_MESSAGE_RETRY_COUNT_TAG, tag));
+                verify(sqsSendRetryCounter, atLeastOnce()).increment(count);
+            });
+            verifyQueueIsInOrder(partition0);
+            verifyQueueIsInOrder(partition1);
+        }
+    }
+
+    /**
+     * Verify that the given queue of messages ready to batch process are in ascending order by offset
+     *
+     * @param partition Queue of messages for the same partition whose order is being verified
+     */
+    private void verifyQueueIsInOrder(ConcurrentLinkedDeque<MessageHolder> partition) {
+        long previousOffset = -1;
+        for (MessageHolder messageHolder : partition) {
+            long currentOffset = messageHolder.getConsumerRecord().offset();
+            assertTrue(currentOffset > previousOffset);
+            previousOffset = currentOffset;
+        }
     }
 
     @Test
@@ -545,6 +626,13 @@ public class BatchOffsetManagerTest {
         return MPFBaseUtil.getMessageHolder(topic, i, offset)
                 .withHandlers(Set.of(processor))
                 .withMessageAdapter(messageAdapter);
+    }
+
+    private MessageHolder getMessageHolder(String topic, int i, MessageAdapter messageAdapter, long offset,
+                                           int retryCount) {
+        MessageHolder messageHolder = getMessageHolder(topic, i, messageAdapter, offset);
+        IntStream.range(0, retryCount).forEach(ign -> messageHolder.incrementCurrentRetryCount());
+        return messageHolder;
     }
 
     private MessageHolder getMessageHolder(String topic, int i, MessageAdapter messageAdapter,

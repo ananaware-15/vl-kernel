@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement.OffsetManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
+import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import io.micrometer.core.instrument.Counter;
@@ -29,6 +30,7 @@ import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.tuple.Pair;
+import software.amazon.awssdk.services.sqs.model.SqsException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -299,8 +301,7 @@ public class ProcessingManager {
      */
     private void handleSqsPublishError(Throwable err, MessageHolder messageHolder) {
         KafkaConsumerRecord<String, String> record = messageHolder.getConsumerRecord();
-        // TODO add check for message too large for sqs error
-        if (MPFConfigRetriever.getInstance().blockConsumptionOnSqsError()) {
+        if (MPFSqsClient.isSqsSendErrorRetryable(err)) {
             metricRegistry.counter(ProcessingManager.class, SQS_SEND_MESSAGE_ERROR_RETRY_COUNTER,
                     Pair.of(SQS_SEND_MESSAGE_RETRY_COUNT_TAG,
                             getRetryCountTagValue(messageHolder.incrementCurrentRetryCount()))).increment();
@@ -324,7 +325,7 @@ public class ProcessingManager {
      * @param retryCount Number of retries
      * @return Tag value for number of retries
      */
-    private static String getRetryCountTagValue(int retryCount) {
+    public static String getRetryCountTagValue(int retryCount) {
         if (retryCount <= 10) {
             return String.valueOf(retryCount);
         } else if (retryCount <= 100) {

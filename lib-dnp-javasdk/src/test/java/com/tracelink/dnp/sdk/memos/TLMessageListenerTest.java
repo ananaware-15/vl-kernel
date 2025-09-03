@@ -34,6 +34,7 @@ import static com.tracelink.dnp.sdk.memos.MemoConstants.TOPIC_FIELD_PAYLOAD;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.startsWith;
 
 //@SuppressWarnings("unchecked")
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -138,7 +139,7 @@ public class TLMessageListenerTest extends JavaTestBase {
         ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Throwable> logEx = ArgumentCaptor.forClass(Throwable.class);
         Mockito.verify(contextLogger, Mockito.atLeastOnce()).error(logMsg.capture(), logEx.capture());
-        assertThat(logMsg.getValue(), is(String.format("MemoClient listener failed to process memo [%s]", TOPIC_NAME)));
+        assertThat(logMsg.getValue(), is(startsWith(String.format("handleMemo exit [%s] error, took ", TOPIC_NAME))));
         assertThat(logEx.getValue(), is(error));
 
         // Verify metrics

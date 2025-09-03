@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.tuple.Pair;
@@ -102,16 +103,9 @@ public class TLMessageListener<T extends TLObject>
         String metricChannel = channel.replaceAll(":", "_");
         Timer.Sample processSample = Timer.start();
         parseChannelMessage(channel, msg)
-                .flatMapCompletable(pair -> {
-                    Timer.Sample handleSample = Timer.start();
-                    return createContext(pair.getLeft())
-                            .flatMapCompletable(context -> listener.processMemo(context, pair.getRight()))
-                            .doOnComplete(() -> logger.debug("MemoClient processed memo [{}]", channel))
-                            .doOnError(ex -> logger.error(
-                                    "MemoClient listener failed to process memo [" + channel + "]", ex))
-                            .doOnEvent(ex -> handleSample.stop(
-                                    getTimer(METRIC_MEMO_HANDLE_PREFIX, metricChannel, channel, ex)));
-                })
+                .flatMapCompletable(pair ->
+                        createContext(pair.getLeft())
+                                .flatMapCompletable(ctx -> handleMemo(ctx, channel, pair.getRight())))
                 // Use trampoline to ensure messages are processed in order
                 .subscribeOn(Schedulers.trampoline())
                 .doOnEvent(ex -> processSample.stop(
@@ -143,7 +137,25 @@ public class TLMessageListener<T extends TLObject>
     }
 
     private Single<DnpContextRx> createContext(HeadersInternalRequestHeaderV2 headers) {
-        return dnpContextBuilder.clone().withHeader(headers).buildRx().toSingle().map(DnpContextRx.class::cast);
+        return dnpContextBuilder.clone().withHeader(headers).buildRx().toSingle().map(DnpContextRx.class::cast)
+                .doOnSuccess(ctx -> ctx.log().info("SJK created new DNP context"));
+    }
+
+    private Completable handleMemo(DnpContextRx context, String topic, T memo) {
+        context.log().info("handleMemo enter [{}]", topic);
+        String metricTopic = topic.replaceAll(":", "_");
+
+        long startTime = System.currentTimeMillis();
+        Timer.Sample sample = Timer.start();
+        return listener.processMemo(context, memo)
+                .doOnEvent(ex -> sample.stop(getTimer(METRIC_MEMO_HANDLE_PREFIX, metricTopic, topic, ex)))
+                .doOnComplete(() -> context.log().info("handleMemo exit [{}] success, took {} ms",
+                        topic, (System.currentTimeMillis() - startTime)))
+                .doOnError(ex -> {
+                    String msg = String.format("handleMemo exit [%s] error, took %d ms",
+                            topic, (System.currentTimeMillis() - startTime));
+                    context.log().error(msg, ex);
+                });
     }
 
     private Timer getTimer(String prefix, String channelForMetric, String channel, Throwable ex) {

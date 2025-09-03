@@ -44,9 +44,6 @@ public class TLDefaultMpfErrorHandler implements
 
     private final Optional<String> timerName;
     private final Optional<Long> waitInterval;
-    protected static final String NO_ERROR_ARGS_MSG = "Previous Exception: [%s] failed due to [%s] with message: %s";
-    protected static final String EXHAUSTED_RETRIES = "exhausted retries";
-    protected static final String NON_RETRY_ABLE = "non-retry-able";
 
     /**
      * Default constructor. Used for straight default behavior with no timer name or wait interval overrides.
@@ -94,12 +91,12 @@ public class TLDefaultMpfErrorHandler implements
                         message.getPayload().getData().getCurrentRetryCount(),
                         retrialConfiguration.getMaxRetryCount(), message.getMessageProcessingId());
 
-                return Single.error(getMPFException(dnpContextRx, message.getPayload(), EXHAUSTED_RETRIES));
+                return Single.error(getMPFException(dnpContextRx, message.getPayload()));
             }
         } else {
             dnpContextRx.log().error("Default Error Message Handler. Error is not retry-able for "
                     + "messageProcessingId: {}", message.getMessageProcessingId());
-            return Single.error(getMPFException(dnpContextRx, message.getPayload(), NON_RETRY_ABLE));
+            return Single.error(getMPFException(dnpContextRx, message.getPayload()));
         }
     }
 
@@ -177,12 +174,10 @@ public class TLDefaultMpfErrorHandler implements
      *
      * @param context           Context
      * @param errorPayload      Error Payload
-     * @param failureCondition  Condition which caused message not to be retried.
      * @return MPF Exception
      */
-    private MPFException getMPFException(DnpContextRx context, EnvironmentManagerMpfErrorPayloadV2 errorPayload,
-                                         String failureCondition) {
-        String exceptionMessage = getExceptionMessage(errorPayload, failureCondition);
+    private MPFException getMPFException(DnpContextRx context, EnvironmentManagerMpfErrorPayloadV2 errorPayload) {
+        String exceptionMessage = getExceptionMessage(errorPayload);
         if (context.configuration().getValue(IS_RETRYABLE_BY_DEFAULT, IS_RETRYABLE_BY_DEFAULT_VALUE_DEFAULT,
                 Boolean.class)) {
             return new NonRetryableException(exceptionMessage);
@@ -200,13 +195,11 @@ public class TLDefaultMpfErrorHandler implements
      * Get the error message for the exception.
      *
      * @param errorPayload      Error Payload
-     * @param failureCondition  Condition which caused message not to be retried.
      * @return String error message
      */
-    private String getExceptionMessage(EnvironmentManagerMpfErrorPayloadV2 errorPayload, String failureCondition) {
+    private String getExceptionMessage(EnvironmentManagerMpfErrorPayloadV2 errorPayload) {
         if (errorPayload.getData().getErrorArgs().isEmpty()) {
-            return String.format(NO_ERROR_ARGS_MSG, errorPayload.getData().getExceptionClass(), failureCondition,
-                    errorPayload.getData().getErrorMessage());
+            return errorPayload.getData().getErrorMessage();
         }
         List<String> errorArgs =  errorPayload.getData().getErrorArgs().stream()
                 .map(args -> args.getKey() + ":" + args.getValue())

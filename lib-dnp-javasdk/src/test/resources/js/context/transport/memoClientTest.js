@@ -34,7 +34,7 @@ async function testAddListener(context, event) {
     let listener = {};
     switch (event.subTest) {
         case 'success':
-            listener.onMessage = function (ctx, payload) {
+            listener.processMemo = function (ctx, payload) {
                 ctx.log().warn('Received: ' + JSON.stringify(payload));
                 return {};
             };
@@ -45,7 +45,7 @@ async function testAddListener(context, event) {
             };
             break;
         case 'invalidListenerValue':
-            listener.onMessage = '12345';
+            listener.processMemo = '12345';
             break;
     }
 

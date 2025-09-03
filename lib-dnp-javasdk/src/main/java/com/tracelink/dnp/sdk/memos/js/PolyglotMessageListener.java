@@ -19,7 +19,7 @@ import java.io.Closeable;
 
 public class PolyglotMessageListener implements MemoDispatchListenerRx<TLJsonObject>, Closeable {
     public static final Class<TLJsonObject> PAYLOAD_CLASS = TLJsonObject.class;
-    public static final String CALLBACK_FUNCTION = "onMessage";
+    public static final String CALLBACK_FUNCTION = "processMemo";
 
     private final ModuleContext moduleContext;
     private final Value listener;

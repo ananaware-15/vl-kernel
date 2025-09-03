@@ -75,7 +75,7 @@ public class MemoClientJs {
                             description = "Name of the topic"),
                     @JsParameter(name = "listener",
                             type = GenericTLObject.class,
-                            description = "Memo listener, must have an 'onMessage' function")
+                            description = "Memo listener, must have a 'processMemo' function")
             },
             returnType = @JsReturnType(type = Promise.class, genericType = String.class, description = "Listener ID"))
     @HostAccess.Export

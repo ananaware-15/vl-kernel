@@ -29,7 +29,7 @@ public class PolyglotMessageListenerTest extends JsTestBase {
         super.beforeEach();
 
         graalContext = Context.newBuilder("js").build();
-        String source = "({ onMessage: function (context, memo) {\n"
+        String source = "({ processMemo: function (context, memo) {\n"
                 + "  context.log().warn('Received memo: ' + JSON.stringify(memo));\n"
                 + "}})";
         Value listener = graalContext.eval("js", source);

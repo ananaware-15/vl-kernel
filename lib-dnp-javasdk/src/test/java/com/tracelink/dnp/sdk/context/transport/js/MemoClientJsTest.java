@@ -2,14 +2,19 @@ package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.tracelink.dnp.adminutils.redis.RedissonClientProvider;
 import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.memos.MemoListenerCollection;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.InternalHeadersUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import org.junit.Before;
@@ -41,7 +46,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({RedissonClientRegistry.class})
+@PrepareForTest({RedissonClientRegistry.class, Utils.class})
 public class MemoClientJsTest extends JsTestBase {
 
     private static final String SCRIPT_LOCATION = "src/test/resources/js/context/transport/memoClientTest.js";
@@ -54,6 +59,7 @@ public class MemoClientJsTest extends JsTestBase {
     private RPatternTopicRx patternTopicRx;
     private JsTestEntity jsEntity;
     private MemoListenerCollection memoListenerCollection;
+    private ContextLogger handlerLogger;
 
     public MemoClientJsTest() {
         super(SCRIPT_LOCATION);
@@ -74,6 +80,11 @@ public class MemoClientJsTest extends JsTestBase {
         PowerMockito.when(RedissonClientRegistry.getProvider()).thenReturn(provider);
 
         jsEntity = createEntity();
+
+        handlerLogger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
+        PowerMockito.mockStatic(Utils.class);
+        PowerMockito.when(Utils.createLogger(any(HeadersInternalRequestHeaderV2.class), anyString(), any(ModuleContext.class)))
+                .thenReturn(handlerLogger);
 
         memoListenerCollection = Mockito.mock(MemoListenerCollection.class);
         Mockito.when(memoListenerCollection.addListener(any(), any(), anyString()))
@@ -165,7 +176,7 @@ public class MemoClientJsTest extends JsTestBase {
         messageListener.onMessage(TOPIC_NAME, payload);
 
         ArgumentCaptor<String> warnMsg = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(contextLogger).warn(warnMsg.capture());
+        Mockito.verify(handlerLogger).warn(warnMsg.capture());
         assertThat(warnMsg.getValue(), is("Received: " + memoPayload));
     }
 

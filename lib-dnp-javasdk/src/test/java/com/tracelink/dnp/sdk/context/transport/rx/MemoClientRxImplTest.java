@@ -124,8 +124,12 @@ public class MemoClientRxImplTest extends JavaTestBase {
         assertThat(publishPayload.containsKey(TOPIC_FIELD_HEADER), is(true));
         assertThat(publishPayload.containsKey(TOPIC_FIELD_PAYLOAD), is(true));
 
-        var expectHeader = TLJsonObject.tlMapFrom(InternalHeadersUtils.cloneHeaders(header).withEventName(TOPIC_NAME)).get();
-        assertThat(publishPayload.getJsonObject(TOPIC_FIELD_HEADER), is(expectHeader));
+        var expectHeader = InternalHeadersUtils.cloneHeaders(dnpContextBuilder.getHeader()).withEventName(TOPIC_NAME);
+        expectHeader.getContext().withAppName(null).withAuthzToken(null).withEventId(null).withTimestamp(null);
+
+        var receivedHeader = publishPayload.getJsonObject(TOPIC_FIELD_HEADER).mapTo(HeadersInternalRequestHeaderV2.class).get();
+        receivedHeader.getContext().withEventId(null).withTimestamp(null);
+        assertThat(TLJsonObject.tlMapFrom(receivedHeader).get(), is(TLJsonObject.tlMapFrom(expectHeader).get()));
         assertThat(publishPayload.getJsonObject(TOPIC_FIELD_PAYLOAD), is(payload));
 
         ArgumentCaptor<String> metricName = ArgumentCaptor.forClass(String.class);

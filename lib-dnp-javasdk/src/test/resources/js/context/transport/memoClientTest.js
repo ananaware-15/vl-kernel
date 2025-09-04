@@ -34,8 +34,9 @@ async function testAddListener(context, event) {
     let listener = {};
     switch (event.subTest) {
         case 'success':
-            listener.handleMemo = function (ctx, payload) {
-                ctx.log().warn('Received: ' + JSON.stringify(payload));
+            listener.handleMemo = async function (ctx, payload) {
+                const exists = await ctx.worldview().s3().doesObjectExist('DYNAMIC', 'foo.bar');
+                ctx.log().warn(`Received: ${JSON.stringify(payload)} exists: ${exists}`);
                 return {};
             };
             break;

@@ -69,6 +69,8 @@ public class MemoClientJsTest extends JsTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
 
+        Mockito.when(s3ClientRx.doesObjectExist(any(), anyString(), any())).thenReturn(Single.just(false));
+
         reliableTopicRx = Mockito.mock(RReliableTopicRx.class);
         patternTopicRx = Mockito.mock(RPatternTopicRx.class);
         RedissonRxClient redissonRxClient = Mockito.mock(RedissonRxClient.class);
@@ -177,7 +179,7 @@ public class MemoClientJsTest extends JsTestBase {
 
         ArgumentCaptor<String> warnMsg = ArgumentCaptor.forClass(String.class);
         Mockito.verify(handlerLogger).warn(warnMsg.capture());
-        assertThat(warnMsg.getValue(), is("Received: " + memoPayload));
+        assertThat(warnMsg.getValue(), is("Received: " + memoPayload + " exists: false"));
     }
 
     @Test

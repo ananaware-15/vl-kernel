@@ -174,7 +174,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
                 .thenReturn(Single.just(List.of(nextState)));
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
-                .thenReturn(mockWorkflowBlob(false, false, false, true));
+                .thenReturn(mockWorkflowBlob(false, false, false, true, false));
         when(WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(any(), any())).thenReturn(TRANSACTION_ID);
         when(WorldviewWorkflowHelper.invokeTransitionMessage(any(),any())).thenReturn(Completable.complete());
         when(WorldviewWorkflowHelper.invokePauseMessageHandler(any(),any(), any())).thenReturn(Completable.complete());
@@ -245,7 +245,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
     }
 
-    private Single<WorkflowData> mockWorkflowBlob(boolean addMpfToTransition, boolean includeSubWorkflow, boolean includeEndWorkflowMessageType, boolean includePauseMessageType) {
+    private Single<WorkflowData> mockWorkflowBlob(boolean addMpfToTransition, boolean includeSubWorkflow, boolean includeEndWorkflowMessageType, boolean includePauseMessageType, boolean includeDoneMessageType) {
         WorkflowData workflowData = new WorkflowData();
         workflowData.setBaseStates(new ArrayList<>());
         workflowData.setObjectTypeId("mockObjectTypeId");
@@ -268,6 +268,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         }
         if (includePauseMessageType) {
             workflowData.withPauseMessageFlowTypeFqn("PauseMessageFlowType");
+        }
+        if (includeDoneMessageType) {
+            workflowData.withDoneMessageFlowTypeFqn("doneMessageFlowType");
         }
         workflowData.setTransitions(transitionList);
         workflowData.setDescription("mockTransition");
@@ -926,7 +929,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         when(context.javaScript().execute(anyString(), anyString(), any(), any()))
                 .thenReturn(mockJavascriptResponse(true));
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
-                .thenReturn(mockWorkflowBlob(false, true, true, true));
+                .thenReturn(mockWorkflowBlob(false, true, true, true, false));
         TLJsonObject data = new TLJsonObject();
         data.put("ExistingAttribute", "AnotherAttribute");
         TLJsonObject existing = new TLJsonObject();
@@ -987,7 +990,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         when(context.javaScript().execute(anyString(), anyString(), any(), any()))
                 .thenReturn(mockJavascriptResponse(true));
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
-                .thenReturn(mockWorkflowBlob(false, true, true, true));
+                .thenReturn(mockWorkflowBlob(false, true, true, true, false));
         TLJsonObject data = new TLJsonObject();
         data.put("ExistingAttribute", "AnotherAttribute");
         TLJsonObject existing = new TLJsonObject();
@@ -1107,9 +1110,43 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
     }
 
     @Test
+    public void testSendResponseOnDoneMessageType() {
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob(false, false, false, true, true));
+        TLJsonObject data = new TLJsonObject();
+        data.put("ExistingAttribute", "AnotherAttribute");
+        TLJsonObject existing = new TLJsonObject();
+        existing.put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000");
+        existing.put(JsonAttributes.DATA, data);
+        existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "approved");
+        existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
+        existing.put(JsonAttributes.SCHEMA_ID, DEFAULT_OBJECT_TYPE);
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.DONE.value());
+        transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.DONE.value());
+        when(s3ClientRx.getModeledObject(any(), anyString())).thenReturn(Maybe.just(existing));
+        SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        handler.processMessage(context, payload)
+                .test()
+                .assertNoErrors()
+                .assertValue(response -> 1 == response.getRequestList().size())
+                .assertValue(response -> {
+                    TLJsonObject payloadJson = TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get();
+                    return StringUtils.equals("STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000",
+                            payloadJson.getString(JsonAttributes.ID));
+                })
+                .assertValue(response -> StringUtils.isNotEmpty(mpfIntermediateMessage.getMessage().getTransactionObjectId()))
+                .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
+                .assertValue(response -> StringUtils.equals(
+                        "doneMessageFlowType", response.getRequestList().get(0).getMessageType()));
+    }
+
+
+    @Test
     public void testMessageTypePresentEndWorkflow() {
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
-                .thenReturn(mockWorkflowBlob(false, false, true, true));
+                .thenReturn(mockWorkflowBlob(false, false, true, true, false));
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.DONE.value());
         SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
@@ -1142,7 +1179,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         mpfIntermediateMessage.getMessage().setMessageClass(MPFMessageClass.TRANSACTION_RESPONSE);
         mpfIntermediateMessage.getMessage().setMessageType("fromBSTPAType");
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
-                .thenReturn(mockWorkflowBlob(false, false, true, true));
+                .thenReturn(mockWorkflowBlob(false, false, true, true, false));
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.DONE.value());
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID,
@@ -1173,7 +1210,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.PAUSED.value());
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
-                .thenReturn(mockWorkflowBlob(false, false, true, false));
+                .thenReturn(mockWorkflowBlob(false, false, true, false, false));
         SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
         handler.processMessage(context, payload)
                 .test()
@@ -1207,7 +1244,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.PAUSED.value());
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
-                .thenReturn(mockWorkflowBlob(false, false, true, false));
+                .thenReturn(mockWorkflowBlob(false, false, true, false, false));
         when(s3ClientRx.updateModeledObject(any(), anyString(), any(), any()))
                 .thenReturn(Single.error(new SchemaValidationException("Schema validation error.")));
         SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
@@ -1273,7 +1310,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.PAUSED_WTH_ERROR.value());
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
-                .thenReturn(mockWorkflowBlob(false, false, true, false));
+                .thenReturn(mockWorkflowBlob(false, false, true, false, false));
         SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
         handler.processMessage(context, payload)
                 .test()
@@ -1356,7 +1393,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
     @Test
     public void testErrorStatusTransactionWorkflowWithoutMessageType() {
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
-                .thenReturn(mockWorkflowBlob(false, false, true, false));
+                .thenReturn(mockWorkflowBlob(false, false, true, false, false));
         JsonObject expectedTransaction = new JsonObject()
                 .put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000")
                 .put(JsonAttributes.DATA, new JsonObject()

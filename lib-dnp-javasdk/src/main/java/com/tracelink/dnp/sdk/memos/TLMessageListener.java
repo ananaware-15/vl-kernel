@@ -102,11 +102,12 @@ public class TLMessageListener<T extends TLObject>
     }
 
     private void processMessage(String channel, String msg) {
+        String appName = dnpContextBuilder.getHeader().getContext().getAppName();
         String metricChannel = channel.replaceAll(":", "_");
         Timer.Sample processSample = Timer.start();
         parseChannelMessage(channel, msg)
                 .flatMapCompletable(pair ->
-                        createContext(pair.getLeft())
+                        createContext(pair.getLeft(), appName, channel)
                                 .flatMapCompletable(ctx -> handleMemo(ctx, channel, pair.getRight())))
                 // Use trampoline to ensure messages are processed in order
                 .subscribeOn(Schedulers.trampoline())
@@ -139,15 +140,17 @@ public class TLMessageListener<T extends TLObject>
         return header.withLicensePlate(logLicensePlate.generateChildLicensePlate());
     }
 
-    private Single<DnpContextRx> createContext(HeadersInternalRequestHeaderV2 headers) {
-        headers.getContext().setAppName(dnpContextBuilder.getHeader().getContext().getAppName());
-
+    private Single<DnpContextRx> createContext(HeadersInternalRequestHeaderV2 headers,
+                                               String appName,
+                                               String topic) {
         var newLogger = Utils.createLogger(headers, logger.getName(), dnpContextBuilder.getModuleContext());
-        EventUtils eventUtils = new EventUtils(dnpContextBuilder);
-        return dnpContextBuilder.clone().withHeader(eventUtils.createHeaderV2(headers)).withLogger(newLogger)
+        headers = EventUtils.createHeaderV2(headers, appName, topic, newLogger);
+        return dnpContextBuilder.clone().withHeader(headers).withLogger(newLogger)
                 .buildRx()
                 .toSingle()
-                .map(DnpContextRx.class::cast);
+                .map(DnpContextRx.class::cast)
+                .doOnError(ex -> newLogger.error(
+                        "Failed to create new DNP context for memo on [" + topic + "]", ex));
     }
 
     private Completable handleMemo(DnpContextRx context, String topic, T memo) {
@@ -164,8 +167,7 @@ public class TLMessageListener<T extends TLObject>
                     String msg = String.format("handleMemo exit [%s] error, took %d ms",
                             topic, (System.currentTimeMillis() - startTime));
                     context.log().error(msg, ex);
-                })
-                .onErrorComplete();
+                });
     }
 
     private Timer getTimer(String prefix, String channelForMetric, String channel, Throwable ex) {

@@ -16,6 +16,8 @@ public class ModuleInformation {
     private List<String> permissions = Lists.newArrayList();
     private List<String> esSchemas = Lists.newArrayList();
     private List<String> esMappings = Lists.newArrayList();
+    private List<String> vdbSchemas = Lists.newArrayList();
+    private List<String> vdbMappings = Lists.newArrayList();
     private boolean linking = false;
     private List<String> linkingOff = Lists.newArrayList();
 
@@ -108,5 +110,21 @@ public class ModuleInformation {
 
     public void setEsMappings(List<String> esMappings) {
         this.esMappings = esMappings;
+    }
+
+    public List<String> getVbdSchemas() {
+        return vdbSchemas;
+    }
+
+    public void setVdbSchemas(List<String> vdbSchemas) {
+        this.vdbSchemas = vdbSchemas;
+    }
+
+    public List<String> getVdbMappings() {
+        return vdbMappings;
+    }
+
+    public void setVdbMappings(List<String> vdbMappings) {
+        this.vdbMappings = vdbMappings;
     }
 }

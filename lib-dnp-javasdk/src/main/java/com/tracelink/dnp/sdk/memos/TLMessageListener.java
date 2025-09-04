@@ -111,6 +111,7 @@ public class TLMessageListener<T extends TLObject>
                 .subscribeOn(Schedulers.trampoline())
                 .doOnEvent(ex -> processSample.stop(
                         getTimer(METRIC_MEMO_PROCESS_PREFIX, metricChannel, channel, ex)))
+                .doOnError(ex -> logger.error("Failed to process memo on [" + channel + "]", ex))
                 .subscribe();
     }
 
@@ -159,7 +160,8 @@ public class TLMessageListener<T extends TLObject>
                     String msg = String.format("handleMemo exit [%s] error, took %d ms",
                             topic, (System.currentTimeMillis() - startTime));
                     context.log().error(msg, ex);
-                });
+                })
+                .onErrorComplete();
     }
 
     private Timer getTimer(String prefix, String channelForMetric, String channel, Throwable ex) {

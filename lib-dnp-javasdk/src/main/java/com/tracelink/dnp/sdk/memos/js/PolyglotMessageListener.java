@@ -21,6 +21,7 @@ public class PolyglotMessageListener implements MemoDispatchListenerRx<TLJsonObj
     public static final Class<TLJsonObject> PAYLOAD_CLASS = TLJsonObject.class;
     public static final String CALLBACK_FUNCTION = "handleMemo";
 
+    private static final long EXEC_TIMEOUT_MS = 120000L;
     private final ModuleContext moduleContext;
     private final Value listener;
     private final ReferenceCountedEnvelope<? extends PolyglotContext> contextRef;
@@ -82,10 +83,8 @@ public class PolyglotMessageListener implements MemoDispatchListenerRx<TLJsonObj
             contextJs.initialize(contextRef);
 
             var polyglotContext = contextRef.contents();
-            return Completable.fromAction(polyglotContext::enter)
-                    .andThen(Completable.defer(() -> executor.execute(polyglotContext, 0L, toExecute, contextJs, memo)
-                            .ignoreElement()))
-                    .doOnEvent(ex -> polyglotContext.leave());
+            return executor.execute(polyglotContext, EXEC_TIMEOUT_MS, toExecute, contextJs, memo)
+                    .ignoreElement();
         } else {
             String err = String.format("Unable to process memo on [%s], context is closed",
                     context.headers().memo().memoTopic());

@@ -28,7 +28,6 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
-import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
@@ -66,6 +65,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
@@ -124,6 +124,7 @@ public class BatchOffsetManagerTest {
     private DnpContextRx context;
     private ArgumentCaptor<List<Pair<String, String>>> preCommitHookCaptor;
     private static TestScheduler testScheduler;
+    private static TestScheduler testIoScheduler;
 
     @BeforeClass
     public static void before() {
@@ -133,7 +134,9 @@ public class BatchOffsetManagerTest {
         System.out.println("*************************************************************");
 
         testScheduler = new TestScheduler();
+        testIoScheduler = new TestScheduler();
         RxJavaPlugins.setComputationSchedulerHandler(s -> testScheduler);
+        RxJavaPlugins.setIoSchedulerHandler(s -> testIoScheduler);
     }
 
     @AfterClass
@@ -264,7 +267,7 @@ public class BatchOffsetManagerTest {
             batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i, messageAdapter));
         }
 
-        TestUtils.sleep(2000);
+        testIoScheduler.advanceTimeBy(2, TimeUnit.SECONDS);
 
         verify(processor).buildTlContextForPreCommitHook(eq(DnpContextBuilder.BuilderType.RX),
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class));
@@ -293,7 +296,7 @@ public class BatchOffsetManagerTest {
             batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i, messageAdapter));
         }
 
-        TestUtils.sleep(2000);
+        testIoScheduler.advanceTimeBy(2, TimeUnit.SECONDS);
 
         verify(processor).buildTlContextForPreCommitHook(eq(DnpContextBuilder.BuilderType.RX),
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class));
@@ -332,7 +335,7 @@ public class BatchOffsetManagerTest {
             batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i, messageAdapter, processorToUse));
         }
 
-        TestUtils.sleep(1000);
+        testIoScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
 
         verify(processor).buildTlContextForPreCommitHook(eq(DnpContextBuilder.BuilderType.RX),
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class));
@@ -365,7 +368,7 @@ public class BatchOffsetManagerTest {
         AtomicBoolean isPausedForBackpressure = Whitebox.getInternalState(batchOffsetManager, "isPausedForBackpressure");
         assertTrue(isPausedForBackpressure.get());
 
-        TestUtils.sleep(1000);
+        testIoScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
 
         verify(processor, atLeastOnce()).buildTlContextForPreCommitHook(eq(DnpContextBuilder.BuilderType.RX),
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class));
@@ -384,13 +387,13 @@ public class BatchOffsetManagerTest {
                     MessageAdapter adapter = mockAdapter("mpId-" + i);
                     batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, 0, adapter));
                 });
-
+        testIoScheduler.advanceTimeBy(100, TimeUnit.MILLISECONDS);
         // Verify that consumers are paused
         verify(messagePipeline, atLeastOnce()).pauseAllConsumers(eq(TLMessagePipeline.PauseType.BATCH_PROCESSING_BACKPRESSURE));
         AtomicBoolean isPausedForBackpressure = Whitebox.getInternalState(batchOffsetManager, "isPausedForBackpressure");
         assertFalse(isPausedForBackpressure.get());
 
-        TestUtils.sleep(1000);
+        testIoScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
 
         verify(processor, atLeastOnce()).buildTlContextForPreCommitHook(eq(DnpContextBuilder.BuilderType.RX),
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class));
@@ -410,7 +413,7 @@ public class BatchOffsetManagerTest {
         Handler<Long> timerHandler = timerCaptor.getValue();
         timerHandler.handle(1L);
 
-        TestUtils.sleep(1000);
+        testIoScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
 
         verify(messagePipeline).resumeAllConsumers(eq(TLMessagePipeline.PauseType.BATCH_PROCESSING_BACKPRESSURE));
         assertFalse(((AtomicBoolean) Whitebox.getInternalState(batchOffsetManager, "isPausedForBackpressure", BatchOffsetManager.class)).get());
@@ -431,14 +434,14 @@ public class BatchOffsetManagerTest {
         Handler<Long> timerHandler = timerCaptor.getValue();
         timerHandler.handle(1L);
 
-        TestUtils.sleep(1000);
+        testIoScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
 
         verify(messagePipeline).resumeAllConsumers(eq(TLMessagePipeline.PauseType.BATCH_PROCESSING_BACKPRESSURE));
         assertTrue(((AtomicBoolean) Whitebox.getInternalState(batchOffsetManager, "isPausedForBackpressure", BatchOffsetManager.class)).get());
 
         timerHandler.handle(1L);
 
-        TestUtils.sleep(1000);
+        testIoScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
 
         verify(messagePipeline, times(2)).resumeAllConsumers(eq(TLMessagePipeline.PauseType.BATCH_PROCESSING_BACKPRESSURE));
         assertFalse(((AtomicBoolean) Whitebox.getInternalState(batchOffsetManager, "isPausedForBackpressure", BatchOffsetManager.class)).get());
@@ -456,7 +459,7 @@ public class BatchOffsetManagerTest {
             batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i, messageAdapter));
         }
 
-        TestUtils.sleep(2000);
+        testIoScheduler.advanceTimeBy(2, TimeUnit.SECONDS);
 
         verify(processor, atLeastOnce()).buildTlContextForPreCommitHook(eq(DnpContextBuilder.BuilderType.RX),
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class));
@@ -476,7 +479,7 @@ public class BatchOffsetManagerTest {
             batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i, messageAdapter));
         }
 
-        TestUtils.sleep(2000);
+        testIoScheduler.advanceTimeBy(2, TimeUnit.SECONDS);
 
         verify(processor, atLeastOnce()).buildTlContextForPreCommitHook(eq(DnpContextBuilder.BuilderType.RX),
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class));
@@ -488,6 +491,21 @@ public class BatchOffsetManagerTest {
     @Test
     public void tests3ThrottlingFailToSendToSqs() {
         mockS3ThrottlingAndFailToSendSqs(SqsException.builder().build(), false, Map.of("1", 5));
+    }
+
+    @Test
+    public void tests3ThrottlingFailToSendToSqsRetrySucceeds() {
+        mockS3ThrottlingAndFailToSendSqs(SqsException.builder().build(), false, Map.of("1", 5));
+        when(processor.preCommitHook(any(DnpContextRx.class), anyList()))
+                .thenReturn(Completable.complete());
+        String mpId = "mpId-" + 10;
+        MessageAdapter messageAdapter = mockAdapter(mpId);
+        batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, 0, messageAdapter, 10));
+        testIoScheduler.advanceTimeBy(2, TimeUnit.SECONDS);
+        verify(processor, times(2)).buildTlContextForPreCommitHook(eq(DnpContextBuilder.BuilderType.RX),
+                any(MPFContextReqsCarrier.class), any(ContextLogger.class));
+        verify(processor, times(5)).preCommitHook(eq(context), preCommitHookCaptor.capture());
+        verify(pipelineManager).handleSqsRateLimitError(anyList());
     }
 
     @Test
@@ -548,8 +566,7 @@ public class BatchOffsetManagerTest {
             int retryCount = retryCounts.size() > i ? retryCounts.get(i) : retryCounts.get(retryCounts.get(0));
             batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i % 2, messageAdapter, i, retryCount));
         }
-
-        TestUtils.sleep(2000);
+        testIoScheduler.advanceTimeBy(2, TimeUnit.SECONDS);
 
         verify(processor, atLeastOnce()).buildTlContextForPreCommitHook(eq(DnpContextBuilder.BuilderType.RX),
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class));

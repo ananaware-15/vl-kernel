@@ -413,6 +413,9 @@ public class BatchOffsetManager extends OffsetManager {
         logger.error("Error sending the message(s) to SQS for backoff. Batch will be "
                 + "re-queued for reprocessing", err);
         incrementSqsSendRetryMetrics(messageHolders);
+        messageHolders.forEach(message -> message.getConsumerRecord().getDelegate().record().headers()
+                .remove(PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER));
+
         Map<TopicPartition, List<MessageHolder>> orderedMessages = messageHolders
                 .stream()
                 .collect(Collectors.groupingBy(MessageHolder::getTopicPartition,

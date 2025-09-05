@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.circuitbreaker;
 
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
@@ -24,7 +25,8 @@ public enum ResourceCircuitBreakerType {
     REDIS(TLRedisClient.class, RedissonClient.class, RedissonRxClient.class),
     S3(S3Client.class, S3ClientRx.class),
     ELASTICSEARCH(ElasticsearchClient.class, ElasticsearchClientRx.class),
-    KAFKA(TLKafkaProducer.class, TLKafkaConsumer.class);
+    KAFKA(TLKafkaProducer.class, TLKafkaConsumer.class),
+    VAULT(SecretClientRx.class);
 
     final Set<String> interfaceTypeNames;
     ResourceCircuitBreakerType(Class<?>... interfaceTypes) {

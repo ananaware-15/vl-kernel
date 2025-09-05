@@ -11,7 +11,7 @@ import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.memos.MemoListenerCollection;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.utils.InternalHeadersUtils;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -130,8 +130,9 @@ public class MemoClientJsTest extends JsTestBase {
         assertThat(publishPayload.containsKey(TOPIC_FIELD_HEADER), is(true));
         assertThat(publishPayload.containsKey(TOPIC_FIELD_PAYLOAD), is(true));
 
-        var expectHeader = InternalHeadersUtils.cloneHeaders(dnpContextBuilder.getHeader()).withEventName(TOPIC_NAME);
-        expectHeader.getContext().withAppName(null).withAuthzToken(null).withEventId(null).withTimestamp(null);
+        EventUtils eventUtils = new EventUtils(dnpContextBuilder);
+        var expectHeader = eventUtils.createHeaderV2(dnpContextBuilder.getHeader(), null, TOPIC_NAME);
+        expectHeader.getContext().withAppName(null).withEventId(null).withTimestamp(null);
 
         var receivedHeader = publishPayload.getJsonObject(TOPIC_FIELD_HEADER).mapTo(HeadersInternalRequestHeaderV2.class).get();
         receivedHeader.getContext().withEventId(null).withTimestamp(null);

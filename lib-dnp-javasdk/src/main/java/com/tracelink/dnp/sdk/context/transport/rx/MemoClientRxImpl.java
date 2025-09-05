@@ -8,14 +8,13 @@ import com.tracelink.dnp.api.context.transport.rx.MemoClientRx;
 import com.tracelink.dnp.api.memos.MemoDispatchListenerRx;
 import com.tracelink.dnp.api.memos.MemoListenerRx;
 import com.tracelink.dnp.api.models.TLJsonObject;
-import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.memos.MemoListenerCollection;
 import com.tracelink.dnp.sdk.memos.TLMessageListener;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.utils.InternalHeadersUtils;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -23,14 +22,12 @@ import org.apache.commons.lang3.StringUtils;
 import org.redisson.api.RReliableTopicRx;
 import org.redisson.api.RedissonRxClient;
 
-import java.util.Date;
 import java.util.Map;
 import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.memos.MemoConstants.METRIC_MEMO_DISPATCH_PREFIX;
 import static com.tracelink.dnp.sdk.memos.MemoConstants.TOPIC_FIELD_HEADER;
 import static com.tracelink.dnp.sdk.memos.MemoConstants.TOPIC_FIELD_PAYLOAD;
-import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static hu.akarnokd.rxjava3.bridge.RxJavaBridge.toV2Single;
 
 public class MemoClientRxImpl implements MemoClientRx {
@@ -84,15 +81,9 @@ public class MemoClientRxImpl implements MemoClientRx {
         }
 
         return RedissonClientRegistry.getProvider().getClient().flatMapCompletable(client -> {
-            HeaderContextV2 headerContext = new HeaderContextV2()
-                    .withEventId(uuid())
-                    .withOwnerId(header.getContext().getOwnerId())
-                    .withPublisher(header.getContext().getPublisher())
-                    .withTimestamp(new Date().getTime());
-
-            var updatedHeader = InternalHeadersUtils.cloneHeaders(header)
-                    .withEventName(topic)
-                    .withContext(headerContext);
+            EventUtils eventUtils = new EventUtils(dnpContextBuilder);
+            var updatedHeader = eventUtils.createHeaderV2(header, null, topic);
+            updatedHeader.getContext().setAppName(null);    // Will be filled in by receiver
 
             TLJsonObject headerJson = TLJsonObject.tlMapFrom(updatedHeader).get();
             TLJsonObject payloadJson = TLJsonObject.tlMapFrom(payload).get();

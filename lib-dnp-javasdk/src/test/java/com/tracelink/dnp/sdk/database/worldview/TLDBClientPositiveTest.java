@@ -22,7 +22,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.messages.MPFVersion;
-import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv4.DatameshPipelineManagerDataMeshFactV4;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv5.DatameshPipelineManagerDataMeshFactV5;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
@@ -623,7 +623,7 @@ public class TLDBClientPositiveTest {
     @Test
     public void publishFactsFailureTest() {
         createMockContextPack();
-        DatameshPipelineManagerDataMeshFactV4 failingFact = new DatameshPipelineManagerDataMeshFactV4().withId(UUID.randomUUID().toString());
+        DatameshPipelineManagerDataMeshFactV5 failingFact = new DatameshPipelineManagerDataMeshFactV5().withId(UUID.randomUUID().toString());
         PipelineRequestContext failingContext = new PipelineRequestContext();
         failingContext.setDataMeshFactMessage(failingFact);
         contextPack.getPipelineRequestContextList().set(5, failingContext);
@@ -648,7 +648,7 @@ public class TLDBClientPositiveTest {
             return;
         }
         contextPack = new PipelineRequestContextPack();
-        DatameshPipelineManagerDataMeshFactV4 factv4 = new DatameshPipelineManagerDataMeshFactV4()
+        DatameshPipelineManagerDataMeshFactV5 factv4 = new DatameshPipelineManagerDataMeshFactV5()
                 .withId(UUID.randomUUID().toString());
         List<PipelineRequestContext> list = new ArrayList<>();
         PipelineRequestContext context1 = new PipelineRequestContext();

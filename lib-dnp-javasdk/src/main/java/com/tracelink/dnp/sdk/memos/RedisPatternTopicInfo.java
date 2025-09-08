@@ -7,13 +7,15 @@ public class RedisPatternTopicInfo extends RedisTopicInfo {
     private final RPatternTopicRx patternTopicRx;
     private final int listenerId;
 
-    RedisPatternTopicInfo(RPatternTopicRx patternTopicRx, int listenerId) {
+    RedisPatternTopicInfo(TLMessageListener<?> listener, RPatternTopicRx patternTopicRx, int listenerId) {
+        super(listener);
         this.patternTopicRx = patternTopicRx;
         this.listenerId = listenerId;
     }
 
     @Override
     Completable close() {
-        return Completable.fromAction(() -> patternTopicRx.removeListener(listenerId));
+        return Completable.fromAction(() -> patternTopicRx.removeListener(listenerId))
+                .andThen(Completable.defer(super::close));
     }
 }

@@ -851,7 +851,7 @@
                         <param>schemas/types/resource-manager:resource:v1</param>
                         <param>schemas/types/resource-manager:resource:v2</param>
                         <param>schemas/types/environment-manager:runtimeDeploymentDefinition:v2</param>
-                        <param>schemas/types/application-manager:deploymentConfigurationTypeDefinition:v7</param>
+                        <param>schemas/types/application-manager:deploymentConfigurationTypeDefinition:v12</param>
                         <param>schemas/events/common:condition:v1</param>
                         <param>schemas/events/common:condition-response:v1</param>
                         <param>schemas/events/common:transition:v1</param>

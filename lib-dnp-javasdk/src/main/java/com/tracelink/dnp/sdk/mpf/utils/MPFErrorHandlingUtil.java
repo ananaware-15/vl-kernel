@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFException;
+import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
@@ -40,9 +41,8 @@ import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
-import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
-import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.exceptions.MPFSubmitTimerException;
+import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeMainHandlerV1;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
@@ -92,7 +92,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOrigina
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.unwrapMessageIfOutbound;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
-import static org.apache.commons.lang3.StringUtils.compare;
 import static org.apache.commons.lang3.StringUtils.split;
 
 public class MPFErrorHandlingUtil {
@@ -406,7 +405,8 @@ public class MPFErrorHandlingUtil {
             return handleRequestError(messageV2, messageInError, err, disableTranslate, mpfS3Helper, moduleContext);
         } else if (!shouldFailImmediately(err, moduleContext)
                 && CollectionUtils.isEmpty(messageInError.getStack())) {
-            return handleRetryForError(messageV2, messageInError, err, disableTranslate, mpfS3Helper);
+            return handleRetryForError(messageV2, messageInError, err, disableTranslate, mpfS3Helper,
+                    moduleContext.getApplicationName());
         } else if (RequestMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {
             return handleResponseError(messageV2, messageInError, err, disableTranslate, mpfS3Helper,
                     moduleContext);
@@ -700,7 +700,8 @@ public class MPFErrorHandlingUtil {
                                 messageV2.getMessage().getS3MessageKey());
                 return Single.error(err);
             } else if (isForwardingOutboundMessage(messageV2.getMessage())) {
-                return handleRetryForError(messageV2, message, err, disableTranslate, mpfS3Helper);
+                return handleRetryForError(messageV2, message, err, disableTranslate, mpfS3Helper,
+                        moduleContext.getApplicationName());
             } else {
                 return getAndUpdateParentMessage(messageV2, err, disableTranslate, mpfS3Helper, moduleContext);
             }
@@ -715,11 +716,12 @@ public class MPFErrorHandlingUtil {
      * @param err              Encountered error
      * @param disableTranslate Disable translate for handler
      * @param mpfS3Helper      MPF s3 helper
+     * @param currentAppName   Name of current app
      * @return Single timer message for retry or single error if retries exhausted.
      */
     private static Single<Message> handleRetryForError(MPFIntermediateMessageV2 messageV2, Message message,
                                                        Throwable err, boolean disableTranslate,
-                                                       MPFS3Helper mpfS3Helper) {
+                                                       MPFS3Helper mpfS3Helper, String currentAppName) {
         return Single.fromCallable(() -> messageV2.getMessage().getCurrentRetryCount() + 1)
                 .flatMap(currentRetryCount -> {
                     messageV2.getMessage().setRetrialConfiguration(MessageUtils
@@ -749,8 +751,8 @@ public class MPFErrorHandlingUtil {
                                 ? updateMessagePayloadForOutboundRequestRetry(messageV2,
                                 message, mpfS3Helper).flatMap(updatedMessage ->
                                 createTimerMessageForOutboundRequestReplay(messageV2, waitIntervalSecs,
-                                        disableTranslate)) : createTimerMessageForOutboundRequestReplay(
-                                messageV2, waitIntervalSecs, disableTranslate);
+                                        disableTranslate, currentAppName)) : createTimerMessageForOutboundRequestReplay(
+                                messageV2, waitIntervalSecs, disableTranslate, currentAppName);
                     }
                 });
     }
@@ -792,13 +794,15 @@ public class MPFErrorHandlingUtil {
      * @param messageV2        Failed incoming message
      * @param waitIntervalSecs Time interval for retry timer to wait before executing
      * @param disableTranslate Disable translate for handler
+     * @param currentAppName   Name of current app
      * @return Submit timer message to create MPF timer to replay outbound request message.
      */
     private static Single<Message> createTimerMessageForOutboundRequestReplay(MPFIntermediateMessageV2 messageV2,
                                                                               long waitIntervalSecs,
-                                                                              boolean disableTranslate) {
+                                                                              boolean disableTranslate,
+                                                                              String currentAppName) {
         return MessageTimerUtils.createTimerMessageForReplay(messageV2, waitIntervalSecs, disableTranslate,
-                getTranslateClient(messageV2.getContext()));
+                getTranslateClient(messageV2.getContext()), currentAppName);
     }
 
     /**
@@ -867,7 +871,8 @@ public class MPFErrorHandlingUtil {
                     .debug("Message with s3MessageKey: {} has no stack. No parent to notify. Will attempt retry",
                             originalRequestMessage.getS3MessageFile());
             return  !shouldFailImmediately(err, moduleContext)
-                    ? handleRetryForError(messageV2, messageV2.getMessage(), err, disableTranslate, mpfS3Helper)
+                    ? handleRetryForError(messageV2, messageV2.getMessage(), err, disableTranslate, mpfS3Helper,
+                    moduleContext.getApplicationName())
                     : Single.error(err);
         }
     }

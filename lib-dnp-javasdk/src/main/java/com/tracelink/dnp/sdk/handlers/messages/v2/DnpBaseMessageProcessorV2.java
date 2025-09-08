@@ -1003,4 +1003,19 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                      List<Pair<String, String>> messageProcessingIdTypePairs) {
         return messageHandlerRx.preCommitHook(dnpContextRx, messageProcessingIdTypePairs);
     }
+
+    /**
+     * Set the callstack back to its original value.
+     *
+     * @param message           Intermediate Message
+     * @param originalCallStack Original Call stack
+     * @return Intermediate Message
+     */
+    protected static Single<MPFIntermediateMessageV2> setCallStackToOriginal(MPFIntermediateMessageV2 message,
+                                                                      Map<String, Object> originalCallStack) {
+        return Single.fromCallable(() -> {
+            message.getMessage().getContext().getHeaders().setStack(originalCallStack);
+            return message;
+        });
+    }
 }

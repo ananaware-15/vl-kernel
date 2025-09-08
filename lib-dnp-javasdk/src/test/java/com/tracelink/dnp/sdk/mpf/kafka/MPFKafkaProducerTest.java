@@ -210,12 +210,28 @@ public class MPFKafkaProducerTest {
         long otherTotalMessageSize = 1024L * 512L;
         long otherTotalMessageSize2 = 1000L * 400L;
         List<KafkaOutboundMessageWrapper> outgoingMessages = getOutgoingMessages();
-        outgoingMessages.add(new KafkaOutboundMessageWrapper(TOPIC,
-                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger)).withMessageStateHolder(null).getMessage()), "", 0,
-                new PartitionGroupConfiguration().withPartitionGroupName(DEFAULT_PARTITION_GROUP), "unknown", otherTotalMessageSize, KB_TO_MB_SIZE_BUCKET));
-        outgoingMessages.add(new KafkaOutboundMessageWrapper(TOPIC,
-                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger)).withMessageStateHolder(null).getMessage()), "", 0,
-                new PartitionGroupConfiguration().withPartitionGroupName(DEFAULT_PARTITION_GROUP), "unknown", otherTotalMessageSize2, KB_TO_MB_SIZE_BUCKET));
+        outgoingMessages.add(KafkaOutboundMessageWrapper.builder()
+                .withTopicName(TOPIC)
+                .withKafkaMessageJson(Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger))
+                        .withMessageStateHolder(null).getMessage()))
+                .withMessageType("")
+                .withPauseDuration(0)
+                .withPartitionGroupConfiguration(new PartitionGroupConfiguration().withPartitionGroupName(DEFAULT_PARTITION_GROUP))
+                .withCallingAppName("unknown")
+                .withTotalMessageSize(otherTotalMessageSize)
+                .withMessageSizeBucket(KB_TO_MB_SIZE_BUCKET)
+                .build());
+        outgoingMessages.add(KafkaOutboundMessageWrapper.builder()
+                .withTopicName(TOPIC)
+                .withKafkaMessageJson(Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger))
+                        .withMessageStateHolder(null).getMessage()))
+                .withMessageType("")
+                .withPauseDuration(0)
+                .withPartitionGroupConfiguration(new PartitionGroupConfiguration().withPartitionGroupName(DEFAULT_PARTITION_GROUP))
+                .withCallingAppName("unknown")
+                .withTotalMessageSize(otherTotalMessageSize2)
+                .withMessageSizeBucket(KB_TO_MB_SIZE_BUCKET)
+                .build());
         Counter otherMessageCounter = getProducerMessageCounter(TOPIC, DEFAULT_PARTITION_GROUP, PARTITION, "unknown",
                 KB_TO_MB_SIZE_BUCKET);
         Counter otherBytesCounter = getProducerBytesCounter(TOPIC, DEFAULT_PARTITION_GROUP, PARTITION, "unknown");
@@ -374,9 +390,17 @@ public class MPFKafkaProducerTest {
 
     private List<KafkaOutboundMessageWrapper> getOutgoingMessagesWithCallingAppName(String callingAppName) {
         List<KafkaOutboundMessageWrapper> retVal = new ArrayList<>();
-        retVal.add(new KafkaOutboundMessageWrapper(TOPIC,
-                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger)).withMessageStateHolder(null).getMessage()), "", 0,
-                new PartitionGroupConfiguration().withPartitionGroupName(DEFAULT_PARTITION_GROUP), callingAppName, TOTAL_MESSAGE_SIZE, SMALL_SIZE_BUCKET));
+        retVal.add(KafkaOutboundMessageWrapper.builder()
+                .withTopicName(TOPIC)
+                .withKafkaMessageJson(Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger))
+                        .withMessageStateHolder(null).getMessage()))
+                .withMessageType("")
+                .withPauseDuration(0)
+                .withPartitionGroupConfiguration(new PartitionGroupConfiguration().withPartitionGroupName(DEFAULT_PARTITION_GROUP))
+                .withCallingAppName(callingAppName)
+                .withTotalMessageSize(TOTAL_MESSAGE_SIZE)
+                .withMessageSizeBucket(SMALL_SIZE_BUCKET)
+                .build());
         return retVal;
     }
 

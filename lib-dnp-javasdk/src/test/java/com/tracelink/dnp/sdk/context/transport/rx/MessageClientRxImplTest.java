@@ -227,9 +227,16 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         when(adapter.createKafkaMessage(anyString(), any(Message.class), any()))
                 .thenAnswer(inv -> {
                     Message message = inv.getArgument(1);
-                    return Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json",
-                            message.getMessageType(), 0L, message.getPartitionGroupConfiguration(), "app",
-                            message.getTotalMessageSize(), "bucket"));
+                    return Single.just(KafkaOutboundMessageWrapper.builder()
+                            .withTopicName("topic_name")
+                            .withKafkaMessageJson("payload_json")
+                            .withMessageType(message.getMessageType())
+                            .withPauseDuration(0)
+                            .withPartitionGroupConfiguration(message.getPartitionGroupConfiguration())
+                            .withCallingAppName("app")
+                            .withTotalMessageSize(message.getTotalMessageSize())
+                            .withMessageSizeBucket("bucket")
+                            .build());
                 });
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(adapter);
 

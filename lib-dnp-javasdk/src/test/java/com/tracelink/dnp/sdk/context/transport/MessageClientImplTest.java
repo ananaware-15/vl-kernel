@@ -213,7 +213,15 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
                     return Single.just(Pair.of(message.getS3MessageKey(), message));
                 });
         when(adapter.createKafkaMessage(anyString(), any(Message.class), any()))
-                .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type")));
+                .thenReturn(Single.just(KafkaOutboundMessageWrapper.builder()
+                        .withTopicName("topic_name")
+                        .withKafkaMessageJson("payload_json")
+                        .withMessageType("message_type")
+                        .withPauseDuration(0)
+                        .withCallingAppName("")
+                        .withTotalMessageSize(0)
+                        .withMessageSizeBucket("")
+                        .build()));
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(adapter);
         mockStatic(MessageAdapterV2Impl.class);
         when(MessageAdapterV2Impl.createUploadMessageAdapter(any(MPFS3Helper.class), any(ModuleContext.class),

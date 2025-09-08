@@ -599,8 +599,15 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     private List<KafkaOutboundMessageWrapper> getMockKafkaOutboundMessageWrappers() {
-        return List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
-                0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB"));
+        return List.of(KafkaOutboundMessageWrapper.builder()
+                .withTopicName("topicName")
+                .withKafkaMessageJson("kafkaMessageJson")
+                .withMessageType("messageType")
+                .withPauseDuration(0)
+                .withCallingAppName("anApp")
+                .withTotalMessageSize(1023L)
+                .withMessageSizeBucket("10.0 KB - 50.0 KB")
+                .build());
     }
 
     @Test
@@ -731,8 +738,15 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .thenReturn(Single.error(new CompositeException(new KeyNotFoundException("Topic not found"),
                         new MPFBadRequestException("Topic not found"))))
                 .thenReturn(Single.just(
-                        List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
-                                0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB"))));
+                        List.of(KafkaOutboundMessageWrapper.builder()
+                                .withTopicName("topicName")
+                                .withKafkaMessageJson("kafkaMessageJson")
+                                .withMessageType("messageType")
+                                .withPauseDuration(0)
+                                .withCallingAppName("anApp")
+                                .withTotalMessageSize(1023L)
+                                .withMessageSizeBucket("10.0 KB - 50.0 KB")
+                                .build())));
 
         when(adapterV2.uploadMessagesToS3(anyList()))
                 .thenReturn(Single.just(Map.of("id", new Message())));
@@ -756,8 +770,15 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         when(adapterV2.createKafkaMessages(anyMap(), any(MPFKafkaConfig.class)))
                 .thenReturn(Single.error(new NonRetryableException("Non-retry-able error")))
                 .thenReturn(Single.just(
-                        List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
-                                0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB"))));
+                        List.of(KafkaOutboundMessageWrapper.builder()
+                                .withTopicName("topicName")
+                                .withKafkaMessageJson("kafkaMessageJson")
+                                .withMessageType("messageType")
+                                .withPauseDuration(0)
+                                .withCallingAppName("anApp")
+                                .withTotalMessageSize(1023L)
+                                .withMessageSizeBucket("10.0 KB - 50.0 KB")
+                                .build())));
         when(adapterV2.uploadMessagesToS3(anyList()))
                 .thenReturn(Single.just(Map.of("id", new Message())));
         adapterV2.getModuleContext().getConfigMap().put(IS_RETRYABLE_BY_DEFAULT, "true");
@@ -1701,8 +1722,15 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .thenReturn(Single.error(new CompositeException(new KeyNotFoundException("Topic not found"),
                         new MPFBadRequestException("Topic not found"))))
                 .thenReturn(Single.just(
-                        List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
-                                0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB"))));
+                        List.of(KafkaOutboundMessageWrapper.builder()
+                                .withTopicName("topicName")
+                                .withKafkaMessageJson("kafkaMessageJson")
+                                .withMessageType("messageType")
+                                .withPauseDuration(0)
+                                .withCallingAppName("anApp")
+                                .withTotalMessageSize(1023L)
+                                .withMessageSizeBucket("10.0 KB - 50.0 KB")
+                                .build())));
         MessageHolder consumerRecord = getMockMessageHolderRecord();
         when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(1L);
         when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any())).thenReturn(false);
@@ -1887,11 +1915,17 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     @Test
     public void processConsumerRecord_ErrorTypeOutgoingMessage() {
-        List<KafkaOutboundMessageWrapper> retVal = List.of(new KafkaOutboundMessageWrapper("",
-                Json.encode(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
+        List<KafkaOutboundMessageWrapper> retVal = List.of(KafkaOutboundMessageWrapper.builder()
+                .withTopicName("")
+                .withKafkaMessageJson(Json.encode(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
                         "Decider createStartMessageInternal",
-                        Optional.empty())), MPF_DECIDER_ERROR_MESSAGE_TYPE, 0, new PartitionGroupConfiguration(), "anApp",
-                1023L, "10.0 KB - 50.0 KB"));
+                        Optional.empty())))
+                .withMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE)
+                .withPauseDuration(0)
+                .withCallingAppName("anApp")
+                .withTotalMessageSize(1023L)
+                .withMessageSizeBucket("10.0 KB - 50.0 KB")
+                .build());
         doReturn(Single.just(retVal)).when(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         doReturn(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()))
                 .when(adapterV2).getMessageType();
@@ -1910,11 +1944,17 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     public void processConsumerRecord_NoDLQOutgoingMessage() {
         when(adapterV2.getMessageType())
                 .thenReturn(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
-        List<KafkaOutboundMessageWrapper> retVal = List.of(new KafkaOutboundMessageWrapper("",
-                Json.encode(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
-                "Decider createStartMessageInternal",
-                Optional.empty())), MPF_DECIDER_ERROR_MESSAGE_TYPE, 0, new PartitionGroupConfiguration(), "anApp",
-                1023L, "10.0 KB - 50.0 KB"));
+        List<KafkaOutboundMessageWrapper> retVal = List.of(KafkaOutboundMessageWrapper.builder()
+                .withTopicName("")
+                .withKafkaMessageJson(Json.encode(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
+                        "Decider createStartMessageInternal",
+                        Optional.empty())))
+                .withMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE)
+                .withPauseDuration(0)
+                .withCallingAppName("anApp")
+                .withTotalMessageSize(1023L)
+                .withMessageSizeBucket("10.0 KB - 50.0 KB")
+                .build());
         doReturn(Single.just(retVal)).when(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         spiedController.processConsumerRecord(getMockMessageHolderV2(),"consumerClientId", "consumerBatchId")
                 .test()

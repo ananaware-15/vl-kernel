@@ -76,9 +76,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import org.powermock.reflect.Whitebox;
 
-import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
@@ -140,7 +138,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
-import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -246,8 +243,15 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         adapter = mock(MessageAdapterV2Impl.class);
         when(adapter.createKafkaMessage(anyString(), any(Message.class), nullable(MPFKafkaConfig.class)))
-                .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type",
-                        0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB")));
+                .thenReturn(Single.just(KafkaOutboundMessageWrapper.builder()
+                        .withTopicName("topic_name")
+                        .withKafkaMessageJson("payload_json")
+                        .withMessageType("message_type")
+                        .withPauseDuration(0)
+                        .withCallingAppName("anApp")
+                        .withTotalMessageSize(1023L)
+                        .withMessageSizeBucket("10.0 KB - 50.0 KB")
+                        .build()));
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(adapter);
 
         mockStatic(MessageAdapterV2Impl.class);
@@ -589,9 +593,15 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                     outgoingMessage.setRetrialConfiguration(null);
                     outgoingMessage.getContext().getHeaders().setStack(null);
                     outgoingMessage.getContext().getHeaders().getContext().setAuthzToken(null);
-                    return Single.just(new KafkaOutboundMessageWrapper("topic_name",
-                            "payload_json", "message_type",
-                            0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB"));
+                    return Single.just(KafkaOutboundMessageWrapper.builder()
+                            .withTopicName("topic_name")
+                            .withKafkaMessageJson("payload_json")
+                            .withMessageType("message_type")
+                            .withPauseDuration(0)
+                            .withCallingAppName("anApp")
+                            .withTotalMessageSize(1023L)
+                            .withMessageSizeBucket("10.0 KB - 50.0 KB")
+                            .build());
                 });
         MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE);
         String stackJson = Json.encode(List.of(messageStackEntry));

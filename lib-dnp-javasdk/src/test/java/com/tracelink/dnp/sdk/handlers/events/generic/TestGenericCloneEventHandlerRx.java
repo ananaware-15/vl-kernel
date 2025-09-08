@@ -36,6 +36,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 import static com.tracelink.dnp.sdk.handlers.events.generic.GenericCloneEventHandlerRx.extractSchemaStringFromRedisSchema;
@@ -73,8 +74,8 @@ public class TestGenericCloneEventHandlerRx {
     @Mock
     private WvClientRx wvClientRx;
 
-    private static TLRedisClient redisClient;
-    private TLRedisClientProvider provider;
+    @Mock
+    private TLROTSchemaInfoCache tlrotSchemaInfoCache;
 
     private static final String dataObject = "test:foo:v1";
 
@@ -87,20 +88,21 @@ public class TestGenericCloneEventHandlerRx {
 
         mockStatic(WvClientRx.class);
         wvClientRx = mock(WvClientRx.class);
+        tlrotSchemaInfoCache = mock(TLROTSchemaInfoCache.class);
 
         try {
             PowerMockito.whenNew(WvClientRx.class)
                     .withAnyArguments()
                     .thenReturn(wvClientRx);
+
+            PowerMockito.whenNew(TLROTSchemaInfoCache.class)
+                    .withAnyArguments()
+                    .thenReturn(tlrotSchemaInfoCache);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
 
-        redisClient = mock(TLRedisClient.class);
         mockStatic(TLRedisClientRegistry.class);
-        provider = mock(TLRedisClientProvider.class);
-        when(TLRedisClientRegistry.getProvider()).thenReturn(provider);
-        when(provider.getClient()).thenReturn(Single.just(redisClient));
         // Set up the handler
         handler = new GenericCloneEventHandlerRx(dataObject);
     }
@@ -115,7 +117,7 @@ public class TestGenericCloneEventHandlerRx {
         String solutionId = "solutionId";
         Pair<String, String> schemaIdAndSubTypePair = Pair.of("test:foo", "");
         var rotSchemaKey = TLROTSchemaInfoCache.genKey(solutionId, schemaIdAndSubTypePair);
-        when(redisClient.rxGetMultiHashFieldValue(anyString(), anyList(), any()))
+        when(tlrotSchemaInfoCache.getRotEntriesFromRedis(List.of(rotSchemaKey), solutionId))
                 .thenReturn(Single.just(Collections.singletonMap(rotSchemaKey, subTypeROTSchema)));
         when(wvClientRx.read(anyString(), anyString()))
                 .thenReturn(Single.just(sourceObjectJson));
@@ -300,16 +302,14 @@ public class TestGenericCloneEventHandlerRx {
         String solutionId = "testSolutionId";
         Pair<String, String> schemaIdAndSubTypePair = Pair.of("schemaId", "subType");
         var rotSchemaKey = TLROTSchemaInfoCache.genKey(solutionId, schemaIdAndSubTypePair);
-        when(TLRedisClientRegistry.getProvider()).thenReturn(provider);
-        when(provider.getClient()).thenReturn(Single.just(redisClient));
-        when(redisClient.rxGetMultiHashFieldValue(anyString(), anyList(), any()))
-                .thenReturn(Single.just(Collections.emptyMap()));
+        when(tlrotSchemaInfoCache.getRotEntriesFromRedis(List.of(rotSchemaKey), solutionId))
+                .thenReturn(Single.just(Map.of()));
 
         handler.getSmdmRotSchemaFromRedisTable(solutionId, schemaIdAndSubTypePair, contextLogger)
                 .test()
                 .assertError(NotFoundException.class)
                 .assertErrorMessage("ROT schema not found in redis for " + rotSchemaKey);
-        verify(redisClient, times(1)).rxGetMultiHashFieldValue(anyString(), anyList(), any());
+        verify(tlrotSchemaInfoCache, times(1)).getRotEntriesFromRedis(anyList(), anyString());
     }
 
     @Test

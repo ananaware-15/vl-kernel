@@ -14,7 +14,7 @@ import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.memos.MemoListenerCollection;
 import com.tracelink.dnp.sdk.memos.TLMessageListener;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.utils.InternalHeadersUtils;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -81,8 +81,10 @@ public class MemoClientRxImpl implements MemoClientRx {
         }
 
         return RedissonClientRegistry.getProvider().getClient().flatMapCompletable(client -> {
-            RReliableTopicRx reliableTopic = client.getReliableTopic(topic);
-            var updatedHeader = InternalHeadersUtils.cloneHeaders(header).withEventName(topic);
+            EventUtils eventUtils = new EventUtils(dnpContextBuilder);
+            var updatedHeader = eventUtils.createHeaderV2(header, null, topic);
+            updatedHeader.getContext().setAppName(null);    // Will be filled in by receiver
+
             TLJsonObject headerJson = TLJsonObject.tlMapFrom(updatedHeader).get();
             TLJsonObject payloadJson = TLJsonObject.tlMapFrom(payload).get();
             var redisPayload = new TLJsonObject()
@@ -90,6 +92,7 @@ public class MemoClientRxImpl implements MemoClientRx {
                     .put(TOPIC_FIELD_PAYLOAD, payloadJson)
                     .toString();
 
+            RReliableTopicRx reliableTopic = client.getReliableTopic(topic);
             return toV2Single(reliableTopic.publish(redisPayload))
                     .doOnEvent((count, ex) -> {
                         Map<String, String> tags = Map.of("isSuccess", String.valueOf(Objects.isNull(ex)));
@@ -190,7 +193,7 @@ public class MemoClientRxImpl implements MemoClientRx {
 
         var redisTopic = client.getReliableTopic(topic);
         return toV2Single(redisTopic.addListener(String.class, messageListener))
-                .map(id -> collection.addListener(redisTopic, id));
+                .map(id -> collection.addListener(messageListener, redisTopic, id));
     }
 
     /**
@@ -212,6 +215,6 @@ public class MemoClientRxImpl implements MemoClientRx {
 
         var redisTopic = client.getPatternTopic(topic);
         return toV2Single(redisTopic.addListener(String.class, messageListener))
-                .map(id -> collection.addListener(redisTopic, id));
+                .map(id -> collection.addListener(messageListener, redisTopic, id));
     }
 }

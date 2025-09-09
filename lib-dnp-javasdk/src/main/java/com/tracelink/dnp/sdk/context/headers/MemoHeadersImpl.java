@@ -3,12 +3,16 @@ package com.tracelink.dnp.sdk.context.headers;
 import com.tracelink.dnp.api.context.headers.MemoHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
 import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import org.graalvm.polyglot.HostAccess;
 
+@JsClass(displayName = "MemoHeaders",
+        extend = CoreHeadersImpl.class,
+        description = "View the Memo headers")
 public class MemoHeadersImpl extends CoreHeadersImpl implements MemoHeaders {
 
     /**

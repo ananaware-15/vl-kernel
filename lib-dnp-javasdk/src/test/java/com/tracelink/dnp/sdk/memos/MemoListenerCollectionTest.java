@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.memos;
 
+import com.tracelink.dnp.api.models.TLJsonObject;
 import io.reactivex.rxjava3.core.Completable;
 import org.junit.Before;
 import org.junit.Test;
@@ -14,7 +15,9 @@ import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 
+@SuppressWarnings("unchecked")
 public class MemoListenerCollectionTest {
 
     private MemoListenerCollection listenerCollection;
@@ -26,9 +29,10 @@ public class MemoListenerCollectionTest {
 
     @Test
     public void testAddListenerReliableTopic() {
+        TLMessageListener<TLJsonObject> listener = Mockito.mock(TLMessageListener.class);
         RReliableTopicRx redisTopic = Mockito.mock(RReliableTopicRx.class);
         String listenerId = uuid();
-        String cacheId = listenerCollection.addListener(redisTopic, listenerId);
+        String cacheId = listenerCollection.addListener(listener, redisTopic, listenerId);
         assertThat(cacheId, is(not(blankOrNullString())));
         assertThat(cacheId, is(not(listenerId)));
 
@@ -39,9 +43,10 @@ public class MemoListenerCollectionTest {
 
     @Test
     public void testAddListenerPatternTopic() {
+        TLMessageListener<TLJsonObject> listener = Mockito.mock(TLMessageListener.class);
         RPatternTopicRx redisTopic = Mockito.mock(RPatternTopicRx.class);
         int listenerId = 12345;
-        String cacheId = listenerCollection.addListener(redisTopic, listenerId);
+        String cacheId = listenerCollection.addListener(listener, redisTopic, listenerId);
         assertThat(cacheId, is(not(blankOrNullString())));
         assertThat(cacheId, is(not(listenerId)));
 
@@ -52,11 +57,12 @@ public class MemoListenerCollectionTest {
 
     @Test
     public void testRemoveListenerFound() {
+        TLMessageListener<TLJsonObject> listener = Mockito.mock(TLMessageListener.class);
         RReliableTopicRx redisTopic = Mockito.mock(RReliableTopicRx.class);
         Mockito.when(redisTopic.removeListener(anyString())).thenReturn(Completable.complete());
         String listenerId = uuid();
 
-        String cacheId = listenerCollection.addListener(redisTopic, listenerId);
+        String cacheId = listenerCollection.addListener(listener, redisTopic, listenerId);
         listenerCollection.removeListener(cacheId)
                 .test()
                 .assertNoErrors()
@@ -76,14 +82,15 @@ public class MemoListenerCollectionTest {
 
     @Test
     public void testClose() {
+        TLMessageListener<TLJsonObject> listener = Mockito.mock(TLMessageListener.class);
         RReliableTopicRx reliableTopicRx = Mockito.mock(RReliableTopicRx.class);
         Mockito.when(reliableTopicRx.removeListener(anyString())).thenReturn(Completable.complete());
         String listenerIdStr = uuid();
-        String cacheId0 = listenerCollection.addListener(reliableTopicRx, listenerIdStr);
+        String cacheId0 = listenerCollection.addListener(listener, reliableTopicRx, listenerIdStr);
 
         RPatternTopicRx patternTopicRx = Mockito.mock(RPatternTopicRx.class);
         int listenerId = 12345;
-        String cacheId1 = listenerCollection.addListener(patternTopicRx, listenerId);
+        String cacheId1 = listenerCollection.addListener(listener, patternTopicRx, listenerId);
 
         listenerCollection.close();
         var listenerMap = listenerCollection.getRedisListenerMap();
@@ -91,5 +98,8 @@ public class MemoListenerCollectionTest {
         assertThat(listenerMap.containsKey(cacheId1), is(false));
         assertThat(listenerMap.isEmpty(), is(true));
 
+        Mockito.verify(reliableTopicRx).removeListener(eq(listenerIdStr));
+        Mockito.verify(patternTopicRx).removeListener(eq(listenerId));
+        Mockito.verify(listener, Mockito.times(2)).close();
     }
 }

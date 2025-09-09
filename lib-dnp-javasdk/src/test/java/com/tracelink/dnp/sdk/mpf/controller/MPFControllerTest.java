@@ -165,6 +165,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMessageHolder;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingException;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MPF_TARGET_APP_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTITION_COUNTER;
@@ -1515,6 +1516,42 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
         verify(kafkaProducer, never()).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+    }
+
+    @Test
+    public void processConsumerRecord_SkipMessage_NotTargetApp() {
+        doReturn(MPFMessageClass.FACT).when(adapterV2).getMessageClass();
+        MessageHolder holder = getMockMessageHolderRecord();
+        holder.getConsumerRecord().getDelegate().record().headers().add(MPF_TARGET_APP_HEADER, "not-target-app".getBytes());
+        spiedController.processConsumerRecord(holder,"consumerClientId", "consumerBatchId")
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, never()).uploadMessagesToS3(anyList());
+        verify(adapterV2).setSkipMessage(eq(true));
+        verify(adapterV2).shouldMessageBeSkipped();
+        verify(kafkaProducer, never()).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+    }
+
+    @Test
+    public void processConsumerRecord_SkipMessage_TargetApp() {
+        doReturn(MPFMessageClass.FACT).when(adapterV2).getMessageClass();
+        MessageHolder holder = getMockMessageHolderRecord();
+        holder.getConsumerRecord().getDelegate().record().headers().add(MPF_TARGET_APP_HEADER, APP_NAME.getBytes());
+        spiedController.processConsumerRecord(holder,"consumerClientId", "consumerBatchId")
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2, never()).setSkipMessage(eq(true));
+        verify(adapterV2).shouldMessageBeSkipped();
+        verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
 

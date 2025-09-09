@@ -1509,7 +1509,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertEquals(Long.valueOf(mockRetrialConfig.getParkBackOffInSeconds()), timerJsonData.getParkBackOffInSeconds());
                     assertEquals(Integer.valueOf(currentRetryCount + 1), timerJsonData.getCurrentRetryCount());
                     assertTrue(timerMessagePayload.getData().getTimerName().contains("pauseDurationTimer-"));
+                    assertTrue(timerMessagePayload.getData().getTimerName().contains("_" + APP_NAME));
                     assertEquals(ERROR_RETRY_PARTITION_GROUP, ((Message) value.get(0)).getPartitionGroupConfiguration().getPartitionGroupName());
+                    assertEquals(APP_NAME, timerJsonData.getTargetApplication());
                     return true;
                 });
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
@@ -1548,6 +1550,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertEquals(Long.valueOf(mockRetrialConfig.getParkBackOffInSeconds()), timerJsonData.getParkBackOffInSeconds());
                     assertEquals(Integer.valueOf(currentRetryCount + 1), timerJsonData.getCurrentRetryCount());
                     assertTrue(timerMessagePayload.getData().getTimerName().contains("pauseDurationTimer-"));
+                    assertTrue(timerMessagePayload.getData().getTimerName().contains("_" + APP_NAME));
+                    assertEquals(APP_NAME, timerJsonData.getTargetApplication());
                     return true;
                 });
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
@@ -1629,6 +1633,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertEquals(failedMessage.getPartitionGroupConfiguration().getResponsePartitionKey(),
                             timerJsonData.getPartitionGroupConfiguration().getResponsePartitionKey());
                     assertTrue(timerMessagePayload.getData().getTimerName().contains("pauseDurationTimer-"));
+                    assertFalse(timerMessagePayload.getData().getTimerName().contains("_" + APP_NAME));
+                    assertNull(timerJsonData.getTargetApplication());
                     return true;
                 });
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
@@ -1669,6 +1675,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertEquals(Long.valueOf(mockRetrialConfig.getParkBackOffInSeconds()), timerJsonData.getParkBackOffInSeconds());
                     assertEquals(Integer.valueOf(currentRetryCount + 1), timerJsonData.getCurrentRetryCount());
                     assertTrue(timerMessagePayload.getData().getTimerName().contains("pauseDurationTimer-"));
+                    assertFalse(timerMessagePayload.getData().getTimerName().contains("_" + APP_NAME));
+                    assertNull(timerJsonData.getTargetApplication());
                     return true;
                 });;
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
@@ -1873,6 +1881,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertEquals(Long.valueOf(mockRetrialConfig.getMaxRetryCount()), Long.valueOf(timerJsonData.getMaxRetryCount()));
                     assertEquals(Long.valueOf(mockRetrialConfig.getParkBackOffInSeconds()), timerJsonData.getParkBackOffInSeconds());
                     assertTrue(timerMessagePayload.getData().getTimerName().contains("pauseDurationTimer-"));
+                    assertFalse(timerMessagePayload.getData().getTimerName().contains("_" + APP_NAME));
+                    assertNull(timerJsonData.getTargetApplication());
                     return true;
                 });;
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
@@ -1909,6 +1919,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertEquals(Long.valueOf(mockRetrialConfig.getMaxRetryCount()), Long.valueOf(timerJsonData.getMaxRetryCount()));
                     assertEquals(Long.valueOf(mockRetrialConfig.getParkBackOffInSeconds()), timerJsonData.getParkBackOffInSeconds());
                     assertTrue(timerMessagePayload.getData().getTimerName().contains("pauseDurationTimer-"));
+                    assertFalse(timerMessagePayload.getData().getTimerName().contains("_" + APP_NAME));
+                    assertNull(timerJsonData.getTargetApplication());
                     return true;
                 });;
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());

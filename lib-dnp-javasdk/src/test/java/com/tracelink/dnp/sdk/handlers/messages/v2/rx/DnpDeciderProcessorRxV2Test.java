@@ -124,6 +124,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.updateIntermediateMess
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_NON_RETRYABLE_EXCEPTIONS;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE;
+import static com.tracelink.dnp.sdk.utils.CallStackUtils.MAX_STACK_ENTRIES;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_PAUSE_TYPE;
@@ -2048,6 +2049,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     public void transientExceptionFailureTest() {
         when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new RetryableException("Expected")));
+        String expectedEntry = "local|application-manager|ammodule|app-name:decider:v1|app-name:decider-service:v1";
 
         dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
@@ -2055,6 +2057,10 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertError(RetryableException.class);
         verify(deciderMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                 .processMessage(any(), any());
+        assertEquals(MAX_STACK_ENTRIES, mpfIntermediateMessage.getMessage().getContext().getHeaders().getStack().size());
+        assertEquals(expectedEntry, mpfIntermediateMessage.getMessage().getContext().getHeaders().getStack().get("9"));
+        assertEquals(1, mpfIntermediateMessage.getMessage().getContext().getHeaders().getStack().values().stream()
+                .filter(expectedEntry::equals).count());
     }
 
     @Test

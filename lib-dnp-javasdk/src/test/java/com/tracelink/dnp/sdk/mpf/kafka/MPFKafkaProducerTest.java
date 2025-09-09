@@ -41,6 +41,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.InvalidPidMappingException;
+import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.record.CompressionType;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -60,6 +61,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpActivityProcessorRxV2Test.KB_TO_MB_SIZE_BUCKET;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpActivityProcessorRxV2Test.SMALL_SIZE_BUCKET;
@@ -71,6 +73,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MPF_TARGET_APP_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CALLING_APP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_NUMBER_TAG;
@@ -80,6 +83,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SIZE_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static junit.framework.TestCase.assertEquals;
+import static junit.framework.TestCase.assertNotNull;
+import static junit.framework.TestCase.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -207,6 +212,7 @@ public class MPFKafkaProducerTest {
 
     @Test
     public void publishMultipleKafkaMessages() {
+        ArgumentCaptor<KafkaProducerRecord<Object, String>> sendCaptor = ArgumentCaptor.forClass(KafkaProducerRecord.class);
         long otherTotalMessageSize = 1024L * 512L;
         long otherTotalMessageSize2 = 1000L * 400L;
         List<KafkaOutboundMessageWrapper> outgoingMessages = getOutgoingMessages();
@@ -245,13 +251,44 @@ public class MPFKafkaProducerTest {
 
         verify(kafkaProducer, never()).rxInitTransactions();
         verify(kafkaProducer, never()).rxBeginTransaction();
-        verify(kafkaProducer, times(3)).rxSend(any(KafkaProducerRecord.class));
+        verify(kafkaProducer, times(3)).rxSend(sendCaptor.capture());
         verify(kafkaProducer, never()).rxCommitTransaction();
         verify(contextLogger, never()).info(contains("handleKafkaTransaction"));
         assertEquals(1, messageCounter.count() - startMessageCount, 0.0);
         assertEquals(TOTAL_MESSAGE_SIZE, bytesCounter.count() - startByteCount, 0.0);
         assertEquals(2, otherMessageCounter.count() - otherStartMessageCount, 0.0);
         assertEquals(otherTotalMessageSize + otherTotalMessageSize2, otherBytesCounter.count() - otherStartByteCount, 0.0);
+
+        List<KafkaProducerRecord<Object, String>> sends = sendCaptor.getAllValues();
+        assertTrue(sends.stream().allMatch(record ->
+                Objects.isNull(record.getDelegate().record().headers().lastHeader(MPF_TARGET_APP_HEADER))));
+    }
+
+    @Test
+    public void publishKafkaRecordTargetApp() {
+        ArgumentCaptor<KafkaProducerRecord<Object, String>> sendCaptor = ArgumentCaptor.forClass(KafkaProducerRecord.class);
+        KafkaOutboundMessageWrapper wrapper = KafkaOutboundMessageWrapper.builder()
+                .withTopicName(TOPIC)
+                .withKafkaMessageJson(Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger))
+                        .withMessageStateHolder(null).getMessage()))
+                .withMessageType("")
+                .withPauseDuration(0)
+                .withPartitionGroupConfiguration(new PartitionGroupConfiguration().withPartitionGroupName(DEFAULT_PARTITION_GROUP))
+                .withCallingAppName("unknown")
+                .withTotalMessageSize(1023)
+                .withMessageSizeBucket(KB_TO_MB_SIZE_BUCKET)
+                .withTargetApplication(APP_NAME)
+                .build();
+        mpfKafkaProducer.publishKafkaMessage(wrapper)
+                        .test()
+                        .awaitCount(1)
+                        .assertNoErrors();
+
+        verify(kafkaProducer).rxSend(sendCaptor.capture());
+        KafkaProducerRecord<Object, String> send = sendCaptor.getValue();
+        Header header = send.getDelegate().record().headers().lastHeader(MPF_TARGET_APP_HEADER);
+        assertNotNull(header);
+        assertEquals(APP_NAME, new String(header.value()));
     }
 
     @Test

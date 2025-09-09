@@ -243,7 +243,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                             .withMessageType(message.getMessageType())
                             .withTimerName(createTimerNameForRetry(message.getMessageProcessingId(),
                                     isFact,
-                                    intermediateMessage.getContext().headers().event().appName()))
+                                    targetApp))
                             .withMsUntilExecute(waitIntervalSeconds * 1000)
                             .withRecurInterval(0)
                             .withRecurIntervalType(null);

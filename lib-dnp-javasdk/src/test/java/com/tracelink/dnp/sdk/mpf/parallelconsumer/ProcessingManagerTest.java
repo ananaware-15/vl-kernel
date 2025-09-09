@@ -178,8 +178,10 @@ public class ProcessingManagerTest {
         processingManager = new ProcessingManager(controller, workQueueManager, sqsWorkQueueManager, offsetManager,
                 parallelConsumerConfig, contextLogger,
                 records -> Completable.complete(), metricRegistry, consumerGroupName);
+        // Ensure skip counter is created to enable alerting on first instance.
         verify(sqsSendErrorSkipCounter).increment(0);
-        verify(sqsSendErrorRetryCounter, times(10)).increment(0);
+        // Alerts not needed for retry so reduce impact on prometheus by not creating metric if not needed.
+        verify(sqsSendErrorRetryCounter, never()).increment(0);
         simpleWorkClassification = new WorkClassification(SimpleWorkQueueManager.SIMPLE_CLASS_NAME,
                 defaultNumOfProcessors);
 
@@ -875,6 +877,10 @@ public class ProcessingManagerTest {
                 .thenReturn(Optional.of(record))
                 .thenReturn(Optional.empty());
 
+        sqsWorkQueueManager = mock(BaseWorkQueueManager.class);
+        when(sqsWorkQueueManager.takeRecord(any(WorkClassification.class)))
+                .thenReturn(Optional.empty());
+
         when(pipelineManager.handleSqsRateLimitError(anyList())).thenReturn(Completable.error(new CompletionException(backoffError)));
         processingManager = new ProcessingManager(controller, workQueueManager, sqsWorkQueueManager, offsetManager, parallelConsumerConfig, contextLogger,
                 pipelineManager::handleSqsRateLimitError, metricRegistry, consumerGroupName);
@@ -915,11 +921,11 @@ public class ProcessingManagerTest {
         verify(offsetManager, never()).onCompletedProcessing(any(MessageHolder.class));
         verify(workQueueManager, never()).onCompletedProcessing(eq(record.getConsumerRecord()));
         verify(sqsWorkQueueManager, never()).onCompletedProcessing(eq(record.getConsumerRecord()));
+        // both work queues are reset between calls to onProcessingError
         if (isSqs) {
-            verify(sqsWorkQueueManager, times(expectedRetryNumber)).onProcessingError(eq(record));
+            verify(sqsWorkQueueManager, times(1)).onProcessingError(eq(record));
             verify(workQueueManager, times(0)).onProcessingError(eq(record));
         } else {
-            // kafka work queue is reset between calls to onProcessingError
             verify(workQueueManager, times(1)).onProcessingError(eq(record));
             verify(sqsWorkQueueManager, times(0)).onProcessingError(eq(record));
         }

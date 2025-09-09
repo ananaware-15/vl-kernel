@@ -122,14 +122,11 @@ public class ProcessingManager {
     }
 
     /**
-     * Initialize metrics for number of skips and retries after failing to send a message to SQS
+     * Initialize metric for number of skips at 0.
+     * Enables alerting on any instance of a message being skipped.
      */
     private void initializeMetrics() {
         metricRegistry.counter(ProcessingManager.class, SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER).increment(0);
-        for (int i = 1; i <= 10; i++) {
-            metricRegistry.counter(ProcessingManager.class, SQS_SEND_MESSAGE_ERROR_RETRY_COUNTER,
-                    Pair.of(SQS_SEND_MESSAGE_RETRY_COUNT_TAG, String.valueOf(i))).increment(0);
-        }
     }
 
     /**

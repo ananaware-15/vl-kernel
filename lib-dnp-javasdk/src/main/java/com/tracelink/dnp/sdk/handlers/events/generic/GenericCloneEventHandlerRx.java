@@ -68,6 +68,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                             //TODO consider subType schema for TLDB edge case where they dont save subType in object
                             var subType = sourceObj.getString("subType", EMPTY);
                             var schemaIdAndSubTypePair = Pair.of(schemaId, subType);
+
                             return getSmdmRotSchemaFromRedisTable(solutionId, schemaIdAndSubTypePair, logger)
                                     .flatMap(schemaJson -> Json.decodeValueRelaxed(schemaJson, ROTSchema.class)
                                             .toSingle()
@@ -91,7 +92,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                                                   Pair<String, String> schemaIdAndSubTypePair,
                                                   ContextLogger logger) {
 
-        TLROTSchemaInfoCache tlrotSchemaInfoCache = new TLROTSchemaInfoCache(logger);
+        TLROTSchemaInfoCache tlRotSchemaInfoCache = new TLROTSchemaInfoCache(logger);
 
         if (StringUtils.isEmpty(solutionId) && Objects.isNull(schemaIdAndSubTypePair)) {
             return Single.error(new IllegalArgumentException("Solution id & schema id are required"));
@@ -99,7 +100,7 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
 
         String rotSchemaKey = genKey(solutionId, schemaIdAndSubTypePair);
 
-        return tlrotSchemaInfoCache.getRotEntriesFromRedis(List.of(rotSchemaKey), solutionId)
+        return tlRotSchemaInfoCache.getRotEntriesFromRedis(List.of(rotSchemaKey), solutionId)
                 .map(redisResult -> extractSchemaStringFromRedisSchema(logger, redisResult))
                 .doOnError(ex -> logger.error("Error while fetching ROT schema for " + rotSchemaKey, ex))
                 .map(rotSchemas -> {
@@ -107,24 +108,6 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
                         return rotSchemas.get(rotSchemaKey);
                     }
                     throw new NotFoundException("ROT schema not found in redis for " + rotSchemaKey);
-                });
-    }
-
-    Single<String> getSmdmRotSchemaFromRedisTableOld(String solutionId,
-                                                  Pair<String, String> schemaIdAndSubTypePair,
-                                                  ContextLogger logger) {
-        return TLRedisClientRegistry.getProvider()
-                .getClient()
-                .flatMap(redisClient -> {
-                    var rotSchemaKey = genKey(solutionId, schemaIdAndSubTypePair);
-                    return redisClient.rxGetMultiHashFieldValue("SMDM_ROT_SCHEMA_TABLE", List.of(rotSchemaKey), logger)
-                            .map(redisResult -> extractSchemaStringFromRedisSchema(logger, redisResult))
-                            .doOnError(ex ->
-                                    logger.error("Error while fetching ROT schema for " + rotSchemaKey, ex))
-                            .map(rotSchemas ->
-                                    Optional.ofNullable(rotSchemas.get(rotSchemaKey))
-                                            .orElseThrow(() -> new NotFoundException("ROT schema not found "
-                                                    + "in redis for " + rotSchemaKey)));
                 });
     }
 

@@ -71,6 +71,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -122,7 +123,7 @@ public class MessageClientJsTest extends JsTestBase {
                 .thenReturn(Single.just(Pair.of("s3_id", new Message())));
         when(adapter.uploadMessageToS3(any(MPFPayloadBase.class)))
                 .thenReturn(Single.just(Pair.of("s3_id", new Message())));
-        when(adapter.createKafkaMessage(eq("s3_id"), any(Message.class), any()))
+        when(adapter.createKafkaMessage(eq("s3_id"), any(Message.class), any(), isNull()))
                 .thenReturn(Single.just(KafkaOutboundMessageWrapper.builder()
                         .withTopicName("topic_name")
                         .withKafkaMessageJson("payload_json")

@@ -86,7 +86,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
         this.secretClient = new SecretClientJs(delegate.secret(), jsInteropDelegate);
         this.synchronizationClient = new SynchronizationClientJs(delegate.synchronization(), jsInteropDelegate);
         this.timerClient = new TimerClientJs(delegate.timer());
-        this.transportClient = new TransportClientJs(delegate.transport(), jsInteropDelegate);
+        this.transportClient = new TransportClientJs(moduleContext, delegate.transport(), jsInteropDelegate);
         this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsInteropDelegate);
         this.solutionClient = delegate.solution();
         this.translateClient = delegate.translate();
@@ -135,6 +135,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
             this.jsInteropDelegate.initialize(context.getInterop());
             this.timerClient.init(this, contextRef);
             this.instanceCacheClient.init(contextRef);
+            this.transportClient.init(contextRef);
             this.synchronizationClient.init(contextRef);
             return this;
         } finally {

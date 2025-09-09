@@ -146,6 +146,7 @@ public class ContextTestHelper {
 
     protected static Vertx vertx;
     protected static EventBus eventBus;
+    protected static S3ClientRx s3ClientRx;
     protected final CountDownLatchHelper verticleMessengerCountDown = new CountDownLatchHelper(1);
     protected JsonObject defaultConfig;
     protected HeadersInternalRequestHeaderV2 header;
@@ -186,8 +187,9 @@ public class ContextTestHelper {
     public static void beforeTestClass() {
         vertx = VertxHelper.init();
         eventBus = Mockito.spy(vertx.eventBus());
-        Mockito.when(vertx.eventBus()).thenReturn(eventBus);
+        s3ClientRx = Mockito.mock(S3ClientRx.class);
 
+        Mockito.when(vertx.eventBus()).thenReturn(eventBus);
         VertxUtils.getInstance().init(vertx);
     }
 
@@ -213,6 +215,8 @@ public class ContextTestHelper {
 
         TestUtils.setupThreading();
         MetricTestUtils.setupRegistry();
+
+        s3ClientRx = Mockito.mock(S3ClientRx.class);
 
         mockAWSClient();
         mockAWSClientRx();
@@ -332,7 +336,7 @@ public class ContextTestHelper {
 
     public static void mockAWSClientRx() {
         if (!manualAwsMocks) {
-            mockAWSClientRx(PowerMockito.mock(S3ClientRx.class),
+            mockAWSClientRx(s3ClientRx,
                     PowerMockito.mock(ElasticsearchClientRx.class),
                     PowerMockito.mock(MemcachedClientRxImpl.class),
                     Mockito.mock(TLS3ClientRx.class));

@@ -72,7 +72,6 @@ public class JsTestBase extends ContextTestHelper {
     protected DnpContextJs dnpContextJs;
     protected DnpContextRx dnpContext;
     protected MPFS3Helper mpfs3Helper;
-    protected S3ClientRx s3ClientRx;
     protected HttpsClientRx httpsClientRx;
 
     protected final String sourceCodeLocation;
@@ -108,7 +107,6 @@ public class JsTestBase extends ContextTestHelper {
         TLDBDelegatorsCache.getInstance().init(vertx);
 
         mpfs3Helper = mock(MPFS3Helper.class);
-        s3ClientRx = mock(S3ClientRx.class);
         Single<Message> message = Single.just(MPFBaseUtil.createMockNotificationMessage(contextLogger));
         when(mpfs3Helper.getAndDecodeS3File(anyString(), any(ContextLogger.class)))
                 .thenReturn(message);

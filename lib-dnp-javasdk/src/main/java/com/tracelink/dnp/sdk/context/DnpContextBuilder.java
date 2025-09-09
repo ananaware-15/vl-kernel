@@ -286,7 +286,8 @@ public class DnpContextBuilder {
                 .withMessage(message)
                 .withPrefixLookupManager(prefixLookupManager)
                 .withPolicyVerifier(policyVerifier)
-                .withApplicationCoordinator(applicationCoordinator);
+                .withApplicationCoordinator(applicationCoordinator)
+                .withHandlerDisableLinking(isHandlerDisableLinking);
     }
 
     /**

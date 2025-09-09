@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.handlers.events.generic;
 
-import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
@@ -43,7 +42,6 @@ public class GenericCloneEventHandlerRx extends GenericEventHandlerRx {
      */
     public GenericCloneEventHandlerRx(String dataObject) {
         super(dataObject, DataObjectEventType.CLONE);
-        ;
     }
 
     @Override

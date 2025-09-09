@@ -1,8 +1,5 @@
 package com.tracelink.dnp.sdk.handlers.events.generic;
 
-import com.tracelink.dnp.adminutils.redis.TLRedisClient;
-import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
-import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
@@ -48,7 +45,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
@@ -60,7 +56,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({TLRedisClientRegistry.class, WvClientRx.class, GenericCloneEventHandlerRx.class})
+@PrepareForTest({WvClientRx.class, GenericCloneEventHandlerRx.class})
 public class TestGenericCloneEventHandlerRx {
 
     @Mock
@@ -102,7 +98,6 @@ public class TestGenericCloneEventHandlerRx {
             throw new RuntimeException(e);
         }
 
-        mockStatic(TLRedisClientRegistry.class);
         // Set up the handler
         handler = new GenericCloneEventHandlerRx(dataObject);
     }

@@ -14,7 +14,7 @@ import com.tracelink.dnp.sdk.context.JavaTestBase;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.memos.MemoListenerCollection;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.utils.InternalHeadersUtils;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.reactivex.Maybe;
@@ -84,8 +84,8 @@ public class MemoClientRxImplTest extends JavaTestBase {
         PowerMockito.when(RedissonClientRegistry.getProvider()).thenReturn(provider);
 
         memoListenerCollection = Mockito.mock(MemoListenerCollection.class);
-        Mockito.when(memoListenerCollection.addListener(any(), anyString())).thenReturn(uuid());
-        Mockito.when(memoListenerCollection.addListener(any(), anyInt())).thenReturn(uuid());
+        Mockito.when(memoListenerCollection.addListener(any(), any(), anyString())).thenReturn(uuid());
+        Mockito.when(memoListenerCollection.addListener(any(), any(), anyInt())).thenReturn(uuid());
 
         metricRegistry = Mockito.spy(new MetricRegistry(moduleContext));
         ModuleCollection.addItems(moduleContext, memoListenerCollection, metricRegistry);
@@ -124,8 +124,13 @@ public class MemoClientRxImplTest extends JavaTestBase {
         assertThat(publishPayload.containsKey(TOPIC_FIELD_HEADER), is(true));
         assertThat(publishPayload.containsKey(TOPIC_FIELD_PAYLOAD), is(true));
 
-        var expectHeader = TLJsonObject.tlMapFrom(InternalHeadersUtils.cloneHeaders(header).withEventName(TOPIC_NAME)).get();
-        assertThat(publishPayload.getJsonObject(TOPIC_FIELD_HEADER), is(expectHeader));
+        EventUtils eventUtils = new EventUtils(dnpContextBuilder);
+        var expectHeader = eventUtils.createHeaderV2(dnpContextBuilder.getHeader(), null, TOPIC_NAME);
+        expectHeader.getContext().withAppName(null).withEventId(null).withTimestamp(null);
+
+        var receivedHeader = publishPayload.getJsonObject(TOPIC_FIELD_HEADER).mapTo(HeadersInternalRequestHeaderV2.class).get();
+        receivedHeader.getContext().withEventId(null).withTimestamp(null);
+        assertThat(TLJsonObject.tlMapFrom(receivedHeader).get(), is(TLJsonObject.tlMapFrom(expectHeader).get()));
         assertThat(publishPayload.getJsonObject(TOPIC_FIELD_PAYLOAD), is(payload));
 
         ArgumentCaptor<String> metricName = ArgumentCaptor.forClass(String.class);
@@ -134,7 +139,7 @@ public class MemoClientRxImplTest extends JavaTestBase {
         assertThat(metricName.getValue(), is(METRIC_MEMO_DISPATCH_PREFIX + TOPIC_NAME));
 
         ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(contextLogger).trace(logMsg.capture());
+        Mockito.verify(contextLogger, Mockito.atLeast(1)).trace(logMsg.capture());
         assertThat(logMsg.getValue(), is(startsWith("MemoClient dispatch topic=" + TOPIC_NAME)));
     }
 

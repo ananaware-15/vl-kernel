@@ -2,12 +2,17 @@ package com.tracelink.dnp.sdk.memos;
 
 import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
 import com.tracelink.dnp.api.context.headers.MemoHeaders;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.memos.MemoDispatchListenerRx;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.JavaTestBase;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.reactivex.Completable;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.junit.Before;
@@ -16,10 +21,12 @@ import org.junit.Test;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.io.Closeable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -32,16 +39,21 @@ import static com.tracelink.dnp.sdk.memos.MemoConstants.TOPIC_FIELD_HEADER;
 import static com.tracelink.dnp.sdk.memos.MemoConstants.TOPIC_FIELD_PAYLOAD;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.startsWith;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 //@SuppressWarnings("unchecked")
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({RedissonClientRegistry.class})
+@PrepareForTest({RedissonClientRegistry.class, Utils.class})
 public class TLMessageListenerTest extends JavaTestBase {
 
     private static final String TOPIC_NAME = "foo-bar-" + uuid();
     private MetricRegistry metricRegistry;
+    private ContextLogger handlerLogger;
 
     @BeforeClass
     public static void beforeAll() {
@@ -53,6 +65,11 @@ public class TLMessageListenerTest extends JavaTestBase {
         super.beforeEach();
 
         metricRegistry = Mockito.spy(new MetricRegistry(moduleContext));
+
+        handlerLogger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
+        PowerMockito.mockStatic(Utils.class);
+        PowerMockito.when(Utils.createLogger(any(HeadersInternalRequestHeaderV2.class), anyString(), any(ModuleContext.class)))
+                .thenReturn(handlerLogger);
     }
 
     @Test
@@ -79,6 +96,20 @@ public class TLMessageListenerTest extends JavaTestBase {
         assertThat(await, is(true));
         assertThat(receivedMemoRef.get(), is(payload));
         assertThat(memoHeadersRef.get().memoTopic(), is(TOPIC_NAME));
+
+        // Verify logging
+        ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object> logObj0 = ArgumentCaptor.forClass(Object.class);
+        ArgumentCaptor<Object> logObj1 = ArgumentCaptor.forClass(Object.class);
+
+        Mockito.verify(handlerLogger).info(logMsg.capture(), logObj0.capture());
+        assertThat(logMsg.getValue(), is("handleMemo enter [{}]"));
+        assertThat(logObj0.getValue(), is(TOPIC_NAME));
+
+        Mockito.verify(handlerLogger).info(logMsg.capture(), logObj0.capture(), logObj1.capture());
+        assertThat(logMsg.getValue(), is("handleMemo exit [{}] success, took {} ms"));
+        assertThat(logObj0.getValue(), is(TOPIC_NAME));
+        assertThat(logObj1.getValue(), is(instanceOf(Number.class)));
 
         // Verify metrics
         var meters = BackendRegistries.getDefaultNow().getMeters().stream()
@@ -136,8 +167,8 @@ public class TLMessageListenerTest extends JavaTestBase {
 
         ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Throwable> logEx = ArgumentCaptor.forClass(Throwable.class);
-        Mockito.verify(contextLogger, Mockito.atLeastOnce()).error(logMsg.capture(), logEx.capture());
-        assertThat(logMsg.getValue(), is(String.format("MemoClient listener failed to process memo [%s]", TOPIC_NAME)));
+        Mockito.verify(handlerLogger, Mockito.atLeastOnce()).error(logMsg.capture(), logEx.capture());
+        assertThat(logMsg.getValue(), is(startsWith(String.format("handleMemo exit [%s] error, took ", TOPIC_NAME))));
         assertThat(logEx.getValue(), is(error));
 
         // Verify metrics
@@ -221,6 +252,17 @@ public class TLMessageListenerTest extends JavaTestBase {
         });
     }
 
+    @Test
+    public void testClose() throws InterruptedException {
+        AtomicReference<MemoHeaders> memoHeadersRef = new AtomicReference<>();
+        AtomicReference<TLJsonObject> receivedMemoRef = new AtomicReference<>();
+        CountDownLatch countDownLatch = new CountDownLatch(1);
+        var listener = createMessageListener(memoHeadersRef, receivedMemoRef, countDownLatch, null);
+        listener.close();
+
+        assertThat(countDownLatch.await(1, TimeUnit.MILLISECONDS), is(true));
+    }
+
     private TLMessageListener<TLJsonObject> createMessageListener(
             AtomicReference<MemoHeaders> memoHeadersRef,
             AtomicReference<TLJsonObject> receivedMemoRef,
@@ -232,7 +274,7 @@ public class TLMessageListenerTest extends JavaTestBase {
                 TLJsonObject.class, listener);
     }
 
-    private static class TestListener implements MemoDispatchListenerRx<TLJsonObject> {
+    private static class TestListener implements MemoDispatchListenerRx<TLJsonObject>, Closeable {
         private final AtomicReference<MemoHeaders> memoHeadersRef;
         private final AtomicReference<TLJsonObject> receivedMemoRef;
         private final CountDownLatch countDownLatch;
@@ -258,6 +300,11 @@ public class TLMessageListenerTest extends JavaTestBase {
                     throw error;
                 }
             });
+        }
+
+        @Override
+        public void close() {
+            countDownLatch.countDown();
         }
     }
 }

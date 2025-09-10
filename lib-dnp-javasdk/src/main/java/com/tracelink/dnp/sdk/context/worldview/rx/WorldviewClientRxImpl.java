@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.utils.JavaProxyUtils;
+import com.tracelink.dnp.utils.functional.Try;
 
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -84,7 +85,10 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
 
         // Clone ES client
         ElasticsearchClientRx esClient = getProxyTarget(client.elasticsearch(), ElasticsearchClientRx.class, logger);
-        var newEsClient = ((ElasticsearchClientRxImpl) esClient).clone(context, headers);
+        var newEsClient = Try.success(esClient)
+                .mapTry(ElasticsearchClientRxImpl.class::cast)
+                .map(cl -> cl.clone(context, headers))
+                .orElse(esClient);
         this.esClient = getProxy(newEsClient, ElasticsearchClientRx.class);
 
         // Memcached client can be used as-is
@@ -92,17 +96,26 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
 
         // Clone S3 client
         S3ClientRx s3Client = getProxyTarget(client.s3(), S3ClientRx.class, logger);
-        var news3Client = ((S3ClientRxImpl) s3Client).clone(context, headers);
+        var news3Client = Try.success(esClient)
+                .mapTry(S3ClientRxImpl.class::cast)
+                .map(cl -> cl.clone(context, headers))
+                .orElse(s3Client);
         this.s3Client = getProxy(news3Client, S3ClientRx.class);
 
         // Clone TLDB client
         TLDBClientRx tldbClient = getProxyTarget(client.tldb(), TLDBClientRx.class, logger);
-        var newTldbClient = ((TLDBClientRxImpl) tldbClient).clone(context);
+        var newTldbClient = Try.success(esClient)
+                .mapTry(TLDBClientRxImpl.class::cast)
+                .map(cl -> cl.clone(context))
+                .orElse(tldbClient);
         this.tldbClient = getProxy(newTldbClient, TLDBClientRx.class);
 
         // Clone TLS3 client
         TLS3ClientRx tls3Client = getProxyTarget(client.tls3(), TLS3ClientRx.class, logger);
-        var newTls3Client = ((TLS3ClientRxImpl) tls3Client).clone(newEsClient, news3Client, headers, logger);
+        var newTls3Client = Try.success(esClient)
+                .mapTry(TLS3ClientRxImpl.class::cast)
+                .map(cl -> cl.clone(newEsClient, news3Client, headers, logger))
+                .orElse(tls3Client);
         this.tls3Client = getProxy(newTls3Client, TLS3ClientRx.class);
 
         // Setup callbacks

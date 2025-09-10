@@ -107,6 +107,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
@@ -212,7 +213,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
                     Message message = invocation.getArgument(0);
                     return Single.just(Pair.of(message.getS3MessageKey(), message));
                 });
-        when(adapter.createKafkaMessage(anyString(), any(Message.class), any()))
+        when(adapter.createKafkaMessage(anyString(), any(Message.class), any(), isNull()))
                 .thenReturn(Single.just(KafkaOutboundMessageWrapper.builder()
                         .withTopicName("topic_name")
                         .withKafkaMessageJson("payload_json")
@@ -926,7 +927,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         savedInnerMessage = savedMessageCaptor.getValue();
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                nullable(MPFKafkaConfig.class));
+                nullable(MPFKafkaConfig.class), isNull());
         capturedKafkaMessage = kafkaMessageCaptor.getValue();
 
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());

@@ -9,13 +9,15 @@ public class RedisReliableTopicInfo extends RedisTopicInfo {
     private final RReliableTopicRx reliableTopicRx;
     private final String listenerId;
 
-    RedisReliableTopicInfo(RReliableTopicRx reliableTopicRx, String listenerId) {
+    RedisReliableTopicInfo(TLMessageListener<?> listener, RReliableTopicRx reliableTopicRx, String listenerId) {
+        super(listener);
         this.reliableTopicRx = reliableTopicRx;
         this.listenerId = listenerId;
     }
 
     @Override
     Completable close() {
-        return toV2Completable(reliableTopicRx.removeListener(listenerId));
+        return toV2Completable(reliableTopicRx.removeListener(listenerId))
+                .andThen(Completable.defer(super::close));
     }
 }

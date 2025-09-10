@@ -1,5 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.AthenaClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.DynamoClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
@@ -9,9 +12,10 @@ import com.tracelink.dnp.api.context.worldview.rx.RedisClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.RedshiftClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
+import com.tracelink.dnp.sdk.utils.JavaProxyUtils;
 
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -56,6 +60,77 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         };
 
         rawS3Client = () -> (S3ClientRxImpl) builder.s3Client;
+    }
+
+    /**
+     * Create a new WorldviewClientRxImpl from an existing WorldviewClientRx.
+     *
+     * @param client  - Existing WorldviewClientRx
+     * @param context - New DNP context
+     * @param headers - New headers
+     * @param logger  - New logger
+     */
+    private WorldviewClientRxImpl(WorldviewClientRx client,
+                                  DnpContextRx context,
+                                  Headers headers,
+                                  ContextLogger logger) {
+
+        // These clients don't exist yet so no need to do anything fancy
+        this.athenaClient = client.athena();
+        this.dynamoClient = client.dynamo();
+        this.glueClient = client.glue();
+        this.redisClient = client.redis();
+        this.redshiftClient = client.redshift();
+
+        // Clone ES client
+        ElasticsearchClientRx esClient = getProxyTarget(client.elasticsearch(), ElasticsearchClientRx.class, logger);
+        var newEsClient = ((ElasticsearchClientRxImpl) esClient).clone(context, headers);
+        this.esClient = getProxy(newEsClient, ElasticsearchClientRx.class);
+
+        // Memcached client can be used as-is
+        this.memcachedClient = client.memcached();
+
+        // Clone S3 client
+        S3ClientRx s3Client = getProxyTarget(client.s3(), S3ClientRx.class, logger);
+        var news3Client = ((S3ClientRxImpl) s3Client).clone(context, headers);
+        this.s3Client = getProxy(news3Client, S3ClientRx.class);
+
+        // Clone TLDB client
+        TLDBClientRx tldbClient = getProxyTarget(client.tldb(), TLDBClientRx.class, logger);
+        var newTldbClient = ((TLDBClientRxImpl) tldbClient).clone(context);
+        this.tldbClient = getProxy(newTldbClient, TLDBClientRx.class);
+
+        // Clone TLS3 client
+        TLS3ClientRx tls3Client = getProxyTarget(client.tls3(), TLS3ClientRx.class, logger);
+        var newTls3Client = ((TLS3ClientRxImpl) tls3Client).clone(newEsClient, news3Client, headers, logger);
+        this.tls3Client = getProxy(newTls3Client, TLS3ClientRx.class);
+
+        // Setup callbacks
+        changeOwnerId = (ownerToBe) -> {
+            S3ClientRxImpl s3ClientRxImpl = (S3ClientRxImpl) s3Client;
+            s3ClientRxImpl.changeOwnerId(ownerToBe);
+        };
+
+        changeContextualOwnerId = (contextualOwnerToBe) -> {
+            S3ClientRxImpl s3ClientRxImpl = (S3ClientRxImpl) s3Client;
+            s3ClientRxImpl.changeContextualOwnerId(contextualOwnerToBe);
+        };
+
+        rawS3Client = () -> (S3ClientRxImpl) s3Client;
+    }
+
+    /**
+     * Create a new WorldviewClientRx from an existing WorldviewClientRx.
+     *
+     * @param context - New DNP context
+     * @param headers - New headers
+     * @param logger  - New logger
+     * @return New WorldviewClientRx
+     */
+    public WorldviewClientRx clone(DnpContextRx context,
+                                   Headers headers,
+                                   ContextLogger logger) {
+        return new WorldviewClientRxImpl(this, context, headers, logger);
     }
 
     @Override
@@ -124,6 +199,17 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         String name = interfaceType.getSimpleName().replace("Client", "").toLowerCase();
         return Optional.ofNullable(target)
                 .map(trg -> CircuitBreakerProxy.newProxyInstance(trg, interfaceType, "wv." + name))
+                .orElse(target);
+    }
+
+    private static <T> T getProxyTarget(T target, Class<T> targetClass, ContextLogger logger) {
+        return Optional.ofNullable(target)
+                .map(trg -> JavaProxyUtils.getProxyTarget(
+                        CircuitBreakerProxy.class,
+                        "target",
+                        trg,
+                        targetClass,
+                        logger::warn))
                 .orElse(target);
     }
 

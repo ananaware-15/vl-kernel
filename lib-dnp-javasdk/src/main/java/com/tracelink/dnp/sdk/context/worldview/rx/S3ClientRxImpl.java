@@ -1,16 +1,13 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
-import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
-import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedRequest;
@@ -18,7 +15,6 @@ import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetR
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedUrlParams;
 import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
-import com.tracelink.wv.utils.common.util.schema.RftVersionedFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
@@ -26,9 +22,11 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
@@ -43,24 +41,20 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
-import com.tracelink.wv.utils.common.util.schema.ROTProperties;
-import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
-import com.tracelink.wv.utils.util.Guid;
 import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
-import io.reactivex.Single;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
+import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -96,6 +90,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
@@ -104,9 +99,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
-import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -165,6 +158,36 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         this.cacheAdapter = cacheAdapter;
         this.dnpContextRx = dnpContextRx;
         this.s3ClientRxImplHelper = new S3ClientRxImplHelper(this);
+    }
+
+    /**
+     * Create a new S3ClientRx based on this client but with a few new fields.
+     *
+     * @param dnpContextRx - DNP context to use as base for other clients
+     * @param headers      - New headers
+     * @return New S3ClientRx
+     */
+    public S3ClientRx clone(DnpContextRx dnpContextRx, Headers headers) {
+        S3ClientRxBuilder bldr = builder().withVertx(vertx)
+                .withDnpContextRx(dnpContextRx)
+                .withModuleContext(moduleContext)
+                .withDnpHeaderData(DnpHeaderDataAdapter.from(headers.event()))
+                .withContextLogger(dnpContextRx.log())
+                .withPolicyClientRx(dnpContextRx.policy())
+                .withMessageClientRx(dnpContextRx.transport().messages())
+                .withWvFactGenerationConfig(WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap()))
+                .withSolutionClient(dnpContextRx.solution())
+                .withRedisClient(redisClient)
+                .withEventClientRx(dnpContextRx.transport().events())
+                .withCacheAdapter(cacheAdapter)
+                .withS3ClientOwner(s3ClientOwner)
+                .withWvAccessControls(WvAccessControls.create(tokenClient,
+                        wvAccessControls.isLinkingOn(),
+                        moduleContext.getLinkingOff(),
+                        dnpContextRx.log(),
+                        false));
+
+        return new S3ClientRxFactory(bldr).createClient();
     }
 
     /**
@@ -2132,10 +2155,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                 });
 
-
-
-
         return wrapInMetricsSingle(action, S3MetricsEnum.UPSERT_MODELED_OBJECT);
+    }
+
+    public ContextLogger getLogger() {
+        return contextLogger;
     }
 
     /**

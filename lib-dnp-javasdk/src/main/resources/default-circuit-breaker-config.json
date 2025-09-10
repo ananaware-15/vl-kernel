@@ -58,6 +58,12 @@
       "java.util.concurrent.TimeoutException"
     ]
   },
+  "vault": {
+    "recordExceptions": [
+      "com.tracelink.dnp.api.exceptions.InternalServerErrorException",
+      "java.util.concurrent.TimeoutException"
+    ]
+  },
   "handler": {
     "optOutResourceBreakers": []
   },
@@ -68,7 +74,8 @@
       "REDIS",
       "S3",
       "ELASTICSEARCH",
-      "KAFKA"
+      "KAFKA",
+      "VAULT"
     ]
   },
   "start": {
@@ -78,7 +85,8 @@
       "REDIS",
       "S3",
       "ELASTICSEARCH",
-      "KAFKA"
+      "KAFKA",
+      "VAULT"
     ]
   }
 }

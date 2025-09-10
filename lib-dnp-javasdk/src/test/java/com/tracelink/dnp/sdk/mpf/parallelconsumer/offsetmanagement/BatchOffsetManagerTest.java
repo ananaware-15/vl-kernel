@@ -121,6 +121,7 @@ public class BatchOffsetManagerTest {
     private ContextLogger logger;
     private MPFConfigRetriever mpfConfigRetriever;
     private DnpNotificationProcessorRxV2 processor;
+    private DnpNotificationProcessorRxV2 processor2;
     private DnpContextRx context;
     private ArgumentCaptor<List<Pair<String, String>>> preCommitHookCaptor;
     private static TestScheduler testScheduler;
@@ -226,6 +227,14 @@ public class BatchOffsetManagerTest {
         when(processor.preCommitHook(any(DnpContextRx.class), anyList()))
                 .thenReturn(Completable.complete());
         when(processor.getBuilderType()).thenReturn(DnpContextBuilder.BuilderType.RX);
+
+        processor2 = mock(DnpNotificationProcessorRxV2.class);
+        when(processor2.buildTlContextForPreCommitHook(any(DnpContextBuilder.BuilderType.class),
+                any(MPFContextReqsCarrier.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(context));
+        when(processor2.preCommitHook(any(DnpContextRx.class), anyList()))
+                .thenReturn(Completable.complete());
+        when(processor2.getBuilderType()).thenReturn(DnpContextBuilder.BuilderType.RX);
     }
 
     @Test
@@ -524,6 +533,41 @@ public class BatchOffsetManagerTest {
     @Test
     public void testS3ThrottlingSkipMessagesWhenSqsRequestTooLarge() {
         mockS3ThrottlingAndFailToSendSqs(SqsException.builder().statusCode(REQUEST_TOO_LARGE_STATUS_CODE).build(), true, Map.of());
+    }
+
+    /**
+     * Verify that if some messages in batch process successfully in preCommitHook they are not included in skip counter
+     */
+    @Test
+    public void testS3ThrottlingSkipSomeMessagesWhenSqsRequestTooLarge() {
+        when(pipelineManager.handleSqsRateLimitError(anyList()))
+                .thenReturn(Completable.error(new CompletionException(SqsException.builder()
+                        .statusCode(REQUEST_TOO_LARGE_STATUS_CODE).build())));
+        when(processor.preCommitHook(any(DnpContextRx.class), anyList()))
+                .thenReturn(Completable.error(getMockS3ThrottlingException()));
+        when(processor2.preCommitHook(any(DnpContextRx.class), anyList()))
+                .thenReturn(Completable.complete());
+        for (int i = 0; i < 5; i++) {
+            String mpId = "mpId-" + i;
+            MessageAdapter messageAdapter = mockAdapter(mpId);
+            int partition = i % 2;
+            DnpNotificationProcessorRxV2 processorRxV2 = partition == 0 ? processor : processor2;
+            batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, partition, messageAdapter, processorRxV2));
+        }
+        testIoScheduler.advanceTimeBy(2, TimeUnit.SECONDS);
+
+        verify(processor, atLeastOnce()).preCommitHook(eq(context), preCommitHookCaptor.capture());
+        verify(processor2).preCommitHook(eq(context), preCommitHookCaptor.capture());
+        verify(pipelineManager).handleSqsRateLimitError(anyList());
+        verify(counter).increment();
+
+        LinkedMap<TopicPartition, ConcurrentLinkedDeque<MessageHolder>> processedMessageQueueByPartition =
+                Whitebox.getInternalState(batchOffsetManager, "processedMessageQueueByPartition", BatchOffsetManager.class);
+        AtomicInteger messagesReadyToCommit = Whitebox.getInternalState(batchOffsetManager, "messagesReadyToCommit", BatchOffsetManager.class);
+
+        verify(sqsSendSkipCounter).increment(3.0);
+        assertTrue(processedMessageQueueByPartition.isEmpty());
+        assertEquals(0, messagesReadyToCommit.get());
     }
 
     /**

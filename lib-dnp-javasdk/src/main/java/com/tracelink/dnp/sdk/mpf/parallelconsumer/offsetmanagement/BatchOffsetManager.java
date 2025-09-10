@@ -385,7 +385,11 @@ public class BatchOffsetManager extends OffsetManager {
      */
     private void handleSqsSendError(List<MessageHolder> messageHolders, Throwable err) {
         if (!MPFSqsClient.isSqsSendErrorRetryable(err)) {
-            List<String> skippedMessageIds = messageHolders.stream()
+            List<MessageHolder> skippedMessages = messageHolders.stream()
+                    .filter(holder -> doesConsumerRecordContainHeader(holder.getConsumerRecord(),
+                            PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER))
+                    .collect(Collectors.toList());
+            List<String> skippedMessageIds = skippedMessages.stream()
                     .map(MessageHolder::getMessageProcessingId)
                     .filter(Optional::isPresent)
                     .map(Optional::get)
@@ -395,7 +399,7 @@ public class BatchOffsetManager extends OffsetManager {
                     + "skipped to avoid blocking further processing. Message processing ids that will be skipped are: "
                     + skippedMessageIds, err);
             metricRegistry.counter(ProcessingManager.class, SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER)
-                    .increment(messageHolders.size());
+                    .increment(skippedMessages.size());
         } else {
             requeueMessages(messageHolders, err);
         }

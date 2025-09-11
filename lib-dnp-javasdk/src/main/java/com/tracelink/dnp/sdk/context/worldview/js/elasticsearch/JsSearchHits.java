@@ -4,8 +4,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 import com.tracelink.dnp.polyglot.docs.annotations.JsProperty;
 import org.apache.lucene.search.TotalHits;
-import org.opensearch.search.SearchHit;
-import org.opensearch.search.SearchHits;
+import org.elasticsearch.search.SearchHit;
+import org.elasticsearch.search.SearchHits;
 
 import java.util.Arrays;
 

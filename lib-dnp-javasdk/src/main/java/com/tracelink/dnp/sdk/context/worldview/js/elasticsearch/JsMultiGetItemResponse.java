@@ -5,7 +5,7 @@ import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 import com.tracelink.dnp.polyglot.docs.annotations.JsProperty;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import org.opensearch.action.get.MultiGetItemResponse;
+import org.elasticsearch.action.get.MultiGetItemResponse;
 
 import java.util.Map;
 

@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
+import com.tracelink.dnp.sdk.context.worldview.rx.OS2ESResponseConverter;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
@@ -15,14 +16,14 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.util.json.JsonUtils;
+import org.opensearch.action.get.MultiGetResponse;
+import org.opensearch.action.search.SearchResponse;
+import org.opensearch.action.bulk.BulkResponse;
 import org.opensearch.action.DocWriteRequest;
 import org.opensearch.action.bulk.BulkRequest;
-import org.opensearch.action.bulk.BulkResponse;
 import org.opensearch.action.delete.DeleteRequest;
 import org.opensearch.action.get.MultiGetRequest;
-import org.opensearch.action.get.MultiGetResponse;
 import org.opensearch.action.search.SearchRequest;
-import org.opensearch.action.search.SearchResponse;
 import org.opensearch.client.RequestOptions;
 import org.opensearch.client.RestHighLevelClient;
 import org.opensearch.index.query.QueryBuilders;
@@ -66,38 +67,43 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
      * {@inheritDoc}
      */
     @Override
-    public Try<BulkResponse> index(ESIndexTypeEnum indexType, List<String> payload) {
-        return indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX);
+    public Try<org.elasticsearch.action.bulk.BulkResponse> index(ESIndexTypeEnum indexType, List<String> payload) {
+        return indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX)
+                .flatMap(osResp -> Try.of(() -> OS2ESResponseConverter.convertBulkResponse(osResp)));
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public Try<BulkResponse> update(ESIndexTypeEnum indexType, List<String> payload) {
-        return indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE);
+    public Try<org.elasticsearch.action.bulk.BulkResponse> update(ESIndexTypeEnum indexType, List<String> payload) {
+        return indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE)
+                .flatMap(osResp -> Try.of(() -> OS2ESResponseConverter.convertBulkResponse(osResp)));
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public Try<BulkResponse> create(ESIndexTypeEnum indexType, List<String> payload) {
-        return indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE);
+    public Try<org.elasticsearch.action.bulk.BulkResponse> create(ESIndexTypeEnum indexType, List<String> payload) {
+        return indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE)
+                .flatMap(osResp -> Try.of(() -> OS2ESResponseConverter.convertBulkResponse(osResp)));
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public Try<MultiGetResponse> get(ESIndexTypeEnum indexType, List<String> keys) {
+    public Try<org.elasticsearch.action.get.MultiGetResponse> get(ESIndexTypeEnum indexType, List<String> keys) {
         return Try.of(() -> {
             MultiGetRequest request = new MultiGetRequest();
             String indexAliasName = getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ);
             keys.stream()
                     .map(key -> new MultiGetRequest.Item(indexAliasName, key))
                     .forEach(request::add);
-            return restHighLevelClient.mget(request, RequestOptions.DEFAULT);
+            MultiGetResponse osResp =
+                    restHighLevelClient.mget(request, RequestOptions.DEFAULT);
+            return OS2ESResponseConverter.convertMultiGetResponse(osResp);
         });
     }
 
@@ -105,14 +111,16 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
      * {@inheritDoc}
      */
     @Override
-    public Try<BulkResponse> delete(ESIndexTypeEnum indexType, List<String> keys) {
+    public Try<org.elasticsearch.action.bulk.BulkResponse> delete(ESIndexTypeEnum indexType, List<String> keys) {
         return Try.of(() -> {
             BulkRequest request = new BulkRequest();
             String indexAliasName = getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE);
             keys.stream()
                     .map(key -> new DeleteRequest(indexAliasName, key))
                     .forEach(request::add);
-            return restHighLevelClient.bulk(request, RequestOptions.DEFAULT);
+            BulkResponse osResp =
+                    restHighLevelClient.bulk(request, RequestOptions.DEFAULT);
+            return OS2ESResponseConverter.convertBulkResponse(osResp);
         });
     }
 
@@ -120,7 +128,8 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
      * {@inheritDoc}
      */
     @Override
-    public Try<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject) {
+    public Try<org.elasticsearch.action.search.SearchResponse> search(ESIndexTypeEnum indexType,
+                                                                      QueryObject queryObject) {
         return Try.of(() -> {
             SearchSourceBuilder searchSourceBuilder = new SearchSourceBuilder();
             QueryStringQueryBuilder queryStringBuilder =
@@ -134,7 +143,9 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
             SearchRequest searchRequest = new SearchRequest()
                     .indices(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ))
                     .source(searchSourceBuilder);
-            return restHighLevelClient.search(searchRequest, RequestOptions.DEFAULT);
+            SearchResponse osResp =
+                    restHighLevelClient.search(searchRequest, RequestOptions.DEFAULT);
+            return OS2ESResponseConverter.convertSearchResponse(osResp);
         });
     }
 

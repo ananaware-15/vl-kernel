@@ -81,14 +81,14 @@ import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.client.CredentialsProvider;
 import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.apache.http.util.EntityUtils;
+import org.elasticsearch.action.DocWriteResponse;
+import org.elasticsearch.action.bulk.BulkResponse;
+import org.elasticsearch.action.get.MultiGetResponse;
+import org.elasticsearch.action.search.SearchResponse;
 import org.opensearch.OpenSearchStatusException;
 import org.opensearch.action.DocWriteRequest;
-import org.opensearch.action.DocWriteResponse;
 import org.opensearch.action.bulk.BulkRequest;
-import org.opensearch.action.bulk.BulkResponse;
-import org.opensearch.action.get.MultiGetResponse;
 import org.opensearch.action.index.IndexRequest;
-import org.opensearch.action.search.SearchResponse;
 import org.opensearch.client.Request;
 import org.opensearch.client.RequestOptions;
 import org.opensearch.client.Response;
@@ -3181,7 +3181,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .assertValue(response -> !response.hasFailures())
                 .assertValue(response -> response.getItems().length == 2)
                 .assertValue(response -> response.getItems()[0].getId().equals("dummyPayload1"))
-                .assertValue(response -> response.getItems()[0].getOpType() == DocWriteRequest.OpType.DELETE);
+                .assertValue(response -> response.getItems()[0].getOpType() == org.elasticsearch.action.DocWriteRequest.OpType.DELETE);
 
         verify(messageClientRxMock, times(2)).publishFact(anyString(), any(OpensearchManagerOpensearchBulkRequestV2.class), any(MessageOptions.class));
     }
@@ -5151,7 +5151,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .build();
         String esResponse = ResourceUtils.loadResource("/elasticsearch/data/dnpCitySameFieldTwiceUnderOneNode.data.json");
 
-        SearchResponse searchResponse = SearchResponse.fromXContent(
+        org.opensearch.action.search.SearchResponse searchResponse = org.opensearch.action.search.SearchResponse.fromXContent(
                 JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 //        when(restHighLevelClientRxSpy.rxSearchAsync(any(), any())).thenReturn(Single.just(searchResponse));

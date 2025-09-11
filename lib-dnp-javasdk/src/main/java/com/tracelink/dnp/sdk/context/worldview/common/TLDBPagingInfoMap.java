@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.utils.common.model.misc.PagingInfoWrapper;
+import com.tracelink.wv.utils.common.model.query.PagingInfo;
 import com.tracelink.wv.utils.common.model.query.Query;
 import com.tracelink.wv.utils.common.model.query.QueryWithScope;
 import com.tracelink.wv.utils.common.model.query.terms.FtsTerm;
@@ -103,6 +104,13 @@ public class TLDBPagingInfoMap {
      */
     public Single<ReadResult> mapInfoToKey(WorldviewReadResultImpl result, QueryWithScope queryWithScope) {
         if (isLuceneQuery(queryWithScope)) {
+            Try<PagingInfo> pagingInfo = com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(
+                    result.pagingInfo(), PagingInfo.class);
+            if (pagingInfo.isSuccess() && pagingInfo.get().getHasNoMoreLucenePages() != null
+                    && pagingInfo.get().getHasNoMoreLucenePages()) {
+                result.setPagingInfo(null);
+                return Single.just(result);
+            }
             if (result.documents().size() < queryWithScope.getMaximumResults()) {
                 return Single.just(result);
             }

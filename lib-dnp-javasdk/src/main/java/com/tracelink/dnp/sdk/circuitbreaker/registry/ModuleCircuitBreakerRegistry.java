@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
 import com.tracelink.dnp.common.pubsub.CommonTopics;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.config.HandlerConfigurationHelper;

@@ -332,27 +332,133 @@ public class WvAccessControlsTest {
 
     @Test
     public void testLinkingOnPartnerHasAccess() throws Exception {
-        assertTrue(testPartnerHasAccess(partnerId, partnerId, true, Sets.newHashSet()));
+        assertTrue(testPartnerHasAccess(partnerId, partnerId, true, Sets.newHashSet(), null, null));
     }
     @Test
     public void testUnathorizedPartnerHasNoAccess() throws Exception {
-        assertFalse(testPartnerHasAccess("unauthorizedPartnerNetworkNodeId", partnerId, true, Sets.newHashSet()));
+        assertFalse(testPartnerHasAccess("unauthorizedPartnerNetworkNodeId", partnerId, true, Sets.newHashSet(),  null, null));
     }
 
     @Test
     public void testLinkingOnWithLinkingOffListPartnerHasNoAccess() throws Exception {
-        assertTrue(testPartnerHasAccess(partnerId, partnerId, true, Sets.newHashSet("objectType")));
+        assertTrue(testPartnerHasAccess(partnerId, partnerId, true, Sets.newHashSet("objectType"),  null, null));
     }
 
     @Test
     public void testLinkingOffPartnerHasNoAccess() throws Exception {
-        assertTrue(testPartnerHasAccess(partnerId, partnerId, false, Sets.newHashSet()));
+        assertTrue(testPartnerHasAccess(partnerId, partnerId, false, Sets.newHashSet(),  null, null));
     }
 
+    /**
+     * Tests partner access control when both solution ID and subtype are null.
+     * This test verifies that a partner with matching network node ID can successfully access
+     * a target object when the access control record contains null values for both
+     * solution ID and subtype, with linking functionality disabled.
+     *
+     * @throws Exception if an error occurs during the access control validation process
+     */
+    @Test
+    public void testAccessWithBothSolutionIdAndSubTypeNull() throws Exception {
+        assertTrue(testPartnerHasAccess(partnerId, partnerId, false, Sets.newHashSet(),  null, null));
+    }
+
+    /**
+     * Tests partner access control when both solution ID and subtype are empty strings.
+     * This test verifies that a partner with matching network node ID can successfully access
+     * a target object when the access control record contains empty string values for both
+     * solution ID and subtype, with linking functionality disabled.
+     *
+     * @throws Exception if an error occurs during the access control validation process
+     */
+    @Test
+    public void testAccessWithBothSolutionIdAndSubTypeEmpty() throws Exception {
+        assertTrue(testPartnerHasAccess(partnerId, partnerId, false, Sets.newHashSet(),  "", ""));
+    }
+
+    /**
+     * Tests partner access control when the solution ID is present but subtype is empty.
+     * This test verifies that a partner with matching network node ID can successfully access
+     * a target object when the access control record has a valid solution ID but contains an
+     * empty subtype value, with linking functionality disabled.
+     *
+     * @throws Exception if an error occurs during the access control validation process
+     */
+    @Test
+    public void testAccessWithSubTypeEmpty() throws Exception {
+        assertTrue(testPartnerHasAccess(partnerId, partnerId, false, Sets.newHashSet(),  "test_solutionId", ""));
+    }
+
+    /**
+     * Tests partner access control when the solution ID is present but subtype is null.
+     * This test verifies that a partner with matching network node ID can successfully access
+     * a target object when the access control record has a valid solution ID but contains a
+     * null subtype value, with linking functionality disabled.
+     *
+     * @throws Exception if an error occurs during the access control validation process
+     */
+    @Test
+    public void testAccessWithSubTypeNull() throws Exception {
+        assertTrue(testPartnerHasAccess(partnerId, partnerId, false, Sets.newHashSet(),  "test_solutionId", null));
+    }
+
+    /**
+     * Tests partner access control when the solution ID is empty but subtype is present.
+     * This test verifies that a partner with matching network node ID can successfully access
+     * a target object when the access control record has an empty solution ID but contains a
+     * valid subtype value, with linking functionality disabled.
+     *
+     * @throws Exception if an error occurs during the access control validation process
+     */
+    @Test
+    public void testAccessWithSolutionEmpty() throws Exception {
+        assertTrue(testPartnerHasAccess(partnerId, partnerId, false, Sets.newHashSet(),  "", "test_subType"));
+    }
+
+    /**
+     * Tests partner access control when the solution ID is null but subtype is present.
+     * This test verifies that a partner with matching network node ID can successfully access
+     * a target object when the access control record has a null solution ID but contains a
+     * valid subtype value, with linking functionality disabled.
+     *
+     * @throws Exception if an error occurs during the access control validation process
+     */
+    @Test
+    public void testAccessWithSolutionNull() throws Exception {
+        assertTrue(testPartnerHasAccess(partnerId, partnerId, false, Sets.newHashSet(),  null, "test_subType"));
+    }
+
+    /**
+     * Tests partner access control when both solution ID and subtype are present in the access control fields.
+     * This test verifies that a partner with matching network node ID can successfully access a target object
+     * when the access control record contains both a solution ID and subtype value, with linking disabled.
+     *
+     * @throws Exception if an error occurs during the access control validation process
+     */
+    @Test
+    public void testAccessWithSolutionAndSubTypePresent() throws Exception {
+        assertTrue(testPartnerHasAccess(partnerId, partnerId, false, Sets.newHashSet(),  "test_solutionId", "test_subType"));
+    }
+
+    /**
+     * Tests whether a partner has access to a target object based on various access control parameters.
+     * This method creates mock event headers and access control fields to simulate a partner's
+     * access request and validates the access permissions through the WvAccessControls system.
+     *
+     * @param membershipPartnerNetworkNodeId the partner network node ID associated with the membership
+     * @param recordPartnerNetworkNodeId the partner network node ID stored in the access control record
+     * @param isLinkingOn flag indicating whether linking functionality is enabled
+     * @param linkingOffObjectTypes set of object types for which linking is disabled
+     * @param solutionId the solution identifier, can be null or empty
+     * @param subTypeFromPayload the subtype extracted from the payload, can be null or empty
+     * @return true if the partner has access to the target object, false otherwise
+     * @throws Exception if an error occurs during access control validation
+     */
     public boolean testPartnerHasAccess(String membershipPartnerNetworkNodeId,
                                         String recordPartnerNetworkNodeId,
                                         boolean isLinkingOn,
-                                        Set<String> linkingOffObjectTypes) throws Exception {
+                                        Set<String> linkingOffObjectTypes,
+                                        String solutionId,
+                                        String subTypeFromPayload) throws Exception {
 
         EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeaders.appName()).thenReturn(appName);
@@ -366,6 +472,8 @@ public class WvAccessControlsTest {
 
         accessControlField.put(SCHEMA_ID, "dnpPlayer");
         accessControlField.put(SCHEMA_VERSION, 1);
+        accessControlField.put(SOLUTION_ID, solutionId);
+        accessControlField.put(SUBTYPE, subTypeFromPayload);
 
         WvAccessControls wvAccessControls = WvAccessControls
                 .create(WorldviewClientTestUtil.mockPartnerMemberships(ownerId, appName, membershipPartnerNetworkNodeId, processNetworkId),
@@ -421,6 +529,5 @@ public class WvAccessControlsTest {
                 false,
                 clientSchemaManager);
     }
-
 
 }

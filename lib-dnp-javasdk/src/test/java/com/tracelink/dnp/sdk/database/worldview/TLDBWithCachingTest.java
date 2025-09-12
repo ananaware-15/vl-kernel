@@ -192,7 +192,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
                 memcachedClientDelegate,
                 dnpHeaderData,
                 clientSchemaManager,
-                wvAccessControls);
+                wvAccessControls, null);
 
 
         Whitebox.setInternalState(memcachedClientRx, "memcachedClientDelegate", memcachedClientDelegate);

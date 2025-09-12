@@ -15,6 +15,7 @@ public class ElasticsearchValidationResult {
     private Boolean currentStateExists;
     private Try<JsonObject> result;
     private String docId;
+    private String subType;
 
     /**
      * Constructor to create schema validation result
@@ -28,6 +29,7 @@ public class ElasticsearchValidationResult {
      * @param processNetworkIdExists flag to show if processNetworkId field exists or not
      * @param currentStateExists flag to show if currentState field exists or not
      * @param docId         Elasticsearch docId extracted from the input
+     * @param subType      subType present in document
      */
     public ElasticsearchValidationResult(String toValidate,
                                          Try<JsonObject> result,
@@ -37,7 +39,8 @@ public class ElasticsearchValidationResult {
                                          Set<String> partnerNetworkNodeIds,
                                          Boolean processNetworkIdExists,
                                          Boolean currentStateExists,
-                                         String docId) {
+                                         String docId,
+                                         String subType) {
         this.inputToValidate = toValidate;
         this.result = result;
         this.schemaId = schemaId;
@@ -47,6 +50,7 @@ public class ElasticsearchValidationResult {
         this.currentStateExists = currentStateExists;
         this.processNetworkIdExists = processNetworkIdExists;
         this.docId = docId;
+        this.subType = subType;
     }
 
     public ElasticsearchValidationResult(String toValidate, Try<JsonObject> result) {
@@ -114,5 +118,13 @@ public class ElasticsearchValidationResult {
 
     public void setPartnerNetworkNodeIds(Set<String> partnerNetworkNodeIds) {
         this.partnerNetworkNodeIds = partnerNetworkNodeIds;
+    }
+
+    public void setSubType(String subType) {
+        this.subType = subType;
+    }
+
+    public String getSubType() {
+        return subType;
     }
 }

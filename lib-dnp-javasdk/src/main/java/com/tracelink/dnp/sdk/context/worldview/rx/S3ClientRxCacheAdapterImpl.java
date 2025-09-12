@@ -74,6 +74,8 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
                 requestAccessControlBuilder.withProcessTeamMemberships(processTeamMemberships);
             }
         }
+        requestAccessControlBuilder.withBaseObjectType(headers.getBaseObjectType());
+        requestAccessControlBuilder.withBusinessObject(headers.getBusinessObject());
 
         return ((MemcachedClientRxImpl) memcachedClient)
                 .getWithLoader(Set.of(fullKey), loader, logger, requestAccessControlBuilder)

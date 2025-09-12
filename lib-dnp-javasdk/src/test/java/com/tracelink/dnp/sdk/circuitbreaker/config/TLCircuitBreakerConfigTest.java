@@ -111,6 +111,7 @@ public class TLCircuitBreakerConfigTest {
         assertThat(config.getDependsOn(), is(Sets.newHashSet(ResourceCircuitBreakerType.OPA.name(),
                 ResourceCircuitBreakerType.REDIS.name(),
                 ResourceCircuitBreakerType.ELASTICSEARCH.name(),
-                ResourceCircuitBreakerType.KAFKA.name())));
+                ResourceCircuitBreakerType.KAFKA.name(),
+                ResourceCircuitBreakerType.VAULT.name())));
     }
 }

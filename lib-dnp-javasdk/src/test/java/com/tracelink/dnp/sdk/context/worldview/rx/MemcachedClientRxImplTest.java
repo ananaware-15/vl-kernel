@@ -121,7 +121,8 @@ public class MemcachedClientRxImplTest {
                 memcachedClientDelegate,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 loadSchemaValidator(),
-                ownerWvAccessControlsMock);
+                ownerWvAccessControlsMock,
+                null);
 
         dataLoader = mock(DataLoader.class);
         TestUtils.setupThreading();
@@ -692,7 +693,8 @@ public class MemcachedClientRxImplTest {
                 memcachedClientDelegate,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 loadSchemaValidator(),
-                wvAccessControls);
+                wvAccessControls,
+                null);
     }
 
     public static ClientSchemaManager loadSchemaValidator() throws Exception {

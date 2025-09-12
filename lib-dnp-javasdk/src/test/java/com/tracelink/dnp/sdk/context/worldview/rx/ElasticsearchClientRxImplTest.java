@@ -3261,7 +3261,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         var elasticsearchValidationResult = new ElasticsearchValidationResult(
                 null, null, null,
                 0, null, Collections.emptySet(),
-                false, currentStateExists, null);
+                false, currentStateExists, null, null);
 
         defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
         Assert.assertEquals("BaseState1", ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));
@@ -3282,7 +3282,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         var elasticsearchValidationResult = new ElasticsearchValidationResult(
                 null, null, null,
                 0, null, Collections.emptySet(),
-                false, currentStateExists, null);
+                false, currentStateExists, null, null);
 
         defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
         Assert.assertEquals("SubStateA", ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));
@@ -3304,7 +3304,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         var elasticsearchValidationResult = new ElasticsearchValidationResult(
                 null, null, null,
                 0, null, Collections.emptySet(),
-                false, currentStateExists, null);
+                false, currentStateExists, null, null);
 
         defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
         Assert.assertEquals("NonWorkflowState", ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));
@@ -3325,7 +3325,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         var elasticsearchValidationResult = new ElasticsearchValidationResult(
                 null, null, null,
                 0, null, Collections.emptySet(),
-                false, currentStateExists, null);
+                false, currentStateExists, null, null);
 
         defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
         Assert.assertNull(((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));

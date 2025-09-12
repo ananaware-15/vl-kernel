@@ -264,7 +264,8 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 memcachedClientDelegateMock,
                 DnpHeaderDataAdapter.from(eventHeadersMock),
                 clientSchemaManager,
-                wvAccessControls);
+                wvAccessControls,
+                null);
 
         unauthorizedMemcachedClientRx = PowerMockito.spy(memcachedClientRx);
         PowerMockito.doAnswer(inv -> {

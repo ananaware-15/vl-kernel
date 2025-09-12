@@ -3,7 +3,10 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -124,7 +127,9 @@ public abstract class TLDBClientBase {
                 .setProcessNetworkMemberships(getProcessNetworkMemberships())
                 .setRequesterMemberships(getRequesterMemberships())
                 .setLinking(isLinking())
-                .setLinkingOff(getLinkingOff());
+                .setLinkingOff(getLinkingOff())
+                .setBaseObjectType(getBaseObjectType(writeContext.getDnpContextRx()))
+                .setBusinessObject(getBusinessObject(writeContext.getDnpContextRx()));
     }
 
     protected TLDBDelegator.ReadContextPack packContext(ReadContext readContext) {
@@ -139,7 +144,23 @@ public abstract class TLDBClientBase {
                 .setProcessNetworkMemberships(getProcessNetworkMemberships())
                 .setRequesterMemberships(getRequesterMemberships())
                 .setLinking(isLinking())
-                .setLinkingOff(getLinkingOff());
+                .setLinkingOff(getLinkingOff())
+                .setBusinessObject(getBusinessObject(readContext.getDnpContextRx()))
+                .setBaseObjectType(getBaseObjectType(readContext.getDnpContextRx()));
+    }
+
+    protected String getBusinessObject(Optional<DnpContextRx> dnpContextRx) {
+        return dnpContextRx.map(DnpContextRx::headers)
+                .map(Headers::event)
+                .map(EventHeaders::businessObject)
+                .orElse(null);
+    }
+
+    protected String getBaseObjectType(Optional<DnpContextRx> dnpContextRx) {
+        return dnpContextRx.map(DnpContextRx::headers)
+                .map(Headers::event)
+                .map(EventHeaders::baseObjectType)
+                .orElse(null);
     }
 
 

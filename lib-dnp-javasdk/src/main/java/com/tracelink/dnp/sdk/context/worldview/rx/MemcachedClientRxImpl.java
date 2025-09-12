@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -33,8 +34,9 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
                                   DnpHeaderData dnpHeaderData,
                                   ClientSchemaManager clientSchemaManager,
                                   WvAccessControls wvAccessControls,
-                                  WorldviewMetricRegistry metricRegistry) {
-        super(logger, delegate, dnpHeaderData, clientSchemaManager, wvAccessControls, metricRegistry);
+                                  WorldviewMetricRegistry metricRegistry,
+                                  SolutionClient solutionClient) {
+        super(logger, delegate, dnpHeaderData, clientSchemaManager, wvAccessControls, metricRegistry, solutionClient);
     }
 
     /**
@@ -46,6 +48,7 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
      * @param dnpHeaderData request header data
      * @param clientSchemaManager client schema manager to use
      * @param wvAccessControls access control utils
+     * @param solutionClient the solution client
      * @return the Memcached client object
      */
     public static MemcachedClientRxImpl getMemcacheClientRx(ContextLogger logger,
@@ -53,7 +56,8 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
                                                             MemcachedClientDelegate delegate,
                                                             DnpHeaderData dnpHeaderData,
                                                             ClientSchemaManager clientSchemaManager,
-                                                            WvAccessControls wvAccessControls) {
+                                                            WvAccessControls wvAccessControls,
+                                                            SolutionClient solutionClient) {
         WorldviewMetricRegistry metricRegistry =
                 new WorldviewMetricRegistry(MemcachedClientRxImpl.class, moduleContext);
         return new MemcachedClientRxImpl(logger,
@@ -61,7 +65,8 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
                 dnpHeaderData,
                 clientSchemaManager,
                 wvAccessControls,
-                metricRegistry);
+                metricRegistry,
+                solutionClient);
     }
 
     /**

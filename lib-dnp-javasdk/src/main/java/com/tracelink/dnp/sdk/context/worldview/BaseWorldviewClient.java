@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
@@ -36,6 +37,7 @@ public abstract class BaseWorldviewClient {
     public static final String OBJECT_TYPE = "objectType";
     public static final String SCHEMA_ID = "schemaId";
     public static final String SUBTYPE = "subType";
+    public static final String SOLUTION_ID = "SOLUTION_ID";
     public static final String QUERY_ALL_REGEX = "\\*";
     public static final String NULL_VALUE_REGEX = "^[\"\\s]*(null){1}[\"\\s]*$";
     public static final String SCHEMA_IDS = "schemaIds";
@@ -283,6 +285,19 @@ public abstract class BaseWorldviewClient {
      */
     protected String getUserId() {
         return tokenClient.getUserId();
+    }
+
+    /**
+     * Retrieves the solution ID with a fallback mechanism to handle failures gracefully.
+     * This method attempts to get the solution ID using the getSolutionId() method, and if
+     * that fails, it logs the error and returns an empty string as a fallback value.
+     *
+     * @return the solution ID if successfully retrieved, or an empty string if retrieval fails
+     */
+    protected String getSolutionIdWithFallback() {
+        return Try.of(this::getSolutionId)
+                .onFailure(ex -> contextLogger.error("Failed to retrieve solution ID: " + ex.getMessage(), ex))
+                .getOrElseGet(throwable -> "");
     }
 
 }

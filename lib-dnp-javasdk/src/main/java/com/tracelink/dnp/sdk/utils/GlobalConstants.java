@@ -43,6 +43,7 @@ public class GlobalConstants {
             = "TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE";
 
     public static final String TL_44514_MPFDLQ_MANAGER_SUPPORT = "TL_44514_MPFDLQManagerSupport";
+    public static final boolean DEFAULT_MPFDLQ_MANAGER_SUPPORT = false;
     public static final String TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_CREATE
             = "TL_73449_WVESEnableDocExistenceCheckOnCreate";
     public static final String TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_UPDATE
@@ -50,7 +51,8 @@ public class GlobalConstants {
     public static final String TL_13854_NEW_MPF_S3_PREFIX = "TL_13854_NewMpfS3Prefix";
     public static final String TL_59440_MPF_REDIS_OFFSET_MANAGEMENT = "TL_59440_MPFRedisOffsetManagement";
     public static final String TL_59440_DEDICATED_MPF_REDIS_CLIENT = "TL_59440_DedicatedMPFRedisClient";
-    public static final boolean DEFAULT_MPFDLQ_MANAGER_SUPPORT = false;
+    public static final String TL_79873_MPF_BLOCK_CONSUMPTION_ON_SQS_ERROR = "TL_79873_MPFBlockConsumptionOnSqsError";
+    public static final boolean TL_79873_MPF_BLOCK_CONSUMPTION_ON_SQS_ERROR_DEFAULT = true;
     public static final String TL_28356_REDIS_READ_WRITE_MESSAGE_STATE = "TL_28356_RedisReadWriteMessageState";
     public static final String TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT = "TL_39147_Message_Timer_Service_ID_Support";
     public static final int DEFAULT_MPF_MESSAGE_STATE_EXPIRY = 720;

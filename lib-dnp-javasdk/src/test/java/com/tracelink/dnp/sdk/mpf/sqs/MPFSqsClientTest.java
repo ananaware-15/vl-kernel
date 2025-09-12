@@ -55,6 +55,8 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
+import software.amazon.awssdk.core.exception.SdkClientException;
+import software.amazon.awssdk.core.exception.SdkInterruptedException;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
 import software.amazon.awssdk.services.sqs.SqsAsyncClientBuilder;
@@ -81,12 +83,14 @@ import software.amazon.awssdk.services.sqs.model.SetQueueAttributesRequest;
 import software.amazon.awssdk.services.sqs.model.SetQueueAttributesResponse;
 import software.amazon.awssdk.services.sqs.model.SqsException;
 
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
@@ -100,12 +104,13 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_E
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.controller.MPFControllerTest.getMockKafkaConsumerRecordWithSqsHeadersV2;
 import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SizeBasedWorkQueueManager.MPF_TOTAL_MESSAGE_SIZE_HEADER;
+import static com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient.REQUEST_TOO_LARGE_STATUS_CODE;
+import static com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient.isSqsSendErrorRetryable;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMessageHolder;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecords;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecordsWithReceiveCount;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.LICENSE_PLATE_DELIMITER;
@@ -621,6 +626,27 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
                 .assertResult();
         verify(sqsClient, never())
                 .sendMessageBatch(argThat((ArgumentMatcher<SendMessageBatchRequest>) arg -> arg.queueUrl().equals(mockQueueUrl)));
+    }
+
+    @Test
+    public void testIsSqsSendErrorRetryable() {
+        when(mpfConfigRetriever.blockConsumptionOnSqsError()).thenReturn(true);
+        assertTrue(isSqsSendErrorRetryable(new CompletionException(SqsException.builder().build())));
+        assertTrue(isSqsSendErrorRetryable(new CompletionException(SqsException.builder().statusCode(404).build())));
+        assertTrue(isSqsSendErrorRetryable(new CompletionException(SdkClientException.builder()
+                .cause(new UnknownHostException()).build())));
+        assertTrue(isSqsSendErrorRetryable(new CompletionException(new SdkInterruptedException())));
+        assertFalse(isSqsSendErrorRetryable(new CompletionException(SqsException.builder()
+                .statusCode(REQUEST_TOO_LARGE_STATUS_CODE).build())));
+
+        when(mpfConfigRetriever.blockConsumptionOnSqsError()).thenReturn(false);
+        assertFalse(isSqsSendErrorRetryable(new CompletionException(SqsException.builder().build())));
+        assertFalse(isSqsSendErrorRetryable(new CompletionException(SqsException.builder().statusCode(404).build())));
+        assertFalse(isSqsSendErrorRetryable(new CompletionException(SdkClientException.builder()
+                .cause(new UnknownHostException()).build())));
+        assertFalse(isSqsSendErrorRetryable(new CompletionException(new SdkInterruptedException())));
+        assertFalse(isSqsSendErrorRetryable(new CompletionException(SqsException.builder()
+                .statusCode(REQUEST_TOO_LARGE_STATUS_CODE).build())));
     }
 
     @Test

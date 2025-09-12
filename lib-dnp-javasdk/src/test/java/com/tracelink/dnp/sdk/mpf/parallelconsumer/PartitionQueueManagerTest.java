@@ -379,13 +379,13 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
 
         partitionQueueManager.addRecord(record);
         partitionQueueManager.addRecord(record2);
-        assertEquals(record, partitionQueueManager.takeRecord(topicPartition).orElse(null));
+        assertEquals(record, partitionQueueManager.takeRecord(topicPartition).map(MessageHolder::getConsumerRecord).orElse(null));
         assertEquals(record2, partitionQueueManager.peekRecord(topicPartition).orElse(null));
-        Optional<TopicPartition> result = partitionQueueManager.reprocessRecord(record);
+        Optional<TopicPartition> result = partitionQueueManager.reprocessRecord(new MessageHolder(record));
 
         assertTrue(result.isPresent());
         assertTrue(partitionQueueManager.peekRecord(topicPartition).isPresent());
-        assertEquals(record, partitionQueueManager.takeRecord(topicPartition).orElse(null));
+        assertEquals(record, partitionQueueManager.takeRecord(topicPartition).map(MessageHolder::getConsumerRecord).orElse(null));
         assertEquals(record2, partitionQueueManager.peekRecord(topicPartition).orElse(null));
 
     }
@@ -398,7 +398,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
 
         TopicPartition topicPartition = new TopicPartition(topic, partition);
 
-        Optional<TopicPartition> result = partitionQueueManager.reprocessRecord(record);
+        Optional<TopicPartition> result = partitionQueueManager.reprocessRecord(new MessageHolder(record));
 
         assertTrue(result.isEmpty());
         assertTrue(partitionQueueManager.peekRecord(topicPartition).isEmpty());
@@ -409,7 +409,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         partitionQueueManager.partitionsRevoked(Set.of(topicPartition));
 
-        Optional<KafkaConsumerRecord<String, String>> result = partitionQueueManager.takeRecord(topicPartition);
+        Optional<MessageHolder> result = partitionQueueManager.takeRecord(topicPartition);
 
         assertTrue(result.isEmpty());
     }
@@ -419,7 +419,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
-        Optional<KafkaConsumerRecord<String, String>> result = partitionQueueManager.takeRecord(topicPartition);
+        Optional<MessageHolder> result = partitionQueueManager.takeRecord(topicPartition);
 
         assertTrue(result.isEmpty());
     }
@@ -432,10 +432,10 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         KafkaConsumerRecord<String, String> expectedRecord = getKafkaConsumerRecord(TOPIC_ONE, 0);
         partitionQueueManager.addRecord(expectedRecord);
 
-        Optional<KafkaConsumerRecord<String, String>> result = partitionQueueManager.takeRecord(topicPartition);
+        Optional<MessageHolder> result = partitionQueueManager.takeRecord(topicPartition);
 
         assertTrue(result.isPresent());
-        assertEquals(expectedRecord, result.get());
+        assertEquals(expectedRecord, result.get().getConsumerRecord());
         assertTrue(partitionQueueManager.peekRecord(topicPartition).isEmpty());
     }
 
@@ -458,10 +458,9 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
 
         for (int i = 0; i < numCompletables; i++) {
             completables.add(Completable.fromAction(() -> {
-                Optional<KafkaConsumerRecord<String, String>> record =
-                        partitionQueueManager.takeRecord(topicPartition);
+                Optional<MessageHolder> record = partitionQueueManager.takeRecord(topicPartition);
                 while (record.isPresent()) {
-                    takenRecords.add(record.get());
+                    takenRecords.add(record.get().getConsumerRecord());
                     record = partitionQueueManager.takeRecord(topicPartition);
                 }
             }));

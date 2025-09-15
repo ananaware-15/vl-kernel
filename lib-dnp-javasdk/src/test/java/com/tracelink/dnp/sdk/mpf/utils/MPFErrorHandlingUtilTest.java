@@ -326,6 +326,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         args.put("key2", "val2");
         assertNull(intermediateMessageV2.getMessage().getMessageState());
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new RetryableException("app.resource.err", args), mpfS3Helper)
                 .test()
@@ -381,6 +382,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
 
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException("app.resource.err"), mpfS3Helper)
                 .test()
                 .assertNoErrors();
@@ -400,6 +402,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withParkBackOffInSeconds(10));
 
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, responseIntermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException("app.resource.err"), mpfS3Helper)
                 .test()
                 .assertNoErrors();
@@ -416,6 +419,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
         intermediateMessageV2.getMessage().setStack(Collections.emptyList());
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException("app.resource.err"), mpfS3Helper)
                 .test()
                 .assertNoErrors();
@@ -432,6 +436,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
         intermediateMessageV2.getMessage().setStack(Collections.emptyList());
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
                 .test()
                 .assertError(NonRetryableException.class);
@@ -451,6 +456,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withParkBackOffInSeconds(10));
         responseIntermediateMessageV2.getMessage().setStack(Collections.emptyList());
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, responseIntermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException("app.resource.err"), mpfS3Helper)
                 .test()
                 .assertNoErrors();
@@ -471,6 +477,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withParkBackOffInSeconds(10));
         responseIntermediateMessageV2.getMessage().setStack(Collections.emptyList());
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, responseIntermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
                 .test()
                 .assertError(NonRetryableException.class);
@@ -493,6 +500,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         when(mpfS3Helper.getTransactionWorkflowObject(any(Message.class), anyString())).thenReturn(Maybe.just(jsonObject));
 
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException("app.resource.err"), mpfS3Helper)
                 .test()
                 .assertNoErrors();
@@ -513,6 +521,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         when(mpfS3Helper.getTransactionWorkflowObject(any(Message.class), anyString())).thenReturn(Maybe.just(jsonObject));
 
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException("app.resource.err"), mpfS3Helper)
                 .test()
                 .assertNoErrors();
@@ -528,6 +537,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         intermediateMessageV2.getMessage().setCurrentRetryCount(6);
 
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException("app.resource.err"), mpfS3Helper)
                 .test()
                 .assertNoErrors();
@@ -544,6 +554,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
 
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
                 .test()
                 .assertNoErrors();
@@ -560,6 +571,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         setupContextJs();
         intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
                 .test()
                 .assertNoErrors();
@@ -580,6 +592,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .thenReturn(Maybe.empty());
 
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
                 .test()
                 .assertNoErrors();
@@ -595,6 +608,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .thenReturn(Maybe.just(new JsonObject()));
 
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
                 .test()
                 .assertNoErrors();
@@ -611,6 +625,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .thenReturn(Maybe.error(new RuntimeException()));
 
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
                 .test()
                 .assertNoErrors()
@@ -624,6 +639,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     @Test
     public void testHandleErrorKafkaMessage() {
         MPFErrorHandlingUtil.handleMessageError(kafkaIntermediateMessage, kafkaMessage.getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new MPFMessageTooLargeException("Too large"), mpfS3Helper)
                 .test()
@@ -634,6 +650,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     @Test
     public void testHandleWaitCyclesErrorKafkaMessage() {
         MPFErrorHandlingUtil.handleMessageError(kafkaIntermediateMessage, kafkaMessage.getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new MPFMaxWaitCyclesExceededException("Too many wait cycles"), mpfS3Helper)
                 .test()
@@ -652,6 +669,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         MPFIntermediateMessageV2 kafkaIntermediateResponseMessage =
                 new MPFIntermediateMessageV2(responseKafkaMessage, contextReqs).withContextLogger(contextLogger);
         MPFErrorHandlingUtil.handleMessageError(kafkaIntermediateResponseMessage, responseKafkaMessage.getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new MPFMessageTooLargeException("Too large"), mpfS3Helper)
                 .test()
@@ -662,6 +680,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     @Test
     public void testHandleTooLargeErrorFullKafkaMessage() {
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, message.getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new MPFMessageTooLargeException("Too large"), mpfS3Helper)
                 .test()
@@ -685,6 +704,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     @Test
     public void testHandleWaitCyclesErrorFullKafkaMessage() {
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, message.getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new MPFMaxWaitCyclesExceededException("Too many wait cycles"), mpfS3Helper)
                 .test()
@@ -709,6 +729,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     public void testHandleTooLargeErrorFullKafkaResponseMessage() {
         MessageStackEntry parentStackEntry = responseMessage.getStack().get(1);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, responseMessage.getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new MPFMessageTooLargeException("Too large"), mpfS3Helper)
                 .test()
@@ -739,6 +760,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         kafkaMessage.setRetrialConfiguration(null);
         // if message stack isn't available (published on old kernel) won't be able to send response, so send to dlq.
         MPFErrorHandlingUtil.handleMessageError(kafkaIntermediateMessage, kafkaMessage.getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new MPFMaxWaitCyclesExceededException("Too large"), mpfS3Helper)
                 .test()
@@ -749,6 +771,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     public void testHandleErrorNoMessage() {
         String npe = NullPointerException.class.getSimpleName();
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new NullPointerException(), mpfS3Helper)
                 .test()
@@ -776,6 +799,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     public void testHandleErrorWithMessage() {
         String errorMsg = "Error Message";
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new NullPointerException(errorMsg), mpfS3Helper)
                 .test()
@@ -804,6 +828,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         String errorMsg = "Error Message";
         intermediateMessageV2.setUpdatedHeader(null);
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new NullPointerException(errorMsg), mpfS3Helper)
                 .test()
@@ -835,6 +860,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         args.put("key2", "val2");
         intermediateMessageV2.setContext(null);
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new RetryableException("app.resource.err", args), mpfS3Helper)
                 .test()
@@ -897,6 +923,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         .withResponsePartitionKey(PARENT_PARTITION_KEY)
         );
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new RetryableException("app.resource.err", args), mpfS3Helper)
                 .test()
@@ -957,6 +984,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         args.put("key1", "val1");
         args.put("key2", "val2");
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new RetryableException("app.resource.err", args), mpfS3Helper)
                 .test()
@@ -1027,6 +1055,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         Map<String, String> args = Maps.newHashMap();
         args.put("key1", "a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT));
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, responseMessage.getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new RetryableException("app.resource.err", args), mpfS3Helper)
                 .test()
@@ -1066,6 +1095,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 createMockOutboundAppS3MessagePayload(message), context.log());
         intermediateMessageV2.setMessage(failedOutboundMessage);
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .assertValue(val -> val.size() == 1)
@@ -1109,6 +1139,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 createMockOutboundPresignedFilePayload(message, mpfS3Helper), context.log());
         intermediateMessageV2.setMessage(failedOutboundMessage);
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .assertValue(val -> val.size() == 1)
@@ -1157,6 +1188,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withCurrentRetryCount(currentRetryCount);
         responseIntermediateMessageV2.setMessage(failedMessage);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, responseMessage.getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .assertValue(val -> val.size() == 1)
@@ -1204,6 +1236,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         responseIntermediateMessageV2.setMessage(failedMessage);
         responseIntermediateMessageV2.setContext(null);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, responseMessage.getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .assertValue(val -> val.size() == 1)
@@ -1247,6 +1280,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withCurrentRetryCount(currentRetryCount);
         responseIntermediateMessageV2.setMessage(failedMessage);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, responseMessage.getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .awaitCount(1)
@@ -1291,6 +1325,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withCurrentRetryCount(currentRetryCount);
         responseIntermediateMessageV2.setMessage(failedMessage);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, responseMessage.getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .awaitCount(1)
@@ -1316,6 +1351,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         when(mpfS3Helper.getAndDecodeS3File(eq(message.getS3MessageKey()), any(ContextLogger.class)))
                 .thenReturn(Single.just(updatedRequestMessage));
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new RetryableException("app.resource.err", args), mpfS3Helper)
                 .test()
@@ -1343,6 +1379,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         when(mpfS3Helper.getAndDecodeS3File(eq(message.getS3MessageKey()), any(ContextLogger.class)))
                 .thenReturn(Single.error(new RuntimeException("Failed to read latest message from s3.")));
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new RetryableException("app.resource.err", args), mpfS3Helper)
                 .test()
@@ -1377,6 +1414,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(originalParentMessage));
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
                         responseIntermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new RetryableException("Expected", args), mpfS3Helper)
                 .test()
@@ -1432,6 +1470,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         List<MessageStackEntry> originalStack = new ArrayList<>(responseStack);
         responseStack.remove(responseStack.size() - 1);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, originalStack,
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new IllegalArgumentException("messageType on outgoing response is empty"),
                         mpfS3Helper)
@@ -1491,6 +1530,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 withRetrialConfiguration(mockRetrialConfig);
         responseIntermediateMessageV2.setMessage(failedMessage);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .assertValue(val -> val.size() == 1)
@@ -1532,6 +1572,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         responseIntermediateMessageV2.setContext(contextJs);
         setupContextJs();
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .assertValue(val -> val.size() == 1)
@@ -1570,6 +1611,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 withRetrialConfiguration(mockRetrialConfig);
         responseIntermediateMessageV2.setMessage(failedMessage);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new NonRetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .assertError(NonRetryableException.class);
@@ -1586,6 +1628,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 withRetrialConfiguration(mockRetrialConfig);
         responseIntermediateMessageV2.setMessage(failedMessage);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, getMockS3ThrottlingException(), mpfS3Helper)
                 .test()
                 .assertError(S3Exception.class);
@@ -1607,6 +1650,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withPartitionGroupConfiguration(MPFBaseUtil.createMockPartitionGroupConfiguration());
         responseIntermediateMessageV2.setMessage(failedMessage);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .assertValue(val -> val.size() == 1)
@@ -1657,6 +1701,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         responseIntermediateMessageV2.setMessage(failedMessage);
         setupContextJs();
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .assertValue(val -> val.size() == 1)
@@ -1695,6 +1740,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 withRetrialConfiguration(mockRetrialConfig);
         responseIntermediateMessageV2.setMessage(failedMessage);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new NonRetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .assertError(NonRetryableException.class);
@@ -1713,6 +1759,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withCurrentRetryCount(currentRetryCount).withStack(new ArrayList<>());
         responseIntermediateMessageV2.setMessage(failedMessage);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException("Expected"),
                         mpfS3Helper)
                 .test()
@@ -1734,6 +1781,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         responseIntermediateMessageV2.setMessage(failedMessage);
         responseIntermediateMessageV2.setDecodedPayload(Json.decodeValue(failedMessage.getPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get());
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, null,
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .assertValue(val -> val.size() == 1)
@@ -1773,6 +1821,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withCurrentRetryCount(currentRetryCount).withStack(null).withRetrialConfiguration(mockRetrialConfig);
         responseIntermediateMessageV2.setMessage(failedMessage);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, null,
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException("Expected"),
                         mpfS3Helper)
                 .test()
@@ -1793,6 +1842,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 withRetrialConfiguration(mockRetrialConfig);
         responseIntermediateMessageV2.setMessage(failedMessage);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .awaitCount(1)
@@ -1819,6 +1869,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 withRetrialConfiguration(mockRetrialConfig);
         responseIntermediateMessageV2.setMessage(failedMessage);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, null,
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .awaitCount(1)
@@ -1842,6 +1893,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 withRetrialConfiguration(mockRetrialConfig);
         responseIntermediateMessageV2.setMessage(failedMessage);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .awaitCount(1)
@@ -1862,6 +1914,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         responseIntermediateMessageV2.getMessage().setRetrialConfiguration(mockRetrialConfig);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
                         responseIntermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException("Expected"),
                         mpfS3Helper)
                 .test()
@@ -1900,6 +1953,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         setupContextJs();
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
                         responseIntermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException("Expected"),
                         mpfS3Helper)
                 .test()
@@ -1933,6 +1987,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         parentDeciderMessage.getStack().clear();
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
                         responseIntermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new NonRetryableException("Expected"),
                         mpfS3Helper)
                 .test()
@@ -2537,6 +2592,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withModuleName("MPFTestBaseHelper").build();
 
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new NonRetryableException("app.resource.err"), mpfS3Helper)
                 .test()
@@ -2559,6 +2615,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withModuleName("MPFTestBaseHelper").build();
 
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new DnpContextInitializationException(DnpContextBuilder.BuilderType.RX,
                                 new TokenValidationException(TokenValidationException.Reason.INVALID_AUTHORIZATION_TOKEN_TYPE)),
@@ -2583,6 +2640,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withModuleName("MPFTestBaseHelper").build();
 
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new RetryableException("Expected"), mpfS3Helper)
                 .test()
@@ -2605,6 +2663,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withModuleName("MPFTestBaseHelper").build();
 
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true,
                         new IllegalArgumentException("Expected"), mpfS3Helper)
                 .test()
@@ -2689,6 +2748,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         RetryableException originalException = new RetryableException("retryable failure");
 
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, originalException, mpfS3Helper)
                 .test()
                 .assertError(throwable -> {
@@ -2703,6 +2763,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     public void testMPFPoisonMessageException() {
         MPFPoisonMessageException mockPoisonException = new MPFPoisonMessageException("poison message detected");
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, mockPoisonException, mpfS3Helper)
                 .test()
                 .assertError(MPFPoisonMessageException.class)

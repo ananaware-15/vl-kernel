@@ -97,7 +97,7 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                 .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS, Schedulers.io())
                 .onErrorResumeNext(this::formatTimeoutError)
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
-                        moduleContext, disableTranslate, err, mpfS3Helper));
+                        originalCallStack, moduleContext, disableTranslate, err, mpfS3Helper));
     }
 
     /**

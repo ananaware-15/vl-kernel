@@ -105,7 +105,12 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS, Schedulers.io())
                 .onErrorResumeNext(this::formatTimeoutError)
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2,
-                        messageV2.getMessage().getStack(), moduleContext, disableTranslate, err, mpfS3Helper));
+                        messageV2.getMessage().getStack(),
+                        originalCallStack,
+                        moduleContext,
+                        disableTranslate,
+                        err,
+                        mpfS3Helper));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,

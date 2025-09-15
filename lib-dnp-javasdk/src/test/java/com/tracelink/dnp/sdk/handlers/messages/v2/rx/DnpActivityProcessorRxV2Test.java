@@ -1120,7 +1120,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 anyString(), any(Message.class), any(ContextLogger.class));
         verify(activityMessageHandlerRx, times(1)).processMessage(any(), any());
         verifyStatic(MPFErrorHandlingUtil.class, times(1));
-        MPFErrorHandlingUtil.handleMessageError(same(mpfIntermediateMessage), same(message.getStack()),
+        MPFErrorHandlingUtil.handleMessageError(same(mpfIntermediateMessage), same(message.getStack()), anyMap(),
                 any(ModuleContext.class), anyBoolean(), any(MPFBadRequestException.class), any(MPFS3Helper.class));
     }
 
@@ -1149,7 +1149,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 anyString(), any(Message.class), any(ContextLogger.class));
         verify(activityMessageHandlerRx, times(4)).processMessage(any(), any());
         verifyStatic(MPFErrorHandlingUtil.class, times(1));
-        MPFErrorHandlingUtil.handleMessageError(same(mpfIntermediateMessage), same(message.getStack()),
+        MPFErrorHandlingUtil.handleMessageError(same(mpfIntermediateMessage), same(message.getStack()), anyMap(),
                 any(ModuleContext.class), anyBoolean(), any(RetryableException.class), any(MPFS3Helper.class));
     }
 
@@ -1222,7 +1222,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         ArgumentCaptor<MPFIntermediateMessageV2> failedMessageCaptor =
                 ArgumentCaptor.forClass(MPFIntermediateMessageV2.class);
         verifyStatic(MPFErrorHandlingUtil.class, times(1));
-        MPFErrorHandlingUtil.handleMessageError(failedMessageCaptor.capture(), eq(message.getStack()),
+        MPFErrorHandlingUtil.handleMessageError(failedMessageCaptor.capture(), eq(message.getStack()), anyMap(),
                 any(ModuleContext.class), anyBoolean(), any(RetryableException.class), any(MPFS3Helper.class));
         assertEquals(failedMessageCaptor.getValue().getMessage().getPayload(), mpfS3Payload);
     }

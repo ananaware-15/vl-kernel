@@ -9,7 +9,7 @@
           "comparisonOperator": "LUCENE_FTS",
           "schemaId": "tlqe-jswvtestapp:tlqeOSSubtype",
           "ftsInfo": {
-            "value": "indexTlqeESRollNumber:2 OR (indexTlqeESZipCode:55555 AND indexTlqeESRegTime:1723283292000) OR index-eskw-document#fileSize:121",
+            "value": "indexTlqeESLname:Smith\\:hi AND indexTlqeESRollNumber:2 OR (indexTlqeESZipCode:55555 AND indexTlqeESRegTime:1723283292000) OR index-eskw-document#fileSize:121",
             "sortField": {
               "sortFieldMap": {
                 "indexTlqeESLname": "DESCENDING",

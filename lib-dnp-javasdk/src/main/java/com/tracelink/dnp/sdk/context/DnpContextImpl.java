@@ -299,7 +299,8 @@ public class DnpContextImpl implements DnpContext {
                         isLinking,
                         moduleContext.getLinkingOff(),
                         dnpContext.log(),
-                        ! WorldviewDatabaseUtils.isEnableAccessControl()));
+                        ! WorldviewDatabaseUtils.isEnableAccessControl()),
+                dnpContext.solution());
     }
 
     private TLDBClientRxCacheAdapter getTldbCacheAdapter(MemcachedClientRx memcachedClientRx,

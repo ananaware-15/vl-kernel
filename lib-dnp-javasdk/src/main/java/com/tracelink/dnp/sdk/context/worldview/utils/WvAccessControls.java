@@ -3,10 +3,8 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectWriter;
-import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
-import com.tracelink.dnp.api.util.TLCollection;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -23,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.OWNER_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_IDS;
@@ -31,6 +28,8 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_VERSION;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PROCESS_NETWORK_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SOLUTION_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SUBTYPE;
 import static java.util.Objects.isNull;
 
 public class WvAccessControls {
@@ -190,12 +189,11 @@ public class WvAccessControls {
                     requestAccessControlBuilder.withProcessTeamMemberships(processTeamMemberships);
                 }
             }
-
         }
-
+        requestAccessControlBuilder.withBaseObjectType(dnpHeaderData.getBaseObjectType());
+        requestAccessControlBuilder.withBusinessObject(dnpHeaderData.getBusinessObject());
         var requestAccessControl = requestAccessControlBuilder.build();
         return hasAccess(accessControlFields, requestAccessControl, clientSchemaManager);
-
     }
 
     private Pair<DataAccessControl, Schema> prepareDataAccessControl(Map<String, Object> accessControlFields,
@@ -241,6 +239,18 @@ public class WvAccessControls {
         if (accessControlFields.get(PROCESS_NETWORK_ID) != null) {
             dataAccessControlBuilder.withProcessNetworkId(accessControlFields.get(PROCESS_NETWORK_ID).toString());
         }
+
+        String subTypeFromPayload = Optional.of(accessControlFields)
+                .map(fields -> fields.get(SUBTYPE))
+                .map(Object::toString)
+                .orElse(null);
+        String solutionId = Optional.of(accessControlFields)
+                .map(fields -> fields.get(SOLUTION_ID))
+                .map(Object::toString)
+                .orElse(null);
+
+        dataAccessControlBuilder.withSubType(subTypeFromPayload);
+        dataAccessControlBuilder.withSolutionId(solutionId);
 
         return Pair.of(dataAccessControlBuilder.build(), schema);
     }

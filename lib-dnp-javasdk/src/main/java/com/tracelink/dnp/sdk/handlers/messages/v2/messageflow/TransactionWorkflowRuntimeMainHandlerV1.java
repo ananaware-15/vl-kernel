@@ -172,7 +172,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .put(JsonAttributes.MESSAGE_SERVICE, message.getPayloadWrapper().getMessageService());
         }
-        if (!TransactionProcessStatus.ERROR.equals(processStatus)) {
+        if (!TransactionProcessStatus.RETRYING.equals(processStatus)
+                && !TransactionProcessStatus.ERROR.equals(processStatus)) {
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .remove(MPFErrorHandlingUtil.ERROR_MESSAGE);
         }
@@ -685,11 +686,22 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                             S3Options.builder().withEnableOptimisticLocking(true).build())
                     .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                             List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
-                    .map(putObjectResponse -> {
-                        context.log().debug("Transaction moved to End state and object stored with ID: " + objectId);
-                        return deciderMessage
-                                .withMessageService(message.getPayloadWrapper().getMessageService())
-                                .withMessageType(MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE);
+                    .flatMap(putObjectResponse -> {
+                        context.log().debug("Transaction moved to End state and object stored with ID: "
+                                + objectId);
+                        return getWorkflowData(context, transaction)
+                                .map(workflowData -> {
+                                    String doneMessageType = workflowData.getDoneMessageFlowTypeFqn();
+                                    if (StringUtils.isNotEmpty(doneMessageType)) {
+                                        return deciderMessage
+                                                .withMessageType(doneMessageType)
+                                                .withMessageService(message.getPayloadWrapper().getMessageService());
+                                    } else {
+                                        return deciderMessage
+                                                .withMessageService(message.getPayloadWrapper().getMessageService())
+                                                .withMessageType(MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE);
+                                    }
+                                });
                     });
         }
     }
@@ -749,7 +761,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                             .andThen(Single.defer(() -> {
                                 String messageService = getMessageService(message, workflowData);
                                 String messageType = getMessageType(workflowData);
-                                if (StringUtils.equals(MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE, messageType)) {
+                                if (StringUtils.equals(MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE, messageType)
+                                        || StringUtils.equals(messageType, workflowData.getDoneMessageFlowTypeFqn())) {
                                     response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
                                 }
                                 context.log().debug("Message Service: {}", messageService);
@@ -797,7 +810,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     private static String getMessageType(WorkflowData workflowData) {
         return StringUtils.isNotEmpty(workflowData.getEndMessageFlowTypeFqn())
                 ? workflowData.getEndMessageFlowTypeFqn()
-                : MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
+                : (StringUtils.isNotEmpty(workflowData.getDoneMessageFlowTypeFqn())
+                ? workflowData.getDoneMessageFlowTypeFqn()
+                : MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE);
     }
 
     private static String getMessageService(SingleMessage<TLJsonObject> message, WorkflowData workflowData) {

@@ -129,6 +129,16 @@ public class ElasticsearchIndexUtils {
                 String dateMathIndexName = "<" + finalIndexName + ">";
                 CreateIndexRequest indexCreateRequest = new CreateIndexRequest(dateMathIndexName)
                         .alias(new Alias(alias));
+
+                // Add settings only for vector indices
+                if (finalIndexName.contains("vector")) {
+                    Settings settings = Settings.builder()
+                            .put("index.number_of_shards", 3)
+                            .put("index.number_of_replicas", 1)
+                            .build();
+                    indexCreateRequest.settings(settings);
+                }
+
                 CreateIndexResponse createIndexResponse = restHighLevelClient.indices()
                         .create(indexCreateRequest, RequestOptions.DEFAULT);
                 // Reset the alias vs index mapping to the newly created index
@@ -319,6 +329,10 @@ public class ElasticsearchIndexUtils {
 
             // create mutable index
             createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, elasticsearchEndpoint,
+                    shouldPushISMPolicyAndUltrawarmEnabled);
+
+            // create vector index
+            createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.VECTOR, elasticsearchEndpoint,
                     shouldPushISMPolicyAndUltrawarmEnabled);
 
         }).andFinally(() -> {

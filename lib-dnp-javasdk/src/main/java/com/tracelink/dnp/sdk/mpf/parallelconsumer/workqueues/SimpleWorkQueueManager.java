@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import io.vertx.kafka.client.common.TopicPartition;
@@ -64,7 +65,7 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
     }
 
     @Override
-    public Optional<KafkaConsumerRecord<String, String>> takeRecord(WorkClassification workClassification) {
+    public Optional<MessageHolder> takeRecord(WorkClassification workClassification) {
         if (isPaused.get()) {
             logger.debug("Work queue is currently paused. No record will be queued for processing");
             return Optional.empty();

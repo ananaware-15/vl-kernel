@@ -1,13 +1,13 @@
 package com.tracelink.dnp.sdk.circuitbreaker;
 
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.OptOutResourceBreaker;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaProducer;
@@ -24,7 +24,8 @@ public enum ResourceCircuitBreakerType {
     REDIS(TLRedisClient.class, RedissonClient.class, RedissonRxClient.class),
     S3(S3Client.class, S3ClientRx.class),
     ELASTICSEARCH(ElasticsearchClient.class, ElasticsearchClientRx.class),
-    KAFKA(TLKafkaProducer.class, TLKafkaConsumer.class);
+    KAFKA(TLKafkaProducer.class, TLKafkaConsumer.class),
+    VAULT(SecretClientRx.class);
 
     final Set<String> interfaceTypeNames;
     ResourceCircuitBreakerType(Class<?>... interfaceTypes) {
@@ -41,9 +42,9 @@ public enum ResourceCircuitBreakerType {
      * @param optOutResourceBreaker - OptOutResourceBreaker
      * @return ResourceCircuitBreakerType, or null if not found
      */
-    public static ResourceCircuitBreakerType fromOptOutResourceBreaker(OptOutResourceBreaker optOutResourceBreaker) {
+    public static ResourceCircuitBreakerType fromOptOutResourceBreaker(String optOutResourceBreaker) {
         return Arrays.stream(ResourceCircuitBreakerType.values())
-                .filter(type -> type.name().equalsIgnoreCase(optOutResourceBreaker.value()))
+                .filter(type -> type.name().equalsIgnoreCase(optOutResourceBreaker))
                 .findFirst()
                 .orElse(null);
     }

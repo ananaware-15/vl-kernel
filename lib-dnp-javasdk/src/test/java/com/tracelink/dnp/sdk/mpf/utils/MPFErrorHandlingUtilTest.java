@@ -23,6 +23,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFException;
+import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
@@ -141,6 +142,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeTimerJsonBlob;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingException;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionObjectId;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionWorkflowObject;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionWorkflowObjectHavingErrorMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.DEFAULT_ERROR_CODE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.INDEX_DLQ_MESSAGE_TYPE_V_1;
@@ -149,6 +151,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MAX_LEGACY_DL
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.PROCESS_STATUS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.TRANSACTION_DETAILS;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isMPFPoisonMessageException;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isMemoryThrottlingException;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isS3ThrottlingException;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
@@ -497,6 +500,26 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         verify(mpfS3Helper, never()).saveTransactionWorkflowObject(any(Message.class), anyString(), any(JsonObject.class));
         assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
                 .getString(ERROR_MESSAGE),"app.resource.err"));
+    }
+
+    @Test
+    public void testHandleTwrRetryableRequestStatusPreservesExistingErrorMessage() {
+        intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
+
+        JsonObject jsonObject = getTransactionWorkflowObjectHavingErrorMessage().get();
+        JsonObject transactionDetails = jsonObject.at(TRANSACTION_DETAILS, JsonObject.class);
+        transactionDetails.put(PROCESS_STATUS, TransactionProcessStatus.RETRYING);
+
+        when(mpfS3Helper.getTransactionWorkflowObject(any(Message.class), anyString())).thenReturn(Maybe.just(jsonObject));
+
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        moduleContext, true, new RetryableException("app.resource.err"), mpfS3Helper)
+                .test()
+                .assertNoErrors();
+
+        verify(mpfS3Helper, never()).saveTransactionWorkflowObject(any(Message.class), anyString(), any(JsonObject.class));
+        assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getString(ERROR_MESSAGE),"[license-plate] [errorDetails]"));
     }
 
     @Test
@@ -2662,6 +2685,23 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertSame(originalException, throwable.getCause());
                     return true;
                 });
+    }
+
+    @Test
+    public void testMPFPoisonMessageException() {
+        MPFPoisonMessageException mockPoisonException = new MPFPoisonMessageException("poison message detected");
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        moduleContext, true, mockPoisonException, mpfS3Helper)
+                .test()
+                .assertError(MPFPoisonMessageException.class)
+                .assertErrorMessage(mockPoisonException.getMessage());
+    }
+
+    @Test
+    public void testIsMPFPoisonMessageException() {
+        MPFPoisonMessageException mockPoisonException = new MPFPoisonMessageException("poison message detected");
+        assertTrue(isMPFPoisonMessageException(mockPoisonException));
+        assertFalse(isMPFPoisonMessageException(new MPFException("Not an MPFPoisonMessageException")));
     }
 
     private void setupContextJs() {

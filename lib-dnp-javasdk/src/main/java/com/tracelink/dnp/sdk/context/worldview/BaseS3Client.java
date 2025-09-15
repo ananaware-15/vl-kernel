@@ -32,7 +32,7 @@ import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
-import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv4.DatameshPipelineManagerDataMeshFactV4;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv5.DatameshPipelineManagerDataMeshFactV5;
 import com.tracelink.dnp.pojos.opensearchmanager.documentobjecttypedefinitionv1.OpensearchManagerDocumentObjectTypeDefinitionV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -1881,6 +1881,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 result.put(CaseUtils.snakeCaseToCamelCase(key), metadata.get(key));
             }
         });
+        result.put(SOLUTION_ID, getSolutionIdWithFallback());
         return result;
     }
 
@@ -2295,7 +2296,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Completable
      * @throws WvClientException in case of MessageClientRx is not initialized
      */
-    public Completable publishFactMessageRx(DatameshPipelineManagerDataMeshFactV4 factMessage)
+    public Completable publishFactMessageRx(DatameshPipelineManagerDataMeshFactV5 factMessage)
             throws WvClientException {
         if (messageClientRx == null) {
             String message = "Unable to publish fact message: MessageClientRx passed to S3ClientRx instance is null";
@@ -2411,6 +2412,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param objectFromStore objectFromStore
      * @param action action
      * @param keyRelative keyRelative
+     * @param solutionId solutionId
      * @return PipelineRequestContext
      * @throws Exception exception
      */
@@ -2418,7 +2420,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                                        JsonObject objectFromRequest,
                                                                        JsonObject objectFromStore,
                                                                        FactGenerator.Action action,
-                                                                       String keyRelative) {
+                                                                       String keyRelative,
+                                                                       String solutionId) {
+
 
         String schemaId = null;
         String subType = null;
@@ -2522,6 +2526,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .setReasonForChange(reasonForChange)
                 .setIsLargeObject(isLargeObject)
                 .setSubType(subType)
+                .setSolutionId(solutionId)
                 .build();
 
         return Single.just(pipelineRequestContext);
@@ -3025,14 +3030,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      */
     private Single<PutObjectResponse> putObjectIntoS3(
             S3TypeEnum s3TypeEnum, String keyRelative, JsonObject originalJsonObject, boolean update,
-            JsonObject objectFromStore, JsonObject jsonObject, String s3ETag) throws BadRequestException {
+            JsonObject objectFromStore, JsonObject jsonObject, String s3ETag) throws BadRequestException,
+            WvClientException {
         String fullKey = generateKey(s3TypeEnum, keyRelative);
         String schemaId = getSchemaIdFromJsonObject(jsonObject);
         String subType = getSubtypeFromJsonObject(jsonObject);
         int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
         AtomicBoolean processNetworkIdExistsInSchema = new AtomicBoolean(false);
         AtomicBoolean currentStateExistsInSchema = new AtomicBoolean(false);
-        AtomicReference<String> solutionId = new AtomicReference<>(null);
         AtomicReference<TLCustomizationCache.Customization> customization =
                 new AtomicReference<>(null);
         AtomicReference<TLROTSchemaInfoCache.ROTSchemaInfo> rotSchemaInfo =
@@ -3050,7 +3055,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         io.micrometer.core.instrument.Timer.Sample customizationSample = Timer.start();
         Single<PutObjectResponse> putObjectResponseSingle =
                 preparePipelineRequestContext(fullKey, originalJsonObject, objectFromStore,
-                        actionForContext, keyRelative)
+                        actionForContext, keyRelative, getSolutionId())
                         .map(prc -> {
                             pipelineRequestContext.set(prc);
                             return prc;

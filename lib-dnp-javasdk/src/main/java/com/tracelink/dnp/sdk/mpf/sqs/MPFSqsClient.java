@@ -11,6 +11,7 @@ import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
@@ -104,6 +105,7 @@ public class MPFSqsClient {
     static final int MPF_SQS_RESUME_AFTER_EMPTY_POLLS_DEFAULT = 5;
     private static final int MPF_SQS_DELAY_MULTIPLIER = 2;
     public static final int MAX_SQS_BATCH_REQUEST_SIZE = 10;
+    public static final int REQUEST_TOO_LARGE_STATUS_CODE = 413;
 
     private static final int LIST_QUEUES_MAX_RESULTS = 1000;
 
@@ -215,6 +217,20 @@ public class MPFSqsClient {
                     return Completable.error(convertErrorEntriesToThrowable(failures));
                 })
                 .doOnError(err -> getLogger().error("Failed to publish messages to SQS", err));
+    }
+
+    /**
+     * Determine whether an error sending message to SQS should be retried.
+     *
+     * @param error Error encountered while trying to send message to SQS.
+     * @return True if error should be retried (by reprocessing the message), false if message should be skipped instead
+     */
+    public static boolean isSqsSendErrorRetryable(Throwable error) {
+        if (!MPFConfigRetriever.getInstance().blockConsumptionOnSqsError()) {
+            return false;
+        }
+        return !(error.getCause() instanceof SqsException)
+                || ((SqsException) error.getCause()).statusCode() != REQUEST_TOO_LARGE_STATUS_CODE;
     }
 
     /**

@@ -3199,7 +3199,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         };
 
         S3ClientRxImpl mock = PowerMockito.spy(s3ClientRx);
-        PipelineRequestContext pipelineRequestContext = mock.preparePipelineRequestContext(testKey, jsonObject, null, FactGenerator.Action.CREATE, testKey).blockingGet();
+        PipelineRequestContext pipelineRequestContext = mock.preparePipelineRequestContext(testKey, jsonObject, null, FactGenerator.Action.CREATE, testKey, "solutionID").blockingGet();
         PowerMockito.doCallRealMethod().when(mock, "processPipelineRequest" ,anyString(), any(), any(), any(), any(), any());
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         String model = ResourceUtils.loadResource("s3/models/test-model.json");
@@ -3274,7 +3274,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         };
 
         S3ClientRxImpl mock = PowerMockito.spy(s3ClientRx);
-        PipelineRequestContext pipelineRequestContext = mock.preparePipelineRequestContext(testKey, jsonObject2, null, FactGenerator.Action.CREATE, testKey).blockingGet();
+        PipelineRequestContext pipelineRequestContext = mock.preparePipelineRequestContext(testKey, jsonObject2, null, FactGenerator.Action.CREATE, testKey, "solutionID").blockingGet();
         PowerMockito.doCallRealMethod().when(mock, "processPipelineRequest" ,anyString(), any(), any(), any(), any(), any());
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         String model = ResourceUtils.loadResource("s3/models/test-model.json");
@@ -3350,7 +3350,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         S3ClientRxImpl mock = PowerMockito.spy(s3ClientRx);
 //        PowerMockito.when(mock.preparePipelineRequestContext(anyString(), any(), any(), any())).thenCallRealMethod();
-        PipelineRequestContext pipelineRequestContext = mock.preparePipelineRequestContext(testKey, jsonObject, null, FactGenerator.Action.CREATE, testKey).blockingGet();
+        PipelineRequestContext pipelineRequestContext = mock.preparePipelineRequestContext(testKey, jsonObject, null, FactGenerator.Action.CREATE, testKey, "solutionID").blockingGet();
         PowerMockito.doCallRealMethod().when(mock, "processPipelineRequest" ,anyString(), any(), any(), any(), any(), any());
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         String model = ResourceUtils.loadResource("s3/models/test-model.json");
@@ -3426,7 +3426,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         S3ClientRxImpl mock = PowerMockito.spy(s3ClientRx);
 //        PowerMockito.when(mock.preparePipelineRequestContext(anyString(), any(), any(), any())).thenCallRealMethod();
-        PipelineRequestContext pipelineRequestContext = mock.preparePipelineRequestContext(testKey, jsonObject, null, FactGenerator.Action.CREATE, testKey).blockingGet();
+        PipelineRequestContext pipelineRequestContext = mock.preparePipelineRequestContext(testKey, jsonObject, null, FactGenerator.Action.CREATE, testKey, "solutionID").blockingGet();
         PowerMockito.doCallRealMethod().when(mock, "processPipelineRequest" ,anyString(), any(), any(), any(), any(), any());
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         String model = ResourceUtils.loadResource("s3/models/test-model.json");
@@ -3529,7 +3529,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         final Throwable[] err1 = {null};
 //    PowerMockito.when(mock.preparePipelineRequestContext(fullkey, objectFromRequest, objectFromStore, FactGenerator.Action.UPDATE)).thenCallRealMethod();
-    Single.just(mock.preparePipelineRequestContext(fullkey, objectFromRequest, objectFromStore, FactGenerator.Action.UPDATE, fullkey))
+    Single.just(mock.preparePipelineRequestContext(fullkey, objectFromRequest, objectFromStore, FactGenerator.Action.UPDATE, fullkey, "solutionID"))
             .doOnError(err -> {
                 contextLogger.info("Inside error");
                 assertEquals(err.getMessage(), "Invalid subType=\""
@@ -3628,7 +3628,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         final Throwable[] err1 = {null};
 //    PowerMockito.when(mock.preparePipelineRequestContext(fullkey, objectFromRequest, objectFromStore, FactGenerator.Action.UPDATE)).thenCallRealMethod();
-        Single.just(mock.preparePipelineRequestContext(fullkey, objectFromRequest, objectFromStore, FactGenerator.Action.UPDATE, fullkey))
+        Single.just(mock.preparePipelineRequestContext(fullkey, objectFromRequest, objectFromStore, FactGenerator.Action.UPDATE, fullkey, "solutionID"))
                 .test()
                 .assertNoErrors();
     }
@@ -3721,7 +3721,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         final Throwable[] err1 = {null};
 //    PowerMockito.when(mock.preparePipelineRequestContext(fullkey, objectFromRequest, objectFromStore, FactGenerator.Action.UPDATE)).thenCallRealMethod();
-        Single.just(mock.preparePipelineRequestContext(fullkey, objectFromRequest, objectFromStore, FactGenerator.Action.UPDATE, fullkey))
+        Single.just(mock.preparePipelineRequestContext(fullkey, objectFromRequest, objectFromStore, FactGenerator.Action.UPDATE, fullkey, "solutionID"))
                 .doOnError(err -> {
                     assertEquals(err.getMessage(), "Invalid subType=\""
                             + objectFromRequest.getString("subType")

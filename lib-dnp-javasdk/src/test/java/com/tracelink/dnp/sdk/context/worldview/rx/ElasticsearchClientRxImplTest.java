@@ -23,6 +23,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.TypeAheadQuery;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.metadatamanager.getcustomandbasetypeschemaresponsev3.ActionBatchGetSchemaDetailsSubTypesTypeDef;
@@ -149,6 +150,8 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTes
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.COMPLEX_RFT_PROPERTIES_PATTERN;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_CREATE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_UPDATE;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -204,9 +207,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
             "/elasticsearch/data/dnpPlayer2.data.json",
             "/elasticsearch/data/dnpPlayer3.data.json");
 
-    public static List<String> defaultDataEsMappings = List.of(
+    public static List<String> defaultDataEsMappings = new ArrayList<>(List.of(
             ResourceUtils.loadResource("/elasticsearch/mappings/dnpPlayer.mapping.json"),
-            ResourceUtils.loadResource("/elasticsearch/mappings/dnpPlayer_withMultiplePartners.mapping.json"));
+            ResourceUtils.loadResource("/elasticsearch/mappings/dnpPlayer_withMultiplePartners.mapping.json")
+    ));
 
     private final List<String> defaultSubTypeData = List.of("/elasticsearch/data/dnpUserSubType_2.data.json");
     private final List<String> defaultMultiSubTypeData = List.of("/elasticsearch/data/dnpUserSubType_2.data.json", "/elasticsearch/data/dnpUserSubType_1.data.json");
@@ -265,10 +269,15 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         // Create elasticsearch indices
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE,  elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, false, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.VECTOR, false, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
 
         String mutableIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE);
         GetIndexRequest mutableIndexGetRequest = new GetIndexRequest(mutableIndexName);
         assertTrue(restHighLevelClient.indices().exists(mutableIndexGetRequest, RequestOptions.DEFAULT));
+
+        String vectorIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.VECTOR);
+        GetIndexRequest vectorIndexGetRequest = new GetIndexRequest(vectorIndexName);
+        assertTrue(restHighLevelClient.indices().exists(vectorIndexGetRequest, RequestOptions.DEFAULT));
 
         //TODO: Comment this when running locally, this fails otherwise.
         String mutableIndexAltName = "alt_" + mutableIndexName;
@@ -2575,6 +2584,75 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 3, 0);
     }
 
+    /**
+     * Verifies that an update request for a non-existent document fails with a NotFoundException.
+     * Ensures that the operation does not proceed and no update metrics are recorded.
+     */
+    @Test
+    public void testUpdateFailsWhenDocumentIsMissing() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        PowerMockito.when(FeatureToggleClient.check(
+                                eq(TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_UPDATE),
+                                anyBoolean(), (DnpContextRx) any()))
+                .thenReturn(true);
+
+        // Get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.UPDATE);
+
+        // Step: Attempt update with non-existent document ID
+        String nonExistingDoc = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
+        List<String> updatePayload = List.of(nonExistingDoc);
+
+        defaultElasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, updatePayload)
+                .test()
+                .assertError(throwable -> {
+                    assertTrue(throwable instanceof NotFoundException);
+                    assertTrue(throwable.getMessage().contains("update operation cannot proceed"));
+                    return true;
+                });
+
+        // Verify that no metrics were recorded for a successful update
+        verifyMetrics(ElasticsearchMetricsEnum.UPDATE, previousCounterValues, previousTimerValues, 0, 1);
+    }
+
+    /**
+     * Verifies that a create request for an already existing document fails with a BadRequestException.
+     * Confirms the operation is blocked and no additional metrics are recorded for the failed attempt.
+     */
+    @Test
+    public void testCreateFailsWhenDocumentAlreadyExists() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        PowerMockito.when(FeatureToggleClient.check(
+                                eq(TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_CREATE),
+                                anyBoolean(), (DnpContextRx) any()))
+                .thenReturn(true);
+
+        // Get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.UPDATE);
+
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
+        List<String> indexPayload = List.of(dnpUserData);
+        Single<BulkResponse> indexResponse = defaultElasticsearchClientRx.create(ESIndexTypeEnum.MUTABLE, indexPayload);
+        assertEquals(200, indexResponse.blockingGet().status().getStatus());
+        Thread.sleep(3000);
+
+        defaultElasticsearchClientRx.create(ESIndexTypeEnum.MUTABLE, indexPayload)
+                .test()
+                .assertError(throwable -> {
+                    assertTrue(throwable instanceof BadRequestException);
+                    assertTrue(throwable.getMessage().contains("create operation cannot proceed"));
+                    return true;
+                });
+
+        // Verify that no metrics were recorded for a successful update
+        verifyMetrics(ElasticsearchMetricsEnum.CREATE, previousCounterValues, previousTimerValues, 1, 1);
+    }
+
+
     @Test
     public void testCreateAnExistingDocumentShouldReturnConflict() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
@@ -3183,7 +3261,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         var elasticsearchValidationResult = new ElasticsearchValidationResult(
                 null, null, null,
                 0, null, Collections.emptySet(),
-                false, currentStateExists, null);
+                false, currentStateExists, null, null);
 
         defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
         Assert.assertEquals("BaseState1", ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));
@@ -3204,7 +3282,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         var elasticsearchValidationResult = new ElasticsearchValidationResult(
                 null, null, null,
                 0, null, Collections.emptySet(),
-                false, currentStateExists, null);
+                false, currentStateExists, null, null);
 
         defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
         Assert.assertEquals("SubStateA", ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));
@@ -3226,7 +3304,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         var elasticsearchValidationResult = new ElasticsearchValidationResult(
                 null, null, null,
                 0, null, Collections.emptySet(),
-                false, currentStateExists, null);
+                false, currentStateExists, null, null);
 
         defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
         Assert.assertEquals("NonWorkflowState", ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));
@@ -3247,7 +3325,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         var elasticsearchValidationResult = new ElasticsearchValidationResult(
                 null, null, null,
                 0, null, Collections.emptySet(),
-                false, currentStateExists, null);
+                false, currentStateExists, null, null);
 
         defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
         Assert.assertNull(((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));

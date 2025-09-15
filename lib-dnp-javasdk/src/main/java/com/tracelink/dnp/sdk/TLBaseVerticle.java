@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientSourceCache;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.synchronize.LeaderElectCollection;
 import com.tracelink.dnp.sdk.featureflags.FeatureFlagClientProviderImpl;
+import com.tracelink.dnp.sdk.memos.MemoListenerCollection;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.ApplicationCollection;
@@ -32,6 +33,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
@@ -148,6 +150,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 new ContextCacheRepo(),
                 new JavaScriptClientSourceCache(),
                 new LeaderElectCollection(),
+                new MemoListenerCollection(),
                 circuitBreakerRegistry);
         ResourceCircuitBreakerRegistry.getInstance().registerMessenger(verticleMessenger);
 
@@ -202,7 +205,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         DnpContextRxImpl.registerFunctionsForLibAdminUtil(baseLogger);
 
         return this.initialize()
-                .andThen(Completable.defer(FeatureFlagClientProviderImpl::initialize))
+                .andThen(Completable.defer(() -> FeatureFlagClientProviderImpl.initialize(baseLogger)))
                 .andThen(Completable.defer(this::registerConsumers))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
                 .andThen(Completable.defer(this::onStartup));
@@ -263,11 +266,15 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // NOTE: the use of defer here since we want to chain completables
         // but wait for the previous one to complete
 
-        baseLogger.info("Shutting down verticle");
-        return onStop()
+        return Completable.complete()
+                .observeOn(Schedulers.io())
+                .doOnComplete(() -> baseLogger.info("Shutting down verticle {}:{}",
+                        moduleContext.getModuleName(), moduleContext.getBuildName()))
+                .andThen(Completable.defer(this::onStop))
                 // unregister the consumers
                 .andThen(Completable.defer(this::rxUnRegisterConsumers)
-                        .doOnComplete(() -> baseLogger.info("Stopped app"))
+                        .doOnComplete(() -> baseLogger.info("Stopped app module {}:{}",
+                                moduleContext.getModuleName(), moduleContext.getBuildName()))
                         .onErrorComplete())
                 .andThen(Completable.fromAction(() ->
                         ResourceCircuitBreakerRegistry.getInstance().unregisterMessenger(verticleMessenger)))

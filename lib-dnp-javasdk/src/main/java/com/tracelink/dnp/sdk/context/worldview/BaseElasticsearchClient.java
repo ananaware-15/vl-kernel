@@ -266,20 +266,20 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                         new HashSet<>(partnerNetworkNodeIds),
                                         propertiesNode.get(PROCESS_NETWORK_ID) != null,
                                         propertiesNode.get(CURRENT_STATE) != null,
-                                        docId);
+                                        docId, subTypeFromPayload);
                             } catch (Throwable t) {
                                 return new ElasticsearchValidationResult(Json.IMPL.getMapper()
                                         .writerWithDefaultPrettyPrinter()
                                         .writeValueAsString(jsonNode), Try.failure(t), null,
                                         0, null, Collections.emptySet(),
-                                        false, false, null);
+                                        false, false, null, null);
                             }
                         }))
                 .onErrorReturn(t -> new ElasticsearchValidationResult(Json.IMPL.getMapper()
                                 .writerWithDefaultPrettyPrinter()
                         .writeValueAsString(jsonNode), Try.failure(t), null,
                         0, null, Collections.emptySet(),
-                        false, false, null));
+                        false, false, null, null));
     }
 
     /**
@@ -394,6 +394,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         if (dataMap.get(PROCESS_NETWORK_ID) != null) {
             accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));
         }
+        accessControlFields.put(SUBTYPE, indexedDoc.get(SUBTYPE));
+        accessControlFields.put(SOLUTION_ID, getSolutionIdWithFallback());
 
         return accessControlFields;
     }
@@ -555,6 +557,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     accessControlFields.put(OWNER_ID, dnpHeaderData.getOwnerId());
                     accessControlFields.put(SCHEMA_ID, s.getSchemaId());
                     accessControlFields.put(SCHEMA_VERSION, s.getSchemaVersion());
+                    accessControlFields.put(SUBTYPE, s.getSubType());
+                    accessControlFields.put(SOLUTION_ID, getSolutionIdWithFallback());
 
                     return Pair.of(s, Try.of(() ->
                             validateAccessControl(s.getInputToValidateSummary(100),
@@ -651,9 +655,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 .orElse(false)) {
             return injectApplicationMembership(schemaId);
         } else {
-            return injectOwnerAccessControl();
+            return injectSubTypeAccessControl() + injectOwnerAccessControl();
         }
-
     }
 
     private String injectProcessNetworkMembership(String schemaId) throws AccessDeniedException {
@@ -679,10 +682,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             Set<String> processTeamMemberships =
                     WvUtils.getProcessTeamMembershipsForPN(processNetworkId, wvAccessControls.getTokenClient());
             queryStringSB.append(injectProcessNetworkAccessControl(schemaId))
+                    .append(injectSubTypeAccessControl())
                     .append(injectOwnerAccessControl())
                     .append(injectProcessTeamAccessControl(schemaId, processTeamMemberships));
         } else {
             queryStringSB.append(injectProcessNetworkAccessControl(schemaId))
+                    .append(injectSubTypeAccessControl())
                     .append(injectOwnerAccessControl())
                     .append(injectPartnerAccessControl(schemaId, processNetworkMembershipNetworkNodeIds));
         }
@@ -702,7 +707,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             throw new AccessDeniedException(String.format("Invalid request - membership "
                     + "is missing to query the object type %s", schemaId));
         }
-
+        queryStringSB.append(injectSubTypeAccessControl());
         if (AccessControlHelper.isOwner(ownerId, appMembershipNetworkNodeIds)) {
             queryStringSB.append(injectOwnerAccessControl());
         } else {
@@ -720,6 +725,22 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     private String injectOwnerAccessControl() {
         return " AND " + OWNER_ID + ":\"" + ownerId + "\"";
+    }
+
+    /**
+     * Injects subtype access control into the query string based on the business object from DNP header data.
+     * This method adds a filter condition to restrict query results to documents matching the specified subtype.
+     * If the business object is empty or null, no additional filtering is applied.
+     *
+     * @return a query string fragment that filters by subtype, or an empty string if no subtype filtering is needed.
+     *         The returned string is in the format " AND subtype:\"businessObjectValue\"" when filtering is applied.
+     */
+    private String injectSubTypeAccessControl() {
+        if (StringUtils.isEmpty(dnpHeaderData.getBusinessObject())
+                || dnpHeaderData.getBusinessObject().equals(dnpHeaderData.getBaseObjectType())) {
+            return "";
+        }
+        return " AND " + SUBTYPE + ":\"" + dnpHeaderData.getBusinessObject() + "\"";
     }
 
 
@@ -886,6 +907,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         switch (indexType) {
             case WRITE_ONCE:
                 return "write_once";
+            case VECTOR:
+                return "vector";
             case MUTABLE:
             default:
                 return "mutable";

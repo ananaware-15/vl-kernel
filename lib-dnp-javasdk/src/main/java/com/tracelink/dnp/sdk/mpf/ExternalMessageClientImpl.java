@@ -8,12 +8,14 @@ import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.MPFVersion;
@@ -21,6 +23,7 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.mpfdlqmanager.markmessageaspoisonv1.MessageProcessingIdOwnerIdTypeDefinition;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -30,6 +33,8 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
+import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -42,12 +47,14 @@ import com.tracelink.wv.utils.factgen.FactGenerator;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -530,6 +537,103 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
         return getMessageClient(timerRequestHolder)
                 .flatMapCompletable(messageClient -> messageClient.timerPublishRequestOrResponse(timerRequestHolder));
     }
+
+    /**
+     * Takes in a list of message processing IDs to mark the state of those messages as POISON
+     *
+     * @param dnpContextRx DNP Context
+     * @param messageProcessingIdOwnerIdPairs - List of message processing IDs and owner ID pairs
+     * @param skipMessageTypeCheck - Indicates whether we should skip checking if a message is a request or response
+     * @return List of pairs of message processing IDs and error messages (Will be present only if there was a failure)
+     */
+    public Single<List<Pair<String, String>>> markMessagesAsPoison(
+            DnpContextRx dnpContextRx,
+            List<MessageProcessingIdOwnerIdTypeDefinition> messageProcessingIdOwnerIdPairs,
+            boolean skipMessageTypeCheck
+    ) {
+        MessageClientRxImpl client = (MessageClientRxImpl) dnpContextRx.transport().messages();
+
+        if (!skipMessageTypeCheck) {
+            for (MessageProcessingIdOwnerIdTypeDefinition pair : messageProcessingIdOwnerIdPairs) {
+                String ownerId = pair.getOwnerId();
+                if (StringUtils.isEmpty(ownerId)) {
+                    return Single.error(new BadRequestException("If skipMessageTypeCheck is false, "
+                            + "then ownerId needs to be provided"));
+                }
+            }
+        }
+
+        return Observable.fromIterable(messageProcessingIdOwnerIdPairs)
+                .flatMapSingle(messageProcessingIdOwnerIdPair -> getResolvedMessageProcessingIds(
+                        client, messageProcessingIdOwnerIdPair, skipMessageTypeCheck, dnpContextRx))
+                .flatMapSingle(pair -> {
+                    String resolvedMessageProcessingId = pair.getLeft();
+                    String errorMessage = pair.getRight();
+
+                    // If decoding already failed, skip setting poison
+                    if (!StringUtils.isEmpty(errorMessage)) {
+                        return Single.just(Pair.of(resolvedMessageProcessingId, errorMessage));
+                    }
+
+                    return client.setMessageStateInRedisByMessageProcessingId(
+                                    resolvedMessageProcessingId, MPFMessageState.POISON)
+                            .andThen(Single.just(Pair.of(resolvedMessageProcessingId, "")))
+                            .onErrorResumeNext(throwable -> {
+                                dnpContextRx.log().error(
+                                        String.format("Failed to mark message as poison for processing ID: %s",
+                                                resolvedMessageProcessingId),
+                                        throwable);
+
+                                // Continue with next
+                                return Single.just(Pair.of(resolvedMessageProcessingId, throwable.getMessage()));
+                            });
+                })
+                .toList();
+    }
+
+    /**
+     * Returns the resolved message processing ID and also returns the error message upon failure
+     *
+     * @param client Message Client
+     * @param messageProcessingIdOwnerIdPair - Message processing IDs and Owner ID pair
+     * @param skipMessageTypeCheck - Indicates whether we should skip checking if a message is a request or response
+     * @param dnpContextRx DNP Context
+     * @return List of pairs of message processing IDs and error messages (Will be present only if there was a failure)
+     */
+    public Single<Pair<String, String>> getResolvedMessageProcessingIds(
+            MessageClientRxImpl client,
+            MessageProcessingIdOwnerIdTypeDefinition messageProcessingIdOwnerIdPair,
+            boolean skipMessageTypeCheck,
+            DnpContextRx dnpContextRx
+    ) {
+        String messageProcessingId = messageProcessingIdOwnerIdPair.getMessageProcessingId();
+
+        if (skipMessageTypeCheck) {
+            return Single.just(Pair.of(messageProcessingId, ""));
+        }
+
+        String ownerId = messageProcessingIdOwnerIdPair.getOwnerId();
+        String dataSpace = dnpContextRx.headers().event().dataSpace();
+        String messageFileKey = MPFS3Client.generateKeyV2(
+                messageProcessingId, ownerId, dataSpace);
+
+        return client.getDecodedMessageFile(messageFileKey)
+                .map(message -> {
+                    boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
+                            message.getMessageClass());
+                    String resolvedId =  isResponse ? message.getParentProcessingId() : messageProcessingId;
+                    return Pair.of(resolvedId, "");
+                })
+                .onErrorResumeNext(throwable -> {
+                    dnpContextRx.log().error(
+                            String.format("Failed to decode message for processing ID: %s",
+                                    messageProcessingId),
+                            throwable);
+                    return Single.just(Pair.of(messageProcessingId, throwable.getMessage()));
+                });
+    }
+
+
 
     @Override
     public MPFVersion getMpfVersion() {

@@ -91,7 +91,22 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                             .flatMap(value -> formatResponse(context, message,
                                     Pair.of(message.getPayloadWrapper().getMessageService(),
                                             MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE),
-                                    transaction));
+                                    transaction))
+                            .onErrorResumeNext(error -> {
+                                context.log().error("Failed during the transitionWorkflow processing due to: ",
+                                        error);
+                                if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())) {
+                                    String id = WorldviewWorkflowHelper.convertGuidToS3Identifier(
+                                            transaction.getString(JsonAttributes.ID),
+                                            transaction.getString(JsonAttributes.SCHEMA_ID));
+                                    id = WorldviewWorkflowHelper.getKeyRelativeFromTransaction(id);
+                                    ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper())
+                                            .setTransactionObjectId(id);
+                                    context.log().debug("onErrorResumeNext: Adding Transaction reference {} to "
+                                              + "new transaction.", id);
+                                }
+                                return Single.error(error);
+                            });
                 });
     }
 

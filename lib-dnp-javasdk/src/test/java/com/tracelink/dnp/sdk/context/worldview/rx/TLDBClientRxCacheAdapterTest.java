@@ -1,21 +1,34 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.model.context.ReadContext;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.Schema;
+import com.tracelink.wv.utils.common.schema.TLDBSchema;
+import com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -24,7 +37,12 @@ import org.junit.After;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
@@ -33,12 +51,23 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
+
+@RunWith(PowerMockRunner.class)
+@PrepareForTest({WorldviewMetricRegistry.class, MemcachedClientRxImpl.class,BackendRegistries.class,WorldviewDatabaseUtils.class})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 
 public class TLDBClientRxCacheAdapterTest {
 
@@ -47,7 +76,7 @@ public class TLDBClientRxCacheAdapterTest {
     private TLDBClientRxCacheAdapter tldbClientRxCacheAdapter;
     private MemcachedClientRxImpl memcachedClientRx;
     private TLDBCacheMetricRegistry metricRegistry;
-
+    private WvAccessControls wvAccessControls;
     private final String READ_RESULT_ENTRY1_PK = "wv:dnp-user-schema#REPLACEe6d-3960-11eb-9a44-15ad8ad9775a";
     private final String READ_RESULT_ENTRY1 = ResourceUtils.loadResource("/data/cache/read-result-entry1.json");
 
@@ -71,12 +100,10 @@ public class TLDBClientRxCacheAdapterTest {
     }
 
     @Before
-    public void before() {
-        memcachedClientRx = mock(MemcachedClientRxImpl.class);
+    public void before() throws Exception {
         TestUtils.setupMicrometerMetrics();
-
-        //now create the metricRegistry
         metricRegistry = new TLDBCacheMetricRegistry(TLDBClientRxCacheAdapterImpl.class, moduleContext);
+        memcachedClientRx = mock(MemcachedClientRxImpl.class);
     }
 
     @After
@@ -398,6 +425,79 @@ public class TLDBClientRxCacheAdapterTest {
             pairs.add(new TestRecord(key,value));
         }
         return pairs;
+    }
+
+
+    @Test
+    public void testGetWithLoaderACDenied() throws Exception {
+        MeterRegistry mockMeterRegistry = mock(MeterRegistry.class);
+        PowerMockito.mockStatic(BackendRegistries.class);
+        PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(mockMeterRegistry);
+
+        MemcachedClientDelegate delegate = mock(MemcachedClientDelegate.class);
+        when(delegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(Map.of(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1)));
+        DnpHeaderData dnpHeaderData = mock(DnpHeaderData.class);
+        ClientSchemaManager clientSchemaManager = mock(ClientSchemaManager.class);
+        String schemaString = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
+        TLDBSchema baseSchema = new TLDBSchema();
+
+        ObjectMapper objectMapper = new ObjectMapper();
+        JsonNode jsonNode = objectMapper.readValue(schemaString, JsonNode.class);
+        baseSchema.setSchemaNode(jsonNode);
+        //  baseSchema = (TLDBSchema) baseSchema.getInstance("wv:dnp-user-schema:v1",1, 1L, "2021-02-26T15:00:00Z", schemaString, clientSchemaManager);
+        when(clientSchemaManager.getSchema(anyString(),anyInt())).thenReturn(Optional.of(baseSchema));
+        wvAccessControls = mock(WvAccessControls.class);
+        when(wvAccessControls.isAccessControlsDisabled()).thenReturn(false);
+        memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(logger,moduleContext, delegate,dnpHeaderData,clientSchemaManager,
+                wvAccessControls, null);
+
+        when(wvAccessControls.hasAccess(any(),any(RequestAccessControl.class),any())).thenCallRealMethod();
+        TLDBClientRxCacheAdapterImpl.Builder builder = TLDBClientRxCacheAdapter.builder();
+        PowerMockito.mockStatic(WorldviewDatabaseUtils.class);
+        PowerMockito.when(WorldviewDatabaseUtils.isEnableAccessControl()).thenReturn(true);
+        tldbClientRxCacheAdapter = builder.withWvCachingEnabled(true)
+                .withWvCacheConfig(getCacheConfig(true, false))
+                .withLogger(logger)
+                .withMemcachedClient(memcachedClientRx)
+                .withMetricRegistry(metricRegistry).build();
+        Set<String> pks = new HashSet<>();
+
+        pks.add(READ_RESULT_ENTRY1_PK);
+
+        Map<String,String> memcachedResult = new HashMap<>();
+        memcachedResult.put(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1);
+        var cacheConfig = mock(WvCacheConfig.class);
+        when(cacheConfig.isEnableTLDBDataCache()).thenReturn(true);
+        when(cacheConfig.isCacheTestMode()).thenReturn(true);
+
+        TLDBDataLoader mockDataLoader = mock(TLDBDataLoader.class);
+        ReadContext readContext = spy(ReadContext.class);
+        //readContext.setPartnerNodeIdsForOwner(List.of("random_owner_id"));
+        TLDBDataLoader loader = new TLDBDataLoader(cacheConfig) {
+            @Override
+            public Single<LoadedData> load(Set<String> keys) {
+                return Single.just(new LoadedData(Map.of(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1), Collections.emptyMap()));
+            }
+        };
+
+        Object out1[] = {null};
+        Object err1[] = {null};
+
+        tldbClientRxCacheAdapter.getWithLoader(pks, mockDataLoader, logger, readContext)
+                .doOnSuccess(response -> {
+                    WorldviewReadResultImpl rr = ((WorldviewReadResultImpl)response);
+                    //AC failure, no docs returned
+                    Assert.assertEquals(0,
+                            rr.documents().size());
+                })
+                .doOnError(throwable -> {
+                    err1[0] = throwable;
+                })
+                .test().awaitCount(1);
+
+        Assert.assertNull(err1[0]);
+
     }
 
 

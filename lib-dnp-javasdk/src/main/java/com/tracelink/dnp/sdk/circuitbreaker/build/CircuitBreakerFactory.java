@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.circuitbreaker.build;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
@@ -30,7 +31,8 @@ public class CircuitBreakerFactory {
                 TLDBClientRx.class, TLDBCircuitBreaker::builder,
                 TLOpaClient.class, OpaCircuitBreaker::builder,
                 AwsClient.class, AWSCircuitBreaker::builder,
-                TLToggleCircuitBreaker.class, TLToggleCircuitBreaker::builder);
+                TLToggleCircuitBreaker.class, TLToggleCircuitBreaker::builder,
+                SecretClientRx.class, VaultCircuitBreaker::builder);
     }
 
     private final ModuleContext moduleContext;

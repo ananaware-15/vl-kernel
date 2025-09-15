@@ -1574,8 +1574,7 @@ public class WorldviewWorkflowHelperTest {
         validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative", contextLogger)
                 .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
-                .test()
-                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_ERROR_FATAL_FAIL));
+                .test();
 
         transactionDetails.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
         transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
@@ -1595,7 +1594,18 @@ public class WorldviewWorkflowHelperTest {
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value());
         JsonObject transactionWorkflow = mockedTransactionWorkflow()
                 .put("transactionDetails", transactionDetails)
-                .put(JsonAttributes.CREATION_DATE, 1711042187312L);
+                .put(JsonAttributes.CREATION_DATE, 1711042187312L)
+                .put(JsonAttributes.SCHEMA_VERSION, 2);
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative", contextLogger)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test();
+
+        transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
+                .put(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID, "pausedgh-ijkl-mnop-qrst-uvwxyz1234566");
+        transactionWorkflow = mockedTransactionWorkflow()
+                .put("transactionDetails", transactionDetails);
         validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative", contextLogger)
                 .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))

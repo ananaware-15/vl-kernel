@@ -229,7 +229,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
             if (invocationOnMock.getMethod().getName().equals("handleMessageError")) {
                 Object[] args = invocationOnMock.getArguments();
                 capturedStack = invocationOnMock.getArgument(1);
-                return Single.error((Throwable) args[4]);
+                return Single.error((Throwable) args[5]);
             }
             return invocationOnMock.callRealMethod();
         });

@@ -89,6 +89,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -1312,11 +1313,23 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         when(notificationMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new RetryableException("Expected")));
         String expectedEntry = "local|application-manager|ammodule|app-name:fact:v1|app-name:fact-service:v1";
+        Map<String, Object> originalStack = new HashMap<>(mpfIntermediateMessage.getMessage().getContext().getHeaders().getStack());
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .doOnSuccess(val -> System.out.println("hit"))
                 .test()
                 .awaitCount(1)
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(val -> {
+                    Message timerMessage = (Message) val.get(0);
+                    MessageServiceManagerTimerMessagePayloadV5 payload = Json.decodeValue(timerMessage.getPayload(),
+                            MessageServiceManagerTimerMessagePayloadV5.class);
+                    TimerJsonData timerJsonData = Json.decodeValue(payload.getData().getJsonBlob(), TimerJsonData.class);
+                    Map<String, Object> headerStack = com.tracelink.dnp.utils.parser.Json.decodeValue(timerJsonData.getHeaderStack(),
+                            TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
+                    assertEquals(originalStack, headerStack);
+                    return true;
+                });
         verify(notificationMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                 .processMessage(any(), any());
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),

@@ -233,7 +233,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         mockStatic(MPFErrorHandlingUtil.class, invocationOnMock -> {
             if (invocationOnMock.getMethod().getName().equals("handleMessageError")) {
                 Object[] args = invocationOnMock.getArguments();
-                return Single.error((Throwable) args[4]);
+                return Single.error((Throwable) args[5]);
             }
             return invocationOnMock.callRealMethod();
         });

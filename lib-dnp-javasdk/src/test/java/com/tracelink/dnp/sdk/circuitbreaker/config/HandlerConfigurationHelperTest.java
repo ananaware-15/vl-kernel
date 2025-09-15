@@ -5,9 +5,9 @@ import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.HandlerCircuitBreakerConfigurationTypeDefinition;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.OptOutResourceBreaker;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.HandlerCircuitBreakerConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.OptOutResourceBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.ResourceCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -62,7 +62,8 @@ public class HandlerConfigurationHelperTest {
         Set<String> expectedDependsOn = Sets.newHashSet(ResourceCircuitBreakerType.TLDB.name(),
                 ResourceCircuitBreakerType.OPA.name(),
                 ResourceCircuitBreakerType.REDIS.name(),
-                ResourceCircuitBreakerType.KAFKA.name());
+                ResourceCircuitBreakerType.KAFKA.name(),
+                ResourceCircuitBreakerType.VAULT.name());
         MatcherAssert.assertThat(breakerConfig.getDependsOn(), is(expectedDependsOn));
     }
 

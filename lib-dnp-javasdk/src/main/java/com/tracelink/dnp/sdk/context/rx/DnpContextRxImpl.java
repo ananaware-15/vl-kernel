@@ -442,7 +442,8 @@ public class DnpContextRxImpl implements DnpContextRx {
                 WvAccessControls.create(tokenClient,
                         isLinking,
                         moduleContext.getLinkingOff(),
-                        dnpContextRx.log()));
+                        dnpContextRx.log()),
+                dnpContextRx.solution());
     }
 
     private TLDBClientRxCacheAdapter getTldbCacheAdapter(MemcachedClientRx memcachedClientRx,

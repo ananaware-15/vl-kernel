@@ -449,7 +449,8 @@ public class TLDBClientRxCacheAdapterTest {
         when(clientSchemaManager.getSchema(anyString(),anyInt())).thenReturn(Optional.of(baseSchema));
         wvAccessControls = mock(WvAccessControls.class);
         when(wvAccessControls.isAccessControlsDisabled()).thenReturn(false);
-        memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(logger,moduleContext, delegate,dnpHeaderData,clientSchemaManager,wvAccessControls);
+        memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(logger,moduleContext, delegate,dnpHeaderData,clientSchemaManager,
+                wvAccessControls, null);
 
         when(wvAccessControls.hasAccess(any(),any(RequestAccessControl.class),any())).thenCallRealMethod();
         TLDBClientRxCacheAdapterImpl.Builder builder = TLDBClientRxCacheAdapter.builder();

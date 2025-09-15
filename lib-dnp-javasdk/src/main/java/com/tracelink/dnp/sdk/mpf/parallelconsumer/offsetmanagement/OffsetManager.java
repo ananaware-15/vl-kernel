@@ -84,7 +84,7 @@ public class OffsetManager {
     private final AtomicBoolean redisTimerIsSet = new AtomicBoolean(false);
     private final AtomicBoolean sqsTimerIsSet = new AtomicBoolean(false);
     private final Set<TopicPartition> revokedPartitions = new ConcurrentHashSet<>();
-    private final DefaultMetricRegistry metricRegistry;
+    protected final DefaultMetricRegistry metricRegistry;
     private final String consumerGroupName;
     private final String offsetHashKey;
     public static final String OFFSET_HASH_KEY_PREFIX = "MPF-OFFSETS:";

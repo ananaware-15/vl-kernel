@@ -26,6 +26,7 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 /**
  * Class for managing SQS partition queues.
@@ -170,7 +171,8 @@ public class SqsPartitionQueueManager extends PartitionQueueManager {
      */
     private List<KafkaConsumerRecord<String, String>> collectAllQueuedMessages() {
         List<KafkaConsumerRecord<String, String>> allRecords = new ArrayList<>();
-        super.partitionToQueue.values().forEach(allRecords::addAll);
+        super.partitionToQueue.values().forEach(holders ->
+                allRecords.addAll(holders.stream().map(MessageHolder::getConsumerRecord).collect(Collectors.toList())));
         if (!allRecords.isEmpty()) {
             logger.info("Refreshing visibility timeout for {} messages", allRecords.size());
         }
@@ -195,12 +197,13 @@ public class SqsPartitionQueueManager extends PartitionQueueManager {
     @Override
     public Optional<TopicPartition> addRecord(KafkaConsumerRecord<String, String> record) {
         TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
-        ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>> queue = partitionToQueue.get(topicPartition);
+        ConcurrentLinkedDeque<MessageHolder> queue = partitionToQueue.get(topicPartition);
         if (Objects.isNull(queue)) {
             logger.info("Creating SQS partition queue: {}", topicPartition);
             queue = partitionToQueue.computeIfAbsent(topicPartition, tp -> new ConcurrentLinkedDeque<>());
         }
-        queue.add(record);
+        MessageHolder messageHolder = new MessageHolder(record);
+        queue.add(messageHolder);
         int queueSize = queue.size();
         boolean queueIsAtCapacity = queueSize >= maxSize;
         if (queueIsAtCapacity) {

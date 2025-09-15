@@ -1881,6 +1881,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 result.put(CaseUtils.snakeCaseToCamelCase(key), metadata.get(key));
             }
         });
+        result.put(SOLUTION_ID, getSolutionIdWithFallback());
         return result;
     }
 

@@ -3167,39 +3167,6 @@ public class WorldviewWorkflowHelper {
                 || StringUtils.equals(newDetails.getString(JsonAttributes.PROCESS_STATUS),
                 TransactionProcessStatus.SUBMITTED.value()))) {
             return true;
-        } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.ID),
-                transactionWorkflowJson.getString(JsonAttributes.ID))) {
-            return true;
-        } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.SCHEMA_ID),
-                transactionWorkflowJson.getString(JsonAttributes.SCHEMA_ID))) {
-            return true;
-        } else if (!jsonFromStore.getInteger(JsonAttributes.SCHEMA_VERSION)
-                .equals(transactionWorkflowJson.getInteger(JsonAttributes.SCHEMA_VERSION))) {
-            return true;
-        } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.OBJECT_TYPE),
-                transactionWorkflowJson.getString(JsonAttributes.OBJECT_TYPE))) {
-            return true;
-        } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.SUB_TYPE),
-                transactionWorkflowJson.getString(JsonAttributes.SUB_TYPE))) {
-            return true;
-        } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.OWNER_ID),
-                transactionWorkflowJson.getString(JsonAttributes.OWNER_ID))) {
-            return true;
-        } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.CONTEXTUAL_OWNER_ID),
-                transactionWorkflowJson.getString(JsonAttributes.CONTEXTUAL_OWNER_ID))) {
-            return true;
-        } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.CREATED_BY_USER_ID),
-                transactionWorkflowJson.getString(JsonAttributes.CREATED_BY_USER_ID))) {
-            return true;
-        } else if (!jsonFromStore.getLong(JsonAttributes.CREATION_DATE)
-                .equals(transactionWorkflowJson.getLong(JsonAttributes.CREATION_DATE))) {
-            return true;
-        } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.LAST_UPDATED_BY_USER_ID),
-                transactionWorkflowJson.getString(JsonAttributes.LAST_UPDATED_BY_USER_ID))) {
-            return true;
-        } else if (!jsonFromStore.getLong(JsonAttributes.LAST_UPDATE_DATE)
-                .equals(transactionWorkflowJson.getLong(JsonAttributes.LAST_UPDATE_DATE))) {
-            return true;
         } else if (hasInvalidCurrentProcessStatus(detailsFromStore, newDetails, s3Owner)) {
             return true;
         } else if (!StringUtils.equals(detailsFromStore.getString(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID),

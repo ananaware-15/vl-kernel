@@ -2,8 +2,8 @@ package com.tracelink.dnp.sdk.circuitbreaker.config;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.ResourceCircuitBreakerConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.ResourceCircuitBreakerConfigurationTypeDefinition;
 import org.junit.Test;
 
 import static org.apache.commons.lang3.RandomUtils.nextFloat;

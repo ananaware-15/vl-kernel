@@ -15,6 +15,8 @@ import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MPFKafkaClient;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
+import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import io.micrometer.core.instrument.Counter;
@@ -42,8 +44,12 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
 import static com.tracelink.dnp.sdk.mpf.kafka.OffsetTracker.PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER;
+import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.getRetryCountTagValue;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isS3ThrottlingException;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_ERROR_RETRY_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_RETRY_COUNT_TAG;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getMessageBackoffMs;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getMessageRetries;
 import static java.lang.Boolean.TRUE;
@@ -365,10 +371,38 @@ public class BatchOffsetManager extends OffsetManager {
                         return Completable.complete();
                     } else {
                         return messagePipeline.getPipelineManager().handleSqsRateLimitError(failedMessages)
-                                .doOnError(err -> requeueMessages(messageHolders, err));
+                                .doOnError(err -> handleSqsSendError(messageHolders, err));
                     }
                 });
 
+    }
+
+    /**
+     * Handle error sending messages to SQS by either re-queueing or skipping messages.
+     *
+     * @param messageHolders MessageHolders in batch that failed to send to SQS
+     * @param err            Encountered error
+     */
+    private void handleSqsSendError(List<MessageHolder> messageHolders, Throwable err) {
+        if (!MPFSqsClient.isSqsSendErrorRetryable(err)) {
+            List<MessageHolder> skippedMessages = messageHolders.stream()
+                    .filter(holder -> doesConsumerRecordContainHeader(holder.getConsumerRecord(),
+                            PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER))
+                    .collect(Collectors.toList());
+            List<String> skippedMessageIds = skippedMessages.stream()
+                    .map(MessageHolder::getMessageProcessingId)
+                    .filter(Optional::isPresent)
+                    .map(Optional::get)
+                    .collect(Collectors.toList());
+            // Log message ids being skipped to make it easier to replay if needed
+            logger.error("Error sending the message(s) to SQS for backoff. Batch will be "
+                    + "skipped to avoid blocking further processing. Message processing ids that will be skipped are: "
+                    + skippedMessageIds, err);
+            metricRegistry.counter(ProcessingManager.class, SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER)
+                    .increment(skippedMessages.size());
+        } else {
+            requeueMessages(messageHolders, err);
+        }
     }
 
     /**
@@ -382,6 +416,10 @@ public class BatchOffsetManager extends OffsetManager {
     private void requeueMessages(List<MessageHolder> messageHolders, Throwable err) {
         logger.error("Error sending the message(s) to SQS for backoff. Batch will be "
                 + "re-queued for reprocessing", err);
+        incrementSqsSendRetryMetrics(messageHolders);
+        messageHolders.forEach(message -> message.getConsumerRecord().getDelegate().record().headers()
+                .remove(PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER));
+
         Map<TopicPartition, List<MessageHolder>> orderedMessages = messageHolders
                 .stream()
                 .collect(Collectors.groupingBy(MessageHolder::getTopicPartition,
@@ -405,6 +443,23 @@ public class BatchOffsetManager extends OffsetManager {
         }
 
         messagesReadyToCommit.addAndGet(messageHolders.size());
+    }
+
+    /**
+     * Increment counters for each tag value based on number of times each message in failed batch has been retried.
+     *
+     * @param failedMessages Messages in batch that failed to send to SQS.
+     */
+    private void incrementSqsSendRetryMetrics(List<MessageHolder> failedMessages) {
+        Map<String, Long> retryCountTagValueCounts = failedMessages.stream()
+                .map(messageHolder -> getRetryCountTagValue(messageHolder.incrementCurrentRetryCount()))
+                .collect(Collectors.groupingBy(
+                        tagValue -> tagValue,
+                        Collectors.counting()
+                ));
+        retryCountTagValueCounts.forEach((tagValue, count) ->
+                metricRegistry.counter(ProcessingManager.class, SQS_SEND_MESSAGE_ERROR_RETRY_COUNTER,
+                        Pair.of(SQS_SEND_MESSAGE_RETRY_COUNT_TAG, tagValue)).increment(count));
     }
 
     @Override

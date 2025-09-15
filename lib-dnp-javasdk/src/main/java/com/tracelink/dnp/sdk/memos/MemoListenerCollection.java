@@ -21,14 +21,14 @@ public class MemoListenerCollection implements Closeable {
     /**
      * Add a message listener to the collection.
      *
-     * @param redisTopic      - Redis topic
-     * @param listenerId      - Redis listener ID
+     * @param listener   - Message listener
+     * @param redisTopic - Redis topic
+     * @param listenerId - Redis listener ID
      * @return Memo listener ID
      */
-    public String addListener(RReliableTopicRx redisTopic,
-                              String listenerId) {
+    public String addListener(TLMessageListener<?> listener, RReliableTopicRx redisTopic, String listenerId) {
         String cacheId = uuid();
-        var topicInfo = new RedisReliableTopicInfo(redisTopic, listenerId);
+        var topicInfo = new RedisReliableTopicInfo(listener, redisTopic, listenerId);
         redisListenerMap.put(cacheId, topicInfo);
         return cacheId;
     }
@@ -36,13 +36,14 @@ public class MemoListenerCollection implements Closeable {
     /**
      * Add a message listener to the collection.
      *
-     * @param redisTopic      - Redis topic
-     * @param listenerId      - Redis listener ID
+     * @param listener   - Message listener
+     * @param redisTopic - Redis topic
+     * @param listenerId - Redis listener ID
      * @return Memo listener ID
      */
-    public String addListener(RPatternTopicRx redisTopic, int listenerId) {
+    public String addListener(TLMessageListener<?> listener, RPatternTopicRx redisTopic, int listenerId) {
         String cacheId = uuid();
-        var topicInfo = new RedisPatternTopicInfo(redisTopic, listenerId);
+        var topicInfo = new RedisPatternTopicInfo(listener, redisTopic, listenerId);
         redisListenerMap.put(cacheId, topicInfo);
         return cacheId;
     }

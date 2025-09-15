@@ -743,7 +743,7 @@ public class MPFErrorHandlingUtil {
                                 + " has encountered an error and has exceeded the maxRetryCount " + maxRetryCount, err);
                         return Single.error(err);
                     } else {
-                        messageV2.getMessage().getContext().getHeaders().setStack(originalCallStack);
+                        messageV2.getUpdatedHeader().setStack(originalCallStack);
                         messageV2.getMessage().setCurrentRetryCount(currentRetryCount);
                         SingleMessage<TLObject> singleMessage = new SingleMessageImpl<>(messageV2,
                                 messageV2.getDecodedPayload());

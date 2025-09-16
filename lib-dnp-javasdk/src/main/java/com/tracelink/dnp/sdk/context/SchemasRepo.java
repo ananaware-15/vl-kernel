@@ -48,7 +48,7 @@ public class SchemasRepo implements TLCache {
     public static final String RELATIONSHIPS_KEY = "relationships";
     public static final String ES_MAPPINGS_KEY = "esmappings";
     public static final String ES_SCHEMAS_KEY = "esschemas";
-    public static final String VDB_SCHEMAS_KEY = "esschemas";
+    public static final String VDB_SCHEMAS_KEY = "vdbschemas";
     public static final String VDB_MAPPINGS_KEY = "vdbmappings";
     private static final String DETECT_ES_MAPPING_KEY_REGEX
             = "^" + ES_MAPPINGS_KEY + "/([^:]+:[^:]+):v(\\d+)\\.mapping\\.json$";

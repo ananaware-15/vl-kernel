@@ -330,6 +330,11 @@ public class AwsHub implements SchemaRepoObserver {
                         + "newEsMappings.size: {}", uuid, newEsMappings.size());
                 logger.debug("uuid:{}, New schemas detected, refreshing ClientSchemaManager ESMapping..."
                         + "newEsMappings: {}", uuid, newEsMappings);
+
+                logger.debug("uuid:{}, New schemas detected, refreshing ClientSchemaManager..."
+                        + "newVDBMappings.size: {}", uuid, newVDBMappings.size());
+                logger.debug("uuid:{}, New schemas detected, refreshing ClientSchemaManager ESMapping..."
+                        + "newVDBMappings: {}", uuid, newVDBMappings);
                 if (this.dnpContextRx != null) {
                     loadElasticsearchMappings(newEsMappings, this.dnpContextRx, uuid, false);
                     loadElasticsearchMappings(newVDBMappings, this.dnpContextRx, uuid, true);
@@ -440,8 +445,9 @@ public class AwsHub implements SchemaRepoObserver {
                                 .map(schema -> String.format("id: %s, version: %s",
                                         schema.getSchemaId(), schema.getSchemaVersion()))
                                 .collect(Collectors.toList());
-                        logger.info("Loaded schemas into ClientSchemaManager: Size {}, Schemas: {}",
-                                schemas.size(), formattedSchemas);
+                        logger.info("Loaded schemas into ClientSchemaManager: Size {}, Schemas: {}, SchemaType:"
+                                        +
+                                        " {}", schemas.size(), formattedSchemas, clientSchemaManager.schemaType);
                     })
                     .onFailure(throwable -> logger.error("Failed to initialize ClientSchemaManager", throwable))
                     .get();

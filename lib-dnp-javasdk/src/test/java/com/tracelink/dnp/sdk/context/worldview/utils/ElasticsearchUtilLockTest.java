@@ -41,9 +41,7 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -83,7 +81,7 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
                 .when(redisClient).rxGetKey(anyString(), any());
 
         ElasticsearchUtils.pushESMappingForModuleWithLock(source,
-                List.of("testMapping1","testMapping2"), null, redisClient, contextLogger);
+                List.of("testMapping1","testMapping2"), null, redisClient, contextLogger, false);
 
         verify(redisClient, times(1)).rxGetKey(anyString(), any());
 
@@ -116,10 +114,10 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
         PowerMockito.mockStatic(ElasticsearchUtils.class);
         PowerMockito.when(ElasticsearchUtils.makeMappingRequest(any(),
                 anyString(), any(), any())).thenReturn(new AcknowledgedResponse(true));
-        PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), any())).thenCallRealMethod();
-        PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), anyString(), any())).thenCallRealMethod();
+        PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), any(), anyBoolean())).thenCallRealMethod();
+        PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), anyString(), any(), anyBoolean())).thenCallRealMethod();
         ElasticsearchUtils.pushESMappingForModuleWithLock(source,
-                List.of("testMapping1","testMapping2"), restHighLevelClient, redisClient, contextLogger);
+                List.of("testMapping1","testMapping2"), restHighLevelClient, redisClient, contextLogger, false);
         ArgumentCaptor<Object> captorArg1 = ArgumentCaptor.forClass(Object.class);
         ArgumentCaptor<Object> captorArg2 = ArgumentCaptor.forClass(Object.class);
 
@@ -157,8 +155,8 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
         ExecutorService executor = Executors.newFixedThreadPool(1);
         PowerMockito.mockStatic(ElasticsearchUtils.class);
 
-        PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), any())).thenCallRealMethod();
-        PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), anyString(), any())).thenCallRealMethod();
+        PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), any(), anyBoolean())).thenCallRealMethod();
+        PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), anyString(), any(), anyBoolean())).thenCallRealMethod();
         PowerMockito.when(ElasticsearchUtils.checkRedisForSuccessEntry(any(), anyString(), any())).thenReturn(Single.just("nil"));
         PowerMockito.when(ElasticsearchUtils.acquireLock(any(), anyString(), any(), anyString())).thenReturn(Single.error(new TimeoutException()));
 
@@ -171,12 +169,12 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
 
         ElasticsearchUtils
                 .pushESMappingForModuleWithLock(dnpContextRx,
-                        List.of("testMapping1","testMapping2"), null, null, contextLogger);
+                        List.of("testMapping1","testMapping2"), null, null, contextLogger, false);
         Runnable task1 = () -> {
             try {
                 ElasticsearchUtils
                         .pushESMappingForModuleWithLock(dnpContextRx,
-                                List.of("testMapping1","testMapping2"), null, null, contextLogger);
+                                List.of("testMapping1","testMapping2"), null, null, contextLogger, false);
             } catch (InternalServerErrorException e) {
                 throw new RuntimeException(e);
             } catch (InterruptedException e) {
@@ -188,7 +186,7 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
 
 
         ElasticsearchUtils.pushESMappingForModuleWithLock(dnpContextRx,
-                List.of("testMapping1","testMapping2"), null, redisClient, contextLogger);
+                List.of("testMapping1","testMapping2"), null, redisClient, contextLogger, false);
 
         verify(redisClient, times(1)).rxGetKey(anyString(), any());
 

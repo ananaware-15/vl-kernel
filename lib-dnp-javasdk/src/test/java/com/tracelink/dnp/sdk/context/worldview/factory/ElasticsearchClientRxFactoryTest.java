@@ -110,7 +110,7 @@ public class ElasticsearchClientRxFactoryTest {
         AcknowledgedResponse response2 = Mockito.mock(AcknowledgedResponse.class);
         mockedResponseList.add(response1);
         mockedResponseList.add(response2);
-        PowerMockito.when(ElasticsearchUtils.loadElasticsearchMapping(any(), any(), any(), anyBoolean())).thenReturn(mockedResponseList);
+        PowerMockito.when(ElasticsearchUtils.loadElasticsearchMapping(any(), any(), any(), anyBoolean(), anyBoolean())).thenReturn(mockedResponseList);
 
         elasticsearchClientRxFactory.createClient();
 
@@ -149,7 +149,7 @@ public class ElasticsearchClientRxFactoryTest {
         AcknowledgedResponse response2 = Mockito.mock(AcknowledgedResponse.class);
         mockedResponseList.add(response1);
         mockedResponseList.add(response2);
-        PowerMockito.when(ElasticsearchUtils.loadElasticsearchMapping(any(), any(), any(), anyBoolean())).thenReturn(mockedResponseList);
+        PowerMockito.when(ElasticsearchUtils.loadElasticsearchMapping(any(), any(), any(), anyBoolean(), anyBoolean())).thenReturn(mockedResponseList);
 
         elasticsearchClientRxFactory.createClient();
 
@@ -186,7 +186,7 @@ public class ElasticsearchClientRxFactoryTest {
         AcknowledgedResponse response2 = Mockito.mock(AcknowledgedResponse.class);
         mockedResponseList.add(response1);
         mockedResponseList.add(response2);
-        PowerMockito.when(ElasticsearchUtils.loadElasticsearchMapping(any(), any(), any(), anyBoolean())).thenReturn(mockedResponseList);
+        PowerMockito.when(ElasticsearchUtils.loadElasticsearchMapping(any(), any(), any(), anyBoolean(), anyBoolean())).thenReturn(mockedResponseList);
 
         try {
             elasticsearchClientRxFactory.createClient();

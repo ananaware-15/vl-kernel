@@ -119,19 +119,36 @@ public class ElasticsearchUtils {
      * @param contextLogger         contextLogger
      * @param newEsMappings         Esmapping to load
      * @param enableStripOffNonIndexedFields           enableStripOffNonIndexedFields
+     * @param isVDBMapping           isVDBMapping
      * @return Responses for mapping loading operations {@code List<{@link AcknowledgedResponse}>}
      */
     public static List<AcknowledgedResponse> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient,
                                                                       ContextLogger contextLogger,
                                                                       List<String> newEsMappings,
-                                                                      Boolean enableStripOffNonIndexedFields) {
+                                                                      Boolean enableStripOffNonIndexedFields,
+                                                                      Boolean isVDBMapping) {
         return newEsMappings.stream()
                 .flatMap(mapping -> {
                     var parsedESMapping = ElasticsearchUtils
                             .parseESMapping(mapping, contextLogger, enableStripOffNonIndexedFields);
-                    return Arrays.stream(ESIndexTypeEnum.values()).distinct()
-                            .map(type -> makeMappingRequest(type, parsedESMapping.getMiddle(), restHighLevelClient,
-                                    contextLogger));
+
+                    return Arrays.stream(ESIndexTypeEnum.values())
+                            .filter(type -> {
+                                if (isVDBMapping) {
+                                    // Push to vector index only
+                                    return type == ESIndexTypeEnum.VECTOR;
+                                } else {
+                                    // Push to all except vector index
+                                    return type != ESIndexTypeEnum.VECTOR;
+                                }
+                            })
+                            .distinct()
+                            .map(type -> makeMappingRequest(
+                                    type,
+                                    parsedESMapping.getMiddle(),
+                                    restHighLevelClient,
+                                    contextLogger
+                            ));
                 })
                 .collect(Collectors.toList());
     }
@@ -224,6 +241,7 @@ public class ElasticsearchUtils {
      * @param restHighLevelClient The OpenSearch client used to make the request.
      * @param redisClient         The Redis client used to check for pre-existing success entries.
      * @param contextLogger       The logger used to log execution details.
+     * @param isVDBMapping isVDBMapping
      * @return An AcknowledgedResponse indicating the success of the operation.
      * @throws InternalServerErrorException If an error occurs during the push or lock acquisition.
      * @throws InterruptedException If the thread is interrupted during the process.
@@ -233,10 +251,11 @@ public class ElasticsearchUtils {
             List<String> newEsMappings,
             RestHighLevelClient restHighLevelClient,
             RedisClient redisClient,
-            ContextLogger contextLogger) throws InternalServerErrorException, InterruptedException {
+            ContextLogger contextLogger,
+            Boolean isVDBMapping) throws InternalServerErrorException, InterruptedException {
         final String uuid = UUID.randomUUID().toString();
         return pushESMappingForModuleWithLock(dnpContextRx, newEsMappings, restHighLevelClient, redisClient, uuid,
-                contextLogger);
+                contextLogger, isVDBMapping);
     }
 
     protected static AcknowledgedResponse pushESMappingForModuleWithLock(
@@ -245,7 +264,8 @@ public class ElasticsearchUtils {
             RestHighLevelClient restHighLevelClient,
             RedisClient redisClient,
             String uuid,
-            ContextLogger contextLogger) throws InternalServerErrorException, InterruptedException {
+            ContextLogger contextLogger,
+            Boolean isVDBMapping) throws InternalServerErrorException, InterruptedException {
         boolean enableStripOffNonIndexedFields = FeatureToggleClient.check(TL_23634_STRIP_OFF_NON_INDEXED_FIELDS, false,
                 dnpContextRx) && FeatureToggleClient.check(TL_23634_STRIP_OFF_NON_INDEXED_FIELDS + "_"
                         + dnpContextRx.headers().event().appName(),
@@ -278,13 +298,14 @@ public class ElasticsearchUtils {
                                                 + lockKey + " & UUID:{}" + uuid);
                                     }
                                     return performMappingUpdate(restHighLevelClient, redisClient, newEsMappings,
-                                            lockKey, lockAcquired, contextLogger, uuid, enableStripOffNonIndexedFields);
+                                            lockKey, lockAcquired, contextLogger, uuid, enableStripOffNonIndexedFields,
+                                            isVDBMapping);
                                 });
                     })
                     .blockingGet();
         } catch (Exception e) {
             handleException(e, dnpContextRx, newEsMappings, restHighLevelClient, redisClient, contextLogger, uuid,
-                    lockKey);
+                    lockKey, isVDBMapping);
         }
 
         return new AcknowledgedResponse(false); // Default fallback response
@@ -328,12 +349,13 @@ public class ElasticsearchUtils {
             LockClientRx lockAcquired,
             ContextLogger contextLogger,
             String uuid,
-            Boolean enableStripOffNonIndexedFields) {
+            Boolean enableStripOffNonIndexedFields,
+            Boolean isVDBMapping) {
         return Single.fromCallable(() -> {
             try {
                 // Load the Elasticsearch mapping
                 loadElasticsearchMapping(restHighLevelClient, contextLogger,
-                        newEsMappings, enableStripOffNonIndexedFields);
+                        newEsMappings, enableStripOffNonIndexedFields, isVDBMapping);
                 contextLogger.info("Mapping successfully pushed for lock: {}, UUID: {}",lockKey,  uuid);
 
                 // Set the Redis key with expiry
@@ -374,13 +396,14 @@ public class ElasticsearchUtils {
             RedisClient redisClient,
             ContextLogger contextLogger,
             String uuid,
-            String actualLockName) throws InterruptedException, InternalServerErrorException {
+            String actualLockName,
+            Boolean isVDBMapping) throws InterruptedException, InternalServerErrorException {
         if (exception.getCause() instanceof TimeoutException) {
             Thread.sleep(3000);
             contextLogger.debug("Retry on TimeoutException while acquiring lock: {}, UUID: {}, Message: {}",
                     actualLockName, uuid, exception.getMessage());
             pushESMappingForModuleWithLock(dnpContextRx, newEsMappings, restHighLevelClient, redisClient, uuid,
-                    contextLogger);
+                    contextLogger, isVDBMapping);
         } else {
             contextLogger.error("Error in pushing ES mapping for UUID: {}, Message: {}", uuid, exception.getMessage());
             throw new InternalServerErrorException("Error while pushing ES mapping", exception);
@@ -400,11 +423,6 @@ public class ElasticsearchUtils {
                                                            String mapping,
                                                            RestHighLevelClient restHighLevelClient,
                                                            ContextLogger contextLogger) {
-        //TODO Will address pushing mapping into vector index as a part of https://tracelink.jira.com/browse/TL-75014
-        if (type.equals(ESIndexTypeEnum.VECTOR)) {
-            contextLogger.debug("skipping makeMappingRequest for index type: {}", type);
-            return new AcknowledgedResponse(true);
-        }
         contextLogger.debug("makeMappingRequest for type: {}, mapping:{}", type, mapping);
         AtomicReference<Map<String, Object>> mappingFromServer = new AtomicReference<>(new HashMap<>());
         return Try.of(() -> {

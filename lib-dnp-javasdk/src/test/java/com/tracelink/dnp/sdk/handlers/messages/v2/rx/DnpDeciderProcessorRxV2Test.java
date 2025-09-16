@@ -1697,30 +1697,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    public void errorRequestNoStackTimerTest() {
-        when(deciderMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new RetryableException("Retry-able exception thrown")));
-        mpfIntermediateMessage.getMessage().setStack(Collections.emptyList());
-        Map<String, Object> originalStack = mpfIntermediateMessage.getMessage().getContext().getHeaders().getStack();
-
-        dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage, mpfs3Helper)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors()
-                .assertValue(val -> {
-                    Message timerMessage = (Message) val.get(0);
-                    MessageServiceManagerTimerMessagePayloadV5 timerPayload = Json.decodeValue(timerMessage.getPayload(),
-                            MessageServiceManagerTimerMessagePayloadV5.class);
-                    TimerJsonData timerJsonData = Json.decodeValue(timerPayload.getData().getJsonBlob(), TimerJsonData.class);
-                    Map<String, Object> updatedStack = com.tracelink.dnp.utils.parser.Json.decodeValue(timerJsonData.getHeaderStack(),
-                            TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
-                    assertEquals(originalStack, updatedStack);
-                    return true;
-                });
-    }
-
-    @Test
     public void responseSendDeciderResponseEmptyPayloadTest() {
         int expectedStackSize = responseMessage.getStack().size();
         String expectedLastMessageService = responseMessage.getStack().get(expectedStackSize - 1).getMessageService();

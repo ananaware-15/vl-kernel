@@ -62,6 +62,7 @@ import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
@@ -1693,6 +1694,30 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertError(IllegalArgumentException.class)
                 .assertError(err -> err.getMessage().equals("payload on outgoing response is empty"));
+    }
+
+    @Test
+    public void errorRequestNoStackTimerTest() {
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.error(new RetryableException("Retry-able exception thrown")));
+        mpfIntermediateMessage.getMessage().setStack(Collections.emptyList());
+        Map<String, Object> originalStack = mpfIntermediateMessage.getMessage().getContext().getHeaders().getStack();
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(val -> {
+                    Message timerMessage = (Message) val.get(0);
+                    MessageServiceManagerTimerMessagePayloadV5 timerPayload = Json.decodeValue(timerMessage.getPayload(),
+                            MessageServiceManagerTimerMessagePayloadV5.class);
+                    TimerJsonData timerJsonData = Json.decodeValue(timerPayload.getData().getJsonBlob(), TimerJsonData.class);
+                    Map<String, Object> updatedStack = com.tracelink.dnp.utils.parser.Json.decodeValue(timerJsonData.getHeaderStack(),
+                            TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
+                    assertEquals(originalStack, updatedStack);
+                    return true;
+                });
     }
 
     @Test

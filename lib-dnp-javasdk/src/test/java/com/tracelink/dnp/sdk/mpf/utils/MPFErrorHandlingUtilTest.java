@@ -62,6 +62,7 @@ import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
+import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -70,6 +71,7 @@ import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -163,8 +165,8 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -1529,6 +1531,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withCurrentRetryCount(currentRetryCount).withStack(new ArrayList<>()).
                 withRetrialConfiguration(mockRetrialConfig);
         responseIntermediateMessageV2.setMessage(failedMessage);
+        Map<String, Object> originalCallStack = pushMessageToAndGetOriginalStack(responseIntermediateMessageV2);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
                         intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
@@ -1552,6 +1555,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertTrue(timerMessagePayload.getData().getTimerName().contains("_" + APP_NAME));
                     assertEquals(ERROR_RETRY_PARTITION_GROUP, ((Message) value.get(0)).getPartitionGroupConfiguration().getPartitionGroupName());
                     assertEquals(APP_NAME, timerJsonData.getTargetApplication());
+                    verifyStackUnchanged(timerJsonData, originalCallStack);
                     return true;
                 });
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
@@ -1779,9 +1783,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withCurrentRetryCount(currentRetryCount).withStack(null).
                 withRetrialConfiguration(mockRetrialConfig);
         responseIntermediateMessageV2.setMessage(failedMessage);
+        Map<String, Object> originalStack = pushMessageToAndGetOriginalStack(responseIntermediateMessageV2);
         responseIntermediateMessageV2.setDecodedPayload(Json.decodeValue(failedMessage.getPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get());
-        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, null,
-                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
+        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, null, originalStack,
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .assertValue(val -> val.size() == 1)
@@ -1800,6 +1804,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertEquals(Long.valueOf(mockRetrialConfig.getParkBackOffInSeconds()), timerJsonData.getParkBackOffInSeconds());
                     assertEquals(Integer.valueOf(currentRetryCount + 1), timerJsonData.getCurrentRetryCount());
                     assertTrue(timerMessagePayload.getData().getTimerName().contains("pauseDurationTimer-"));
+                    verifyStackUnchanged(timerJsonData, originalStack);
                     return true;
                 });;
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
@@ -1912,6 +1917,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 new MessageRetrialConfiguration().withParkBackOffInSeconds(10).withMaxRetryCount(3);
         parentDeciderMessage.getStack().clear();
         responseIntermediateMessageV2.getMessage().setRetrialConfiguration(mockRetrialConfig);
+        Map<String, Object> originalCallStack = pushMessageToAndGetOriginalStack(responseIntermediateMessageV2);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
                         responseIntermediateMessageV2.getMessage().getStack(),
                         intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
@@ -1936,6 +1942,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertTrue(timerMessagePayload.getData().getTimerName().contains("pauseDurationTimer-"));
                     assertFalse(timerMessagePayload.getData().getTimerName().contains("_" + APP_NAME));
                     assertNull(timerJsonData.getTargetApplication());
+                    verifyStackUnchanged(timerJsonData, originalCallStack);
                     return true;
                 });;
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
@@ -2796,21 +2803,16 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         when(spy.contextRx()).thenReturn(context);
         when(spy.log()).thenReturn(contextLogger);
     }
-    private void setupContextImpl() {
-        PolyglotInterop interop = PolyglotInterop.builder()
-                .withLanguage(Language.JavaScript)
-                .withLogger(contextLogger)
-                .withContext(ContextPoolHelper.borrowContext().contents())
-                .build();
-        Map<String, Object> theConfig = new HashMap<>();
-        theConfig.put(MAX_BACKOFF_IN_SECONDS, 100);
-        theConfig.put(USE_LINEAR_BACKOFF, false);
-        JsonObject configuration = JsonObject.mapFrom(theConfig).getOrElseGet(ex -> null);
-        ConfigurationClientJs configClient = new ConfigurationClientJs(new ConfigurationClientImpl(configuration), interop);
+    private Map<String, Object> pushMessageToAndGetOriginalStack(MPFIntermediateMessageV2 intermediateMessage) {
+        Map<String, Object> originalCallStack = new HashMap<>(intermediateMessage.getMessage().getContext().getHeaders().getStack());
+        CallStackUtils.pushMessageToCallStack(moduleContext, contextLogger, intermediateMessage.getMessage());
+        intermediateMessage.getUpdatedHeader().setStack(intermediateMessage.getMessage().getContext().getHeaders().getStack());
+        return originalCallStack;
+    }
 
-        DnpContextRxImpl spy = Mockito.spy(contextImp);
-        intermediateMessageV2.setContext(spy);
-        responseIntermediateMessageV2.setContext(spy);
-        when(spy.log()).thenReturn(contextLogger);
+    private static void verifyStackUnchanged(TimerJsonData timerJsonData, Map<String, Object> originalCallStack) {
+        Map<String, Object> headerStack = Json.decodeValue(timerJsonData.getHeaderStack(), TypeReferences.MAP_STRING_OBJECT)
+                .orElse(new HashMap<>());
+        assertEquals(originalCallStack, headerStack);
     }
 }

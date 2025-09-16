@@ -743,7 +743,11 @@ public class MPFErrorHandlingUtil {
                                 + " has encountered an error and has exceeded the maxRetryCount " + maxRetryCount, err);
                         return Single.error(err);
                     } else {
-                        messageV2.getUpdatedHeader().setStack(originalCallStack);
+                        if (Objects.nonNull(messageV2.getUpdatedHeader())) {
+                            // If processor not invoked, updatedHeader may be null, but there is also no new entry for
+                            // the failed handler, so no need to set stack to original
+                            messageV2.getUpdatedHeader().setStack(originalCallStack);
+                        }
                         messageV2.getMessage().setCurrentRetryCount(currentRetryCount);
                         SingleMessage<TLObject> singleMessage = new SingleMessageImpl<>(messageV2,
                                 messageV2.getDecodedPayload());

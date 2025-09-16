@@ -324,7 +324,6 @@ public class AwsHub implements SchemaRepoObserver {
                 var newVDBMappings = newItems.entrySet().stream()
                         .filter(entry -> entry.getKey().startsWith(VDB_MAPPINGS_KEY))
                         .map(Map.Entry::getValue)
-                        .map(SchemasRepo::removeTopLevelFields)
                         .collect(Collectors.toList());
                 logger.debug("uuid:{}, New schemas detected, refreshing ClientSchemaManager..."
                         + "newEsMappings.size: {}", uuid, newEsMappings.size());

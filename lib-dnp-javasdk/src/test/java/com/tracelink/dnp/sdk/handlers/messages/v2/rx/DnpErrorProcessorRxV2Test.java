@@ -1141,8 +1141,10 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
             Mockito.verify(errorMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                     .processMessage(any(), any());
             assertEquals(3, mpfIntermediateMessage.getMessage().getContext().getHeaders().getStack().size());
-            assertEquals("local|application-manager|ammodule|environment-manager:mpf-decider-error-message|app-name:decider-service:v1",
-                    mpfIntermediateMessage.getMessage().getContext().getHeaders().getStack().get("2"));
+            String expectedEntry = "local|application-manager|ammodule|environment-manager:mpf-decider-error-message|app-name:decider-service:v1";
+            assertEquals(expectedEntry, mpfIntermediateMessage.getMessage().getContext().getHeaders().getStack().get("2"));
+            assertEquals(1, mpfIntermediateMessage.getMessage().getContext().getHeaders().getStack().values().stream()
+                    .filter(expectedEntry::equals).count());
         }
 
         @Test

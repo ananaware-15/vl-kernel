@@ -277,10 +277,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     /**
-     * Creates the MPF Kafka Message objects given a list of MPF Payload objects
-     * paired with their corresponding S3 Object ID's. Will return the kafka message object as a json.
+     * Creates the MPF Kafka Message object given an MPF Payload object
      *
-     * @param s3ObjectId S3 object ID for the message
+     * @param s3ObjectId        S3 object ID for the message
      * @param message           Message to be published to Kafka
      * @param config            kafka configuration. used for getting topic name. deadLetterQueueName used for error
      * @param targetApplication app to target message at

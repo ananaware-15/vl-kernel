@@ -1316,7 +1316,6 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         Map<String, Object> originalStack = new HashMap<>(mpfIntermediateMessage.getMessage().getContext().getHeaders().getStack());
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
-                .doOnSuccess(val -> System.out.println("hit"))
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()

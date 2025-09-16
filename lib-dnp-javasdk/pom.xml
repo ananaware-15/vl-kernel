@@ -865,6 +865,7 @@
                         <param>schemas/events/workflow-manager:get-transition-actions:v1</param>
                         <param>schemas/events/workflow-manager:get-transition-actions-response:v1</param>
                         <param>schemas/types/workflow-manager:transactionWorkflowWrapper:v1</param>
+                        <param>schemas/types/workflow-manager:transactionWorkflowWrapper:v2</param>
                         <param>schemas/types/workflow-manager:pausedMessageFlow:v2</param>
                         <param>schemas/types/metadata-manager:mutateOperationResultTypeDef:v3</param>
                         <param>schemas/types/file-import-export-manager:importFileOperationRequest:v1</param>

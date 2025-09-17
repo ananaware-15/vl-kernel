@@ -1104,7 +1104,10 @@ public class MPFErrorHandlingUtil {
                         .map(redisMessageType -> {
                             Message message = MessageUtils.createResponseMessage(logger,
                                             MPF_DECIDER_ERROR_MESSAGE_TYPE, messageService,
-                                            errorPayload, updatedHeader,
+                                            errorPayload,
+                                            updatedHeader == null
+                                                ? messageInError.getContext().getHeaders()
+                                                : updatedHeader,
                                             redisMessageType, originalRequestMessage.getMessageProcessingId(),
                                             originalRequestMessage.getMessageProcessingStartedTime(),
                                             MessageKeyUtils.determineS3MessageKey(originalRequestMessage),

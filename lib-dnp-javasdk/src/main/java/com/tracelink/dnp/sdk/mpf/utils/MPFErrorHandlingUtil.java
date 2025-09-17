@@ -31,6 +31,7 @@ import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.ErrorArguments;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.mpfdlqmanager.indexdlqmessagetypedefv1.DlqMessage;
 import com.tracelink.dnp.pojos.mpfdlqmanager.indexdlqmessagetypedefv1.MpfDlqManagerIndexDlqMessageTypeDefV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -680,7 +681,8 @@ public class MPFErrorHandlingUtil {
                     }
                     return latestMessageSingle.flatMap(latestMessage ->
                             MPFErrorHandlingUtil.createMpfErrorMessage(messageV2.getContextLogger(),
-                                    messageService, messageInError, messageInError, latestMessage,
+                                    messageService, messageInError,
+                                    messageInError, latestMessage, messageV2.getUpdatedHeader(),
                                     MPFErrorHandlingUtil.getTranslateClient(messageV2, disableTranslate),
                                     currentRetryCount, err, moduleContext));
                 });
@@ -872,7 +874,7 @@ public class MPFErrorHandlingUtil {
                     + " encountered errors with downstream requests/responses. Notifying parent "
                     + "messageService: " + messageService + ". Errors encountered were:", err);
             return createMpfErrorMessage(messageV2.getContextLogger(), messageService,
-                    messageV2.getMessage(), originalRequestMessage, latestRequestMessage,
+                    messageV2.getMessage(), originalRequestMessage, latestRequestMessage, messageV2.getUpdatedHeader(),
                     getTranslateClient(messageV2, disableTranslate),
                     originalRequestMessage.getCurrentRetryCount() + 1, err, moduleContext);
         } else {
@@ -975,13 +977,15 @@ public class MPFErrorHandlingUtil {
      * @return Single Message
      */
     private static Single<Message> createMpfErrorMessage(ContextLogger logger, String messageService,
-                                                        Message messageInError, Message originalRequestMessage,
-                                                        Message latestRequestMessage,
+                                                        Message messageInError,
+                                                        Message originalRequestMessage, Message latestRequestMessage,
+                                                        HeadersInternalRequestHeaderV2 updatedHeader,
                                                         Optional<TranslateClient> translateClient,
                                                         int currentRetryCount, Throwable error,
                                                         ModuleContext moduleContext) {
         return createMpfErrorResponseMessage(logger, messageService, false, messageInError,
-                originalRequestMessage, latestRequestMessage, translateClient, currentRetryCount, error, moduleContext);
+                originalRequestMessage, latestRequestMessage, updatedHeader,
+                translateClient, currentRetryCount, error, moduleContext);
     }
 
     /**
@@ -1037,7 +1041,8 @@ public class MPFErrorHandlingUtil {
                         // details to meet kafka record size limit
                         errorMessage = createMpfErrorResponseMessage(logger, unwrappedMessage.getMessageService(),
                                 true, unwrappedMessage, unwrappedMessage, unwrappedMessage,
-                                Optional.empty(), 0, error, moduleContext)
+                                messageInError.getContext().getHeaders(), Optional.empty(),
+                                0, error, moduleContext)
                                 .map(message -> updateRegionsForDLQErrorResponse(unwrappedMessage, message));
                     }
                     return errorMessage;
@@ -1080,6 +1085,7 @@ public class MPFErrorHandlingUtil {
                                                                  boolean isMessageForDlq, Message messageInError,
                                                                  Message originalRequestMessage,
                                                                  Message latestRequestMessage,
+                                                                 HeadersInternalRequestHeaderV2 updatedHeader,
                                                                  Optional<TranslateClient> translateClient,
                                                                  int currentRetryCount, Throwable error,
                                                                  ModuleContext moduleContext) {
@@ -1098,7 +1104,7 @@ public class MPFErrorHandlingUtil {
                         .map(redisMessageType -> {
                             Message message = MessageUtils.createResponseMessage(logger,
                                             MPF_DECIDER_ERROR_MESSAGE_TYPE, messageService,
-                                            errorPayload, messageInError.getContext().getHeaders(),
+                                            errorPayload, updatedHeader,
                                             redisMessageType, originalRequestMessage.getMessageProcessingId(),
                                             originalRequestMessage.getMessageProcessingStartedTime(),
                                             MessageKeyUtils.determineS3MessageKey(originalRequestMessage),

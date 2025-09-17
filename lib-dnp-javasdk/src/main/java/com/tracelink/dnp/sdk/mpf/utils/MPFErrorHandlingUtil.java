@@ -356,21 +356,21 @@ public class MPFErrorHandlingUtil {
         .flatMap(messageInError -> updateWorkflowStatusIfNeeded(messageInError, mpfS3Helper,
                 moduleContext, err, messageV2.getContextLogger(), messageV2.getContext())
                 .toSingleDefault(messageInError))
+            .flatMap(messageInError ->
+                    Completable.defer(() -> {
+                        if (RequestMessageUtils.isResponseOrErrorMessageClass(messageV2.getMessage().getMessageClass())
+                                && !CollectionUtils.isEmpty(messageV2.getMessage().getStack())) {
+
+                            List<MessageStackEntry> stack = messageV2.getMessage().getStack();
+                            MessageStackEntry requestMessage = stack.get(stack.size() - 1);
+
+                            return MessageUtils.updateContextualOwner(messageV2, requestMessage, mpfS3Helper);
+                        }
+                        return Completable.complete();
+                    }).andThen(Single.just(messageInError))
+            )
         .flatMap(messageInError ->
                 getErrorResponseMessage(messageV2, moduleContext, disableTranslate, err, mpfS3Helper, messageInError))
-        .flatMap(messageInError ->
-            Completable.defer(() -> {
-                if (RequestMessageUtils.isResponseOrErrorMessageClass(messageV2.getMessage().getMessageClass())
-                        && !CollectionUtils.isEmpty(messageV2.getMessage().getStack())) {
-
-                    List<MessageStackEntry> stack = messageV2.getMessage().getStack();
-                    MessageStackEntry requestMessage = stack.get(stack.size() - 1);
-
-                    return MessageUtils.updateContextualOwner(messageV2, requestMessage, mpfS3Helper);
-                }
-                return Completable.complete();
-            }).andThen(Single.just(messageInError))
-        )
         .flatMap(errorResponseMessage ->
                 handlePayloadUpdateIfNeeded(messageV2, mpfS3Helper, errorResponseMessage))
         .map(errorResponseMessage -> {

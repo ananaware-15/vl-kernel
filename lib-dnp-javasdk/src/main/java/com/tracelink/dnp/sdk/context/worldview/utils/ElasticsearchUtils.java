@@ -143,12 +143,24 @@ public class ElasticsearchUtils {
                                 }
                             })
                             .distinct()
-                            .map(type -> makeMappingRequest(
-                                    type,
-                                    parsedESMapping.getMiddle(),
-                                    restHighLevelClient,
-                                    contextLogger
-                            ));
+                            .map(type -> {
+                                String finalMapping = parsedESMapping.getMiddle();
+                                try {
+                                    ObjectMapper mapper = Json.IMPL.getMapper();
+                                    ObjectNode middleNode = (ObjectNode) mapper.readTree(parsedESMapping.getMiddle());
+                                    middleNode.put("dynamic", "strict");
+                                    finalMapping = mapper.writeValueAsString(middleNode);
+                                    contextLogger.debug("Added dynamic:strict to mapping");
+                                } catch (Exception e) {
+                                    contextLogger.error("Failed to add dynamic:strict to mapping JSON", e);
+                                }
+                                return makeMappingRequest(
+                                        type,
+                                        finalMapping,
+                                        restHighLevelClient,
+                                        contextLogger
+                                );
+                            });
                 })
                 .collect(Collectors.toList());
     }
@@ -241,31 +253,28 @@ public class ElasticsearchUtils {
      * @param restHighLevelClient The OpenSearch client used to make the request.
      * @param redisClient         The Redis client used to check for pre-existing success entries.
      * @param contextLogger       The logger used to log execution details.
-     * @param isVDBMapping isVDBMapping
      * @return An AcknowledgedResponse indicating the success of the operation.
      * @throws InternalServerErrorException If an error occurs during the push or lock acquisition.
      * @throws InterruptedException If the thread is interrupted during the process.
      */
     public static AcknowledgedResponse pushESMappingForModuleWithLock(
             DnpContextRx dnpContextRx,
-            List<String> newEsMappings,
+            Pair<List<String>, List<String>> newEsMappings,
             RestHighLevelClient restHighLevelClient,
             RedisClient redisClient,
-            ContextLogger contextLogger,
-            Boolean isVDBMapping) throws InternalServerErrorException, InterruptedException {
+            ContextLogger contextLogger) throws InternalServerErrorException, InterruptedException {
         final String uuid = UUID.randomUUID().toString();
         return pushESMappingForModuleWithLock(dnpContextRx, newEsMappings, restHighLevelClient, redisClient, uuid,
-                contextLogger, isVDBMapping);
+                contextLogger);
     }
 
     protected static AcknowledgedResponse pushESMappingForModuleWithLock(
             DnpContextRx dnpContextRx,
-            List<String> newEsMappings,
+            Pair<List<String>, List<String>> newEsMappings,
             RestHighLevelClient restHighLevelClient,
             RedisClient redisClient,
             String uuid,
-            ContextLogger contextLogger,
-            Boolean isVDBMapping) throws InternalServerErrorException, InterruptedException {
+            ContextLogger contextLogger) throws InternalServerErrorException, InterruptedException {
         boolean enableStripOffNonIndexedFields = FeatureToggleClient.check(TL_23634_STRIP_OFF_NON_INDEXED_FIELDS, false,
                 dnpContextRx) && FeatureToggleClient.check(TL_23634_STRIP_OFF_NON_INDEXED_FIELDS + "_"
                         + dnpContextRx.headers().event().appName(),
@@ -298,14 +307,13 @@ public class ElasticsearchUtils {
                                                 + lockKey + " & UUID:{}" + uuid);
                                     }
                                     return performMappingUpdate(restHighLevelClient, redisClient, newEsMappings,
-                                            lockKey, lockAcquired, contextLogger, uuid, enableStripOffNonIndexedFields,
-                                            isVDBMapping);
+                                            lockKey, lockAcquired, contextLogger, uuid, enableStripOffNonIndexedFields);
                                 });
                     })
                     .blockingGet();
         } catch (Exception e) {
             handleException(e, dnpContextRx, newEsMappings, restHighLevelClient, redisClient, contextLogger, uuid,
-                    lockKey, isVDBMapping);
+                    lockKey);
         }
 
         return new AcknowledgedResponse(false); // Default fallback response
@@ -344,18 +352,22 @@ public class ElasticsearchUtils {
     private static Single<AcknowledgedResponse> performMappingUpdate(
             RestHighLevelClient restHighLevelClient,
             RedisClient redisClient,
-            List<String> newEsMappings,
+            Pair<List<String>, List<String>> newEsMappings,
             String lockKey,
             LockClientRx lockAcquired,
             ContextLogger contextLogger,
             String uuid,
-            Boolean enableStripOffNonIndexedFields,
-            Boolean isVDBMapping) {
+            Boolean enableStripOffNonIndexedFields) {
         return Single.fromCallable(() -> {
             try {
                 // Load the Elasticsearch mapping
                 loadElasticsearchMapping(restHighLevelClient, contextLogger,
-                        newEsMappings, enableStripOffNonIndexedFields, isVDBMapping);
+                        newEsMappings.getLeft(), enableStripOffNonIndexedFields, false);
+                if (!newEsMappings.getRight().isEmpty()) {
+                    loadElasticsearchMapping(restHighLevelClient, contextLogger,
+                            newEsMappings.getRight(), enableStripOffNonIndexedFields, true);
+                }
+
                 contextLogger.info("Mapping successfully pushed for lock: {}, UUID: {}",lockKey,  uuid);
 
                 // Set the Redis key with expiry
@@ -391,19 +403,18 @@ public class ElasticsearchUtils {
     protected static void handleException(
             Exception exception,
             DnpContextRx dnpContextRx,
-            List<String> newEsMappings,
+            Pair<List<String>, List<String>> newEsMappings,
             RestHighLevelClient restHighLevelClient,
             RedisClient redisClient,
             ContextLogger contextLogger,
             String uuid,
-            String actualLockName,
-            Boolean isVDBMapping) throws InterruptedException, InternalServerErrorException {
+            String actualLockName) throws InterruptedException, InternalServerErrorException {
         if (exception.getCause() instanceof TimeoutException) {
             Thread.sleep(3000);
             contextLogger.debug("Retry on TimeoutException while acquiring lock: {}, UUID: {}, Message: {}",
                     actualLockName, uuid, exception.getMessage());
             pushESMappingForModuleWithLock(dnpContextRx, newEsMappings, restHighLevelClient, redisClient, uuid,
-                    contextLogger, isVDBMapping);
+                    contextLogger);
         } else {
             contextLogger.error("Error in pushing ES mapping for UUID: {}, Message: {}", uuid, exception.getMessage());
             throw new InternalServerErrorException("Error while pushing ES mapping", exception);

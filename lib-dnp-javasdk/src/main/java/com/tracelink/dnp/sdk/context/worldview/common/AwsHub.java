@@ -19,6 +19,8 @@ import com.tracelink.wv.utils.common.schema.SchemaType;
 import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.tuple.ImmutablePair;
+import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.regions.Region;
 
 import java.util.Arrays;
@@ -334,9 +336,9 @@ public class AwsHub implements SchemaRepoObserver {
                         + "newVDBMappings.size: {}", uuid, newVDBMappings.size());
                 logger.debug("uuid:{}, New schemas detected, refreshing ClientSchemaManager ESMapping..."
                         + "newVDBMappings: {}", uuid, newVDBMappings);
+                Pair<List<String>, List<String>> pair = ImmutablePair.of(newEsMappings, newVDBMappings);
                 if (this.dnpContextRx != null) {
-                    loadElasticsearchMappings(newEsMappings, this.dnpContextRx, uuid, false);
-                    loadElasticsearchMappings(newVDBMappings, this.dnpContextRx, uuid, true);
+                    loadElasticsearchMappings(pair, this.dnpContextRx, uuid);
                 } else {
                     logger.warn("uuid:{}, this.dnpContextRx found as null", uuid);
                 }
@@ -355,11 +357,11 @@ public class AwsHub implements SchemaRepoObserver {
      * Loads mappings to Es
      * @param newEsMappings es mappings
      */
-    private void loadElasticsearchMappings(List<String> newEsMappings, DnpContextRx dnpContextRx, String uuid,
-                                           Boolean isVDBMapping)
+    private void loadElasticsearchMappings(Pair<List<String>, List<String>> newEsMappings, DnpContextRx dnpContextRx,
+                                           String uuid)
             throws InternalServerErrorException, InterruptedException {
 
-        if (newEsMappings != null && !newEsMappings.isEmpty()) {
+        if (newEsMappings.getLeft() != null && !newEsMappings.getLeft().isEmpty()) {
             var client = new InternalElasticsearchClientFactory(logger, vertx,
                     ModuleContext
                             .builder()
@@ -370,7 +372,7 @@ public class AwsHub implements SchemaRepoObserver {
                 logger.debug("uuid:{}, calling pushESMappingForModuleWithLock",
                         uuid);
                 ElasticsearchUtils.pushESMappingForModuleWithLock(dnpContextRx, newEsMappings, client,
-                        ((DnpContextRxImpl) dnpContextRx).getRedisClient(), logger, isVDBMapping);
+                        ((DnpContextRxImpl) dnpContextRx).getRedisClient(), logger);
             } else {
                 logger.warn("uuid:{}, ((DnpContextRxImpl)dnpContextRx).getRedisClient() found as null",
                         uuid);

@@ -17,6 +17,8 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InvalidTransitionConditionsException;
+import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
@@ -46,6 +48,7 @@ import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.runner.RunWith;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -82,6 +85,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -180,6 +184,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(WorldviewWorkflowHelper.getInvalidTransitionError(any(), any(), any(), any(), any())).thenCallRealMethod();
         when(WorldviewWorkflowHelper.findPerformedTransition(any(), any(), any(), any())).thenCallRealMethod();
         when(WorldviewWorkflowHelper.convertGuidToS3Identifier(any(), any())).thenCallRealMethod();
+        when(WorldviewWorkflowHelper.updateTransactionInS3WithUpdatedDataVersion(any(), any(), any()))
+                .thenReturn(Single.just(PutObjectResponse.builder().build()));
 
         //Power mockito gets mad when you don't try or throw exception and this method is used in other mpf stuff
         // so throwing was less of an option (oh well)
@@ -204,6 +210,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         transformablePayload.put(JsonAttributes.SCHEMA_ID, "testSchema");
         transformablePayload.put(JsonAttributes.OBJECT_TYPE, DEFAULT_OBJECT_TYPE);
         transformablePayload.put(JsonAttributes.SCHEMA_ID, DEFAULT_OBJECT_TYPE);
+        transformablePayload.put(JsonAttributes.DATA_VERSION, 11);
         transformablePayload.put(JsonAttributes.ID, StringUtils.join(new String[]{"STATIC", TRANSACTION_ID}, "#"));
         transformablePayload.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
         transformablePayload.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
@@ -234,6 +241,9 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         existing.put(JsonAttributes.TRANSACTION_DETAILS, new JsonObject());
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ACTIVE.value());
+        transformablePayload.put(JsonAttributes.DATA_VERSION, 13);
+        when(s3ClientRx.getModeledObject(any(), anyString(), any()))
+                .thenReturn(Maybe.just(transformablePayload));
         when(s3ClientRx.putModeledObject(any(), any(), any(), any()))
                 .thenReturn(Single.just(createPutObjectResponse()));
         when(s3ClientRx.updateModeledObject(any(), any(), any(), any()))
@@ -318,6 +328,56 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(1));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Basic transition no bstpa workflow testcase when optimisticLocking exception, It should rewrite with increate dataVersion")
+    public void testBasicTransitionNoBstpa_emptySubWorkflowOptimisticLockReWrite() {
+        initMocksForEmptySubWorkflow("next");
+        SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
+        when(s3ClientRx.updateModeledObject(any(), any(), any(), any()))
+                .thenReturn(Single.error(new OptimisticLockingException("Exception occurred during write into S3")))
+                .thenReturn(Single.just(createPutObjectResponse()));
+        handler.processMessage(context, payload)
+                .test()
+                .assertNoErrors()
+                .assertValue(response -> 1 == response.getRequestList().size())
+                .assertValue(response -> 0 == response.getFactList().size())
+                .assertValue(response -> StringUtils.equals(mpfIntermediateMessage.getMessage().getTransactionObjectId(), TRANSACTION_ID))
+                .assertValue(response -> StringUtils.equals(
+                        "next", TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                                .get().getString(JsonAttributes.WORKFLOW_BASE_STATE)))
+                .assertValue(response -> StringUtils.equals(
+                        MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
+                .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
+                .assertValue(response -> StringUtils.equals(TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value(),
+                        TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                                .get()
+                                .getJsonObject(JsonAttributes.DATA)
+                                .getValue(JsonAttributes.TRANSITION_POST_ACTION_STATUS).toString()))
+                .assertValue(response -> Objects.isNull(TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                        .get()
+                        .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)))
+                .assertValue(response -> StringUtils.equals(TransactionProcessStatus.ACTIVE.value(),
+                        TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get()
+                                .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.PROCESS_STATUS)));
+
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(1));
+        WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
+        verify(s3ClientRx, times(1)).updateModeledObject(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Basic transition no bstpa workflow testcase when SchemaValidation exception, It should return the exception")
+    public void testBasicTransitionNoBstpa_emptySubWorkflowSchemaValidationError() {
+        initMocksForEmptySubWorkflow("next");
+        SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
+        when(s3ClientRx.updateModeledObject(any(), any(), any(), any()))
+                .thenReturn(Single.error(new RetryableException("Exception occurred during write into S3")));
+        handler.processMessage(context, payload)
+                .test()
+                .assertError(err -> err instanceof RetryableException && err.getMessage().contains("Exception occurred during write into S3"));
+        verify(s3ClientRx, times(1)).updateModeledObject(any(), any(), any(), any());
     }
 
     @Test
@@ -906,6 +966,44 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("EndWorkflow testcase when optimistic exception while updating into S3 should rewrite with updated DataVersion")
+    public void testEndWorkflowOptimisticLockException() {
+        when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
+                .thenReturn(Single.just(List.of()));
+        SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
+        when(s3ClientRx.updateModeledObject(any(), any(), any(), any()))
+                .thenReturn(Single.error(new OptimisticLockingException("Exception occurred during write into S3")))
+                .thenReturn(Single.just(createPutObjectResponse()));
+        handler.processMessage(context, payload)
+                .test()
+                .assertNoErrors()
+                .assertValue(response -> 1 == response.getRequestList().size())
+                .assertValue(response -> {
+                    TLJsonObject payloadJson = TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get();
+                    return StringUtils.equals("STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000",
+                            payloadJson.getString(JsonAttributes.ID));
+                })
+                .assertValue(response -> 0 == response.getFactList().size())
+                .assertValue(response -> StringUtils.equals(mpfIntermediateMessage.getMessage().getTransactionObjectId(), TRANSACTION_ID))
+                .assertValue(response -> StringUtils.equals(
+                        "whatever", TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                                .get().getString(JsonAttributes.WORKFLOW_BASE_STATE)))
+                .assertValue(response -> StringUtils.equals(
+                        MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
+                .assertValue(response -> Objects.isNull(TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                        .get()
+                        .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)))
+                .assertValue(response -> StringUtils.equals(TransactionProcessStatus.DONE.value(),
+                        TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get()
+                                .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.PROCESS_STATUS)))
+                .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()));
+
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
+        WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
+        verify(s3ClientRx, times(1)).updateModeledObject(any(), any(), any(), any());
     }
 
     @Test

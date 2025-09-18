@@ -269,7 +269,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             // Only remove the stack entry if also sending a response message at this time.
             if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE) {
                 stack.remove(stack.size() - 1);
-                contextualOwnerUpdateHandling = MessageUtils.updateContextualOwner(mpfIntermediateMessage, requestMessage, mpfs3Helper);
+                contextualOwnerUpdateHandling = MessageUtils.updateContextualOwner(
+                        mpfIntermediateMessage, requestMessage, mpfs3Helper);
             }
         }
 
@@ -300,16 +301,18 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     timerMessages, mpfIntermediateMessage, disableTranslate, mpfIntermediateMessage.getContextLogger(),
                     finalMessageProcessingId);
 
-            return Single.zip(factList, requestMessages, timersInternal, (facts, requests, timers) -> {
+            return Single.zip(factList, requestMessages, timersInternal,
+                    (facts, requests, timers) -> {
                         List<Message> messageList = new ArrayList<>(facts);
                         messageList.addAll(requests);
                         messageList.addAll(timers);
                         return messageList;
-                    }).flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
-                            mpfIntermediateMessage.getContext(), mpfs3Helper))
+                    }).flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(
+                            outgoingMessages, mpfIntermediateMessage.getContext(), mpfs3Helper))
                     .map(outgoingMessages -> setMessagesTLRegionsIfNeeded(outgoingMessages,
                             mpfIntermediateMessage.getMessage().getDestinationTLRegion()))
-                    .flatMap(messages -> updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages,
+                    .flatMap(messages -> updateS3FileForOutgoingRequests(
+                            finalS3MessageKey, mpfIntermediateMessage, messages,
                             deciderReturn, numTimerRequests > 0, mpfs3Helper)
                             .toSingleDefault(messages))
                     .flatMap(this::filterOutMultiRegionMessages);

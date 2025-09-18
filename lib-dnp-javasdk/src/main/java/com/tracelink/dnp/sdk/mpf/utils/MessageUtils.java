@@ -1219,6 +1219,8 @@ public class MessageUtils {
      * Update the headers of the given message with the given contextual owner id
      *
      * @param mpfIntermediateMessage Message with headers to update
+     * @param requestMessage Request message entry from msg stack
+     * @param mpfs3Helper Helper for MPF S3 ops
      * @return Updated intermediate message
      */
     public static Completable updateContextualOwner(MPFIntermediateMessageV2 mpfIntermediateMessage,

@@ -95,7 +95,9 @@ public class MemoClientRxImpl implements MemoClientRx {
             RReliableTopicRx reliableTopic = client.getReliableTopic(topic);
             return toV2Single(reliableTopic.publish(redisPayload))
                     .doOnEvent((count, ex) -> {
-                        Map<String, String> tags = Map.of("isSuccess", String.valueOf(Objects.isNull(ex)));
+                        Map<String, String> tags = Map.of(
+                                "topic", topic,
+                                "isSuccess", String.valueOf(Objects.isNull(ex)));
                         String name = METRIC_MEMO_DISPATCH_PREFIX + topic.replaceAll(":", "_");
                         metricRegistry.summary(name, tags).record(redisPayload.length());
                         if (ex == null) {

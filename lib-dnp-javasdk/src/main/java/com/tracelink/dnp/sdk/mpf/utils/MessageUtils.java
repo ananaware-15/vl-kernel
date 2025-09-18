@@ -1228,9 +1228,9 @@ public class MessageUtils {
                                                                    MPFS3Helper mpfs3Helper) {
         return mpfs3Helper.getAndDecodeS3File(requestMessage, false,
                         mpfIntermediateMessage.getContextLogger())
-                .doOnSuccess(latestParentS3 ->
+                .doOnSuccess(originalParentS3 ->
                         mpfIntermediateMessage.getMessage()
-                                .withParentProcessingId(latestParentS3.getParentProcessingId()))
+                                .withParentProcessingId(originalParentS3.getParentProcessingId()))
                 .flatMapCompletable(originalParentS3 -> {
                     String originalContextOwner =
                             originalParentS3.getContext().getHeaders().getContextualOwner();

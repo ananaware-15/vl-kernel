@@ -274,6 +274,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(parentDeciderMessage));
         when(mpfS3Helper.getAndDecodeS3File(eq(message.getS3MessageKey()), any(ContextLogger.class)))
                 .thenReturn(Single.just(message));
+        when(mpfS3Helper.getAndDecodeS3File(any(), eq(false), any(ContextLogger.class)))
+                .thenReturn(Single.just(message));
         when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(), any(Message.class),
                 any(ContextLogger.class)))
                 .thenReturn(Completable.complete());

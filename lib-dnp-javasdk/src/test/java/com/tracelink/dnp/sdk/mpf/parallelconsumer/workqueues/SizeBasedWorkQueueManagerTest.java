@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.SqsPartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.SizeBasedWorkClassification;
@@ -135,13 +136,13 @@ public class SizeBasedWorkQueueManagerTest {
 
     @Test
     public void testTakeRecordReturnsEmptyOptionalWhenWorkQueueIsEmpty() {
-        Optional<KafkaConsumerRecord<String, String>> result = workQueueManager.takeRecord(small);
+        Optional<MessageHolder> result = workQueueManager.takeRecord(small);
         assertTrue(result.isEmpty());
     }
 
     @Test
     public void testTakeRecordReturnsWhenUsingDifferentWorkClassificationObject() {
-        Optional<KafkaConsumerRecord<String, String>> result =
+        Optional<MessageHolder> result =
                 workQueueManager.takeRecord(new SizeBasedWorkClassification(SMALL_WORK_CLASS, 5,
                         List.of(), 0, true));
         assertTrue(result.isEmpty());
@@ -156,8 +157,7 @@ public class SizeBasedWorkQueueManagerTest {
 
         when(partitionQueueManager.takeRecord(topicPartition)).thenReturn(Optional.empty());
 
-        Optional<KafkaConsumerRecord<String, String>> result = workQueueManager
-                .takeRecord(small);
+        Optional<MessageHolder> result = workQueueManager.takeRecord(small);
 
         TestCase.assertTrue(result.isEmpty());
         verify(partitionQueueManager, atLeastOnce()).takeRecord(topicPartition);
@@ -169,16 +169,15 @@ public class SizeBasedWorkQueueManagerTest {
         KafkaConsumerRecord<String, String> expectedRecord = getKafkaConsumerRecord(TOPIC_NAME, 0);
         workQueueManager.assignPartitions(Set.of(topicPartition));
 
-        when(partitionQueueManager.takeRecord(topicPartition)).thenReturn(Optional.of(expectedRecord));
+        when(partitionQueueManager.takeRecord(topicPartition)).thenReturn(Optional.of(new MessageHolder(expectedRecord)));
         when(partitionQueueManager.peekRecord(topicPartition)).thenReturn(Optional.of(expectedRecord));
 
         TestUtils.sleep(1000);
 
-        Optional<KafkaConsumerRecord<String, String>> result = workQueueManager
-                .takeRecord(small);
+        Optional<MessageHolder> result = workQueueManager.takeRecord(small);
 
         TestCase.assertTrue(result.isPresent());
-        assertEquals(expectedRecord, result.get());
+        assertEquals(expectedRecord, result.get().getConsumerRecord());
         verify(partitionQueueManager, atLeastOnce()).takeRecord(topicPartition);
         verify(partitionQueueManager, atLeastOnce()).peekRecord(topicPartition);
     }
@@ -189,16 +188,15 @@ public class SizeBasedWorkQueueManagerTest {
         KafkaConsumerRecord<String, String> expectedRecord = getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 0, 100L);
         workQueueManager.assignPartitions(Set.of(topicPartition));
 
-        when(partitionQueueManager.takeRecord(topicPartition)).thenReturn(Optional.of(expectedRecord));
+        when(partitionQueueManager.takeRecord(topicPartition)).thenReturn(Optional.of(new MessageHolder(expectedRecord)));
         when(partitionQueueManager.peekRecord(topicPartition)).thenReturn(Optional.of(expectedRecord));
 
         TestUtils.sleep(1000);
 
-        Optional<KafkaConsumerRecord<String, String>> result = workQueueManager
-                .takeRecord(large);
+        Optional<MessageHolder> result = workQueueManager.takeRecord(large);
 
         TestCase.assertTrue(result.isPresent());
-        assertEquals(expectedRecord, result.get());
+        assertEquals(expectedRecord, result.get().getConsumerRecord());
         verify(partitionQueueManager, atLeastOnce()).takeRecord(topicPartition);
         verify(partitionQueueManager, atLeastOnce()).peekRecord(topicPartition);
         verify(workQueueManager, times(3)).takeRecordForClass(any());
@@ -293,8 +291,8 @@ public class SizeBasedWorkQueueManagerTest {
         TopicPartition t1p0 = new TopicPartition(TOPIC_NAME, 0);
         TopicPartition t1p1 = new TopicPartition(TOPIC_NAME, 1);
 
-        when(partitionQueueManager.takeRecord(t1p0)).thenReturn(Optional.of(getKafkaConsumerRecord(TOPIC_NAME, 0)));
-        when(partitionQueueManager.takeRecord(t1p1)).thenReturn(Optional.of(getKafkaConsumerRecord(TOPIC_NAME, 1)));
+        when(partitionQueueManager.takeRecord(t1p0)).thenReturn(Optional.of(new MessageHolder(getKafkaConsumerRecord(TOPIC_NAME, 0))));
+        when(partitionQueueManager.takeRecord(t1p1)).thenReturn(Optional.of(new MessageHolder(getKafkaConsumerRecord(TOPIC_NAME, 1))));
         when(partitionQueueManager.peekRecord(t1p0)).thenReturn(Optional.of(getKafkaConsumerRecord(TOPIC_NAME, 0)));
         when(partitionQueueManager.peekRecord(t1p1)).thenReturn(Optional.of(getKafkaConsumerRecord(TOPIC_NAME, 1)));
 

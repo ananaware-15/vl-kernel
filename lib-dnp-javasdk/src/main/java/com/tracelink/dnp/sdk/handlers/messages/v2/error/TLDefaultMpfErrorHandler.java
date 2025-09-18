@@ -172,25 +172,38 @@ public class TLDefaultMpfErrorHandler implements
     /**
      * Build MPFException from error payload.
      *
-     * @param context      Context
-     * @param errorPayload Error Payload
+     * @param context           Context
+     * @param errorPayload      Error Payload
      * @return MPF Exception
      */
     private MPFException getMPFException(DnpContextRx context, EnvironmentManagerMpfErrorPayloadV2 errorPayload) {
+        String exceptionMessage = getExceptionMessage(errorPayload);
+        if (context.configuration().getValue(IS_RETRYABLE_BY_DEFAULT, IS_RETRYABLE_BY_DEFAULT_VALUE_DEFAULT,
+                Boolean.class)) {
+            return new NonRetryableException(exceptionMessage);
+        }
         int errorCode = DEFAULT_ERROR_CODE;
         try {
             errorCode = Integer.parseInt(errorPayload.getData().getErrorCode());
         } catch (NumberFormatException nfe) {
             context.log().warn("Error parsing the error code: " + errorPayload.getData().getErrorCode(), nfe);
         }
+        return new MPFException(exceptionMessage, errorCode);
+    }
 
-        List<String> errorArgs = errorPayload.getData().getErrorArgs().stream()
+    /**
+     * Get the error message for the exception.
+     *
+     * @param errorPayload      Error Payload
+     * @return String error message
+     */
+    private String getExceptionMessage(EnvironmentManagerMpfErrorPayloadV2 errorPayload) {
+        if (errorPayload.getData().getErrorArgs().isEmpty()) {
+            return errorPayload.getData().getErrorMessage();
+        }
+        List<String> errorArgs =  errorPayload.getData().getErrorArgs().stream()
                 .map(args -> args.getKey() + ":" + args.getValue())
                 .collect(Collectors.toList());
-        if (context.configuration().getValue(IS_RETRYABLE_BY_DEFAULT, IS_RETRYABLE_BY_DEFAULT_VALUE_DEFAULT,
-                Boolean.class)) {
-            return new NonRetryableException(errorArgs.toString());
-        }
-        return new MPFException(Json.encode(errorArgs).orElse(errorArgs.toString()), errorCode);
+        return Json.encode(errorArgs).orElse(errorArgs.toString());
     }
 }

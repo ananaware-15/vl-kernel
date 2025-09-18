@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.config;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Observable;

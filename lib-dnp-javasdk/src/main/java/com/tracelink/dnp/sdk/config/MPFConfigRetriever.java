@@ -47,6 +47,8 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_28356_REDIS_READ_WR
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_DEDICATED_MPF_REDIS_CLIENT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_MPF_REDIS_OFFSET_MANAGEMENT;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_79873_MPF_BLOCK_CONSUMPTION_ON_SQS_ERROR;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_79873_MPF_BLOCK_CONSUMPTION_ON_SQS_ERROR_DEFAULT;
 
 /**
  * Class to retrieve MPF metadata info from Redis
@@ -173,6 +175,16 @@ public class MPFConfigRetriever implements TLCache {
     public boolean useMpfOwnedRedisClient() {
         return runFeatureFlagCheck(TL_59440_DEDICATED_MPF_REDIS_CLIENT,
                 Boolean.parseBoolean(System.getProperty(TL_59440_DEDICATED_MPF_REDIS_CLIENT)));
+    }
+
+    /**
+     * Indicate if MPF should block further consumption on a partition after failing to send a message to SQS
+     *
+     * @return True if consumption should be blocked until message is processed or sent to SQS successfully, else false.
+     */
+    public boolean blockConsumptionOnSqsError() {
+        return runFeatureFlagCheck(TL_79873_MPF_BLOCK_CONSUMPTION_ON_SQS_ERROR,
+                TL_79873_MPF_BLOCK_CONSUMPTION_ON_SQS_ERROR_DEFAULT);
     }
 
     /**

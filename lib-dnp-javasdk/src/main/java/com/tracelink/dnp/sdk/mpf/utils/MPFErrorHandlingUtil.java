@@ -495,9 +495,11 @@ public class MPFErrorHandlingUtil {
                 .flatMapCompletable(schemaJson -> {
                     if (Objects.nonNull(schemaJson.at("definitions.transactionDetails.properties.errorMessage.type",
                             String.class))) {
-                        logger.debug("Error message info for transaction will be populated");
-                        transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] "
-                                + error.getMessage());
+                        if (StringUtils.isEmpty(transactionDetails.getString(ERROR_MESSAGE))) {
+                            logger.debug("Error message info for transaction will be populated");
+                            transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] "
+                                    + error.getMessage());
+                        }
                     }
                     TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
                     if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {

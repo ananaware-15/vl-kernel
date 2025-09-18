@@ -7,10 +7,6 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
-import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
-import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedRequest;
@@ -18,7 +14,6 @@ import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetR
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedUrlParams;
 import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
-import com.tracelink.wv.utils.common.util.schema.RftVersionedFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
@@ -43,12 +38,9 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
-import com.tracelink.wv.utils.common.util.schema.ROTProperties;
-import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
-import com.tracelink.wv.utils.util.Guid;
 import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import io.micrometer.core.instrument.Timer;
@@ -105,7 +97,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
@@ -1649,7 +1640,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             // fetch schemas, models and business rules from Redis
             Timer.Sample customizationSample = Timer.start();
             return preparePipelineRequestContext(fullKey, new JsonObject(), objectFromStore.get(),
-                    FactGenerator.Action.DELETE, keyRelative)
+                    FactGenerator.Action.DELETE, keyRelative, getSolutionId())
                     .map(prc -> {
                         pipelineRequestContext.set(prc);
                         return prc;
@@ -1824,9 +1815,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             Timer.Sample customizationSample = Timer.start();
             return (deletingADeleteMarker.get()
                     ? preparePipelineRequestContext(fullKey, objectFromStore.get(), new JsonObject(),
-                    FactGenerator.Action.CREATE, keyRelative)
+                    FactGenerator.Action.CREATE, keyRelative, getSolutionId())
                     : preparePipelineRequestContext(fullKey, new JsonObject(), objectFromStore.get(),
-                    FactGenerator.Action.DELETE, keyRelative))
+                    FactGenerator.Action.DELETE, keyRelative, getSolutionId()))
                     .map(prc -> {
                         pipelineRequestContext.set(prc);
                         return prc;

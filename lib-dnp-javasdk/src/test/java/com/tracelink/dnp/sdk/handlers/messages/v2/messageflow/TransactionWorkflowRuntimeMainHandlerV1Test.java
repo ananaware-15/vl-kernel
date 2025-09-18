@@ -19,6 +19,8 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.ConflictException;
+import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -52,6 +54,7 @@ import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.runner.RunWith;
 
 import org.mockito.InOrder;
@@ -174,7 +177,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
                 .thenReturn(Single.just(List.of(nextState)));
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
-                .thenReturn(mockWorkflowBlob(false, false, false, true));
+                .thenReturn(mockWorkflowBlob(false, false, false, true, false));
         when(WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(any(), any())).thenReturn(TRANSACTION_ID);
         when(WorldviewWorkflowHelper.invokeTransitionMessage(any(),any())).thenReturn(Completable.complete());
         when(WorldviewWorkflowHelper.invokePauseMessageHandler(any(),any(), any())).thenReturn(Completable.complete());
@@ -184,6 +187,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         when(WorldviewWorkflowHelper.generateTransactionS3Id(any())).thenCallRealMethod();
         when(WorldviewWorkflowHelper.convertGuidToS3Identifier(any(), any())).thenCallRealMethod();
         when(WorldviewWorkflowHelper.isBtpaOperationStatus(any())).thenCallRealMethod();
+        when(WorldviewWorkflowHelper.updateTransactionInS3WithUpdatedDataVersion(any(), any(), any()))
+                .thenReturn(Single.just(PutObjectResponse.builder().build()));
 
         PowerMockito.mockStatic(Utils.class);
         when(Utils.hasField(any(), anyString())).thenCallRealMethod();
@@ -245,7 +250,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
     }
 
-    private Single<WorkflowData> mockWorkflowBlob(boolean addMpfToTransition, boolean includeSubWorkflow, boolean includeEndWorkflowMessageType, boolean includePauseMessageType) {
+    private Single<WorkflowData> mockWorkflowBlob(boolean addMpfToTransition, boolean includeSubWorkflow, boolean includeEndWorkflowMessageType, boolean includePauseMessageType, boolean includeDoneMessageType) {
         WorkflowData workflowData = new WorkflowData();
         workflowData.setBaseStates(new ArrayList<>());
         workflowData.setObjectTypeId("mockObjectTypeId");
@@ -268,6 +273,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         }
         if (includePauseMessageType) {
             workflowData.withPauseMessageFlowTypeFqn("PauseMessageFlowType");
+        }
+        if (includeDoneMessageType) {
+            workflowData.withDoneMessageFlowTypeFqn("doneMessageFlowType");
         }
         workflowData.setTransitions(transitionList);
         workflowData.setDescription("mockTransition");
@@ -517,6 +525,84 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                         .getJsonObject(JsonAttributes.DATA)
                         .getValue(JsonAttributes.TRANSITION_POST_ACTION_STATUS).toString()))
                 .assertValue(response -> TLDeciderReturnV2.ActionType.SEND_REQUEST.equals(response.getActionType()));
+    }
+
+    @Test
+    @DisplayName("BTPA Response, If retryable exceptions occurs while updating into S3 then return the retryable exception.")
+    public void testBtpaResponseUpdateS3ThrowsRetryableError() {
+        TLJsonObject data = new TLJsonObject();
+        data.put("ExistingAttribute", "AnotherAttribute");
+        data.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS, TransitionPostActionStatus.PENDING.value());
+        TLJsonObject existing = new TLJsonObject();
+        existing.put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000");
+        existing.put(JsonAttributes.DATA, data);
+        existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
+        existing.put(JsonAttributes.SCHEMA_ID, "testShema");
+        existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.ACTIVE.value());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.BASE_TRANSITION_POST_ACTION,
+                "aNewService|aNewType");
+        when(s3ClientRx.getModeledObject(any(), anyString(), any())).thenReturn(Maybe.just(existing));
+        mpfIntermediateMessage.getMessage().setMessageType("fromBSTPAType");
+        when(s3ClientRx.updateModeledObject(any(), anyString(), any(), any()))
+                .thenReturn(Single.error(new ConflictException("Exception while writing into S3")));
+        SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        handler.processMessage(context, payload)
+                .test()
+                .assertError(err -> err.getMessage().contains("Exception while writing into S3"));
+        verify(context.worldview().s3(), times(1))
+                .updateModeledObject(eq(S3TypeEnum.STATIC), anyString(), any(), any());
+    }
+
+    @Test
+    @DisplayName("BTPA response should retry when OptimisticLockingException occurs and rewrite S3 object with updated dataVersion")
+    public void testBtpaResponseFailsWithOptimisticLockAndRewrite() {
+        TLJsonObject data = new TLJsonObject();
+        data.put("ExistingAttribute", "AnotherAttribute");
+        data.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS, TransitionPostActionStatus.PENDING.value());
+        TLJsonObject existing = new TLJsonObject();
+        existing.put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000");
+        existing.put(JsonAttributes.DATA, data);
+        existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
+        existing.put(JsonAttributes.SCHEMA_ID, "testSchema");
+        existing.put(JsonAttributes.DATA_VERSION, 1);
+        existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.ACTIVE.value());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.BASE_TRANSITION_POST_ACTION,
+                "aNewService|aNewType");
+        when(s3ClientRx.getModeledObject(any(), anyString(), any()))
+                .thenReturn(Maybe.just(existing))
+                .thenReturn(Maybe.just(existing));
+        when(s3ClientRx.updateModeledObject(any(), anyString(), any(), any()))
+                .thenReturn(Single.error(new OptimisticLockingException("Exception while writing into S3")))
+                .thenReturn(Single.just(PutObjectResponse.builder().build()));;
+        mpfIntermediateMessage.getMessage().setMessageType("fromBSTPAType");
+        SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        handler.processMessage(context, payload)
+                .test()
+                .assertNoErrors()
+                .assertValue(response -> 1 == response.getRequestList().size())
+                .assertValue(response -> {
+                    TLJsonObject payloadJson = TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get();
+                    return StringUtils.equals("STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000",
+                            payloadJson.getString(JsonAttributes.ID));
+                })
+                .assertValue(response -> StringUtils.isNotEmpty(mpfIntermediateMessage.getMessage().getTransactionObjectId()))
+                .assertValue(response -> StringUtils.equals(
+                        MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE, response.getRequestList().get(0).getMessageType()))
+                .assertValue(response -> Objects.nonNull(TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                        .get()
+                        .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)))
+                .assertValue(response -> StringUtils.equals(TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value(), TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                        .get()
+                        .getJsonObject(JsonAttributes.DATA)
+                        .getValue(JsonAttributes.TRANSITION_POST_ACTION_STATUS).toString()))
+                .assertValue(response -> TLDeciderReturnV2.ActionType.SEND_REQUEST.equals(response.getActionType()));
+        verify(context.worldview().s3(), times(2))
+                .updateModeledObject(eq(S3TypeEnum.STATIC), any(), any(), any());
+        verify(s3ClientRx, times(1)).getModeledObject(eq(S3TypeEnum.STATIC), any(), any());
     }
 
     @Test
@@ -926,7 +1012,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         when(context.javaScript().execute(anyString(), anyString(), any(), any()))
                 .thenReturn(mockJavascriptResponse(true));
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
-                .thenReturn(mockWorkflowBlob(false, true, true, true));
+                .thenReturn(mockWorkflowBlob(false, true, true, true, false));
         TLJsonObject data = new TLJsonObject();
         data.put("ExistingAttribute", "AnotherAttribute");
         TLJsonObject existing = new TLJsonObject();
@@ -981,13 +1067,81 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
     }
 
     @Test
+    @DisplayName("When optimistic locking error occurs during S3 update, the transaction should be rewritten with an updated dataVersion")
+    public void testUpdateTransaction_rewritesWhenOptimisticLockingFails() {
+        when(WorldviewWorkflowHelper.getTransitionJavascriptSnippet(any(),any(), any(), any(), any(), any()))
+                .thenReturn(Single.just(List.of(new SubWorkflowData.CodeSnippit("I am a snippet. Please don't execute me, I have a family.", List.of()))));
+        when(context.javaScript().execute(anyString(), anyString(), any(), any()))
+                .thenReturn(mockJavascriptResponse(true));
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob(false, true, true, true, false));
+        TLJsonObject data = new TLJsonObject();
+        data.put("ExistingAttribute", "AnotherAttribute");
+        TLJsonObject existing = new TLJsonObject();
+        existing.put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000");
+        existing.put(JsonAttributes.DATA, data);
+        existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
+        existing.put(JsonAttributes.WORKFLOW_SUB_STATE, "subNext");
+        existing.put(JsonAttributes.SCHEMA_ID, "testSchema");
+        existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.ACTIVE.value());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.BASE_TRANSITION_POST_ACTION,
+                "aNewService|aNewType");
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION,
+                "whatever,null:whatever,subNext");
+        when(s3ClientRx.getModeledObject(any(), anyString(), any()))
+                .thenReturn(Maybe.just(existing))
+                .thenReturn(Maybe.just(existing));
+        when(s3ClientRx.updateModeledObject(any(), anyString(), any(), any()))
+                .thenReturn(Single.error(new OptimisticLockingException("Exception while writing into S3")))
+                .thenReturn(Single.just(PutObjectResponse.builder().build()));;
+        TLJsonObject updatedFromCtpa = existing.copy();
+        updatedFromCtpa.getJsonObject(JsonAttributes.DATA).put("updatedFromCtpa", "Definitely");
+        updatedFromCtpa.getJsonObject(JsonAttributes.DATA)
+                .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS, TransitionPostActionStatus.BTPA_COMPLETED.value());
+        when(WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(), any(), any()))
+                .thenReturn(Single.just(updatedFromCtpa));
+        mpfIntermediateMessage.getMessage().setMessageType("fromBSTPAType");
+        SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        handler.processMessage(context, payload)
+                .doOnEvent((response, error) -> System.out.println("response: " + response.getRequestList().get(0).getPayload()))
+                .test()
+                .assertNoErrors()
+                .assertValue(response -> 1 == response.getRequestList().size())
+                .assertValue(response -> {
+                    TLJsonObject payloadJson = TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get();
+                    return StringUtils.equals("STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000",
+                            payloadJson.getString(JsonAttributes.ID));
+                })
+                .assertValue(response -> StringUtils.isNotEmpty(mpfIntermediateMessage.getMessage().getTransactionObjectId()))
+                .assertValue(response -> StringUtils.equals(
+                        MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE, response.getRequestList().get(0).getMessageType()))
+                .assertValue(response -> Objects.nonNull(TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                        .get()
+                        .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)))
+                .assertValue(response -> StringUtils.equals(TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value(), TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                        .get().getJsonObject(JsonAttributes.DATA)
+                        .getValue(JsonAttributes.TRANSITION_POST_ACTION_STATUS).toString()))
+                .assertValue(response -> StringUtils.equals("Definitely", TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                        .get().getJsonObject(JsonAttributes.DATA)
+                        .getValue("updatedFromCtpa").toString()))
+                .assertValue(response -> TLDeciderReturnV2.ActionType.SEND_REQUEST.equals(response.getActionType()));
+
+        verifyStatic(WorldviewWorkflowHelper.class, times(1));
+        WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(), any(), any());
+        verify(s3ClientRx, times(3)).updateModeledObject(any(), any(), any(), any());
+        verify(s3ClientRx, times(1)).getModeledObject(eq(S3TypeEnum.STATIC), any(), any());
+    }
+
+    @Test
     public void testCtpaResponsePayloadInvalidSchema() {
         when(WorldviewWorkflowHelper.getTransitionJavascriptSnippet(any(),any(), any(), any(), any(), any()))
                 .thenReturn(Single.just(List.of(new SubWorkflowData.CodeSnippit("I am a snippet. Please don't execute me, I have a family.", List.of()))));
         when(context.javaScript().execute(anyString(), anyString(), any(), any()))
                 .thenReturn(mockJavascriptResponse(true));
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
-                .thenReturn(mockWorkflowBlob(false, true, true, true));
+                .thenReturn(mockWorkflowBlob(false, true, true, true, false));
         TLJsonObject data = new TLJsonObject();
         data.put("ExistingAttribute", "AnotherAttribute");
         TLJsonObject existing = new TLJsonObject();
@@ -1076,6 +1230,160 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
     }
 
     @Test
+    @DisplayName("In pauseTransaction, If retryable exceptions occurs while updating into S3 then return the retryable exception.")
+    public void testCtpaPauseResponseWithRetryableException() {
+        when(WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(DnpContextRx.class), any(TLJsonObject.class), any(SubWorkflowData.CodeSnippit.class)))
+                .thenReturn(Single.just(transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                        TransactionProcessStatus.PAUSED.value())));
+
+        when(WorldviewWorkflowHelper.getTransitionJavascriptSnippet(any(),any(), any(), any(), any(), any()))
+                .thenReturn(Single.just(List.of(new SubWorkflowData.CodeSnippit("I am a snippet. Please don't execute me, I have a family.", List.of()))));
+        when(context.javaScript().execute(anyString(), anyString(), any(), any()))
+                .thenReturn(mockJavascriptResponse(true));
+
+        TLJsonObject data = new TLJsonObject();
+        data.put("ExistingAttribute", "AnotherAttribute");
+        TLJsonObject existing = new TLJsonObject();
+        existing.put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000");
+        existing.put(JsonAttributes.DATA, data);
+        existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
+        existing.put(JsonAttributes.SCHEMA_ID, DEFAULT_OBJECT_TYPE);
+        existing.put(JsonAttributes.SCHEMA_VERSION, 1);
+        existing.put(JsonAttributes.DATA_VERSION, 1);
+        existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.ACTIVE.value());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.BASE_TRANSITION_POST_ACTION,
+                "aNewService|aNewType");
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION,
+                "Begin,null:Dev,devb3sub1");
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.MESSAGE_SERVICE,
+                "TransactionProcessingMessageService");
+        when(s3ClientRx.getModeledObject(any(), anyString(), any()))
+                .thenReturn(Maybe.just(existing))
+                .thenReturn(Maybe.just(existing));
+        when(s3ClientRx.updateModeledObject(any(), anyString(), any(), any()))
+                .thenReturn(Single.error(new ConflictException("Exception while writing into S3")));
+        mpfIntermediateMessage.getMessage().setMessageType("fromCTPAType");
+
+        //After CTPA
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.PAUSED.value());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .put(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID, "mockedMessageProcessingId");
+
+        SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        handler.processMessage(context, payload)
+                .test()
+                .assertError(err -> err.getMessage().contains("Exception while writing into S3"));
+
+        verify(context.worldview().s3(), times(1))
+                .updateModeledObject(eq(S3TypeEnum.STATIC), anyString(), eq(existing), any());
+        verify(context.worldview().elasticsearch(), times(0))
+                .index(eq(ESIndexTypeEnum.MUTABLE), anyList(), any());
+        WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(), any(), any());
+        verify(s3ClientRx, times(1)).updateModeledObject(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("When optimistic locking error occurs during S3 update, the transaction should be rewritten with an updated dataVersion while pauseTransaction")
+    public void testCtpaPauseResponseWithOptimisticLockExceptionAndReWrite() {
+        when(WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(DnpContextRx.class), any(TLJsonObject.class), any(SubWorkflowData.CodeSnippit.class)))
+                .thenReturn(Single.just(transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                        TransactionProcessStatus.PAUSED.value())));
+
+        when(WorldviewWorkflowHelper.getTransitionJavascriptSnippet(any(),any(), any(), any(), any(), any()))
+                .thenReturn(Single.just(List.of(new SubWorkflowData.CodeSnippit("I am a snippet. Please don't execute me, I have a family.", List.of()))));
+        when(context.javaScript().execute(anyString(), anyString(), any(), any()))
+                .thenReturn(mockJavascriptResponse(true));
+
+        TLJsonObject data = new TLJsonObject();
+        data.put("ExistingAttribute", "AnotherAttribute");
+        TLJsonObject existing = new TLJsonObject();
+        existing.put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000");
+        existing.put(JsonAttributes.DATA, data);
+        existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
+        existing.put(JsonAttributes.SCHEMA_ID, DEFAULT_OBJECT_TYPE);
+        existing.put(JsonAttributes.SCHEMA_VERSION, 1);
+        existing.put(JsonAttributes.DATA_VERSION, 1);
+        existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.ACTIVE.value());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.BASE_TRANSITION_POST_ACTION,
+                "aNewService|aNewType");
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION,
+                "Begin,null:Dev,devb3sub1");
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.MESSAGE_SERVICE,
+                "TransactionProcessingMessageService");
+        when(s3ClientRx.getModeledObject(any(), anyString(), any()))
+                .thenReturn(Maybe.just(existing))
+                .thenReturn(Maybe.just(existing));
+        when(s3ClientRx.updateModeledObject(any(), anyString(), any(), any()))
+                .thenReturn(Single.error(new OptimisticLockingException("Exception while writing into S3")))
+                .thenReturn(Single.just(PutObjectResponse.builder().build()));;
+        mpfIntermediateMessage.getMessage().setMessageType("fromCTPAType");
+
+        //After CTPA
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.PAUSED.value());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .put(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID, "mockedMessageProcessingId");
+
+        SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        handler.processMessage(context, payload)
+                .test()
+                .assertNoErrors()
+                .assertValue(response -> 1 == response.getRequestList().size())
+                .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()));
+        verify(context.worldview().s3(), times(1))
+                .updateModeledObject(eq(S3TypeEnum.STATIC), anyString(), eq(existing), any());
+        verify(context.worldview().elasticsearch(), times(1))
+                .index(eq(ESIndexTypeEnum.MUTABLE), anyList(), any());
+        WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(), any(), any());
+        verify(s3ClientRx, times(1)).updateModeledObject(any(), any(), any(), any());
+        verify(s3ClientRx, times(1)).getModeledObject(eq(S3TypeEnum.STATIC), any(), any());
+    }
+
+    @Test
+    @DisplayName("When optimistic locking error occurs during S3 update, the transaction should be rewritten with an updated dataVersion while EndWorkflowTrigger")
+    public void testEndWorkflowTriggerOptimisticLockException() {
+        TLJsonObject data = new TLJsonObject();
+        data.put("ExistingAttribute", "AnotherAttribute");
+        TLJsonObject existing = new TLJsonObject();
+        existing.put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000");
+        existing.put(JsonAttributes.DATA, data);
+        existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "approved");
+        existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
+        existing.put(JsonAttributes.SCHEMA_ID, DEFAULT_OBJECT_TYPE);
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.DONE.value());
+        transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.DONE.value());
+        when(s3ClientRx.getModeledObject(any(), anyString(), any()))
+                .thenReturn(Maybe.just(existing))
+                .thenReturn(Maybe.just(existing));
+        when(s3ClientRx.updateModeledObject(any(), anyString(), any(), any()))
+                .thenReturn(Single.error(new OptimisticLockingException("Exception while writing into S3")))
+                .thenReturn(Single.just(PutObjectResponse.builder().build()));;
+        SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        handler.processMessage(context, payload)
+                .test()
+                .assertNoErrors()
+                .assertValue(response -> 1 == response.getRequestList().size())
+                .assertValue(response -> {
+                    TLJsonObject payloadJson = TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get();
+                    return StringUtils.equals("STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000",
+                            payloadJson.getString(JsonAttributes.ID));
+                })
+                .assertValue(response -> StringUtils.isNotEmpty(mpfIntermediateMessage.getMessage().getTransactionObjectId()))
+                .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
+                .assertValue(response -> StringUtils.equals(
+                        MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()));
+        verify(s3ClientRx, times(1)).updateModeledObject(any(), any(), any(), any());
+        verify(s3ClientRx, times(1)).getModeledObject(eq(S3TypeEnum.STATIC), any(), any());
+    }
+
+    @Test
     public void testEndWorkflowTrigger() {
         TLJsonObject data = new TLJsonObject();
         data.put("ExistingAttribute", "AnotherAttribute");
@@ -1107,9 +1415,43 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
     }
 
     @Test
+    public void testSendResponseOnDoneMessageType() {
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob(false, false, false, true, true));
+        TLJsonObject data = new TLJsonObject();
+        data.put("ExistingAttribute", "AnotherAttribute");
+        TLJsonObject existing = new TLJsonObject();
+        existing.put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000");
+        existing.put(JsonAttributes.DATA, data);
+        existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "approved");
+        existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
+        existing.put(JsonAttributes.SCHEMA_ID, DEFAULT_OBJECT_TYPE);
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.DONE.value());
+        transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.DONE.value());
+        when(s3ClientRx.getModeledObject(any(), anyString())).thenReturn(Maybe.just(existing));
+        SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        handler.processMessage(context, payload)
+                .test()
+                .assertNoErrors()
+                .assertValue(response -> 1 == response.getRequestList().size())
+                .assertValue(response -> {
+                    TLJsonObject payloadJson = TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get();
+                    return StringUtils.equals("STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000",
+                            payloadJson.getString(JsonAttributes.ID));
+                })
+                .assertValue(response -> StringUtils.isNotEmpty(mpfIntermediateMessage.getMessage().getTransactionObjectId()))
+                .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
+                .assertValue(response -> StringUtils.equals(
+                        "doneMessageFlowType", response.getRequestList().get(0).getMessageType()));
+    }
+
+
+    @Test
     public void testMessageTypePresentEndWorkflow() {
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
-                .thenReturn(mockWorkflowBlob(false, false, true, true));
+                .thenReturn(mockWorkflowBlob(false, false, true, true, false));
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.DONE.value());
         SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
@@ -1142,7 +1484,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         mpfIntermediateMessage.getMessage().setMessageClass(MPFMessageClass.TRANSACTION_RESPONSE);
         mpfIntermediateMessage.getMessage().setMessageType("fromBSTPAType");
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
-                .thenReturn(mockWorkflowBlob(false, false, true, true));
+                .thenReturn(mockWorkflowBlob(false, false, true, true, false));
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.DONE.value());
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID,
@@ -1173,7 +1515,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.PAUSED.value());
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
-                .thenReturn(mockWorkflowBlob(false, false, true, false));
+                .thenReturn(mockWorkflowBlob(false, false, true, false, false));
         SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
         handler.processMessage(context, payload)
                 .test()
@@ -1207,7 +1549,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.PAUSED.value());
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
-                .thenReturn(mockWorkflowBlob(false, false, true, false));
+                .thenReturn(mockWorkflowBlob(false, false, true, false, false));
         when(s3ClientRx.updateModeledObject(any(), anyString(), any(), any()))
                 .thenReturn(Single.error(new SchemaValidationException("Schema validation error.")));
         SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
@@ -1273,7 +1615,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.PAUSED_WTH_ERROR.value());
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
-                .thenReturn(mockWorkflowBlob(false, false, true, false));
+                .thenReturn(mockWorkflowBlob(false, false, true, false, false));
         SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
         handler.processMessage(context, payload)
                 .test()
@@ -1356,7 +1698,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
     @Test
     public void testErrorStatusTransactionWorkflowWithoutMessageType() {
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
-                .thenReturn(mockWorkflowBlob(false, false, true, false));
+                .thenReturn(mockWorkflowBlob(false, false, true, false, false));
         JsonObject expectedTransaction = new JsonObject()
                 .put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000")
                 .put(JsonAttributes.DATA, new JsonObject()

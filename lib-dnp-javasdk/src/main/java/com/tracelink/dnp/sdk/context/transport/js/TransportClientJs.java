@@ -3,29 +3,41 @@ package com.tracelink.dnp.sdk.context.transport.js;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.polyglot.PolyglotContext;
 import com.tracelink.dnp.polyglot.PolyglotInterop;
 import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
 import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
+import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import org.graalvm.polyglot.HostAccess;
 
 public class TransportClientJs {
 
+    private final ModuleContext moduleContext;
+    private final TransportClientRx delegate;
+    private final PolyglotInterop interop;
     private final EventClientJs eventClient;
     private final MessageClientJs messageClient;
-    private final MemoClientJs memoClient;
     private final HttpsClientJs httpsClient;
+    private ReferenceCountedEnvelope<? extends PolyglotContext> contextRef;
+    private MemoClientJs memoClient;
 
     /**
      * Construct a TransportClientJs.
      *
-     * @param delegate - TransportClientRx
-     * @param jsJava   - JS to Java translator
+     * @param moduleContext - Module context
+     * @param delegate      - TransportClientRx
+     * @param interop       - JS to Java translator
      */
-    public TransportClientJs(TransportClientRx delegate, PolyglotInterop jsJava) {
-        this.eventClient = new EventClientJs(delegate.events(), jsJava);
-        this.messageClient = new MessageClientJs(delegate.messages(), jsJava);
-        this.memoClient = new MemoClientJs(delegate.memos(), jsJava);
-        this.httpsClient = new HttpsClientJs(delegate.https(), jsJava);
+    public TransportClientJs(ModuleContext moduleContext,
+                             TransportClientRx delegate,
+                             PolyglotInterop interop) {
+        this.moduleContext = moduleContext;
+        this.delegate = delegate;
+        this.interop = interop;
+        this.eventClient = new EventClientJs(delegate.events(), interop);
+        this.messageClient = new MessageClientJs(delegate.messages(), interop);
+        this.httpsClient = new HttpsClientJs(delegate.https(), interop);
     }
 
     /**
@@ -36,10 +48,16 @@ public class TransportClientJs {
      * @param logger    - context logger
      */
     public TransportClientJs(TransportClientJs client, Headers headers, ContextLogger logger) {
+        this.moduleContext = client.moduleContext;
+        this.delegate = client.delegate;
+        this.interop = client.interop;
         this.eventClient = new EventClientJs(client.eventClient, headers, logger);
         this.messageClient = new MessageClientJs(client.messageClient, headers, logger);
-        this.memoClient = new MemoClientJs(client.memoClient, headers, logger);
         this.httpsClient = new HttpsClientJs(client.httpsClient, logger);
+    }
+
+    public void init(ReferenceCountedEnvelope<? extends PolyglotContext> contextRef) {
+        this.contextRef = contextRef;
     }
 
     @JsFunction(description = "Access the client used to send events.",
@@ -58,11 +76,19 @@ public class TransportClientJs {
         return messageClient;
     }
 
+    /**
+     * Access the client used to send memos.
+     *
+     * @return MemoClientJs
+     */
     @JsFunction(description = "Access the client used to send memos.",
             parameters = {},
             returnType = @JsReturnType(type = MemoClientJs.class))
     @HostAccess.Export
     public MemoClientJs memos() {
+        if (memoClient == null) {
+            memoClient = new MemoClientJs(moduleContext, delegate.memos(), interop, contextRef);
+        }
         return memoClient;
     }
 

@@ -1,36 +1,38 @@
 package com.tracelink.dnp.sdk.context.transport.rx;
 
-import com.google.common.annotations.VisibleForTesting;
 import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.MemoClientRx;
+import com.tracelink.dnp.api.memos.MemoDispatchListenerRx;
 import com.tracelink.dnp.api.memos.MemoListenerRx;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
+import com.tracelink.dnp.sdk.memos.MemoListenerCollection;
+import com.tracelink.dnp.sdk.memos.TLMessageListener;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.utils.InternalHeadersUtils;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import org.redisson.api.RReliableTopicRx;
+import org.redisson.api.RedissonRxClient;
 
 import java.util.Map;
 import java.util.Objects;
 
+import static com.tracelink.dnp.sdk.memos.MemoConstants.METRIC_MEMO_DISPATCH_PREFIX;
+import static com.tracelink.dnp.sdk.memos.MemoConstants.TOPIC_FIELD_HEADER;
+import static com.tracelink.dnp.sdk.memos.MemoConstants.TOPIC_FIELD_PAYLOAD;
 import static hu.akarnokd.rxjava3.bridge.RxJavaBridge.toV2Single;
 
 public class MemoClientRxImpl implements MemoClientRx {
 
-    @VisibleForTesting
-    static final String TOPIC_FIELD_HEADER = "header";
-    static final String TOPIC_FIELD_PAYLOAD = "payload";
-    static final String METRIC_MEMO_DISPATCH_PREFIX = "memo.tx.";
-
+    private final DnpContextBuilder dnpContextBuilder;
     private final HeadersInternalRequestHeaderV2 header;
     private final ContextLogger logger;
     private final MetricRegistry metricRegistry;
@@ -41,6 +43,7 @@ public class MemoClientRxImpl implements MemoClientRx {
      * @param builder - DNP context builder
      */
     public MemoClientRxImpl(DnpContextBuilder builder) {
+        this.dnpContextBuilder = builder;
         this.header = builder.getHeader();
         this.logger = builder.getLogger();
         this.metricRegistry = ModuleCollection.getItem(builder.getModuleContext(), MetricRegistry.class);
@@ -54,6 +57,7 @@ public class MemoClientRxImpl implements MemoClientRx {
      * @param logger  - Context logger
      */
     public MemoClientRxImpl(MemoClientRx client, Headers headers, ContextLogger logger) {
+        this.dnpContextBuilder = ((MemoClientRxImpl) client).dnpContextBuilder;
         this.header = ((HeadersImpl) headers).getRequestHeader();
         this.logger = logger;
         this.metricRegistry = ((MemoClientRxImpl) client).metricRegistry;
@@ -77,8 +81,10 @@ public class MemoClientRxImpl implements MemoClientRx {
         }
 
         return RedissonClientRegistry.getProvider().getClient().flatMapCompletable(client -> {
-            RReliableTopicRx reliableTopic = client.getReliableTopic(topic);
-            var updatedHeader = InternalHeadersUtils.cloneHeaders(header).withEventName(topic);
+            EventUtils eventUtils = new EventUtils(dnpContextBuilder);
+            var updatedHeader = eventUtils.createHeaderV2(header, null, topic);
+            updatedHeader.getContext().setAppName(null);    // Will be filled in by receiver
+
             TLJsonObject headerJson = TLJsonObject.tlMapFrom(updatedHeader).get();
             TLJsonObject payloadJson = TLJsonObject.tlMapFrom(payload).get();
             var redisPayload = new TLJsonObject()
@@ -86,6 +92,7 @@ public class MemoClientRxImpl implements MemoClientRx {
                     .put(TOPIC_FIELD_PAYLOAD, payloadJson)
                     .toString();
 
+            RReliableTopicRx reliableTopic = client.getReliableTopic(topic);
             return toV2Single(reliableTopic.publish(redisPayload))
                     .doOnEvent((count, ex) -> {
                         Map<String, String> tags = Map.of("isSuccess", String.valueOf(Objects.isNull(ex)));
@@ -117,15 +124,32 @@ public class MemoClientRxImpl implements MemoClientRx {
                                                            Class<T> payloadType,
                                                            MemoListenerRx<T> listener) {
         if (StringUtils.isBlank(topic)) {
-            throw new IllegalArgumentException("Topic cannot be null or empty");
+            return Single.error(new IllegalArgumentException("Topic cannot be null or empty"));
         }
         if (payloadType == null) {
-            throw new IllegalArgumentException("PayloadType cannot be null");
+            return Single.error(new IllegalArgumentException("PayloadType cannot be null"));
         }
         if (listener == null) {
-            throw new IllegalArgumentException("Listener cannot be null");
+            return Single.error(new IllegalArgumentException("Listener cannot be null"));
         }
-        return Single.just("");
+        if (!(listener instanceof MemoDispatchListenerRx)) {
+            return Single.error(new IllegalArgumentException("Unsupported listener type: "
+                    + listener.getClass().getName()));
+        }
+
+        TLMessageListener<T> messageListener = new TLMessageListener<>(
+                dnpContextBuilder, logger, metricRegistry, payloadType, (MemoDispatchListenerRx<T>) listener);
+
+        return RedissonClientRegistry.getProvider().getClient().flatMap(client -> {
+            Single<String> chain;
+            if (StringUtils.containsAny(topic, "?*[]")) {
+                chain = addPatternTopicListener(client, topic, messageListener);
+            } else {
+                chain = addReliableTopicListener(client, topic, messageListener);
+            }
+            return chain
+                    .doOnSuccess(id -> logger.info("MemoClient added listener [{}] on [{}]", id, topic));
+        });
     }
 
     /**
@@ -137,8 +161,60 @@ public class MemoClientRxImpl implements MemoClientRx {
     @Override
     public Completable removeListener(String listenerId) {
         if (StringUtils.isBlank(listenerId)) {
-            throw new IllegalArgumentException("Listener ID cannot be null or empty");
+            return Completable.error(new IllegalArgumentException("ListenerId cannot be null or empty"));
         }
-        return Completable.complete();
+
+        MemoListenerCollection collection = ModuleCollection.getItem(
+                dnpContextBuilder.getModuleContext(), MemoListenerCollection.class);
+
+        return collection.removeListener(listenerId)
+                .doOnSuccess(id -> logger.info("MemoClient removed listener [{}]", id))
+                .doOnComplete(() ->
+                        logger.warn("Attempted to remove listener for non-existent listener ID [{}]", listenerId))
+                .ignoreElement();
+    }
+
+    /**
+     * Add a listener to a reliable topic.
+     *
+     * @param client          - Redisson client
+     * @param topic           - Topic
+     * @param messageListener - Listener
+     * @param <T>             Listener memo type
+     * @return A RedisTopicInfo
+     */
+    private <T extends TLObject> Single<String> addReliableTopicListener(
+            RedissonRxClient client,
+            String topic,
+            TLMessageListener<T> messageListener) {
+
+        MemoListenerCollection collection = ModuleCollection.getItem(
+                dnpContextBuilder.getModuleContext(), MemoListenerCollection.class);
+
+        var redisTopic = client.getReliableTopic(topic);
+        return toV2Single(redisTopic.addListener(String.class, messageListener))
+                .map(id -> collection.addListener(messageListener, redisTopic, id));
+    }
+
+    /**
+     * Add a listener to a pattern topic.
+     *
+     * @param client          - Redisson client
+     * @param topic           - Topic
+     * @param messageListener - Listener
+     * @param <T>             Listener memo type
+     * @return A RedisTopicInfo
+     */
+    private <T extends TLObject> Single<String> addPatternTopicListener(
+            RedissonRxClient client,
+            String topic,
+            TLMessageListener<T> messageListener) {
+
+        MemoListenerCollection collection = ModuleCollection.getItem(
+                dnpContextBuilder.getModuleContext(), MemoListenerCollection.class);
+
+        var redisTopic = client.getPatternTopic(topic);
+        return toV2Single(redisTopic.addListener(String.class, messageListener))
+                .map(id -> collection.addListener(messageListener, redisTopic, id));
     }
 }

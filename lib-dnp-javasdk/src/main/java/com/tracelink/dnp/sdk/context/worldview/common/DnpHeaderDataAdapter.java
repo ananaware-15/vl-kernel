@@ -70,5 +70,13 @@ public class DnpHeaderDataAdapter implements DnpHeaderData {
         return eventHeaders.contextualOwner();
     }
 
+    @Override
+    public String getBusinessObject() {
+        return eventHeaders.businessObject();
+    }
 
+    @Override
+    public String getBaseObjectType() {
+        return eventHeaders.baseObjectType();
+    }
 }

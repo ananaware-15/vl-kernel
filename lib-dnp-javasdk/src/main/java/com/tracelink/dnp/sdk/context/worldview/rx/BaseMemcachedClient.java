@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -31,9 +32,10 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
                                   DnpHeaderData dnpHeaderData,
                                   ClientSchemaManager clientSchemaManager,
                                   WvAccessControls wvAccessControls,
-                                  WorldviewMetricRegistry worldviewMetricRegistry) {
+                                  WorldviewMetricRegistry worldviewMetricRegistry,
+                                  SolutionClient solutionClient) {
         super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, null,
-                null);
+                solutionClient);
         this.memcachedClientDelegate = delegate;
     }
 
@@ -116,6 +118,8 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
         if (dataMap.get(PROCESS_NETWORK_ID) != null) {
             accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));
         }
+        accessControlFields.put(SUBTYPE, cachedDoc.get(SUBTYPE));
+        accessControlFields.put(SOLUTION_ID, getSolutionIdWithFallback());
 
         return accessControlFields;
     }

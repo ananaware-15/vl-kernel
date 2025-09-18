@@ -1191,7 +1191,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .equals(PARTITION_GROUP_NAME2))
                 .assertValue(value -> ((Message) value.get(0)).getPartitionGroupConfiguration().getPartitionKey()
                         .equals(PARTITION_KEY2));
-        verify(mpfs3Helper, times(1)).getAndDecodeS3File(eq(requestMessageStackEntry),
+        verify(mpfs3Helper, times(2)).getAndDecodeS3File(eq(requestMessageStackEntry),
                 eq(false), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).getAndDecodeS3File(eq(requestMessageStackEntry),
                 eq(true), any(ContextLogger.class));

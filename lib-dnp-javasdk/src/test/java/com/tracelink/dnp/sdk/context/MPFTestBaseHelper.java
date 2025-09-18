@@ -67,6 +67,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
@@ -105,6 +106,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -123,6 +125,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_MESSAGE_SERVICE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -160,6 +163,7 @@ public class MPFTestBaseHelper {
     protected static MPFPartitionGroupInfoRetriever mpfPartitionGroupInfoRetriever;
     protected static MPFMessagePipelineManagerRegistry msgPipelineManagerRegistry;
     protected static MPFKafkaProducer mpfKafkaProducer;
+    protected static MPFS3Helper mpfs3Helper;
     protected static ApplicationCoordinator applicationCoordinator;
     private static final String DETAILED_KEY_1 = "incident.welcomeMessage";
     private static final String DETAILED_KEY_2 = "incident.farewellMessage";
@@ -194,6 +198,13 @@ public class MPFTestBaseHelper {
         } catch (Exception exception) {
             System.out.println("Failed to init mocks due to: " + exception.getMessage());
             exception.printStackTrace();
+        }
+
+        mpfs3Helper = Mockito.mock(MPFS3Helper.class);
+        try {
+            whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
+        } catch (Exception e) {
+            fail("MPFS3Helper initialization failed: " + Arrays.toString(e.getStackTrace()));
         }
     }
 

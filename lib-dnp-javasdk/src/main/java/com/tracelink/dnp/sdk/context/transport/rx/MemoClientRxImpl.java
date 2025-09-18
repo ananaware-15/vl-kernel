@@ -168,10 +168,9 @@ public class MemoClientRxImpl implements MemoClientRx {
                 dnpContextBuilder.getModuleContext(), MemoListenerCollection.class);
 
         return collection.removeListener(listenerId)
-                .doOnSuccess(id -> logger.info("MemoClient removed listener [{}]", id))
-                .doOnComplete(() ->
-                        logger.warn("Attempted to remove listener for non-existent listener ID [{}]", listenerId))
-                .ignoreElement();
+                .doOnComplete(() -> logger.info("MemoClient removed listener [{}]", listenerId))
+                .doOnError(ex ->
+                        logger.error("Failed to remove listener ID [" + listenerId + "]", ex));
     }
 
     /**

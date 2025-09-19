@@ -199,13 +199,6 @@ public class MPFTestBaseHelper {
             System.out.println("Failed to init mocks due to: " + exception.getMessage());
             exception.printStackTrace();
         }
-
-        mpfs3Helper = Mockito.mock(MPFS3Helper.class);
-        try {
-            whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
-        } catch (Exception e) {
-            fail("MPFS3Helper initialization failed: " + Arrays.toString(e.getStackTrace()));
-        }
     }
 
     protected void initTranslationMocksV2(MPFIntermediateMessageV2 messageInternal, TLContext context, ContextLogger logger) {

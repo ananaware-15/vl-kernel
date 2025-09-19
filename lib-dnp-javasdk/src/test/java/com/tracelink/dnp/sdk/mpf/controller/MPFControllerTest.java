@@ -70,6 +70,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -115,6 +116,7 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -181,6 +183,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -202,6 +205,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.verifyStatic;
+import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 /**
  * Test class for MPFController.
@@ -534,6 +538,13 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         pipeline = mock(TLMessagePipeline.class);
         when(pipeline.getMaxWaitCycles()).thenReturn(DEFAULT_MAX_WAIT_CYCLES);
         when(pipeline.getPipelineManager()).thenReturn(pipelineManager);
+
+        mpfs3Helper = Mockito.mock(MPFS3Helper.class);
+        try {
+            whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
+        } catch (Exception e) {
+            fail("MPFS3Helper initialization failed: " + Arrays.toString(e.getStackTrace()));
+        }
 
         mockMetrics();
         MPFController mpfController = new MPFController(pipeline, consumerConfig);

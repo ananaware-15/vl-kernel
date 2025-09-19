@@ -15,6 +15,7 @@ import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
@@ -68,6 +69,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import org.jetbrains.annotations.NotNull;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -3167,39 +3169,6 @@ public class WorldviewWorkflowHelper {
                 || StringUtils.equals(newDetails.getString(JsonAttributes.PROCESS_STATUS),
                 TransactionProcessStatus.SUBMITTED.value()))) {
             return true;
-        } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.ID),
-                transactionWorkflowJson.getString(JsonAttributes.ID))) {
-            return true;
-        } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.SCHEMA_ID),
-                transactionWorkflowJson.getString(JsonAttributes.SCHEMA_ID))) {
-            return true;
-        } else if (!jsonFromStore.getInteger(JsonAttributes.SCHEMA_VERSION)
-                .equals(transactionWorkflowJson.getInteger(JsonAttributes.SCHEMA_VERSION))) {
-            return true;
-        } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.OBJECT_TYPE),
-                transactionWorkflowJson.getString(JsonAttributes.OBJECT_TYPE))) {
-            return true;
-        } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.SUB_TYPE),
-                transactionWorkflowJson.getString(JsonAttributes.SUB_TYPE))) {
-            return true;
-        } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.OWNER_ID),
-                transactionWorkflowJson.getString(JsonAttributes.OWNER_ID))) {
-            return true;
-        } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.CONTEXTUAL_OWNER_ID),
-                transactionWorkflowJson.getString(JsonAttributes.CONTEXTUAL_OWNER_ID))) {
-            return true;
-        } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.CREATED_BY_USER_ID),
-                transactionWorkflowJson.getString(JsonAttributes.CREATED_BY_USER_ID))) {
-            return true;
-        } else if (!jsonFromStore.getLong(JsonAttributes.CREATION_DATE)
-                .equals(transactionWorkflowJson.getLong(JsonAttributes.CREATION_DATE))) {
-            return true;
-        } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.LAST_UPDATED_BY_USER_ID),
-                transactionWorkflowJson.getString(JsonAttributes.LAST_UPDATED_BY_USER_ID))) {
-            return true;
-        } else if (!jsonFromStore.getLong(JsonAttributes.LAST_UPDATE_DATE)
-                .equals(transactionWorkflowJson.getLong(JsonAttributes.LAST_UPDATE_DATE))) {
-            return true;
         } else if (hasInvalidCurrentProcessStatus(detailsFromStore, newDetails, s3Owner)) {
             return true;
         } else if (!StringUtils.equals(detailsFromStore.getString(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID),
@@ -3385,6 +3354,28 @@ public class WorldviewWorkflowHelper {
     public static String getKeyRelativeFromTransaction(String transactionId) {
         String[] array = StringUtils.split(transactionId, SCHEMA_CONNECTOR);
         return array[1];
+    }
+
+    /**
+     * Reads the existing object from S3 (if applicable) and updates it with the given transaction data.
+     *
+     * @param context   The DnpContextRx providing logging and worldview access.
+     * @param transaction The transaction object containing new or updated fields to be persisted.
+     * @param objectId  The unique identifier of the object in S3.
+     * @return A Single emitting the {@link PutObjectResponse} after the update completes.
+     */
+    public static Single<PutObjectResponse> updateTransactionInS3WithUpdatedDataVersion(
+            DnpContextRx context, TLJsonObject transaction, String objectId) {
+        return context.worldview().s3().getModeledObject(
+                        S3TypeEnum.STATIC, objectId,
+                        S3Options.builder().withEnableOptimisticLocking(true).build())
+                .toSingle(new JsonObject())
+                .map(existingObject -> transaction.put(
+                        JsonAttributes.DATA_VERSION, existingObject.getValue(JsonAttributes.DATA_VERSION)))
+                .flatMap(transactionObject ->
+                        context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transactionObject,
+                                S3Options.builder().withEnableOptimisticLocking(true).build()));
+
     }
 
     /**

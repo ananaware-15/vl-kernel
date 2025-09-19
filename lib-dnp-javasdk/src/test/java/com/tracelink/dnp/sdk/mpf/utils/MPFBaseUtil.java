@@ -1275,7 +1275,7 @@ public class MPFBaseUtil {
     }
 
     public static MessageHolder getMessageHolder(String topic, int partition, long offset,
-                                                                       boolean isSqsMessage, boolean wasMessageSentToSqs) {
+                                                 boolean isSqsMessage, boolean wasMessageSentToSqs) {
         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(topic, partition, offset, "{}", "{}");
         KafkaConsumerRecordImpl<String, String> kc = new KafkaConsumerRecordImpl<>(consumerRecord);
         KafkaConsumerRecord<String, String> record = new KafkaConsumerRecord<>(kc);

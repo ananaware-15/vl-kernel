@@ -19,4 +19,8 @@ public interface DnpHeaderData {
     String getProcessNetworkId();
 
     String getContextualOwner();
+
+    String getBusinessObject();
+
+    String getBaseObjectType();
 }

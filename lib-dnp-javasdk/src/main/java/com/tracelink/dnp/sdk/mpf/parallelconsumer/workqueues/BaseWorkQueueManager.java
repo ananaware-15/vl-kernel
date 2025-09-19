@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.SqsPartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
@@ -110,9 +111,9 @@ public abstract class BaseWorkQueueManager {
      * Take the next record from the work queue for the given work classification if one is available.
      *
      * @param workClassification Work classification for which to take the record
-     * @return Optional Kafka record
+     * @return Optional Message holder of Kafka record
      */
-    public abstract Optional<KafkaConsumerRecord<String, String>> takeRecord(WorkClassification workClassification);
+    public abstract Optional<MessageHolder> takeRecord(WorkClassification workClassification);
 
     /**
      * Clear work queues of revoked partitions
@@ -227,9 +228,9 @@ public abstract class BaseWorkQueueManager {
      * Report that processing was memory throttled for a record. Queue the record back at the front of its partition
      * queue. Delay polling the partition for more work based on the pipeline's waitCycleIntervalMs.
      *
-     * @param record Record that was memory throttled.
+     * @param record Message holder of record that was memory throttled.
      */
-    public void onThrottledProcessing(KafkaConsumerRecord<String, String> record) {
+    public void onThrottledProcessing(MessageHolder record) {
         Optional<TopicPartition> partitionOptional = partitionQueueManager.reprocessRecord(record);
         if (partitionOptional.isPresent()) {
             logger.info("Topic {} partition {} encountered wait cycle for offset {}. Will re-poll the record after "
@@ -238,12 +239,28 @@ public abstract class BaseWorkQueueManager {
             partitionToWaitCycleTimerId.put(partition,
                     vertx.setTimer(waitCycleIntervalMs, ign -> {
                         partitionToWaitCycleTimerId.remove(partition);
-                        onCompletedProcessing(record);
+                        onCompletedProcessing(record.getConsumerRecord());
                     }));
         } else {
             logger.info("Topic {} partition {} encountered wait cycle for offset {}. Partition is no longer assigned "
                     + "and so record will be re-processed by another consumer",
-                    record.topic(), record.partition(), record.offset(), waitCycleIntervalMs);
+                    record.topic(), record.partition(), record.offset());
+        }
+    }
+
+    /**
+     * Report that processing failed for a record. Queue the record back at the front of its partition queue.
+     *
+     * @param record Message holder of record that failed to process or be sent to SQS
+     */
+    public void onProcessingError(MessageHolder record) {
+        Optional<TopicPartition> partitionOptional = partitionQueueManager.reprocessRecord(record);
+        if (partitionOptional.isPresent()) {
+            onCompletedProcessing(record.getConsumerRecord());
+        } else {
+            logger.info("Topic {} partition {} encountered error during processing for offset {}. "
+                            + "Partition is no longer assigned and so record will be re-processed by another consumer",
+                    record.topic(), record.partition(), record.offset());
         }
     }
 

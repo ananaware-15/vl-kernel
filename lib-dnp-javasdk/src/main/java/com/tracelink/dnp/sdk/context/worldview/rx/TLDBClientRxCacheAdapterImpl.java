@@ -189,10 +189,12 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
         contextLogger.debug("AccessControl: requestAC-read: processNetworkMemberships: {}, isLinking: {}, "
                         + "linkingOff: {}, requesterMembership: {}",
                 processNetworkMemberships, isLinking, linkingOff, requesterMembership);
-        return RequestAccessControl.builder(ownerId, isLinking, linkingOff, false)
+        RequestAccessControl.Builder builder =  RequestAccessControl.builder(ownerId, isLinking, linkingOff, false)
                 .withAppMembershipNetworkNodeIds(requesterMembership)
-                .withProcessNetworkInfo(processNetworkId, readContext.getProcessNetworkMemberships())
-                .withProcessTeamMemberships(new HashSet<>(readContext.getPartnerNodeIdsForOwner()));
+                .withProcessNetworkInfo(processNetworkId, readContext.getProcessNetworkMemberships());
+        readContext.getBusinessObject().ifPresent(builder::withBusinessObject);
+        readContext.getBaseObjectType().ifPresent(builder::withBaseObjectType);
+        return builder;
     }
 
     /**

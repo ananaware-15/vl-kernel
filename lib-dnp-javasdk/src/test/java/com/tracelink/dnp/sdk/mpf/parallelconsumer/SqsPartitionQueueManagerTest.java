@@ -344,13 +344,13 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
 
         sqsPartitionQueueManager.addRecord(record);
         sqsPartitionQueueManager.addRecord(record2);
-        assertEquals(record, sqsPartitionQueueManager.takeRecord(topicPartition).orElse(null));
+        assertEquals(record, sqsPartitionQueueManager.takeRecord(topicPartition).map(MessageHolder::getConsumerRecord).orElse(null));
         assertEquals(record2, sqsPartitionQueueManager.peekRecord(topicPartition).orElse(null));
-        Optional<TopicPartition> result = sqsPartitionQueueManager.reprocessRecord(record);
+        Optional<TopicPartition> result = sqsPartitionQueueManager.reprocessRecord(new MessageHolder(record));
 
         assertTrue(result.isPresent());
         assertTrue(sqsPartitionQueueManager.peekRecord(topicPartition).isPresent());
-        assertEquals(record, sqsPartitionQueueManager.takeRecord(topicPartition).orElse(null));
+        assertEquals(record, sqsPartitionQueueManager.takeRecord(topicPartition).map(MessageHolder::getConsumerRecord).orElse(null));
         assertEquals(record2, sqsPartitionQueueManager.peekRecord(topicPartition).orElse(null));
 
     }
@@ -363,7 +363,7 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
 
         TopicPartition topicPartition = new TopicPartition(topic, partition);
 
-        Optional<TopicPartition> result = sqsPartitionQueueManager.reprocessRecord(record);
+        Optional<TopicPartition> result = sqsPartitionQueueManager.reprocessRecord(new MessageHolder(record));
 
         assertTrue(result.isEmpty());
         assertTrue(sqsPartitionQueueManager.peekRecord(topicPartition).isEmpty());
@@ -374,7 +374,7 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         sqsPartitionQueueManager.partitionsRevoked(Set.of(topicPartition));
 
-        Optional<KafkaConsumerRecord<String, String>> result = sqsPartitionQueueManager.takeRecord(topicPartition);
+        Optional<MessageHolder> result = sqsPartitionQueueManager.takeRecord(topicPartition);
 
         assertTrue(result.isEmpty());
     }
@@ -384,7 +384,7 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         sqsPartitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
-        Optional<KafkaConsumerRecord<String, String>> result = sqsPartitionQueueManager.takeRecord(topicPartition);
+        Optional<MessageHolder> result = sqsPartitionQueueManager.takeRecord(topicPartition);
 
         assertTrue(result.isEmpty());
     }
@@ -397,10 +397,10 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
         KafkaConsumerRecord<String, String> expectedRecord = getKafkaConsumerRecord(TOPIC_ONE, 0);
         sqsPartitionQueueManager.addRecord(expectedRecord);
 
-        Optional<KafkaConsumerRecord<String, String>> result = sqsPartitionQueueManager.takeRecord(topicPartition);
+        Optional<MessageHolder> result = sqsPartitionQueueManager.takeRecord(topicPartition);
 
         assertTrue(result.isPresent());
-        assertEquals(expectedRecord, result.get());
+        assertEquals(expectedRecord, result.get().getConsumerRecord());
         assertTrue(sqsPartitionQueueManager.peekRecord(topicPartition).isEmpty());
     }
 
@@ -423,10 +423,10 @@ public class SqsPartitionQueueManagerTest extends MPFTestBaseHelper {
 
         for (int i = 0; i < numCompletables; i++) {
             completables.add(Completable.fromAction(() -> {
-                Optional<KafkaConsumerRecord<String, String>> record =
+                Optional<MessageHolder> record =
                         sqsPartitionQueueManager.takeRecord(topicPartition);
                 while (record.isPresent()) {
-                    takenRecords.add(record.get());
+                    takenRecords.add(record.get().getConsumerRecord());
                     record = sqsPartitionQueueManager.takeRecord(topicPartition);
                 }
             }));

@@ -85,10 +85,12 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder.MESSAGE_STATE_PREFIX;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONTEXTUAL_OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
@@ -434,6 +436,30 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testSkipMessageSetPriorToMethodCall() {
+        spiedMessageAdapter.setSkipMessage(false);
+        spiedMessageAdapter.shouldMessageBeSkipped()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(val -> !val);
+
+        verify(mpfConfigRetriever).useMessageStateInRedis();
+        verify(mpfRedisClient).rxGetKey(anyString(), any(ContextLogger.class));
+
+        spiedMessageAdapter.setSkipMessage(true);
+        spiedMessageAdapter.shouldMessageBeSkipped()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(Boolean::booleanValue);
+
+        // Mocks should not have been invoked again
+        verify(mpfConfigRetriever).useMessageStateInRedis();
+        verify(mpfRedisClient).rxGetKey(anyString(), any(ContextLogger.class));
+    }
+
+    @Test
     public void testProcessMessage() {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         spiedMessageAdapter.processMessage(outgoingMessage, dnpBaseDeciderProcessor)
@@ -504,7 +530,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(val -> 60 == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration().getParkBackOffInSeconds())
                 .assertValue(val -> 5 == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration().getMaxRetryCount())                .assertValue(val -> expectedKafkaCallStack.size() == 5)
                 .assertValue(val -> expectedKafkaCallStack.equals(Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getStack()))
-                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken());
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken())
+                .assertValue(val -> Objects.isNull(val.getTargetApplication()));
     }
 
     @Test
@@ -529,7 +556,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(val -> 60 == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration().getParkBackOffInSeconds())
                 .assertValue(val -> 5 == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration().getMaxRetryCount())
                 .assertValue(val -> callStack.equals(Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getStack()))
-                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken());
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken())
+                .assertValue(val -> Objects.isNull(val.getTargetApplication()));
     }
 
     @Test
@@ -546,7 +574,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertValue(val -> expectedKafkaMessageJson.equals(val.getKafkaMessageJson()))
                 .assertValue(val -> callStack.equals(Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getStack()))
-                .assertValue(val -> authZToken.equals(Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken()));
+                .assertValue(val -> authZToken.equals(Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken()))
+                .assertValue(val -> Objects.isNull(val.getTargetApplication()));
     }
 
     @Test
@@ -779,6 +808,19 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                     return DEFAULT_PARTITION_GROUP.equals(message.getPublishedToPartitionGroup());
                 });
         verify(contextLogger, never()).warn(anyString(), isNull(), anyString(), anyString());
+    }
+
+    @Test
+    public void testCreateKafkaMessageTargetApplication() {
+        Message outgoingMessageClone = outgoingMessage.clone();
+        outgoingMessageClone.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
+        String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessageClone).get();
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, new MPFKafkaConfig(), APP_NAME)
+                .test()
+                .assertNoErrors()
+                .awaitCount(1)
+                .assertValue(val -> expectedKafkaMessageJson.equals(val.getKafkaMessageJson()))
+                .assertValue(val -> APP_NAME.equals(val.getTargetApplication()));
     }
 
     @Test

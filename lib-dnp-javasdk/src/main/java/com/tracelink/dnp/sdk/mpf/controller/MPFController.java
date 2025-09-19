@@ -227,7 +227,8 @@ public class MPFController {
             String currentApp = pipelineManager.getModuleContext().getApplicationName();
             if (!currentApp.equals(targetApp)) {
                 adapter.getMessageLogger().info("Target application on record {} does not match current "
-                        + "application {}. This message will be skipped.", targetApp, currentApp);
+                        + "application {}. This message will be skipped. Message key: {}", targetApp, currentApp,
+                        ((Message) adapter.getMessage()).getS3MessageKey());
                 adapter.setSkipMessage(true);
             }
         }

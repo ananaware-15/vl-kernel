@@ -196,7 +196,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.151.0-integration-TL-72750-race-condition-in-fact-error-SNAPSHOT</version>
+            <version>1.151.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

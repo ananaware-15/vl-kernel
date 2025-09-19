@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.memos;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.Maps;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import org.redisson.api.RPatternTopicRx;
 import org.redisson.api.RReliableTopicRx;
 
@@ -54,15 +53,14 @@ public class MemoListenerCollection implements Closeable {
      * @param listenerId - Listener ID
      * @return Completable
      */
-    public Maybe<String> removeListener(String listenerId) {
+    public Completable removeListener(String listenerId) {
         var info = redisListenerMap.get(listenerId);
         if (info == null) {
-            return Maybe.empty();
+            return Completable.error(new IllegalArgumentException("No listener found with ID: " + listenerId));
         }
 
         return info.close()
-                .doOnComplete(() -> redisListenerMap.remove(listenerId))
-                .andThen(Maybe.just(listenerId));
+                .doOnComplete(() -> redisListenerMap.remove(listenerId));
     }
 
     /**

@@ -21,6 +21,7 @@ import org.apache.lucene.search.TotalHits;
 import org.elasticsearch.search.aggregations.Aggregations;
 import org.elasticsearch.search.suggest.Suggest;
 
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.Collections;
@@ -322,9 +323,58 @@ public final class OS2ESResponseConverter {
         if (osAggs == null) {
             return null;
         }
-        // For now, return null - full aggregation conversion would require extensive mapping
-        // This could be implemented if aggregations are needed
-        return null;
+
+        // Convert the aggregations list from OpenSearch to Elasticsearch format
+        java.util.List<org.elasticsearch.search.aggregations.Aggregation> esAggList = new ArrayList<>();
+
+        for (org.opensearch.search.aggregations.Aggregation osAgg : osAggs) {
+            // Create a simple wrapper that delegates to the OpenSearch aggregation
+            org.elasticsearch.search.aggregations.Aggregation esAgg = new ElasticsearchAggregationWrapper(osAgg);
+            esAggList.add(esAgg);
+        }
+
+        return new org.elasticsearch.search.aggregations.Aggregations(esAggList);
+    }
+
+    /**
+     * Simple wrapper to adapt OpenSearch aggregations to Elasticsearch aggregations interface
+     */
+    private static class ElasticsearchAggregationWrapper implements org.elasticsearch.search.aggregations.Aggregation {
+        private final org.opensearch.search.aggregations.Aggregation osAggregation;
+
+        public ElasticsearchAggregationWrapper(org.opensearch.search.aggregations.Aggregation osAggregation) {
+            this.osAggregation = osAggregation;
+        }
+
+        @Override
+        public String getName() {
+            return osAggregation.getName();
+        }
+
+        @Override
+        public String getType() {
+            return osAggregation.getType();
+        }
+
+        @Override
+        public Map<String, Object> getMetadata() {
+            return osAggregation.getMetadata();
+        }
+
+        @Override
+        public org.elasticsearch.common.xcontent.XContentBuilder toXContent(
+                org.elasticsearch.common.xcontent.XContentBuilder builder,
+                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+            // Simple implementation that writes the aggregation name and type
+            // This avoids complex XContent type conversion issues
+            builder.startObject(getName());
+            builder.field("type", getType());
+            if (getMetadata() != null && !getMetadata().isEmpty()) {
+                builder.field("metadata", getMetadata());
+            }
+            builder.endObject();
+            return builder;
+        }
     }
 
     private static Suggest convertSuggest(org.opensearch.search.suggest.Suggest osSuggest) {

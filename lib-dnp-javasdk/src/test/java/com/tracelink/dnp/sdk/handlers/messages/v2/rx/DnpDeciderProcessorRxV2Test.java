@@ -62,6 +62,7 @@ import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
@@ -124,6 +125,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.updateIntermediateMess
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_NON_RETRYABLE_EXCEPTIONS;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE;
+import static com.tracelink.dnp.sdk.utils.CallStackUtils.MAX_STACK_ENTRIES;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_PAUSE_TYPE;
@@ -228,7 +230,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
             if (invocationOnMock.getMethod().getName().equals("handleMessageError")) {
                 Object[] args = invocationOnMock.getArguments();
                 capturedStack = invocationOnMock.getArgument(1);
-                return Single.error((Throwable) args[4]);
+                return Single.error((Throwable) args[5]);
             }
             return invocationOnMock.callRealMethod();
         });
@@ -1992,7 +1994,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 anyString(), any(Message.class), any(ContextLogger.class));
         verify(deciderMessageHandlerRx, times(1)).processMessage(any(), any());
         verifyStatic(MPFErrorHandlingUtil.class, times(1));
-        MPFErrorHandlingUtil.handleMessageError(same(mpfIntermediateMessage), eq(message.getStack()),
+        MPFErrorHandlingUtil.handleMessageError(same(mpfIntermediateMessage), eq(message.getStack()), anyMap(),
                 any(ModuleContext.class), anyBoolean(), any(MPFBadRequestException.class), any(MPFS3Helper.class));
     }
 
@@ -2027,7 +2029,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 anyString(), any(Message.class), any(ContextLogger.class));
         verify(deciderMessageHandlerRx, times(4)).processMessage(any(), any());
         verifyStatic(MPFErrorHandlingUtil.class, times(1));
-        MPFErrorHandlingUtil.handleMessageError(same(mpfIntermediateMessage), eq(message.getStack()),
+        MPFErrorHandlingUtil.handleMessageError(same(mpfIntermediateMessage), eq(message.getStack()), anyMap(),
                 any(ModuleContext.class), anyBoolean(), any(RetryableException.class), any(MPFS3Helper.class));
     }
 
@@ -2048,6 +2050,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     public void transientExceptionFailureTest() {
         when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new RetryableException("Expected")));
+        String expectedEntry = "local|application-manager|ammodule|app-name:decider:v1|app-name:decider-service:v1";
 
         dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
@@ -2055,6 +2058,10 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertError(RetryableException.class);
         verify(deciderMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                 .processMessage(any(), any());
+        assertEquals(MAX_STACK_ENTRIES, mpfIntermediateMessage.getMessage().getContext().getHeaders().getStack().size());
+        assertEquals(expectedEntry, mpfIntermediateMessage.getMessage().getContext().getHeaders().getStack().get("9"));
+        assertEquals(1, mpfIntermediateMessage.getMessage().getContext().getHeaders().getStack().values().stream()
+                .filter(expectedEntry::equals).count());
     }
 
     @Test
@@ -2095,7 +2102,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         ArgumentCaptor<MPFIntermediateMessageV2> failedMessageCaptor =
                 ArgumentCaptor.forClass(MPFIntermediateMessageV2.class);
         verifyStatic(MPFErrorHandlingUtil.class, times(1));
-        MPFErrorHandlingUtil.handleMessageError(failedMessageCaptor.capture(), eq(message.getStack()),
+        MPFErrorHandlingUtil.handleMessageError(failedMessageCaptor.capture(), eq(message.getStack()), anyMap(),
                 any(ModuleContext.class), anyBoolean(), any(RetryableException.class), any(MPFS3Helper.class));
         assertEquals(failedMessageCaptor.getValue().getMessage().getPayload(), mpfS3Payload);
     }

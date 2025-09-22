@@ -26,51 +26,25 @@ public class KafkaOutboundMessageWrapper {
     private final String callingAppName;
     private final long totalMessageSize;
     private final String messageSizeBucket;
+    private final String targetApplication;
 
     /**
-     * Instantiates a new Kafka outbound message wrapper.
+     * Instantiates a new Kafka outbound message wrapper
      *
-     * @param topicName                     the topic name
-     * @param kafkaMessageJson              the kafka message json
-     * @param messageType                   the message type
+     * @param builder Builder instance
      */
-    @Deprecated
-    public KafkaOutboundMessageWrapper(String topicName, String kafkaMessageJson, String messageType) {
-        this.topicName = topicName;
-        this.kafkaMessageJson = kafkaMessageJson;
-        this.messageType = messageType;
-        this.pauseDuration = 0;
-        this.partitionGroupConfiguration = new PartitionGroupConfiguration();
-        this.callingAppName = "";
-        this.totalMessageSize = 0L;
-        this.messageSizeBucket = "";
-    }
-
-    /**
-     * Instantiates a new Kafka outbound message wrapper with a specified pause duration.
-     *
-     * @param topicName                     the topic name
-     * @param kafkaMessageJson              the kafka message json
-     * @param messageType                   the message type
-     * @param pauseDuration                 Duration in seconds to pause the message before publishing
-     * @param partitionGroupConfiguration   the partition group configuration
-     * @param callingAppName                the app that producing the message
-     * @param totalMessageSize              the total message size including presigned url
-     * @param messageSizeBucket             the message size bucket based on totalMessageSize
-     */
-    public KafkaOutboundMessageWrapper(String topicName, String kafkaMessageJson, String messageType,
-                                       long pauseDuration, PartitionGroupConfiguration partitionGroupConfiguration,
-                                       String callingAppName, long totalMessageSize, String messageSizeBucket) {
-        this.topicName = topicName;
-        this.kafkaMessageJson = kafkaMessageJson;
-        this.messageType = messageType;
-        this.pauseDuration = pauseDuration;
-        this.partitionGroupConfiguration = Objects.isNull(partitionGroupConfiguration)
+    private KafkaOutboundMessageWrapper(Builder builder) {
+        topicName = builder.topicName;
+        kafkaMessageJson = builder.kafkaMessageJson;
+        messageType = builder.messageType;
+        pauseDuration = builder.pauseDuration;
+        partitionGroupConfiguration = Objects.isNull(builder.partitionGroupConfiguration)
                 ? new PartitionGroupConfiguration()
-                : partitionGroupConfiguration;
-        this.callingAppName = Objects.requireNonNullElse(callingAppName, "unknown");
-        this.totalMessageSize = totalMessageSize;
-        this.messageSizeBucket = messageSizeBucket;
+                : builder.partitionGroupConfiguration;
+        callingAppName = Objects.requireNonNullElse(builder.callingAppName, "unknown");
+        totalMessageSize = builder.totalMessageSize;
+        messageSizeBucket = builder.messageSizeBucket;
+        targetApplication = builder.targetApplication;
     }
 
     /**
@@ -132,5 +106,79 @@ public class KafkaOutboundMessageWrapper {
      */
     public String getMessageSizeBucket() {
         return messageSizeBucket;
+    }
+
+    /**
+     * Gets the target application
+     *
+     * @return the target application
+     */
+    public String getTargetApplication() {
+        return targetApplication;
+    }
+
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    public static class Builder {
+        private String topicName;
+        private String kafkaMessageJson;
+        private String messageType;
+        private long pauseDuration;
+        private PartitionGroupConfiguration partitionGroupConfiguration;
+        private String callingAppName;
+        private long totalMessageSize;
+        private String messageSizeBucket;
+        private String targetApplication;
+
+        public Builder withTopicName(String topicName) {
+            this.topicName = topicName;
+            return this;
+        }
+
+        public Builder withKafkaMessageJson(String kafkaMessageJson) {
+            this.kafkaMessageJson = kafkaMessageJson;
+            return this;
+        }
+
+        public Builder withMessageType(String messageType) {
+            this.messageType = messageType;
+            return this;
+        }
+
+        public Builder withPauseDuration(long pauseDuration) {
+            this.pauseDuration = pauseDuration;
+            return this;
+        }
+
+        public Builder withPartitionGroupConfiguration(PartitionGroupConfiguration partitionGroupConfiguration) {
+            this.partitionGroupConfiguration = partitionGroupConfiguration;
+            return this;
+        }
+
+        public Builder withCallingAppName(String callingAppName) {
+            this.callingAppName = callingAppName;
+            return this;
+        }
+
+        public Builder withTotalMessageSize(long totalMessageSize) {
+            this.totalMessageSize = totalMessageSize;
+            return this;
+        }
+
+        public Builder withMessageSizeBucket(String messageSizeBucket) {
+            this.messageSizeBucket = messageSizeBucket;
+            return this;
+        }
+
+        public Builder withTargetApplication(String targetApplication) {
+            this.targetApplication = targetApplication;
+            return this;
+        }
+
+        public KafkaOutboundMessageWrapper build() {
+            return new KafkaOutboundMessageWrapper(this);
+        }
     }
 }

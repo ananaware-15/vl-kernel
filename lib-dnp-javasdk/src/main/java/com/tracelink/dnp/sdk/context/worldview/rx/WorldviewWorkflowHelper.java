@@ -15,6 +15,7 @@ import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
@@ -68,6 +69,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import org.jetbrains.annotations.NotNull;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -3352,6 +3354,28 @@ public class WorldviewWorkflowHelper {
     public static String getKeyRelativeFromTransaction(String transactionId) {
         String[] array = StringUtils.split(transactionId, SCHEMA_CONNECTOR);
         return array[1];
+    }
+
+    /**
+     * Reads the existing object from S3 (if applicable) and updates it with the given transaction data.
+     *
+     * @param context   The DnpContextRx providing logging and worldview access.
+     * @param transaction The transaction object containing new or updated fields to be persisted.
+     * @param objectId  The unique identifier of the object in S3.
+     * @return A Single emitting the {@link PutObjectResponse} after the update completes.
+     */
+    public static Single<PutObjectResponse> updateTransactionInS3WithUpdatedDataVersion(
+            DnpContextRx context, TLJsonObject transaction, String objectId) {
+        return context.worldview().s3().getModeledObject(
+                        S3TypeEnum.STATIC, objectId,
+                        S3Options.builder().withEnableOptimisticLocking(true).build())
+                .toSingle(new JsonObject())
+                .map(existingObject -> transaction.put(
+                        JsonAttributes.DATA_VERSION, existingObject.getValue(JsonAttributes.DATA_VERSION)))
+                .flatMap(transactionObject ->
+                        context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transactionObject,
+                                S3Options.builder().withEnableOptimisticLocking(true).build()));
+
     }
 
     /**

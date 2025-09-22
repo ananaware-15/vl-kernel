@@ -76,9 +76,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import org.powermock.reflect.Whitebox;
 
-import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
@@ -140,7 +138,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
-import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -245,9 +242,16 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         when(MPFKafkaProducer.getInstance()).thenReturn(mpfKafkaProducer);
 
         adapter = mock(MessageAdapterV2Impl.class);
-        when(adapter.createKafkaMessage(anyString(), any(Message.class), nullable(MPFKafkaConfig.class)))
-                .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type",
-                        0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB")));
+        when(adapter.createKafkaMessage(anyString(), any(Message.class), nullable(MPFKafkaConfig.class), isNull()))
+                .thenReturn(Single.just(KafkaOutboundMessageWrapper.builder()
+                        .withTopicName("topic_name")
+                        .withKafkaMessageJson("payload_json")
+                        .withMessageType("message_type")
+                        .withPauseDuration(0)
+                        .withCallingAppName("anApp")
+                        .withTotalMessageSize(1023L)
+                        .withMessageSizeBucket("10.0 KB - 50.0 KB")
+                        .build()));
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(adapter);
 
         mockStatic(MessageAdapterV2Impl.class);
@@ -431,7 +435,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertTrue(capturedMessage.getMessageError().isRetryableError());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
@@ -500,7 +504,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertTrue(capturedMessage.getMessageError().isRetryableError());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
@@ -560,7 +564,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertNull(capturedMessage.getPartitionGroupConfiguration().getResponsePartitionKey());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
@@ -589,9 +593,15 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                     outgoingMessage.setRetrialConfiguration(null);
                     outgoingMessage.getContext().getHeaders().setStack(null);
                     outgoingMessage.getContext().getHeaders().getContext().setAuthzToken(null);
-                    return Single.just(new KafkaOutboundMessageWrapper("topic_name",
-                            "payload_json", "message_type",
-                            0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB"));
+                    return Single.just(KafkaOutboundMessageWrapper.builder()
+                            .withTopicName("topic_name")
+                            .withKafkaMessageJson("payload_json")
+                            .withMessageType("message_type")
+                            .withPauseDuration(0)
+                            .withCallingAppName("anApp")
+                            .withTotalMessageSize(1023L)
+                            .withMessageSizeBucket("10.0 KB - 50.0 KB")
+                            .build());
                 });
         MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE);
         String stackJson = Json.encode(List.of(messageStackEntry));
@@ -623,7 +633,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         Message capturedMessage = kafkaMessageCaptor.getValue();
 
         verify(mpfs3Helper).saveMPFMessageToS3(savedMessageCaptor.capture(), anyString());
@@ -659,7 +669,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .setDestinationRegion(CURRENT_TL_REGION)
                 .build();
 
-        when(adapter.createKafkaMessage(anyString(), any(), isNull()))
+        when(adapter.createKafkaMessage(anyString(), any(), isNull(), isNull()))
                 .thenReturn(Single.error(new KeyNotFoundException("MESSAGE_TOPICS_TABLE", "PRODUCT_INFORMATION_MANAGER:pimTopic")));
 
         spiedMessageClientBase.timerPublishRequestBase(timerRequestHolder)
@@ -674,7 +684,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
@@ -763,7 +773,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(PARENT_PROCESSING_ID, capturedMessage.getParentProcessingId());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
@@ -813,7 +823,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         savedInnerMessage = savedMessageCaptor.getAllValues().get(0);
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                nullable(MPFKafkaConfig.class));
+                nullable(MPFKafkaConfig.class), isNull());
         capturedKafkaMessage = kafkaMessageCaptor.getValue();
 
         verify(adapter, times(1)).uploadMessageToS3(
@@ -834,7 +844,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(PARENT_PROCESSING_ID, savedOutboundMessage.getParentProcessingId());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         assertEquals(PARENT_PROCESSING_ID, savedInnerMessage.getParentProcessingId());
 
         assertFalse(savedInnerMessage.getStack().isEmpty());
@@ -842,7 +852,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(PARENT_PROCESSING_ID, savedInnerMessage.getParentProcessingId());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
 
         assertEquals(1, capturedParentMessage.getS3Details().getChildList().size());
         assertEquals(savedInnerMessage.getS3MessageKey(), capturedParentMessage.getS3Details().getChildList().get(0).getS3MessageKey());
@@ -883,7 +893,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertTrue(capturedMessage.getStack().isEmpty());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertTrue(capturedMessage.getStack().isEmpty());
     }
@@ -921,7 +931,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertTrue(capturedMessage.isSendNoResponse());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertTrue(capturedMessage.getStack().isEmpty());
         assertTrue(capturedMessage.isSendNoResponse());
@@ -975,7 +985,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
@@ -1028,7 +1038,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(originalMessage.getDestinationTLRegion(), capturedMessage.getOriginatingTLRegion()); // the only difference
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
@@ -1125,7 +1135,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         savedInnerMessage = savedMessageCaptor.getValue();
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                nullable(MPFKafkaConfig.class));
+                nullable(MPFKafkaConfig.class), isNull());
         capturedKafkaMessage = kafkaMessageCaptor.getValue();
 
         verify(adapter, times(1)).uploadMessageToS3(
@@ -1225,7 +1235,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         ArgumentCaptor<Message> kafkaMessageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                nullable(MPFKafkaConfig.class));
+                nullable(MPFKafkaConfig.class), isNull());
         Message capturedKafkaMessage = kafkaMessageCaptor.getValue();
         assertEquals(FACT_MESSAGE_TYPE, capturedKafkaMessage.getMessageType());
 
@@ -1252,7 +1262,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         ArgumentCaptor<Message> kafkaMessageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                nullable(MPFKafkaConfig.class));
+                nullable(MPFKafkaConfig.class), isNull());
         Message capturedKafkaMessage = kafkaMessageCaptor.getValue();
         assertEquals(FACT_MESSAGE_TYPE, capturedKafkaMessage.getMessageType());
 
@@ -1362,7 +1372,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         ArgumentCaptor<Message> kafkaMessageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                nullable(MPFKafkaConfig.class));
+                nullable(MPFKafkaConfig.class), isNull());
         Message capturedKafkaMessage = kafkaMessageCaptor.getValue();
         assertEquals(DECIDER_MESSAGE_TYPE, capturedKafkaMessage.getMessageType());
         assertEquals(DECIDER_MESSAGE_SERVICE, capturedKafkaMessage.getMessageService());

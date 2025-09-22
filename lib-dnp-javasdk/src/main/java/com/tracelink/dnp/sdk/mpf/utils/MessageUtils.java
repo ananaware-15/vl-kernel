@@ -108,6 +108,8 @@ public class MessageUtils {
     private static final String PAYLOAD_REGEX = "ayload\":\".*?}\"";
     protected static final String PAYLOAD_CENSOR = "ayload\":\"[CENSORED]\"";
 
+    public static final String MPF_TARGET_APP_HEADER = "MPF_TARGET_APP";
+
     private static final Pattern PATTERN = Pattern
             .compile("(i18n\\.(solution|app)\\.)([a-zA-Z0-9-_]+\\.)*?(i18n)", Pattern.MULTILINE);
 

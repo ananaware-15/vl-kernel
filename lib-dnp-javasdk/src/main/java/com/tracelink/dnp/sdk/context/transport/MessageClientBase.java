@@ -451,7 +451,7 @@ public class MessageClientBase {
                         .map(message -> message.withCurrentRetryCount(
                                 Optional.ofNullable(factHolder.getCurrentRetryCount()).orElse(0)))
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
-                                false, new EventClientHolder(context))));
+                                false, new EventClientHolder(context), factHolder.getTargetApplication())));
     }
 
     /**
@@ -942,8 +942,26 @@ public class MessageClientBase {
      * @return Completable for success of submitting the message
      */
     protected Completable sendKafkaMessage(Message message, boolean validatePayload,
+                                           boolean updatePayloadForPresignedUrls, boolean wasMessagePreCreated,
+                                           EventClientHolder holder) {
+        return sendKafkaMessage(message, validatePayload, updatePayloadForPresignedUrls, wasMessagePreCreated, holder,
+                null);
+    }
+
+    /**
+     * Submits the message to Kafka and S3. V2 implementation.
+     *
+     * @param message                       Message to submit
+     * @param validatePayload               Flag for validating the payload
+     * @param updatePayloadForPresignedUrls Flag for updating payload presignedUrl fields
+     * @param wasMessagePreCreated          Flag for whether message was created before invoking the message client
+     * @param holder                        Object holding event client for large payload support
+     * @param targetApplication             Application to target message at
+     * @return Completable for success of submitting the message
+     */
+    protected Completable sendKafkaMessage(Message message, boolean validatePayload,
                                          boolean updatePayloadForPresignedUrls, boolean wasMessagePreCreated,
-                                         EventClientHolder holder) {
+                                         EventClientHolder holder, String targetApplication) {
         return (validatePayload ? validateMessagePayload(message) : Completable.complete())
                 .andThen(Single.defer(() -> MessageAdapterV2Impl.createUploadMessageAdapter(mpfs3Helper, moduleContext,
                                 contextReqs, logger, context))
@@ -961,7 +979,7 @@ public class MessageClientBase {
                 .flatMap(uploadPair -> uploadPair.getKey().createKafkaMessage(
                         uploadPair.getValue().getKey(),
                         uploadPair.getValue().getValue(),
-                        null))
+                        null, targetApplication))
                 .flatMapCompletable(record -> MPFKafkaProducer.getInstance().publishKafkaMessage(record))
                 .observeOn(Schedulers.io());
     }

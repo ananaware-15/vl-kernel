@@ -70,7 +70,6 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -538,13 +537,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         pipeline = mock(TLMessagePipeline.class);
         when(pipeline.getMaxWaitCycles()).thenReturn(DEFAULT_MAX_WAIT_CYCLES);
         when(pipeline.getPipelineManager()).thenReturn(pipelineManager);
-
-        mpfs3Helper = Mockito.mock(MPFS3Helper.class);
-        try {
-            whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
-        } catch (Exception e) {
-            fail("MPFS3Helper initialization failed: " + Arrays.toString(e.getStackTrace()));
-        }
 
         mockMetrics();
         MPFController mpfController = new MPFController(pipeline, consumerConfig);
@@ -1149,10 +1141,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
                 .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID)
                 .withS3VersionId(VERSION_ID).withOriginatingTLRegion(CURRENT_TL_REGION)));
-        when(mpfs3Helper.getAndDecodeS3File(anyString(), any(ContextLogger.class)))
-                .thenReturn(Single.just(message));
-        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), eq(false), any(ContextLogger.class)))
-                .thenReturn(Single.just(message));
         spiedController.processConsumerRecord(getMockMessageHolderV2(),"consumerClientId", "consumerBatchId")
                 .test()
                 .awaitCount(1)
@@ -1180,10 +1168,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
                 .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID)
                 .withS3VersionId(VERSION_ID).withOriginatingTLRegion(CURRENT_TL_REGION)));
-        when(mpfs3Helper.getAndDecodeS3File(anyString(), any(ContextLogger.class)))
-                .thenReturn(Single.just(message));
-        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), eq(false), any(ContextLogger.class)))
-                .thenReturn(Single.just(message));
         spiedController.processConsumerRecord(getMockMessageHolderV2(),"consumerClientId", "consumerBatchId")
                 .test()
                 .awaitCount(1)
@@ -1210,10 +1194,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
                 .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID)
                 .withS3VersionId(VERSION_ID).withOriginatingTLRegion(CURRENT_TL_REGION)));
-        when(mpfs3Helper.getAndDecodeS3File(anyString(), any(ContextLogger.class)))
-                .thenReturn(Single.just(message));
-        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), eq(false), any(ContextLogger.class)))
-                .thenReturn(Single.just(message));
         spiedController.processConsumerRecord(getMockMessageHolderV2(),"consumerClientId", "consumerBatchId")
                 .test()
                 .awaitCount(1)
@@ -1375,10 +1355,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                         .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
                         .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID)
                         .withS3VersionId(VERSION_ID).withOriginatingTLRegion(CURRENT_TL_REGION)));
-        when(mpfs3Helper.getAndDecodeS3File(anyString(), any(ContextLogger.class)))
-                .thenReturn(Single.just(message));
-        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), eq(false), any(ContextLogger.class)))
-                .thenReturn(Single.just(message));
         spiedController.processConsumerRecordWithBatchProcessing(getMockMessageHolderV2(), offsetTracker,
                        "consumerClientId", "consumerBatchId")
                 .test()

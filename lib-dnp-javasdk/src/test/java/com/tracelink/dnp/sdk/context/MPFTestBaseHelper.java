@@ -67,7 +67,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
@@ -163,7 +162,6 @@ public class MPFTestBaseHelper {
     protected static MPFPartitionGroupInfoRetriever mpfPartitionGroupInfoRetriever;
     protected static MPFMessagePipelineManagerRegistry msgPipelineManagerRegistry;
     protected static MPFKafkaProducer mpfKafkaProducer;
-    protected static MPFS3Helper mpfs3Helper;
     protected static ApplicationCoordinator applicationCoordinator;
     private static final String DETAILED_KEY_1 = "incident.welcomeMessage";
     private static final String DETAILED_KEY_2 = "incident.farewellMessage";

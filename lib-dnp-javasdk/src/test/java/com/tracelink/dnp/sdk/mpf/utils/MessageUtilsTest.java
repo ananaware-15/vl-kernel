@@ -11,6 +11,7 @@ import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -98,6 +99,7 @@ import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -942,6 +944,25 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
         MessageUtils.trimLicensePlateIfNeeded(message, moduleContext, contextLogger);
         MessageUtils.trimLicensePlateIfNeeded(header, moduleContext, contextLogger);
         assertEquals("", MessageUtils.trimLicensePlate(contextLogger, null));
+    }
+
+    @Test
+    public void testUpdateContextualOwner() {
+        String originalContextualOwner = "contextualOwnerA";
+        String newContextualOwner = "contextualOwnerB";
+
+        Message mockMessage = mock(Message.class);
+        HeadersInternalRequestHeaderV2 mockMsgHeaders = mock(HeadersInternalRequestHeaderV2.class);
+
+        MPFIntermediateMessageV2 intermediateMsg = spy(new MPFIntermediateMessageV2(mockMessage));
+        when(intermediateMsg.getOriginalContextualOwner()).thenReturn(Optional.of(originalContextualOwner));
+        when(intermediateMsg.getContextLogger()).thenReturn(contextLogger);
+        when(intermediateMsg.getUpdatedHeader()).thenReturn(mockMsgHeaders);
+        when(mockMsgHeaders.getContextualOwner()).thenReturn(newContextualOwner);
+
+        MessageUtils.updateContextualOwner(intermediateMsg);
+
+        assertEquals(newContextualOwner, intermediateMsg.getUpdatedHeader().getContextualOwner());
     }
 
     /**

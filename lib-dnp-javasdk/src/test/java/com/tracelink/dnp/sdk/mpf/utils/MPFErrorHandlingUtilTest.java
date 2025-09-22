@@ -189,7 +189,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Utils.class, MPFPayloadScanner.class, SchemasRepo.class})
+@PrepareForTest({Utils.class, MPFPayloadScanner.class, SchemasRepo.class, MessageUtils.class})
 public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
     private final DnpContextRx context = mock(DnpContextRx.class);
@@ -316,6 +316,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         when(configurationClient.getValue(anyString(), anyBoolean(), eq(Boolean.class))).thenReturn(false);
         when(configurationClient.getValue(anyString(), anyLong(), eq(Long.class))).thenReturn(DEFAULT_MAX_BACKOFF_IN_SECONDS);
         when(context.configuration()).thenReturn(configurationClient);
+
+        PowerMockito.spy(MessageUtils.class);
     }
 
     @Test
@@ -2702,6 +2704,31 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         MPFPoisonMessageException mockPoisonException = new MPFPoisonMessageException("poison message detected");
         assertTrue(isMPFPoisonMessageException(mockPoisonException));
         assertFalse(isMPFPoisonMessageException(new MPFException("Not an MPFPoisonMessageException")));
+    }
+
+    @Test
+    public void testContextualOwnerRestorationOnResponseMessage() {
+        Map<String, String> args = Maps.newHashMap();
+        args.put("key1", "val1");
+        args.put("key2", "val2");
+
+        MPFIntermediateMessageV2 mockResponseIntermediateMessageV2 = new MPFIntermediateMessageV2(responseMessage, contextReqs)
+                .withContextLogger(contextLogger)
+                .withUpdatedHeader(responseMessage.getContext().getHeaders());
+
+        String newContextualOwner = "newContextualOwner";
+        mockResponseIntermediateMessageV2.getUpdatedHeader().setContextualOwner(newContextualOwner);
+        assertFalse(mockResponseIntermediateMessageV2.getOriginalContextualOwner().isPresent());
+
+        MPFErrorHandlingUtil.handleMessageError(mockResponseIntermediateMessageV2, mockResponseIntermediateMessageV2.getMessage().getStack(),
+                        moduleContext, true,
+                        new RetryableException("app.resource.err", args), mpfS3Helper)
+                .test()
+                .assertNoErrors();
+
+        assertTrue(mockResponseIntermediateMessageV2.getOriginalContextualOwner().isPresent());
+        assertEquals(CONTEXTUAL_OWNER_ID, mockResponseIntermediateMessageV2.getOriginalContextualOwner().get());
+        assertEquals(CONTEXTUAL_OWNER_ID, mockResponseIntermediateMessageV2.getUpdatedHeader().getContextualOwner());
     }
 
     private void setupContextJs() {

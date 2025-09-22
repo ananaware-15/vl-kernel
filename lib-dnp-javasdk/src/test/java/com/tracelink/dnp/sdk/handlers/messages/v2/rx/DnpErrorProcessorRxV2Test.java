@@ -922,7 +922,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         assertEquals(ERROR_LOCALIZATION_KEY, details.getErrorLocalizationKey());
         Mockito.verify(mpfs3Helper, times(4)).saveMPFMessageToS3(any(Message.class), anyString());
         Mockito.verify(mpfs3Helper, times(0)).getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class));
-        Mockito.verify(mpfs3Helper, times(6)).getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class));
+        Mockito.verify(mpfs3Helper, times(5)).getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class));
         Mockito.verify(mpfs3Helper, times(4)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
     }
 
@@ -1024,7 +1024,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
             Mockito.verify(errorMessageHandlerRx, times(4))
                     .processMessage(any(), any());
             Mockito.verify(mpfs3Helper, times(4)).saveMPFMessageToS3(any(Message.class), anyString());
-            Mockito.verify(mpfs3Helper, times(6)).getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(),
+            Mockito.verify(mpfs3Helper, times(5)).getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(),
                     any(ContextLogger.class));
             Mockito.verify(mpfs3Helper, times(4)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
         }
@@ -1045,7 +1045,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
             Mockito.verify(errorMessageHandlerRx, times(4))
                     .processMessage(any(), any());
             Mockito.verify(mpfs3Helper, times(4)).saveMPFMessageToS3(any(Message.class), anyString());
-            Mockito.verify(mpfs3Helper, times(6)).getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class));
+            Mockito.verify(mpfs3Helper, times(5)).getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class));
             Mockito.verify(mpfs3Helper, times(4)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
         }
 

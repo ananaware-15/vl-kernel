@@ -81,6 +81,7 @@ import java.lang.annotation.Annotation;
 import java.lang.reflect.ParameterizedType;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -1002,5 +1003,20 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     public Completable preCommitHook(DnpContextRx dnpContextRx,
                                      List<Pair<String, String>> messageProcessingIdTypePairs) {
         return messageHandlerRx.preCommitHook(dnpContextRx, messageProcessingIdTypePairs);
+    }
+
+    /**
+     * Set the callstack back to its original value.
+     *
+     * @param message           Intermediate Message
+     * @param originalCallStack Original Call stack
+     * @return Intermediate Message
+     */
+    protected static Single<MPFIntermediateMessageV2> setCallStackToOriginal(MPFIntermediateMessageV2 message,
+                                                                      Map<String, Object> originalCallStack) {
+        return Single.fromCallable(() -> {
+            message.getMessage().getContext().getHeaders().setStack(new HashMap<>(originalCallStack));
+            return message;
+        });
     }
 }

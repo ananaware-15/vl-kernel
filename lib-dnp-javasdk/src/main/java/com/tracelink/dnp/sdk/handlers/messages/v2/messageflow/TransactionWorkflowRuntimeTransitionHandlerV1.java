@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.InvalidTransitionConditionsException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -121,7 +122,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
     private Single<Pair<WorkflowData.Transition, TLJsonObject>> transitionWorkflow(
             DnpContextRx context, TLJsonObject transaction, SingleMessage<TLJsonObject> message) {
         context.log().debug("TWF Status after fetch: {}", transaction.toString());
-        boolean useBeginState = StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId());
+        String transactionObjectId = message.getPayloadWrapper().getTransactionObjectId();
+        boolean useBeginState = StringUtils.isEmpty(transactionObjectId);
         return getWorkflowAndNextStates(context, transaction, useBeginState)
                 .flatMap(workflowNextStatesOwner -> {
                     if (workflowNextStatesOwner.getMiddle().isEmpty()) {
@@ -132,16 +134,24 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                         JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
                                 transaction);
                         context.log().debug("Writing transaction workflow to "
-                                + message.getPayloadWrapper().getTransactionObjectId()
-                                + " transition with transaction: " + transaction);
+                                + transactionObjectId + " transition with transaction: " + transaction);
                         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
-                                        message.getPayloadWrapper().getTransactionObjectId(), transaction,
+                                        transactionObjectId, transaction,
                                         S3Options.builder().withEnableOptimisticLocking(true).build())
+                                .onErrorResumeNext(err -> {
+                                    if (err instanceof OptimisticLockingException) {
+                                        context.log().warn("Found the optimisticLockingException while "
+                                                + "updating transaction object.");
+                                        return WorldviewWorkflowHelper.updateTransactionInS3WithUpdatedDataVersion(
+                                                context, transaction,
+                                                transactionObjectId);
+                                    }
+                                    return Single.error(err);
+                                })
                                 .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                                         List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
                                 .flatMap(response -> Single.just(Pair.of(null, transaction)));
                     } else if (useBeginState) {
-                        String transactionObjectId = message.getPayloadWrapper().getTransactionObjectId();
                         return handleBeginTransaction(context, transaction, workflowNextStatesOwner,
                                 transactionObjectId);
                     } else {
@@ -427,6 +437,15 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                 + " The following transitions would be valid: [" + uniqueTransitionStates + "]";
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction,
                         S3Options.builder().withEnableOptimisticLocking(true).build())
+                .onErrorResumeNext(err -> {
+                    if (err instanceof OptimisticLockingException) {
+                        context.log().warn(
+                                "Found the optimisticLockingException while updating transaction object.");
+                        return WorldviewWorkflowHelper.updateTransactionInS3WithUpdatedDataVersion(
+                                context, transaction, transactionObjectId);
+                    }
+                    return Single.error(err);
+                })
                 .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                         List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
                 .flatMap(ignored -> Single.error(new InvalidTransitionConditionsException(
@@ -495,6 +514,15 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                             S3Options.builder().withEnableOptimisticLocking(true).build())
                             : context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, keyRelative, transaction,
                             S3Options.builder().withEnableOptimisticLocking(true).build());
+                })
+                .onErrorResumeNext(err -> {
+                    if (err instanceof OptimisticLockingException) {
+                        context.log().warn(
+                                "Found the optimisticLockingException while updating transaction object.");
+                        return WorldviewWorkflowHelper.updateTransactionInS3WithUpdatedDataVersion(
+                                context, transaction, keyRelative);
+                    }
+                    return Single.error(err);
                 })
                 .flatMap(putResponse -> {
                     JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);

@@ -22,6 +22,7 @@ import com.tracelink.wv.utils.util.Guid;
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -99,6 +100,12 @@ public class MPFMessagePipelineManagerRegistryTest {
         when(metricRegistry.counter(anyString(), anyList())).thenReturn(counter);
         when(metricRegistry.counter(anyString(), anyMap())).thenReturn(counter);
         whenNew(MetricRegistry.class).withAnyArguments().thenReturn(metricRegistry);
+    }
+
+    @After
+    public void afterEach() {
+        Whitebox.setInternalState(MPFMessagePipelineManagerRegistry.getInstance(), "tlMessagePipelineManagers",
+                new ConcurrentHashMap<String, TLMessagePipelineManager>());
     }
 
     @Test

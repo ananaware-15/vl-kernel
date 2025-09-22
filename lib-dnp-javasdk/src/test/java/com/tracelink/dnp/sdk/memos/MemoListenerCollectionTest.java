@@ -65,8 +65,7 @@ public class MemoListenerCollectionTest {
         String cacheId = listenerCollection.addListener(listener, redisTopic, listenerId);
         listenerCollection.removeListener(cacheId)
                 .test()
-                .assertNoErrors()
-                .assertValue(cacheId);
+                .assertNoErrors();
 
         var listenerMap = listenerCollection.getRedisListenerMap();
         assertThat(listenerMap.containsKey(cacheId), is(false));
@@ -76,8 +75,7 @@ public class MemoListenerCollectionTest {
     public void testRemoveListenerNotFound() {
         listenerCollection.removeListener(uuid())
                 .test()
-                .assertNoErrors()
-                .assertComplete();
+                .assertError(IllegalArgumentException.class);
     }
 
     @Test

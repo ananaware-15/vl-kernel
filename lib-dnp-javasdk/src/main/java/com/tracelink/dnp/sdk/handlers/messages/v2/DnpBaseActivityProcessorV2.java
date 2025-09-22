@@ -31,7 +31,9 @@ import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
@@ -87,7 +89,9 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
     public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage,
                                                        MPFS3Helper mpfS3Helper) {
         MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
-        return Single.just(messageV2)
+        Map<String, Object> originalCallStack =
+                new HashMap<>(messageV2.getMessage().getContext().getHeaders().getStack());
+        return setCallStackToOriginal(messageV2, originalCallStack)
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
@@ -100,7 +104,12 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS, Schedulers.io())
                 .onErrorResumeNext(this::formatTimeoutError)
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2,
-                        messageV2.getMessage().getStack(), moduleContext, disableTranslate, err, mpfS3Helper));
+                        messageV2.getMessage().getStack(),
+                        originalCallStack,
+                        moduleContext,
+                        disableTranslate,
+                        err,
+                        mpfS3Helper));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,

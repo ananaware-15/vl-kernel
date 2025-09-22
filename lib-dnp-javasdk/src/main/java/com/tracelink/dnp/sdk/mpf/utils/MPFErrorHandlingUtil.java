@@ -848,10 +848,10 @@ public class MPFErrorHandlingUtil {
                                 messageV2.getContextLogger()))
                                 .flatMap(originalParentMessage -> {
                                     messageV2.setOriginalContextualOwner(
-                                        originalParentMessage.getContext().getHeaders().getContextualOwner());
+                                            originalParentMessage.getContext().getHeaders().getContextualOwner());
                                     return createMpfErrorMessageForFailedResponse(messageV2, originalParentMessage,
-                                        latestParentMessage, err, disableTranslate, mpfS3Helper, moduleContext,
-                                        originalCallStack);
+                                            latestParentMessage, err, disableTranslate, mpfS3Helper, moduleContext,
+                                            originalCallStack);
                                 }))
                         .onErrorResumeNext(s3Err -> {
                             if (!s3Err.equals(err)) {

@@ -2801,7 +2801,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         assertFalse(mockResponseIntermediateMessageV2.getOriginalContextualOwner().isPresent());
 
         MPFErrorHandlingUtil.handleMessageError(mockResponseIntermediateMessageV2, mockResponseIntermediateMessageV2.getMessage().getStack(),
-                        moduleContext, true,
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(), moduleContext, true,
                         new RetryableException("app.resource.err", args), mpfS3Helper)
                 .test()
                 .assertNoErrors();

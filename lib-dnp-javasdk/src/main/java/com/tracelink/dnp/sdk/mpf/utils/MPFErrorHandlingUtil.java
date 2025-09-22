@@ -358,19 +358,6 @@ public class MPFErrorHandlingUtil {
                 .toSingleDefault(messageInError))
         .flatMap(messageInError ->
                 getErrorResponseMessage(messageV2, moduleContext, disableTranslate, err, mpfS3Helper, messageInError))
-        .flatMap(messageInError ->
-                Completable.defer(() -> {
-                    if (RequestMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())
-                            && !CollectionUtils.isEmpty(messageV2.getMessage().getStack())) {
-
-                        List<MessageStackEntry> stack = messageV2.getMessage().getStack();
-                        MessageStackEntry requestMessage = stack.get(stack.size() - 1);
-
-                        return MessageUtils.updateContextualOwner(messageV2, requestMessage, mpfS3Helper);
-                    }
-                    return Completable.complete();
-                }).andThen(Single.just(messageInError))
-        )
         .flatMap(errorResponseMessage ->
                 handlePayloadUpdateIfNeeded(messageV2, mpfS3Helper, errorResponseMessage))
         .map(errorResponseMessage -> {
@@ -837,10 +824,12 @@ public class MPFErrorHandlingUtil {
                                 ? Single.just(latestParentMessage)
                                 : mpfS3Helper.getAndDecodeS3File(parentMessageEntry, false,
                                 messageV2.getContextLogger()))
-                                .flatMap(originalParentMessage ->
-                                        createMpfErrorMessageForFailedResponse(messageV2, originalParentMessage,
-                                                latestParentMessage, err, disableTranslate, mpfS3Helper, moduleContext)
-                                ))
+                                .flatMap(originalParentMessage -> {
+                                    messageV2.setOriginalContextualOwner(
+                                            originalParentMessage.getContext().getHeaders().getContextualOwner());
+                                    return createMpfErrorMessageForFailedResponse(messageV2, originalParentMessage,
+                                            latestParentMessage, err, disableTranslate, mpfS3Helper, moduleContext);
+                                }))
                         .onErrorResumeNext(s3Err -> {
                             if (!s3Err.equals(err)) {
                                 messageV2.getContextLogger()
@@ -873,6 +862,9 @@ public class MPFErrorHandlingUtil {
                     + originalRequestMessage.getS3MessageKey()
                     + " encountered errors with downstream requests/responses. Notifying parent "
                     + "messageService: " + messageService + ". Errors encountered were:", err);
+            if (RequestMessageUtils.isResponseOrErrorMessageClass(messageV2.getMessage().getMessageClass())) {
+                MessageUtils.updateContextualOwner(messageV2);
+            }
             return createMpfErrorMessage(messageV2.getContextLogger(), messageService,
                     messageV2.getMessage(), originalRequestMessage, latestRequestMessage, messageV2.getUpdatedHeader(),
                     getTranslateClient(messageV2, disableTranslate),
@@ -1105,9 +1097,8 @@ public class MPFErrorHandlingUtil {
                             Message message = MessageUtils.createResponseMessage(logger,
                                             MPF_DECIDER_ERROR_MESSAGE_TYPE, messageService,
                                             errorPayload,
-                                            updatedHeader == null
-                                                ? messageInError.getContext().getHeaders()
-                                                : updatedHeader,
+                                            Optional.ofNullable(updatedHeader).orElse(
+                                                    messageInError.getContext().getHeaders()),
                                             redisMessageType, originalRequestMessage.getMessageProcessingId(),
                                             originalRequestMessage.getMessageProcessingStartedTime(),
                                             MessageKeyUtils.determineS3MessageKey(originalRequestMessage),

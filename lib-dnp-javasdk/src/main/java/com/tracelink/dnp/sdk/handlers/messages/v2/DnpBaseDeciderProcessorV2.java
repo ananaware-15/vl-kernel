@@ -257,8 +257,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         String messageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
         long messageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
         String s3MessageKey = MessageKeyUtils.determineS3MessageKey(mpfIntermediateMessage.getMessage());
-
-        Completable contextualOwnerUpdateHandling = Completable.complete();
         // If receiving a response, the latest stack entry is the message to update for response or childlist.
         if (RequestMessageUtils.isResponseOrErrorMessageClass(mpfIntermediateMessage.getMessage().getMessageClass())) {
             MessageStackEntry requestMessage = stack.get(stack.size() - 1);
@@ -269,54 +267,49 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             // Only remove the stack entry if also sending a response message at this time.
             if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE) {
                 stack.remove(stack.size() - 1);
-                contextualOwnerUpdateHandling = MessageUtils.updateContextualOwner(
-                        mpfIntermediateMessage, requestMessage, mpfs3Helper);
+                MessageUtils.updateContextualOwner(mpfIntermediateMessage);
             }
         }
+        Single<TranslateClient> translatedClient = getTranslateClient(mpfIntermediateMessage);
 
-        String finalMessageProcessingId = messageProcessingId;
-        long finalMessageProcessingStartedTime = messageProcessingStartedTime;
+        Single<List<Message>> factList = getFactListMessages(translatedClient, mpfIntermediateMessage,
+                deciderReturn, messageProcessingId);
+
+        List<TLTimerMessageV2> timerMessages = deciderReturn.getTimerList();
+        long numTimerRequests = timerMessages.stream().filter(tlTimerMessageV2 ->
+                StringUtils.isNotEmpty(tlTimerMessageV2.getMessageService())
+                        && !tlTimerMessageV2.isSendNoResponse()).count();
+        timerMessages.stream()
+                .filter(tlTimerMessageV2 -> StringUtils.isNotBlank(tlTimerMessageV2.getMessageService())
+                        && !tlTimerMessageV2.isSendNoResponse())
+                .forEach(tlTimerMessageV2 -> updatePartitionGroupConfigForOutgoingRequest(mpfIntermediateMessage,
+                        tlTimerMessageV2.getMessageOptions()));
+
+        Single<List<Message>> requestMessages = getRequestListMessages(translatedClient, mpfIntermediateMessage,
+                deciderReturn, messageProcessingId, messageProcessingStartedTime, s3MessageKey,
+                numTimerRequests);
+
+        Single<List<Message>> timersInternal = MessageTimerUtils.validateAndCreateTimerMessages(translatedClient,
+                timerMessages, mpfIntermediateMessage, disableTranslate, mpfIntermediateMessage.getContextLogger(),
+                messageProcessingId);
+
         String finalS3MessageKey = s3MessageKey;
-        return contextualOwnerUpdateHandling.andThen(Single.defer(() -> {
-            Single<TranslateClient> translatedClient = getTranslateClient(mpfIntermediateMessage);
+        return Single.zip(factList, requestMessages, timersInternal,
+                (facts, requests, timers) -> {
+                    List<Message> messageList = new ArrayList<>(facts);
+                    messageList.addAll(requests);
+                    messageList.addAll(timers);
+                    return messageList;
+                }).flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(
+                        outgoingMessages, mpfIntermediateMessage.getContext(), mpfs3Helper))
+                .map(outgoingMessages -> setMessagesTLRegionsIfNeeded(outgoingMessages,
+                        mpfIntermediateMessage.getMessage().getDestinationTLRegion()))
+                .flatMap(messages -> updateS3FileForOutgoingRequests(
+                        finalS3MessageKey, mpfIntermediateMessage, messages,
+                        deciderReturn, numTimerRequests > 0, mpfs3Helper)
+                        .toSingleDefault(messages))
+                        .flatMap(this::filterOutMultiRegionMessages);
 
-            Single<List<Message>> factList = getFactListMessages(translatedClient, mpfIntermediateMessage,
-                    deciderReturn, finalMessageProcessingId);
-
-            List<TLTimerMessageV2> timerMessages = deciderReturn.getTimerList();
-            long numTimerRequests = timerMessages.stream().filter(tlTimerMessageV2 ->
-                    StringUtils.isNotEmpty(tlTimerMessageV2.getMessageService())
-                            && !tlTimerMessageV2.isSendNoResponse()).count();
-            timerMessages.stream()
-                    .filter(tlTimerMessageV2 -> StringUtils.isNotBlank(tlTimerMessageV2.getMessageService())
-                            && !tlTimerMessageV2.isSendNoResponse())
-                    .forEach(tlTimerMessageV2 -> updatePartitionGroupConfigForOutgoingRequest(mpfIntermediateMessage,
-                            tlTimerMessageV2.getMessageOptions()));
-
-            Single<List<Message>> requestMessages = getRequestListMessages(translatedClient, mpfIntermediateMessage,
-                    deciderReturn, finalMessageProcessingId, finalMessageProcessingStartedTime, finalS3MessageKey,
-                    numTimerRequests);
-
-            Single<List<Message>> timersInternal = MessageTimerUtils.validateAndCreateTimerMessages(translatedClient,
-                    timerMessages, mpfIntermediateMessage, disableTranslate, mpfIntermediateMessage.getContextLogger(),
-                    finalMessageProcessingId);
-
-            return Single.zip(factList, requestMessages, timersInternal,
-                    (facts, requests, timers) -> {
-                        List<Message> messageList = new ArrayList<>(facts);
-                        messageList.addAll(requests);
-                        messageList.addAll(timers);
-                        return messageList;
-                    }).flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(
-                            outgoingMessages, mpfIntermediateMessage.getContext(), mpfs3Helper))
-                    .map(outgoingMessages -> setMessagesTLRegionsIfNeeded(outgoingMessages,
-                            mpfIntermediateMessage.getMessage().getDestinationTLRegion()))
-                    .flatMap(messages -> updateS3FileForOutgoingRequests(
-                            finalS3MessageKey, mpfIntermediateMessage, messages,
-                            deciderReturn, numTimerRequests > 0, mpfs3Helper)
-                            .toSingleDefault(messages))
-                    .flatMap(this::filterOutMultiRegionMessages);
-        }));
     }
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,
@@ -729,6 +722,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         updatedMessage = Single.fromCallable(() ->
                                 updateProcessNetworkId(mpfIntermediateMessage, parentPnwId));
                     }
+                    // stashing original parent's contextual owner for usage later in post-processing
+                    mpfIntermediateMessage.setOriginalContextualOwner(
+                            originalParentS3.getContext().getHeaders().getContextualOwner());
                     return updatedMessage;
                 }).doOnError(err -> mpfIntermediateMessage.getContextLogger()
                         .error("Failed to update context variables and process network id for message with id "

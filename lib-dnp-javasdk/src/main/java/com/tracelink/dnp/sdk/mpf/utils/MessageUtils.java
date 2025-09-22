@@ -1219,34 +1219,23 @@ public class MessageUtils {
      * Update the headers of the given message with the given contextual owner id
      *
      * @param mpfIntermediateMessage Message with headers to update
-     * @param requestMessage Request message entry from msg stack
-     * @param mpfs3Helper Helper for MPF S3 ops
-     * @return Updated intermediate message
      */
-    public static Completable updateContextualOwner(MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                                   MessageStackEntry requestMessage,
-                                                                   MPFS3Helper mpfs3Helper) {
-        return mpfs3Helper.getAndDecodeS3File(requestMessage, false,
-                        mpfIntermediateMessage.getContextLogger())
-                .doOnSuccess(originalParentS3 ->
-                        mpfIntermediateMessage.getMessage()
-                                .withParentProcessingId(originalParentS3.getParentProcessingId()))
-                .flatMapCompletable(originalParentS3 -> {
-                    String originalContextOwner =
-                            originalParentS3.getContext().getHeaders().getContextualOwner();
+    public static void updateContextualOwner(MPFIntermediateMessageV2 mpfIntermediateMessage) {
+        Optional<String> originalContextOwner =
+                mpfIntermediateMessage.getOriginalContextualOwner();
 
-                    String currentContextOwner =
-                            mpfIntermediateMessage.getMessage()
-                                    .getContext().getHeaders().getContextualOwner();
+        if (originalContextOwner.isEmpty()) {
+            return;
+        }
 
-                    if (!StringUtils.equals(currentContextOwner, originalContextOwner)) {
-                        mpfIntermediateMessage.getContextLogger()
-                                .debug("Updating Contextual Owner from {} to {}",
-                                        currentContextOwner, originalContextOwner);
+        String currentContextOwner = mpfIntermediateMessage.getUpdatedHeader().getContextualOwner();
 
-                        mpfIntermediateMessage.getUpdatedHeader().setContextualOwner(originalContextOwner);
-                    }
-                    return Completable.complete();
-                });
+        if (!StringUtils.equals(currentContextOwner, originalContextOwner.get())) {
+            mpfIntermediateMessage.getContextLogger()
+                    .debug("Updating Contextual Owner from {} to {}",
+                            currentContextOwner, originalContextOwner);
+
+            mpfIntermediateMessage.getUpdatedHeader().setContextualOwner(originalContextOwner.get());
+        }
     }
 }

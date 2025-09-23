@@ -969,22 +969,20 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
         String originalContextualOwner = "contextualOwnerA";
         String newContextualOwner = "contextualOwnerB";
 
-        HeadersInternalRequestHeaderV2 mockMsgHeaders = new HeadersInternalRequestHeaderV2()
-                .withContextualOwner(newContextualOwner);
+        HeadersInternalRequestHeaderV2 mockMsgHeaders = MPFBaseUtil.createMockHeadersInternalRequestHeader();
+        mockMsgHeaders.setContextualOwner(newContextualOwner);
 
         MPFIntermediateMessageV2 intermediateMsg = new MPFIntermediateMessageV2(
-            new Message()
-                .withContext(new MessageContext().withHeaders(
-                    mockMsgHeaders.withContextualOwner(newContextualOwner))
-                )
-            )
-            .withContextLogger(contextLogger);
+                new Message()
+                        .withContext(new MessageContext().withHeaders(mockMsgHeaders)))
+                .withContextLogger(contextLogger);
         intermediateMsg.setOriginalContextualOwner(originalContextualOwner);
 
         MessageUtils.updateContextualOwnerForResponseMessage(intermediateMsg);
 
         assertNotNull(intermediateMsg.getUpdatedHeader());
         assertEquals(originalContextualOwner, intermediateMsg.getUpdatedHeader().getContextualOwner());
+        assertEquals(intermediateMsg.getUpdatedHeader(), mockMsgHeaders.withContextualOwner(originalContextualOwner));
     }
 
     /**

@@ -887,7 +887,7 @@ public class MPFErrorHandlingUtil {
                     + originalRequestMessage.getS3MessageKey()
                     + " encountered errors with downstream requests/responses. Notifying parent "
                     + "messageService: " + messageService + ". Errors encountered were:", err);
-            MessageUtils.updateContextualOwner(messageV2);
+            MessageUtils.updateContextualOwnerForResponseMessage(messageV2);
             return createMpfErrorMessage(messageV2.getContextLogger(), messageService,
                     messageV2.getMessage(), originalRequestMessage, latestRequestMessage, messageV2.getUpdatedHeader(),
                     getTranslateClient(messageV2, disableTranslate),

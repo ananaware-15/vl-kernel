@@ -273,7 +273,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             // Only remove the stack entry if also sending a response message at this time.
             if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE) {
                 stack.remove(stack.size() - 1);
-                MessageUtils.updateContextualOwner(mpfIntermediateMessage);
+                MessageUtils.updateContextualOwnerForResponseMessage(mpfIntermediateMessage);
             }
         }
         Single<TranslateClient> translatedClient = getTranslateClient(mpfIntermediateMessage);

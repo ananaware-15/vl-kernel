@@ -1219,6 +1219,7 @@ public class MessageUtils {
 
     /**
      * Update the contextual owner in updated header for a given response message
+     * to restore the original contextual owner when the first request was sent in the flow
      *
      * @param mpfIntermediateMessage Message with headers to update
      */
@@ -1230,9 +1231,7 @@ public class MessageUtils {
         }
 
         if (Objects.isNull(mpfIntermediateMessage.getUpdatedHeader())) {
-            HeadersInternalRequestHeaderV2 updatedHeader = new HeadersInternalRequestHeaderV2().withContextualOwner(
-                    mpfIntermediateMessage.getMessage().getContext().getHeaders().getContextualOwner());
-            mpfIntermediateMessage.setUpdatedHeader(updatedHeader);
+            mpfIntermediateMessage.setUpdatedHeader(mpfIntermediateMessage.getMessage().getContext().getHeaders());
         }
 
         String currentContextOwner = mpfIntermediateMessage.getUpdatedHeader().getContextualOwner();

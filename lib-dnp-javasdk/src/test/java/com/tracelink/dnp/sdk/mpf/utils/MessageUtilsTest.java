@@ -947,22 +947,44 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testUpdateContextualOwner() {
+    public void testUpdateContextualOwnerForResponseMessage() {
         String originalContextualOwner = "contextualOwnerA";
         String newContextualOwner = "contextualOwnerB";
 
-        Message mockMessage = mock(Message.class);
-        HeadersInternalRequestHeaderV2 mockMsgHeaders = mock(HeadersInternalRequestHeaderV2.class);
+        HeadersInternalRequestHeaderV2 mockMsgHeaders = new HeadersInternalRequestHeaderV2()
+                .withContextualOwner(newContextualOwner);
 
-        MPFIntermediateMessageV2 intermediateMsg = spy(new MPFIntermediateMessageV2(mockMessage));
-        when(intermediateMsg.getOriginalContextualOwner()).thenReturn(Optional.of(originalContextualOwner));
-        when(intermediateMsg.getContextLogger()).thenReturn(contextLogger);
-        when(intermediateMsg.getUpdatedHeader()).thenReturn(mockMsgHeaders);
-        when(mockMsgHeaders.getContextualOwner()).thenReturn(newContextualOwner);
+        MPFIntermediateMessageV2 intermediateMsg = new MPFIntermediateMessageV2(new Message())
+                .withContextLogger(contextLogger)
+                .withUpdatedHeader(mockMsgHeaders);
+        intermediateMsg.setOriginalContextualOwner(originalContextualOwner);
 
-        MessageUtils.updateContextualOwner(intermediateMsg);
+        MessageUtils.updateContextualOwnerForResponseMessage(intermediateMsg);
 
-        assertEquals(newContextualOwner, intermediateMsg.getUpdatedHeader().getContextualOwner());
+        assertEquals(originalContextualOwner, intermediateMsg.getUpdatedHeader().getContextualOwner());
+    }
+
+    @Test
+    public void testUpdateContextualOwnerForResponseMessage_UpdatedHeadersMissing() {
+        String originalContextualOwner = "contextualOwnerA";
+        String newContextualOwner = "contextualOwnerB";
+
+        HeadersInternalRequestHeaderV2 mockMsgHeaders = new HeadersInternalRequestHeaderV2()
+                .withContextualOwner(newContextualOwner);
+
+        MPFIntermediateMessageV2 intermediateMsg = new MPFIntermediateMessageV2(
+            new Message()
+                .withContext(new MessageContext().withHeaders(
+                    mockMsgHeaders.withContextualOwner(newContextualOwner))
+                )
+            )
+            .withContextLogger(contextLogger);
+        intermediateMsg.setOriginalContextualOwner(originalContextualOwner);
+
+        MessageUtils.updateContextualOwnerForResponseMessage(intermediateMsg);
+
+        assertNotNull(intermediateMsg.getUpdatedHeader());
+        assertEquals(originalContextualOwner, intermediateMsg.getUpdatedHeader().getContextualOwner());
     }
 
     /**

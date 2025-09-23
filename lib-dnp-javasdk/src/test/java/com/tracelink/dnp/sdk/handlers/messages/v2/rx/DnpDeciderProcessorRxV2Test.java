@@ -10,6 +10,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.TimerJsonData;
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageHistoryEntry;
@@ -65,6 +66,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.reactivex.observers.TestObserver;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.TestScheduler;
 import io.vertx.core.json.Json;
@@ -2285,14 +2287,20 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         mockResponseIntermediateMessageV2.getUpdatedHeader().setContextualOwner(newContextualOwner);
         assertFalse(mockResponseIntermediateMessageV2.getOriginalContextualOwner().isPresent());
 
-        dnpDeciderProcessorRx
+        TestObserver<List<MPFPayloadBase>> msgList = dnpDeciderProcessorRx
                 .processMessage(mockResponseIntermediateMessageV2,  mpfs3Helper)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
 
         assertTrue(mockResponseIntermediateMessageV2.getOriginalContextualOwner().isPresent());
         assertEquals(CONTEXTUAL_OWNER_ID, mockResponseIntermediateMessageV2.getOriginalContextualOwner().get());
         assertEquals(CONTEXTUAL_OWNER_ID, mockResponseIntermediateMessageV2.getUpdatedHeader().getContextualOwner());
+        assertFalse(msgList.values().isEmpty());
+        List<MPFPayloadBase> values = msgList.values().get(0);
+        assertFalse(values.isEmpty());
+        Message outgoingMsg = (Message) values.get(0);
+        assertEquals(CONTEXTUAL_OWNER_ID, outgoingMsg.getContext().getHeaders().getContextualOwner());
     }
 
     @TLMessageHandler(

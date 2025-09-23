@@ -31,7 +31,6 @@ import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.StringUtils;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -90,7 +89,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                                                        MPFS3Helper mpfS3Helper) {
         MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
         Map<String, Object> originalCallStack =
-                new HashMap<>(messageV2.getMessage().getContext().getHeaders().getStack());
+                getOriginalCallStack(messageV2.getMessage().getContext().getHeaders().getStack());
         return setCallStackToOriginal(messageV2, originalCallStack)
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)

@@ -424,6 +424,31 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void errorPositiveNullStackTest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
+        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setPayload(new MessagePayload());
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        returnSuccess.setRequestList(List.of(requestMessage));
+        returnSuccess.withContextVariable("TestKey1", "TestValue1");
+        returnSuccess.withContextVariable("TestKey2", "TestValue2");
+
+        Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        mpfIntermediateMessage.getMessage().getContext().getHeaders().setStack(null);
+        dnpDeciderErrorMessageProcessorRxV2
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> 1 == ((Message) value.get(0)).getContext().getHeaders().getStack().size())
+                .assertValue(val -> "local|application-manager|ammodule|environment-manager:mpf-decider-error-message|app-name:decider-service:v1"
+                        .equals(((Message) val.get(0)).getContext().getHeaders().getStack().get("0")));
+    }
+
+    @Test
     public void errorPositiveNullActionTypeTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();

@@ -31,7 +31,6 @@ import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -90,7 +89,7 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
         List<MessageStackEntry> originalMessageStack = messageV2.getMessage().getStack().isEmpty()
                 ? new ArrayList<>() :  new ArrayList<>(messageV2.getMessage().getStack());
         Map<String, Object> originalCallStack =
-                new HashMap<>(messageV2.getMessage().getContext().getHeaders().getStack());
+                getOriginalCallStack(messageV2.getMessage().getContext().getHeaders().getStack());
         return setCallStackToOriginal(messageV2, originalCallStack)
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)

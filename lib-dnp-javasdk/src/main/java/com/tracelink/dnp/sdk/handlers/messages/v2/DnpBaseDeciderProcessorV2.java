@@ -55,7 +55,6 @@ import org.apache.commons.lang3.StringUtils;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -135,7 +134,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
         List<MessageStackEntry> originalMessageStack = new ArrayList<>(messageV2.getMessage().getStack());
         Map<String, Object> originalCallStack =
-                new HashMap<>(messageV2.getMessage().getContext().getHeaders().getStack());
+                getOriginalCallStack(messageV2.getMessage().getContext().getHeaders().getStack());
         return setStacksToOriginal(messageV2, originalMessageStack, originalCallStack)
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)

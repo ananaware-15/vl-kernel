@@ -360,6 +360,29 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void activityPositiveNullStackTest() {
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId("1231231");
+        messagePayload.setName("LIBSDK");
+        message.setTotalMessageSize(mockTotalMessageSizeForTimer);
+        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2()
+                .withMessageType(ACTIVITY_RESPONSE_MESSAGE_TYPE)
+                .withResponsePayload(messagePayload);
+
+        mpfIntermediateMessage.getMessage().getContext().getHeaders().setStack(null);
+        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> 1 == ((Message) value.get(0)).getContext().getHeaders().getStack().size())
+                .assertValue(val -> "local|application-manager|ammodule|app-name:activity:v1|app-name:activity-service:v1"
+                        .equals(((Message) val.get(0)).getContext().getHeaders().getStack().get("0")));
+    }
+
+    @Test
     public void activityTestNoMessageClass() {
         MessagePayload messagePayload = new MessagePayload();
         messagePayload.setId("1231231");

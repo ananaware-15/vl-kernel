@@ -62,7 +62,6 @@ import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
@@ -351,6 +350,32 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         assertEquals(MPFMessageState.AWAITING_RESPONSE, mpfIntermediateMessage.getMessageStateHolder().getMessageState());
         assertEquals(childProcessingId.get(), mpfIntermediateMessage.getMessageStateHolder().getChildProcessingId());
+    }
+
+    @Test
+    public void deciderPositiveNullStackTest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
+        requestMessage.setMessageType(ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setPayload(new MessagePayload());
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        returnSuccess.setRequestList(List.of(requestMessage));
+
+        when(deciderMessageHandlerRx.processMessage(any(), singleMsgCaptor.capture()))
+                .thenReturn(Single.just(returnSuccess));
+
+        AtomicReference<String> childProcessingId = new AtomicReference<>();
+
+        mpfIntermediateMessage.getMessage().getContext().getHeaders().setStack(null);
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> 1 == ((Message) value.get(0)).getContext().getHeaders().getStack().size())
+                .assertValue(val -> "local|application-manager|ammodule|app-name:decider:v1|app-name:decider-service:v1"
+                        .equals(((Message) val.get(0)).getContext().getHeaders().getStack().get("0")));
     }
 
     @Test

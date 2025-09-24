@@ -67,6 +67,7 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPO
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.FACT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getParentProcessingId;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
@@ -190,8 +191,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                     getLatestMessageStackEntry(mpfIntermediateMessage.getMessage());
                             return mpfS3Helper.getAndDecodeS3File(parentMessageStackEntry, true,
                                             mpfIntermediateMessage.getContextLogger())
-                                    .doOnSuccess(latestParentS3 -> mpfIntermediateMessage.getMessage()
-                                            .withParentProcessingId(latestParentS3.getParentProcessingId()))
                                     .flatMap(latestParentS3 -> updateContextVariablesAndProcessNetworkId(
                                             mpfIntermediateMessage, latestParentS3, parentMessageStackEntry,
                                             mpfS3Helper)
@@ -554,7 +553,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         s3MessageKey,
                         mpfIntermediateMessage.getMessage().getTransactionObjectId(),
                         populateRetrialDefaultsIfNeeded(tlRequestMessage.getMessageOptions()).getRetrialConfiguration(),
-                        mpfIntermediateMessage.getMessage().getParentProcessingId())
+                        getParentProcessingId(stack)
+                                .orElse(mpfIntermediateMessage.getMessage().getParentProcessingId()))
                 .doOnSuccess(responseMessage -> {
                     String givenDestinationRegion = getDestinationTLRegion(tlRequestMessage.getMessageOptions())
                             .orElse(null);

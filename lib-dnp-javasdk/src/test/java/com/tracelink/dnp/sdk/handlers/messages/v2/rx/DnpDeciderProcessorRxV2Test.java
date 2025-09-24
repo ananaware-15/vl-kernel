@@ -652,11 +652,16 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 anyString(), any(Message.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
 
-        dnpDeciderProcessorRx
+        List<Message> outgoingMessages = dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
                 .test()
-                .assertNoErrors();
+                .assertNoErrors()
+                .values().get(0).stream().map(msg -> (Message) msg).collect(Collectors.toList());
 
+        assertEquals(message.getMessageProcessingId(), outgoingMessages.get(0).getParentProcessingId());
+        assertEquals(message.getMessageProcessingId(), outgoingMessages.get(1).getParentProcessingId());
+        assertEquals(message.getMessageProcessingId(), outgoingMessages.get(2).getParentProcessingId());
+        assertEquals(message.getMessageProcessingId(), outgoingMessages.get(3).getParentProcessingId());
         verify(mpfs3Helper, times(4)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
@@ -1105,13 +1110,14 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         mpfIntermediateMessage.getMessage().getStack().clear();
         mpfIntermediateMessage.getMessage().getStack().add(new MessageStackEntry()
-                .withMessageProcessingId("id")
+                .withMessageProcessingId(STACK_ENTRY_MP_ID)
                 .withMessageType(DECIDER_MESSAGE_TYPE)
                 .withMessageService(DECIDER_MESSAGE_SERVICE)
                 .withS3VersionId("parentVersionId"));
         message.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
                 .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME)
                 .withResponsePartitionKey(PARENT_PARTITION_KEY));
+        message.setParentProcessingId(STACK_ENTRY_MP_ID);
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
@@ -1120,6 +1126,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), DECIDER_MESSAGE_SERVICE))
                 .assertValue(value -> ((Message) value.get(0)).getStack().size() == 1)
                 .assertValue(value -> ((Message) value.get(0)).getMessageProcessingId().equals(getS3IdForMessage()))
+                .assertValue(value -> ((Message) value.get(0)).getParentProcessingId().equals(((Message) value.get(0)).getStack().get(0).getMessageProcessingId()))
                 .assertValue(value -> ((Message) value.get(0)).getMessageProcessingStartedTime() == getProcessingStartedTimeForMessage())
                 .assertValue(value -> null == ((Message) value.get(0)).getPartitionGroupConfiguration().getPartitionGroupName())
                 .assertValue(value -> null == ((Message) value.get(0)).getPartitionGroupConfiguration().getResponsePartitionGroupName())
@@ -1207,6 +1214,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), parentMessageStackEntry.getMessageService()))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(0).getMessageService(), parentMessageStackEntry.getMessageService()))
+                .assertValue(value -> parentMessageStackEntry.getMessageProcessingId().equals(((Message) value.get(0)).getParentProcessingId()))
                 .assertValue(value -> ((Message) value.get(0)).getStack().size() == 1)
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageType()
                         .equals(DECIDER_MESSAGE_TYPE))
@@ -1302,7 +1310,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         assertEquals(MPFMessageState.AWAITING_RESPONSE, responseMpfIntermediateMessage.getMessageStateHolder().getMessageState());
         assertEquals(childProcessingId.get(), responseMpfIntermediateMessage.getMessageStateHolder().getChildProcessingId());
 
-        assertEquals(PARENT_PROCESSING_ID, singleMsgCaptor.getValue().getParentProcessingId());
+        assertEquals(parentDeciderMessage.getMessageProcessingId(), singleMsgCaptor.getValue().getParentProcessingId());
     }
 
     @Test
@@ -1609,17 +1617,26 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                                 .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                                         .withPartitionGroupName(PARTITION_GROUP_NAME)
                                         .withPartitionKey(PARTITION_KEY))))
+                .withTimer(new TLTimerMessageV2()
+                        .withMessageType(FACT_MESSAGE_TYPE)
+                        .withPayload(new MessagePayload())
+                        .withTimerName("responsePublishTimerFact")
+                        .withMsUntilExecute(30000))
                 .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
 
         when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
+        String expectedFactParentProcessingId =
+                responseMessage.getStack().get(responseMessage.getStack().size() - 1).getMessageProcessingId();
+        String expectedResponseParentProcessingId =
+                responseMessage.getStack().get(responseMessage.getStack().size() - 2).getMessageProcessingId();
 
         dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
-                .assertValue(value -> value.size() == 2)
+                .assertValue(value -> value.size() == 3)
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageType(), FACT_MESSAGE_TYPE))
                 .assertValue(value -> pnwId.equals(((Message) value.get(0)).getContext().getHeaders().getProcessNetworkId()))
                 .assertValue(value -> PARTITION_GROUP_NAME.equals(((Message) value.get(0))
@@ -1628,6 +1645,12 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .getPartitionGroupConfiguration().getPartitionKey()))
                 .assertValue(value -> !((Message) value.get(0))
                         .getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup())
+                .assertValue(value -> ((Message) value.get(0)).getParentProcessingId()
+                        .equals(expectedFactParentProcessingId))
+                .assertValue(value -> ((Message) value.get(1)).getParentProcessingId()
+                        .equals(expectedResponseParentProcessingId))
+                .assertValue(value -> ((Message) value.get(2)).getParentProcessingId()
+                        .equals(expectedFactParentProcessingId))
                 .assertValue(value -> PARENT_RESPONSE_PARTITION_GROUP_NAME.equals(((Message) value.get(1))
                         .getPartitionGroupConfiguration().getPartitionGroupName()))
                 .assertValue(value -> PARENT_RESPONSE_PARTITION_KEY.equals(((Message) value.get(1))

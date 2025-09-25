@@ -504,7 +504,9 @@ public class ElasticsearchIndexUtils {
                     String updatedComponentDef;
                     // To update the policy with latest index pattern. It's only applicable for write_once alias.
                     if (alias.equalsIgnoreCase("write_once_write") && componentType.startsWith("policy")) {
-                        componentDef = updateTransitionPeriod(componentDef, alias, redisClient);
+                        if (!componentType.equals("policy_no_uw")) {
+                            componentDef = updateTransitionPeriod(componentDef, alias, redisClient);
+                        }
                         updatedComponentDef = updateIndexPattern(componentDef, alias, elasticsearchEndpoint);
                     } else {
                         updatedComponentDef = componentDef;

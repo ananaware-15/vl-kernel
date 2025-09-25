@@ -1,10 +1,13 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
+import com.tracelink.dnp.sdk.context.DnpContextImpl;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
@@ -220,7 +223,8 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                                     + "shouldPushISMPolicyAndUltrawarmEnabled {}",
                             domainName, shouldPushISMPolicyAndUltrawarmEnabled);
                     ElasticsearchIndexUtils.createIndices(restHighLevelClient, esEndpoint,
-                            shouldPushISMPolicyAndUltrawarmEnabled);
+                            shouldPushISMPolicyAndUltrawarmEnabled,
+                            ((DnpContextRxImpl) dnpContextRx).getRedisClient());
                 } catch (ExecutionException | InterruptedException | IOException e) {
                     var errorMessage = "Error thrown when detecting ultrawarm or bootstrapping Elasticsearch indices";
                     contextLogger.error(errorMessage, e);

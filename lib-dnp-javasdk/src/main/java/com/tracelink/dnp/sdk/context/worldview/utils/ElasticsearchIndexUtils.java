@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
@@ -7,10 +8,12 @@ import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
 import org.elasticsearch.ElasticsearchStatusException;
 import org.elasticsearch.action.admin.indices.alias.Alias;
@@ -46,6 +49,8 @@ public class ElasticsearchIndexUtils {
 
     private static final Map<String, String> WRITE_ALIAS_VS_CUR_INDEX_CACHE = new ConcurrentHashMap<>();
     private static final Integer DEFAULT_NUMBER_OF_PRI_SHARDS = 1;
+    private static final String DEFAULT_HOT_TO_WARM_TRANSITION_PERIOD = "30d";
+    private static final String HOT_TO_WARM_TRANSITION_PERIOD_KEY = "policy.write_once.hot_to_warm.transitions.min_index_age";
     protected static ContextLogger staticLogger = DnpLoggerFactory
             .builder().createLogger(ElasticsearchIndexUtils.class);
 
@@ -317,15 +322,18 @@ public class ElasticsearchIndexUtils {
      * @param elasticsearchEndpoint Elasticsearch Http Endpoint
      * @param shouldPushISMPolicyAndUltrawarmEnabled A pair indicating whether ISM policy should be pushed and
      *                                               whether ultrawarm is available.
+     * @param redisClient           Redis client
      */
     public static void createIndices(RestHighLevelClient restHighLevelClient,
                                      String elasticsearchEndpoint,
-                                     Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled) {
+                                     Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled,
+                                     RedisClient redisClient) {
         Try.run(() -> {
             createIndicesWithComponents(restHighLevelClient,
                     ESIndexTypeEnum.WRITE_ONCE,
                     elasticsearchEndpoint,
-                    shouldPushISMPolicyAndUltrawarmEnabled);
+                    shouldPushISMPolicyAndUltrawarmEnabled,
+                    redisClient);
 
             // create mutable index
             createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, elasticsearchEndpoint,
@@ -346,7 +354,8 @@ public class ElasticsearchIndexUtils {
             RestHighLevelClient restHighLevelClient,
             ESIndexTypeEnum indexType,
             String elasticsearchEndpoint,
-            Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled)
+            Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled,
+            RedisClient redisClient)
             throws IOException, InterruptedException, URISyntaxException {
 
         final Properties props = System.getProperties();
@@ -397,7 +406,7 @@ public class ElasticsearchIndexUtils {
             skipDueToVersionConflict(() -> {
                 if (policyGetResponse.statusCode() == 404) {
                     createElasticsearchISMComponent(indexType, finalComponentType, finalPolicyUrl,
-                            elasticsearchEndpoint);
+                            elasticsearchEndpoint, redisClient);
                 } else {
                     // if existed, always update with the latest version coming from the binary
                     Json.decodeValue(policyGetResponse.body(), GenericTLObject.class)
@@ -407,7 +416,9 @@ public class ElasticsearchIndexUtils {
                                 var seqNo = policy.get("_seq_no");
                                 var primaryTerm = policy.get("_primary_term");
                                 createElasticsearchISMComponent(indexType, finalComponentType,
-                                        String.format(policyUpdateUrl, seqNo, primaryTerm), elasticsearchEndpoint);
+                                        String.format(policyUpdateUrl, seqNo, primaryTerm),
+                                        elasticsearchEndpoint,
+                                        redisClient);
                             });
 
                 }
@@ -428,7 +439,8 @@ public class ElasticsearchIndexUtils {
 
         if (!indexTemplateExists) {
             //Create Template:
-            createElasticsearchISMComponent(indexType, "template", templateUrl, elasticsearchEndpoint);
+            createElasticsearchISMComponent(indexType, "template", templateUrl,
+                    elasticsearchEndpoint, redisClient);
         } else {
             //Update Template:
             GetIndexTemplatesRequest request = new GetIndexTemplatesRequest(indexTemplate);
@@ -482,22 +494,24 @@ public class ElasticsearchIndexUtils {
     protected static void createElasticsearchISMComponent(ESIndexTypeEnum indexType,
                                                           String componentType,
                                                           String componentUrl,
-                                                          String elasticsearchEndpoint) {
+                                                          String elasticsearchEndpoint,
+                                                          RedisClient redisClient) {
         // To determine which index pattern should be applied and then create / update policy in OS.
         getElasticsearchFile(indexType, componentType)
                 .map(componentDef -> {
                     String alias = BaseElasticsearchClient.getIndexByType(indexType) + "_write";
-                    String updatedcomponentDef;
+                    String updatedComponentDef;
                     // To update the policy with latest index pattern. It's only applicable for write_once alias.
                     if (alias.equalsIgnoreCase("write_once_write") && componentType.startsWith("policy")) {
-                        updatedcomponentDef = updateIndexPattern(componentDef, alias, elasticsearchEndpoint);
+                        componentDef = updateTransitionPeriod(componentDef, alias, redisClient);
+                        updatedComponentDef = updateIndexPattern(componentDef, alias, elasticsearchEndpoint);
                     } else {
-                        updatedcomponentDef = componentDef;
+                        updatedComponentDef = componentDef;
                     }
                     return Try.of(() -> HttpRequest.newBuilder()
                                     .header("Content-Type", "application/json")
                                     .uri(new URI(componentUrl))
-                                    .PUT(HttpRequest.BodyPublishers.ofString(updatedcomponentDef))
+                                    .PUT(HttpRequest.BodyPublishers.ofString(updatedComponentDef))
                                     .build())
                             .orElseThrow(ex -> new ElasticsearchInitializationException(
                                     "Cannot load Elasticsearch " + componentType, ex));
@@ -520,6 +534,58 @@ public class ElasticsearchIndexUtils {
                         })
                         .orElseThrow(ex -> new ElasticsearchInitializationException(
                                 "Cannot create Elasticsearch " + componentType, ex)));
+    }
+
+    protected static String updateTransitionPeriod(String componentDef,
+                                                   String alias,
+                                                   RedisClient redisClient) {
+        try {
+            // Parse the ISM policy JSON string into a JsonObject
+            JsonObject policyJson = JsonObject.fromJson(componentDef).get();
+            String transitionPeriod = getTransitionPeriod(redisClient);
+            var indexStates = policyJson.getJsonObject("policy")
+                    .getJsonArray("states").stream().iterator();
+            while (indexStates.hasNext()) {
+                var state = (JsonObject) indexStates.next();
+                if (state.getString("name").equals("hot")
+                        && state.getJsonArray("transitions") != null) {
+                    var transition = (state.getJsonArray("transitions")).getJsonObject(0);
+                    if (transition.getString("state_name").equals("warm")) {
+                        var conditions = transition.getJsonObject("conditions");
+                        conditions.put("min_index_age", transitionPeriod);
+                    }
+                }
+            }
+            return policyJson.toString();
+        } catch (Exception e) {
+            staticLogger.error(String.format(
+                    "Error while updating hot to warm transition period in ISM Policy for %s alias", alias), e);
+            throw new ElasticsearchInitializationException(String.format(
+                    "Error while updating hot to warm transition period in ISM Policy for %s alias", alias), e);
+        }
+    }
+
+    private static String getTransitionPeriod(RedisClient redisClient) {
+        return redisClient.rxGetHashFieldValue("OPENSEARCH", HOT_TO_WARM_TRANSITION_PERIOD_KEY)
+                .onErrorResumeNext(errorOnGet -> {
+                    if (errorOnGet instanceof KeyNotFoundException) {
+                        return redisClient.rxSetHashWithKeyValue("OPENSEARCH",
+                                        HOT_TO_WARM_TRANSITION_PERIOD_KEY,
+                                        DEFAULT_HOT_TO_WARM_TRANSITION_PERIOD)
+                                .onErrorReturn(errorOnSet -> {
+                                    staticLogger.error(String.format(
+                                            "Error while setting table %s key %s value %s from Redis", "OPENSEARCH",
+                                            HOT_TO_WARM_TRANSITION_PERIOD_KEY, DEFAULT_HOT_TO_WARM_TRANSITION_PERIOD),
+                                            errorOnSet);
+                                    return DEFAULT_HOT_TO_WARM_TRANSITION_PERIOD;
+                                })
+                                .map(returnValue -> DEFAULT_HOT_TO_WARM_TRANSITION_PERIOD);
+                    }
+                    staticLogger.error(String.format(
+                            "Error while getting table %s key %s from Redis", "OPENSEARCH",
+                            HOT_TO_WARM_TRANSITION_PERIOD_KEY), errorOnGet);
+                    return Single.just(DEFAULT_HOT_TO_WARM_TRANSITION_PERIOD);
+                }).blockingGet();
     }
 
     /**
@@ -679,7 +745,7 @@ public class ElasticsearchIndexUtils {
                 "Cannot delete Elasticsearch " + componentType, ex));
     }
 
-    private static Optional<String> getElasticsearchFile(ESIndexTypeEnum esIndexTypeEnum, String fileType) {
+    protected static Optional<String> getElasticsearchFile(ESIndexTypeEnum esIndexTypeEnum, String fileType) {
         String filePath = fileType.contains("policy")
                 ? "/elasticsearch/policies" : String.format("/elasticsearch/%ss", fileType);
         String policyFile = BaseElasticsearchClient

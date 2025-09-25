@@ -50,7 +50,8 @@ public class ElasticsearchIndexUtils {
     private static final Map<String, String> WRITE_ALIAS_VS_CUR_INDEX_CACHE = new ConcurrentHashMap<>();
     private static final Integer DEFAULT_NUMBER_OF_PRI_SHARDS = 1;
     private static final String DEFAULT_HOT_TO_WARM_TRANSITION_PERIOD = "30d";
-    private static final String HOT_TO_WARM_TRANSITION_PERIOD_KEY = "policy.write_once.hot_to_warm.transitions.min_index_age";
+    private static final String HOT_TO_WARM_TRANSITION_PERIOD_KEY =
+            "policy.write_once.hot_to_warm.transitions.min_index_age";
     protected static ContextLogger staticLogger = DnpLoggerFactory
             .builder().createLogger(ElasticsearchIndexUtils.class);
 

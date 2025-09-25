@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -65,7 +65,7 @@ public class ElasticsearchClientRxFactoryTest {
     private RedisClient redisClient;
 
     @Mock
-    private DnpContextRx dnpContextRx;
+    private DnpContextRxImpl dnpContextRx;
 
     @Mock
     private AwsHub awsHub;

@@ -11,6 +11,7 @@ import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -99,6 +100,7 @@ import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -952,6 +954,45 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
         MessageUtils.trimLicensePlateIfNeeded(message, moduleContext, contextLogger);
         MessageUtils.trimLicensePlateIfNeeded(header, moduleContext, contextLogger);
         assertEquals("", MessageUtils.trimLicensePlate(contextLogger, null));
+    }
+
+    @Test
+    public void testUpdateContextualOwnerForResponseMessage() {
+        String originalContextualOwner = "contextualOwnerA";
+        String newContextualOwner = "contextualOwnerB";
+
+        HeadersInternalRequestHeaderV2 mockMsgHeaders = new HeadersInternalRequestHeaderV2()
+                .withContextualOwner(newContextualOwner);
+
+        MPFIntermediateMessageV2 intermediateMsg = new MPFIntermediateMessageV2(new Message())
+                .withContextLogger(contextLogger)
+                .withUpdatedHeader(mockMsgHeaders);
+        intermediateMsg.setOriginalContextualOwner(originalContextualOwner);
+
+        MessageUtils.updateContextualOwnerForResponseMessage(intermediateMsg);
+
+        assertEquals(originalContextualOwner, intermediateMsg.getUpdatedHeader().getContextualOwner());
+    }
+
+    @Test
+    public void testUpdateContextualOwnerForResponseMessage_UpdatedHeadersMissing() {
+        String originalContextualOwner = "contextualOwnerA";
+        String newContextualOwner = "contextualOwnerB";
+
+        HeadersInternalRequestHeaderV2 mockMsgHeaders = MPFBaseUtil.createMockHeadersInternalRequestHeader();
+        mockMsgHeaders.setContextualOwner(newContextualOwner);
+
+        MPFIntermediateMessageV2 intermediateMsg = new MPFIntermediateMessageV2(
+                new Message()
+                        .withContext(new MessageContext().withHeaders(mockMsgHeaders)))
+                .withContextLogger(contextLogger);
+        intermediateMsg.setOriginalContextualOwner(originalContextualOwner);
+
+        MessageUtils.updateContextualOwnerForResponseMessage(intermediateMsg);
+
+        assertNotNull(intermediateMsg.getUpdatedHeader());
+        assertEquals(originalContextualOwner, intermediateMsg.getUpdatedHeader().getContextualOwner());
+        assertEquals(intermediateMsg.getUpdatedHeader(), mockMsgHeaders.withContextualOwner(originalContextualOwner));
     }
 
     /**

@@ -11,6 +11,7 @@ import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.authorization.exception.TokenValidationException;
 import com.tracelink.dnp.adminutils.mpf.TimerJsonData;
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
@@ -75,6 +76,7 @@ import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.observers.TestObserver;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.junit.AfterClass;
@@ -2782,6 +2784,68 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         MPFPoisonMessageException mockPoisonException = new MPFPoisonMessageException("poison message detected");
         assertTrue(isMPFPoisonMessageException(mockPoisonException));
         assertFalse(isMPFPoisonMessageException(new MPFException("Not an MPFPoisonMessageException")));
+    }
+
+    @Test
+    public void testContextualOwnerRestorationOnResponseMessage() {
+        Map<String, String> args = Maps.newHashMap();
+        args.put("key1", "val1");
+        args.put("key2", "val2");
+
+        MPFIntermediateMessageV2 mockResponseIntermediateMessageV2 = new MPFIntermediateMessageV2(responseMessage, contextReqs)
+                .withContextLogger(contextLogger)
+                .withUpdatedHeader(responseMessage.getContext().getHeaders());
+
+        String newContextualOwner = "newContextualOwner";
+        mockResponseIntermediateMessageV2.getUpdatedHeader().setContextualOwner(newContextualOwner);
+        assertFalse(mockResponseIntermediateMessageV2.getOriginalContextualOwner().isPresent());
+
+        TestObserver<List<MPFPayloadBase>> msgList = MPFErrorHandlingUtil.handleMessageError(mockResponseIntermediateMessageV2, mockResponseIntermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(), moduleContext, true,
+                        new RetryableException("app.resource.err", args), mpfS3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        assertTrue(mockResponseIntermediateMessageV2.getOriginalContextualOwner().isPresent());
+        assertEquals(CONTEXTUAL_OWNER_ID, mockResponseIntermediateMessageV2.getOriginalContextualOwner().get());
+        assertEquals(CONTEXTUAL_OWNER_ID, mockResponseIntermediateMessageV2.getUpdatedHeader().getContextualOwner());
+        assertFalse(msgList.values().isEmpty());
+        List<MPFPayloadBase> values = msgList.values().get(0);
+        assertFalse(values.isEmpty());
+        Message outgoingMsg = (Message) values.get(0);
+        assertEquals(CONTEXTUAL_OWNER_ID, outgoingMsg.getContext().getHeaders().getContextualOwner());
+    }
+
+    @Test
+    public void testContextualOwnerRestorationOnResponseMessage_updatedHeadersMissing() {
+        Map<String, String> args = Maps.newHashMap();
+        args.put("key1", "val1");
+        args.put("key2", "val2");
+
+        String newContextualOwner = "newContextualOwner";
+        MPFIntermediateMessageV2 mockResponseIntermediateMessageV2 = new MPFIntermediateMessageV2(responseMessage, contextReqs)
+                .withContextLogger(contextLogger);
+        mockResponseIntermediateMessageV2.getMessage().getContext().getHeaders().setContextualOwner(newContextualOwner);
+
+        assertFalse(mockResponseIntermediateMessageV2.getOriginalContextualOwner().isPresent());
+        assertNull(mockResponseIntermediateMessageV2.getUpdatedHeader());
+
+        TestObserver<List<MPFPayloadBase>> msgList = MPFErrorHandlingUtil.handleMessageError(mockResponseIntermediateMessageV2, mockResponseIntermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(), moduleContext, true,
+                        new RetryableException("app.resource.err", args), mpfS3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        assertTrue(mockResponseIntermediateMessageV2.getOriginalContextualOwner().isPresent());
+        assertEquals(CONTEXTUAL_OWNER_ID, mockResponseIntermediateMessageV2.getOriginalContextualOwner().get());
+        assertEquals(CONTEXTUAL_OWNER_ID, mockResponseIntermediateMessageV2.getUpdatedHeader().getContextualOwner());
+        assertFalse(msgList.values().isEmpty());
+        List<MPFPayloadBase> values = msgList.values().get(0);
+        assertFalse(values.isEmpty());
+        Message outgoingMsg = (Message) values.get(0);
+        assertEquals(CONTEXTUAL_OWNER_ID, outgoingMsg.getContext().getHeaders().getContextualOwner());
     }
 
     private void setupContextJs() {

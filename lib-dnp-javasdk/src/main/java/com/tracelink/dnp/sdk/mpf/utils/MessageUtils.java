@@ -1229,4 +1229,32 @@ public class MessageUtils {
                         : DEFAULT_PARTITION_GROUP)
                 .orElse(DEFAULT_PARTITION_GROUP);
     }
+
+    /**
+     * Update the contextual owner in updated header for a given response message
+     * to restore the original contextual owner when the corresponding request was sent
+     *
+     * @param mpfIntermediateMessage Message with headers to update
+     */
+    public static void updateContextualOwnerForResponseMessage(MPFIntermediateMessageV2 mpfIntermediateMessage) {
+        Optional<String> originalContextOwner = mpfIntermediateMessage.getOriginalContextualOwner();
+
+        if (originalContextOwner.isEmpty()) {
+            return;
+        }
+
+        if (Objects.isNull(mpfIntermediateMessage.getUpdatedHeader())) {
+            mpfIntermediateMessage.setUpdatedHeader(InternalHeadersUtils.cloneHeaders(
+                    mpfIntermediateMessage.getMessage().getContext().getHeaders()));
+        }
+
+        String currentContextOwner = mpfIntermediateMessage.getUpdatedHeader().getContextualOwner();
+
+        if (!StringUtils.equals(currentContextOwner, originalContextOwner.get())) {
+            mpfIntermediateMessage.getContextLogger()
+                    .debug("Updating Contextual Owner from {} to {}",
+                            currentContextOwner, originalContextOwner.get());
+            mpfIntermediateMessage.getUpdatedHeader().setContextualOwner(originalContextOwner.get());
+        }
+    }
 }

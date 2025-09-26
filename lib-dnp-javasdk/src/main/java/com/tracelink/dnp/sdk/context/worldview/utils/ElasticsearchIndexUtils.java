@@ -2,7 +2,10 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
@@ -13,9 +16,11 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
 import org.elasticsearch.ElasticsearchStatusException;
+import org.elasticsearch.action.admin.cluster.health.ClusterHealthRequest;
 import org.elasticsearch.action.admin.indices.alias.Alias;
 import org.elasticsearch.action.admin.indices.alias.IndicesAliasesRequest;
 import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
@@ -30,6 +35,9 @@ import org.elasticsearch.client.indices.GetIndexTemplatesResponse;
 import org.elasticsearch.client.indices.IndexTemplatesExistRequest;
 import org.elasticsearch.client.indices.CreateIndexResponse;
 import org.elasticsearch.common.settings.Settings;
+import software.amazon.awssdk.services.elasticsearch.ElasticsearchAsyncClient;
+import software.amazon.awssdk.services.elasticsearch.model.DescribeElasticsearchDomainConfigRequest;
+import software.amazon.awssdk.services.elasticsearch.model.ElasticsearchDomainConfig;
 
 import java.io.IOException;
 import java.net.URI;
@@ -41,7 +49,10 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeoutException;
 
 import static com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils.updateTemplate;
 
@@ -761,5 +772,131 @@ public class ElasticsearchIndexUtils {
                         .map(Pair::getRight)
                 ).orElseThrow(ex -> new ElasticsearchInitializationException(
                         "Cannot load Elasticsearch " + fileType + " file", ex));
+    }
+
+    /**
+     * Pushes the OpenSearch policy, ensuring proper locking
+     * If the policy has already been pushed by another instance, it avoids redundant processing.
+     *
+     * @param dnpContextRx        The DnpContextRx instance for distributed locking and synchronization.
+     * @param restHighLevelClient The OpenSearch client used to make the request.
+     * @param redisClient         The Redis client used to check for pre-existing success entries.
+     * @param elasticsearchEndpoint Elasticsearch Http Endpoint
+     * @param contextLogger       The logger used to log execution details.
+     */
+    public static void pushESPolicyWithLock(
+            DnpContextRx dnpContextRx,
+            RestHighLevelClient restHighLevelClient,
+            RedisClient redisClient,
+            String elasticsearchEndpoint,
+            ContextLogger contextLogger) {
+        final String uuid = UUID.randomUUID().toString();
+        pushESPolicyWithLock(dnpContextRx, restHighLevelClient,
+                redisClient, elasticsearchEndpoint, uuid, contextLogger);
+    }
+
+    protected static void pushESPolicyWithLock(
+            DnpContextRx dnpContextRx,
+            RestHighLevelClient restHighLevelClient,
+            RedisClient redisClient,
+            String elasticsearchEndpoint,
+            String uuid,
+            ContextLogger contextLogger) {
+        contextLogger.debug("TL-61167 push policy at startup");
+
+        final String LOCK_NAME = "push-es-policy-lock";
+        contextLogger.debug("Attempting to push policy for UUID: {}", uuid);
+
+        // Create a global lock-client
+        final var esMappingPushLockClient = dnpContextRx.synchronization().lock(LOCK_NAME);
+
+        String lockKey = ElasticsearchUtils.generateLockName(dnpContextRx, LOCK_NAME);
+        contextLogger.debug("Generated lock key: {} for UUID: {}", lockKey, uuid);
+
+        ElasticsearchUtils.checkRedisForSuccessEntry(redisClient, lockKey, contextLogger)
+                .flatMapCompletable(redisResult -> {
+                    if ("success".equals(redisResult)) {
+                        contextLogger.debug("Policy already pushed by another pod, skipping further steps "
+                                + "for lock:{} & UUID: {}", lockKey, uuid);
+                        return Completable.complete();
+                    }
+                    return ElasticsearchUtils.acquireLock(esMappingPushLockClient, lockKey, contextLogger, uuid)
+                            .flatMapCompletable(lockAcquired -> {
+                                if (lockAcquired == null) {
+                                    throw new InternalServerErrorException("lockAcquired is null for lock:"
+                                            + lockKey + " & UUID:{}" + uuid);
+                                }
+                                String domainName = getDomainName(restHighLevelClient);
+                                boolean isUltrawarmAvailable = isUltrawarmAvailable(domainName);
+                                Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled =
+                                        Pair.of(true, isUltrawarmAvailable);
+                                return Completable.fromAction(() -> createIndices(restHighLevelClient,
+                                        elasticsearchEndpoint,
+                                        shouldPushISMPolicyAndUltrawarmEnabled,
+                                        ((DnpContextRxImpl) dnpContextRx).getRedisClient()));
+                            });
+                }).onErrorResumeNext(e -> Completable.fromAction(() -> handleException(e,
+                        dnpContextRx, restHighLevelClient,
+                        redisClient, contextLogger, uuid,
+                        lockKey))).blockingAwait();
+
+    }
+
+    protected static void handleException(
+            Throwable exception,
+            DnpContextRx dnpContextRx,
+            RestHighLevelClient restHighLevelClient,
+            RedisClient redisClient,
+            ContextLogger contextLogger,
+            String uuid,
+            String actualLockName) throws InterruptedException, InternalServerErrorException {
+        if (exception.getCause() instanceof TimeoutException) {
+            Thread.sleep(3000);
+            contextLogger.debug("Retry on TimeoutException while acquiring lock: {}, UUID: {}, Message: {}",
+                    actualLockName, uuid, exception.getMessage());
+            pushESPolicyWithLock(dnpContextRx, restHighLevelClient, redisClient, uuid, contextLogger);
+        } else {
+            contextLogger.error("Error in pushing ES policy for UUID: {}, Message: {}", uuid,
+                    exception.getMessage());
+            throw new InternalServerErrorException("Error while pushing ES policy", exception);
+        }
+    }
+
+    /**
+     * method to get if Ultrawarm is available
+     *
+     * @param domainName of the es cluster
+     * @return clusterGetSettingsResponse
+     * @throws ExecutionException   if anything goes wrong
+     * @throws InterruptedException if anything goes wrong
+     */
+    private static boolean isUltrawarmAvailable(String domainName) throws ExecutionException, InterruptedException {
+        var client = ElasticsearchAsyncClient.builder().build();
+        boolean warmEnabled;
+        DescribeElasticsearchDomainConfigRequest request = DescribeElasticsearchDomainConfigRequest.builder()
+                .domainName(domainName).build();
+        var response =
+                client.describeElasticsearchDomainConfig(request);
+        ElasticsearchDomainConfig domainConfig = response.get().domainConfig();
+        warmEnabled = domainConfig.elasticsearchClusterConfig().options().warmEnabled();
+        staticLogger.debug("Ultrawarm storage Available:" + warmEnabled);
+        return warmEnabled;
+    }
+
+    /**
+     * method to get domain name from health api
+     * @param restHighLevelClient RestHighLevelClient
+     * @return String domain name
+     * @throws IOException if anything goes wrong
+     *
+     */
+    public static String getDomainName(org.elasticsearch.client.RestHighLevelClient restHighLevelClient)
+            throws IOException {
+        var response = restHighLevelClient.cluster()
+                .health(new ClusterHealthRequest(), RequestOptions.DEFAULT);
+        var clusterName = response.getClusterName();
+        var domainName = clusterName.contains(":") ? clusterName.split(":")[1] : clusterName;
+        staticLogger.debug("Elasticsearch domain name for cluster name:{} is :{}", clusterName, domainName);
+        return domainName;
     }
 }

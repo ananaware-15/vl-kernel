@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
@@ -208,33 +209,24 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
         if (!esEndpoint.equals("disabled")) {
             if (esEndpoint.equals(DEFAULT_ES_ENDPOINT)) { // when running ES in the cloud
                 try {
-                    String domainName = getDomainName(restHighLevelClient);
-                    boolean isUltrawarmAvailable = false;
                     String appName = moduleContext.getApplicationName();
                     // ISM Policy should be pushed by OSM application only to get rid of rate limit issue
                     // from AWS OS. (TL-20497)
-                    String podName = System.getenv("POD_NAME");
-                    contextLogger.info("bootstrapElasticsearchIndex podName {}", podName);
+                    boolean isISMPolicyToBePushed = StringUtils.equalsIgnoreCase("opensearch-manager", appName);
+                    contextLogger.debug("App name {} & isISMPolicyToBePushed {} ",appName, isISMPolicyToBePushed);
 
-                    boolean isISMPolicyToBePushed =
-                            podName != null && podName.toLowerCase().startsWith("messagebasedbundle");
-                    contextLogger.info("bootstrapElasticsearchIndex podName {} & isISMPolicyToBePushed {} ",podName,
-                            isISMPolicyToBePushed);
                     if (isISMPolicyToBePushed) {
-                        isUltrawarmAvailable = isUltrawarmAvailable(domainName);
+                        ElasticsearchIndexUtils.pushESPolicyWithLock(dnpContextRx,
+                                restHighLevelClient,
+                                redisClient,
+                                esEndpoint,
+                                contextLogger);
+
                     }
-                    Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(isISMPolicyToBePushed,
-                            isUltrawarmAvailable);
-                    contextLogger.info("Creating indices for domain name {} with "
-                                    + "shouldPushISMPolicyAndUltrawarmEnabled {}",
-                            domainName, shouldPushISMPolicyAndUltrawarmEnabled);
-                    ElasticsearchIndexUtils.createIndices(restHighLevelClient, esEndpoint,
-                            shouldPushISMPolicyAndUltrawarmEnabled,
-                            ((DnpContextRxImpl) dnpContextRx).getRedisClient());
-                } catch (ExecutionException | InterruptedException | IOException e) {
+                } catch (RuntimeException e) {
                     var errorMessage = "Error thrown when detecting ultrawarm or bootstrapping Elasticsearch indices";
-                    contextLogger.error(errorMessage, e);
-                    throw new ElasticsearchInitializationException(errorMessage, e);
+                    contextLogger.error(errorMessage, e.getCause());
+                    throw new ElasticsearchInitializationException(errorMessage, e.getCause());
                 }
             } else { // when run Elasticsearch locally
                 Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
@@ -249,41 +241,4 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
         AwsHub.setSkipBootstrapElasticsearchIndex(true);
     }
 
-    /**
-     * method to get if Ultrawarm is a vailable
-     *
-     * @param domainName of the es cluster
-     * @return clusterGetSettingsResponse
-     * @throws ExecutionException   if anything goes wrong
-     * @throws InterruptedException if anything goes wrong
-     */
-    private boolean isUltrawarmAvailable(String domainName) throws ExecutionException, InterruptedException {
-        var client = ElasticsearchAsyncClient.builder().build();
-        boolean warmEnabled;
-        DescribeElasticsearchDomainConfigRequest request = DescribeElasticsearchDomainConfigRequest.builder()
-                .domainName(domainName).build();
-        var response =
-                client.describeElasticsearchDomainConfig(request);
-        ElasticsearchDomainConfig domainConfig = response.get().domainConfig();
-        warmEnabled = domainConfig.elasticsearchClusterConfig().options().warmEnabled();
-        contextLogger.debug("Ultrawarm storage Available:" + warmEnabled);
-        return warmEnabled;
-    }
-
-    /**
-     * method to get domain name from health api
-     * @param restHighLevelClient RestHighLevelClient
-     * @return String domain name@return String domain name
-     * @throws IOException if anything goes wrong
-     *
-     */
-    protected String getDomainName(org.elasticsearch.client.RestHighLevelClient restHighLevelClient)
-            throws IOException {
-        var response = restHighLevelClient.cluster()
-                .health(new ClusterHealthRequest(), RequestOptions.DEFAULT);
-        var clusterName = response.getClusterName();
-        var domainName = clusterName.contains(":") ? clusterName.split(":")[1] : clusterName;
-        contextLogger.debug("Elasticsearch domain name for cluster name:{} is :{}", clusterName, domainName);
-        return domainName;
-    }
 }

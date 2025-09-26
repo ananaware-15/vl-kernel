@@ -213,7 +213,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                     String appName = moduleContext.getApplicationName();
                     // ISM Policy should be pushed by OSM application only to get rid of rate limit issue
                     // from AWS OS. (TL-20497)
-                    boolean isISMPolicyToBePushed = true;
+                    boolean isISMPolicyToBePushed = StringUtils.equalsIgnoreCase("opensearch-manager", appName);
                     contextLogger.debug("App name {} & isISMPolicyToBePushed {} ",appName, isISMPolicyToBePushed);
                     if (isISMPolicyToBePushed) {
                         isUltrawarmAvailable = isUltrawarmAvailable(domainName);

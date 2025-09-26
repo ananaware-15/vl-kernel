@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -85,6 +85,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.LICENSE_PLATE_DELIMIT
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_NUMBER_OF_LICENSE_PLATE_SEGMENTS;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_NUM_OF_LP_SEGMENTS_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.PAYLOAD_CENSOR;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getParentProcessingId;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -786,6 +787,15 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> MPFBaseUtil.getNestedInitiatingPayload(numNestedErrorPayloads, value)
                         .equals(updatedPayload));
+    }
+
+    @Test
+    public void testGetParentProcessingId() {
+        assertEquals(Optional.empty(), getParentProcessingId(null));
+        assertEquals(Optional.empty(), getParentProcessingId(List.of()));
+        assertEquals(Optional.empty(), getParentProcessingId(List.of(new MessageStackEntry())));
+        assertEquals(Optional.of("id"), getParentProcessingId(List.of(new MessageStackEntry()
+                .withMessageProcessingId("id"))));
     }
 
     @Test

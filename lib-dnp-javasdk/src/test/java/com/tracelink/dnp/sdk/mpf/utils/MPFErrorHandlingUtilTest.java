@@ -166,7 +166,6 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_RE
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -2800,6 +2799,37 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         String newContextualOwner = "newContextualOwner";
         mockResponseIntermediateMessageV2.getUpdatedHeader().setContextualOwner(newContextualOwner);
         assertFalse(mockResponseIntermediateMessageV2.getOriginalContextualOwner().isPresent());
+
+        TestObserver<List<MPFPayloadBase>> msgList = MPFErrorHandlingUtil.handleMessageError(mockResponseIntermediateMessageV2, mockResponseIntermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(), moduleContext, true,
+                        new RetryableException("app.resource.err", args), mpfS3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        assertTrue(mockResponseIntermediateMessageV2.getOriginalContextualOwner().isPresent());
+        assertEquals(CONTEXTUAL_OWNER_ID, mockResponseIntermediateMessageV2.getOriginalContextualOwner().get());
+        assertEquals(CONTEXTUAL_OWNER_ID, mockResponseIntermediateMessageV2.getUpdatedHeader().getContextualOwner());
+        assertFalse(msgList.values().isEmpty());
+        List<MPFPayloadBase> values = msgList.values().get(0);
+        assertFalse(values.isEmpty());
+        Message outgoingMsg = (Message) values.get(0);
+        assertEquals(CONTEXTUAL_OWNER_ID, outgoingMsg.getContext().getHeaders().getContextualOwner());
+    }
+
+    @Test
+    public void testContextualOwnerRestorationOnResponseMessage_updatedHeadersMissing() {
+        Map<String, String> args = Maps.newHashMap();
+        args.put("key1", "val1");
+        args.put("key2", "val2");
+
+        String newContextualOwner = "newContextualOwner";
+        MPFIntermediateMessageV2 mockResponseIntermediateMessageV2 = new MPFIntermediateMessageV2(responseMessage, contextReqs)
+                .withContextLogger(contextLogger);
+        mockResponseIntermediateMessageV2.getMessage().getContext().getHeaders().setContextualOwner(newContextualOwner);
+
+        assertFalse(mockResponseIntermediateMessageV2.getOriginalContextualOwner().isPresent());
+        assertNull(mockResponseIntermediateMessageV2.getUpdatedHeader());
 
         TestObserver<List<MPFPayloadBase>> msgList = MPFErrorHandlingUtil.handleMessageError(mockResponseIntermediateMessageV2, mockResponseIntermediateMessageV2.getMessage().getStack(),
                         intermediateMessageV2.getMessage().getContext().getHeaders().getStack(), moduleContext, true,

@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.get.MultiGetItemResponse;
@@ -31,6 +33,9 @@ import java.util.Collections;
  * using direct field mapping with optimized memory and CPU usage.
  */
 public final class OS2ESResponseConverter {
+
+    private static final ContextLogger LOGGER = DnpLoggerFactory
+            .builder().createLogger(OS2ESResponseConverter.class);
 
     // Constants to avoid repeated string allocations
     private static final String DEFAULT_TYPE = "_doc";
@@ -341,9 +346,16 @@ public final class OS2ESResponseConverter {
      */
     private static class ElasticsearchAggregationWrapper implements org.elasticsearch.search.aggregations.Aggregation {
         private final org.opensearch.search.aggregations.Aggregation osAggregation;
+        private final Object value;
+        private final String valueAsString;
 
         public ElasticsearchAggregationWrapper(org.opensearch.search.aggregations.Aggregation osAggregation) {
             this.osAggregation = osAggregation;
+
+            // Extract value and value_as_string during construction
+            Map<String, Object> extractedData = extractAggregationData(osAggregation);
+            this.value = extractedData.get("value");
+            this.valueAsString = (String) extractedData.get("value_as_string");
         }
 
         @Override
@@ -358,22 +370,268 @@ public final class OS2ESResponseConverter {
 
         @Override
         public Map<String, Object> getMetadata() {
-            return osAggregation.getMetadata();
+            // Return null if metadata is null or empty
+            Map<String, Object> metadata = osAggregation.getMetadata();
+            return (metadata != null && !metadata.isEmpty()) ? metadata : null;
+        }
+
+        /**
+         * Gets the aggregation value if this is a single-value aggregation
+         */
+        public Object getValue() {
+            return value;
+        }
+
+        /**
+         * Gets the value_as_string if available
+         */
+        public String getValueAsString() {
+            return valueAsString;
         }
 
         @Override
         public org.elasticsearch.common.xcontent.XContentBuilder toXContent(
                 org.elasticsearch.common.xcontent.XContentBuilder builder,
                 org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
-            // Simple implementation that writes the aggregation name and type
-            // This avoids complex XContent type conversion issues
+
             builder.startObject(getName());
-            builder.field("type", getType());
-            if (getMetadata() != null && !getMetadata().isEmpty()) {
-                builder.field("metadata", getMetadata());
+
+            // Always include metadata field, even if empty
+            Map<String, Object> metadata = getMetadata();
+            if (metadata == null || metadata.isEmpty()) {
+                builder.nullField("meta");
+            } else {
+                builder.field("meta", metadata);
             }
+
+            // Add value if present
+            if (value != null) {
+                if (value instanceof Number) {
+                    builder.field("value", (Number) value);
+                } else if (value instanceof String) {
+                    builder.field("value", (String) value);
+                } else if (value instanceof Boolean) {
+                    builder.field("value", (Boolean) value);
+                } else {
+                    builder.field("value", value.toString());
+                }
+            }
+
+            // Add value_as_string if present
+            if (valueAsString != null) {
+                builder.field("value_as_string", valueAsString);
+            }
+
             builder.endObject();
             return builder;
+        }
+
+        /**
+         * Extracts aggregation data from OpenSearch aggregation using reflection and common patterns
+         */
+        private Map<String, Object> extractAggregationData(org.opensearch.search.aggregations.Aggregation osAgg) {
+            Map<String, Object> data = new HashMap<>();
+            String className = osAgg.getClass().getSimpleName();
+
+            try {
+                // Handle single-value metric aggregations (both Internal and Parsed variants)
+                if (isSingleValueMetricAggregation(className)) {
+                    extractSingleValueMetric(osAgg, data);
+                // Handle multi-value metric aggregations (Stats, ExtendedStats, Percentiles)
+                } else if (isMultiValueMetricAggregation(className)) {
+                    extractMultiValueMetric(osAgg, data, className);
+                    // Handle bucket aggregations (Terms, Histogram, DateHistogram, etc.)
+                } else if (isBucketAggregation(className)) {
+                    extractBucketAggregation(osAgg, data);
+                    // Handle pipeline aggregations
+                } else if (isPipelineAggregation(className)) {
+                    extractPipelineAggregation(osAgg, data, className);
+                    // Handle specialized aggregations
+                } else if (isSpecializedAggregation(className)) {
+                    extractSpecializedAggregation(osAgg, data, className);
+                    // Generic fallback - try common methods
+                } else {
+                    extractGenericAggregation(osAgg, data);
+                }
+
+            } catch (Exception e) {
+                LOGGER.debug("Error extracting aggregation data for: " + osAgg.getName() + " (class: "
+                        + className + ")", e);
+            }
+
+            return data;
+        }
+
+        /**
+         * Checks if this is a single-value metric aggregation
+         */
+        private boolean isSingleValueMetricAggregation(String className) {
+            return className.contains("Avg") || className.contains("Sum")
+                    || className.contains("Min") || className.contains("Max")
+                    || className.contains("ValueCount") || className.contains("Cardinality")
+                    || className.contains("WeightedAvg");
+        }
+
+        /**
+         * Checks if this is a multi-value metric aggregation
+         */
+        private boolean isMultiValueMetricAggregation(String className) {
+            return className.contains("Stats") || className.contains("Percentiles")
+                    || className.contains("PercentileRanks") || className.contains("GeoBounds")
+                    || className.contains("GeoCentroid") || className.contains("TopHits");
+        }
+
+        /**
+         * Checks if this is a bucket aggregation
+         */
+        private boolean isBucketAggregation(String className) {
+            return className.contains("Terms") || className.contains("Histogram")
+                    || className.contains("Range") || className.contains("Filter")
+                    || className.contains("Nested") || className.contains("Global")
+                    || className.contains("Missing") || className.contains("Sampler")
+                    || className.contains("Composite");
+        }
+
+        /**
+         * Checks if this is a pipeline aggregation
+         */
+        private boolean isPipelineAggregation(String className) {
+            return className.contains("Bucket") || className.contains("Derivative")
+                    || className.contains("MovingAvg") || className.contains("MovingFn")
+                    || className.contains("CumulativeSum") || className.contains("SerialDiff");
+        }
+
+        /**
+         * Checks if this is a specialized aggregation
+         */
+        private boolean isSpecializedAggregation(String className) {
+            return className.contains("Significant") || className.contains("Rare")
+                    || className.contains("Matrix") || className.contains("Categorize");
+        }
+
+        /**
+         * Extracts data from single-value metric aggregations
+         */
+        private void extractSingleValueMetric(org.opensearch.search.aggregations.Aggregation osAgg, Map<String,
+                Object> data) {
+            // Try multiple method names for getValue()
+            Object value = tryInvokeMethod(osAgg, "getValue", "value", "getCount", "count");
+            if (value != null) {
+                data.put("value", value);
+            }
+
+            // Try to get value_as_string
+            Object valueAsString = tryInvokeMethod(osAgg, "getValueAsString", "valueAsString");
+            if (valueAsString != null) {
+                data.put("value_as_string", valueAsString);
+            }
+        }
+
+        /**
+         * Extracts data from multi-value metric aggregations
+         */
+        private void extractMultiValueMetric(org.opensearch.search.aggregations.Aggregation osAgg, Map<String,
+                Object> data, String className) {
+            if (className.contains("Stats")) {
+                // For stats aggregations, we might want to extract specific values
+                // For now, just try to get a primary value
+                Object value = tryInvokeMethod(osAgg, "getAvg", "avg", "getSum", "sum");
+                if (value != null) {
+                    data.put("value", value);
+                }
+            } else {
+                // For other multi-value aggregations, try to get a representative value
+                Object value = tryInvokeMethod(osAgg, "getValue", "value");
+                if (value != null) {
+                    data.put("value", value);
+                }
+            }
+
+            // Try to get value_as_string for any multi-value aggregation
+            Object valueAsString = tryInvokeMethod(osAgg, "getValueAsString", "valueAsString");
+            if (valueAsString != null) {
+                data.put("value_as_string", valueAsString);
+            }
+        }
+
+        /**
+         * Extracts data from bucket aggregations
+         */
+        private void extractBucketAggregation(org.opensearch.search.aggregations.Aggregation osAgg, Map<String,
+                Object> data) {
+            // For bucket aggregations, we typically don't have a single value
+            // But some might have doc counts or other summary values
+            Object docCount = tryInvokeMethod(osAgg, "getDocCount", "docCount");
+            if (docCount != null) {
+                data.put("value", docCount);
+            }
+        }
+
+        /**
+         * Extracts data from pipeline aggregations
+         */
+        private void extractPipelineAggregation(org.opensearch.search.aggregations.Aggregation osAgg, Map<String,
+                Object> data, String className) {
+            // Most pipeline aggregations have a value
+            Object value = tryInvokeMethod(osAgg, "getValue", "value");
+            if (value != null) {
+                data.put("value", value);
+            }
+
+            Object valueAsString = tryInvokeMethod(osAgg, "getValueAsString", "valueAsString");
+            if (valueAsString != null) {
+                data.put("value_as_string", valueAsString);
+            }
+        }
+
+        /**
+         * Extracts data from specialized aggregations
+         */
+        private void extractSpecializedAggregation(org.opensearch.search.aggregations.Aggregation osAgg, Map<String,
+                Object> data, String className) {
+            // Try to get a representative value for specialized aggregations
+            Object value = tryInvokeMethod(osAgg, "getValue", "value", "getResult", "result");
+            if (value != null) {
+                data.put("value", value);
+            }
+
+            Object valueAsString = tryInvokeMethod(osAgg, "getValueAsString", "valueAsString");
+            if (valueAsString != null) {
+                data.put("value_as_string", valueAsString);
+            }
+        }
+
+        /**
+         * Generic fallback extraction - tries common method patterns
+         */
+        private void extractGenericAggregation(org.opensearch.search.aggregations.Aggregation osAgg, Map<String,
+                Object> data) {
+            // Try common value methods
+            Object value = tryInvokeMethod(osAgg, "getValue", "value", "getResult", "result");
+            if (value != null) {
+                data.put("value", value);
+            }
+
+            // Try common string value methods
+            Object valueAsString = tryInvokeMethod(osAgg, "getValueAsString", "valueAsString");
+            if (valueAsString != null) {
+                data.put("value_as_string", valueAsString);
+            }
+        }
+
+        /**
+         * Utility method to try invoking multiple method names and return the first successful result
+         */
+        private Object tryInvokeMethod(org.opensearch.search.aggregations.Aggregation osAgg, String... methodNames) {
+            for (String methodName : methodNames) {
+                try {
+                    java.lang.reflect.Method method = osAgg.getClass().getMethod(methodName);
+                    return method.invoke(osAgg);
+                } catch (Exception e) {
+                    // Try next method name
+                }
+            }
+            return null;
         }
     }
 

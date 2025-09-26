@@ -8,7 +8,6 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.adminutils.mpf.TimerJsonData;
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
@@ -215,7 +214,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
         mpfIntermediateMessage.getMessage().setMessageError(new MessageError()
                 .withErrorMessage(EXPECTED_ERROR_MESSAGE)
                 .withIsRetryableError(true));
-        MessageTimerUtils.createTimerMessageForReplay(mpfIntermediateMessage, 6000L, false, null)
+        MessageTimerUtils.createTimerMessageForReplay(mpfIntermediateMessage, 6000L, false, null, "target-app")
                 .test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> null == val.getMessageService())
                 .assertValue(val -> TIMER_MESSAGE_TYPE_V6.equals(val.getMessageType()))
@@ -250,7 +249,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
         mpfIntermediateMessage.getMessage().setMessageFlow(new TLMessageFlowState()
                 .withCurrentBaseState("base")
                 .withCurrentSubState("sub"));
-        MessageTimerUtils.createTimerMessageForReplay(mpfIntermediateMessage, 6000L, true, null)
+        MessageTimerUtils.createTimerMessageForReplay(mpfIntermediateMessage, 6000L, true, null, null)
                 .test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> null == val.getMessageService())
                 .assertValue(val -> TIMER_MESSAGE_TYPE_V6.equals(val.getMessageType()))

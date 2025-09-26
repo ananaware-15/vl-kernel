@@ -89,6 +89,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -115,6 +116,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE;
+import static com.tracelink.dnp.sdk.utils.CallStackUtils.MAX_STACK_ENTRIES;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
@@ -362,6 +364,31 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(val -> mpfIntermediateMessage.getMessage().getMessageProcessingId()
                         .equals(((Message) val.get(0)).getParentProcessingId()));
+        verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
+    }
+
+    @Test
+    public void notificationPositiveNullStackTest() {
+        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
+        TLFactMessageV2 tlFactMessage = new TLFactMessageV2();
+        tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
+        tlFactMessage.setPayload(new MessagePayload());
+        returnSuccess.setFactList(List.of(tlFactMessage));
+
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        mpfIntermediateMessage.getMessage().getContext().getHeaders().setStack(null);
+
+        dnpNotificationProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .assertNoErrors()
+                .assertValue(val -> mpfIntermediateMessage.getMessage().getMessageProcessingId()
+                        .equals(((Message) val.get(0)).getParentProcessingId()))
+                .assertValue(val -> 1 == ((Message) val.get(0)).getContext().getHeaders().getStack().size())
+                .assertValue(val -> "local|application-manager|ammodule|app-name:fact:v1|app-name:fact-service:v1"
+                        .equals(((Message) val.get(0)).getContext().getHeaders().getStack().get("0")));
         verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
     }
 
@@ -1310,11 +1337,23 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     public void transientExceptionRetryTest() {
         when(notificationMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new RetryableException("Expected")));
+        String expectedEntry = "local|application-manager|ammodule|app-name:fact:v1|app-name:fact-service:v1";
+        Map<String, Object> originalStack = new HashMap<>(mpfIntermediateMessage.getMessage().getContext().getHeaders().getStack());
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .awaitCount(1)
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(val -> {
+                    Message timerMessage = (Message) val.get(0);
+                    MessageServiceManagerTimerMessagePayloadV5 payload = Json.decodeValue(timerMessage.getPayload(),
+                            MessageServiceManagerTimerMessagePayloadV5.class);
+                    TimerJsonData timerJsonData = Json.decodeValue(payload.getData().getJsonBlob(), TimerJsonData.class);
+                    Map<String, Object> headerStack = com.tracelink.dnp.utils.parser.Json.decodeValue(timerJsonData.getHeaderStack(),
+                            TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
+                    assertEquals(originalStack, headerStack);
+                    return true;
+                });
         verify(notificationMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                 .processMessage(any(), any());
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
@@ -1322,6 +1361,10 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         DnpActivityProcessorRxV2Test.assertMessageHandlerTimerCounter(notificationMessageHandlerRx.getClass(),
                 DnpActivityProcessorRxV2Test.SMALL_SIZE_BUCKET, true, 4, moduleContext);
+        assertEquals(MAX_STACK_ENTRIES, mpfIntermediateMessage.getMessage().getContext().getHeaders().getStack().size());
+        assertEquals(expectedEntry, mpfIntermediateMessage.getMessage().getContext().getHeaders().getStack().get("9"));
+        assertEquals(1, mpfIntermediateMessage.getMessage().getContext().getHeaders().getStack().values().stream()
+                .filter(expectedEntry::equals).count());
     }
 
     @Test

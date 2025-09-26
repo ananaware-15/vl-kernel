@@ -26,7 +26,7 @@ public class CallStackUtils {
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
     private static final String STACK_DELIMITER = "|";
     private static final String STACK_DELIMITER_REGEX = "\\|";
-    static final int MAX_STACK_ENTRIES = 10;
+    public static final int MAX_STACK_ENTRIES = 10;
     private final ModuleContext context;
     private final ContextLogger logger;
 

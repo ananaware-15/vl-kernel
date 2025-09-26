@@ -196,10 +196,13 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
 
     private void bootstrapElasticsearchIndex(org.elasticsearch.client.RestHighLevelClient restHighLevelClient) {
         if (AwsHub.getSkipBootstrapElasticsearchIndex()) {
+            contextLogger.info("Bootstrap method getting called with flag value: " + AwsHub
+                    .getSkipBootstrapElasticsearchIndex() + " for manifest: " + moduleContext.getManifestId()
+                    + "SkipBootstrapElasticsearchIndex");
             return;
         }
 
-        contextLogger.debug("Bootstrap method getting called with flag value: " + AwsHub
+        contextLogger.info("Bootstrap method getting called with flag value: " + AwsHub
                 .getSkipBootstrapElasticsearchIndex() + " for manifest: " + moduleContext.getManifestId());
         String esEndpoint = ElasticsearchCoreClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
         if (!esEndpoint.equals("disabled")) {
@@ -210,14 +213,14 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                     String appName = moduleContext.getApplicationName();
                     // ISM Policy should be pushed by OSM application only to get rid of rate limit issue
                     // from AWS OS. (TL-20497)
-                    boolean isISMPolicyToBePushed = StringUtils.equalsIgnoreCase("opensearch-manager", appName);
+                    boolean isISMPolicyToBePushed = true;
                     contextLogger.debug("App name {} & isISMPolicyToBePushed {} ",appName, isISMPolicyToBePushed);
                     if (isISMPolicyToBePushed) {
                         isUltrawarmAvailable = isUltrawarmAvailable(domainName);
                     }
                     Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(isISMPolicyToBePushed,
                             isUltrawarmAvailable);
-                    contextLogger.debug("Creating indices for domain name {} with "
+                    contextLogger.info("Creating indices for domain name {} with "
                                     + "shouldPushISMPolicyAndUltrawarmEnabled {}",
                             domainName, shouldPushISMPolicyAndUltrawarmEnabled);
                     ElasticsearchIndexUtils.createIndices(restHighLevelClient, esEndpoint,

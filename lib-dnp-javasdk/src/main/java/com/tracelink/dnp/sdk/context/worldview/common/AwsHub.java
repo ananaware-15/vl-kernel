@@ -435,12 +435,4 @@ public class AwsHub implements SchemaRepoObserver {
             //Normally is should be chained with other Trys.
         }
     }
-
-    public static boolean getSkipBootstrapElasticsearchIndex() {
-        return SKIP_BOOTSTRAP_ELASTICSEARCH_INDEX.get();
-    }
-
-    public static void setSkipBootstrapElasticsearchIndex(boolean value) {
-        AwsHub.SKIP_BOOTSTRAP_ELASTICSEARCH_INDEX.set(value);
-    }
 }

@@ -843,8 +843,8 @@ public class ElasticsearchIndexUtils {
                                                         "Stored success with lockName: {}", lockKey))
                                         .doOnError(error ->
                                                         contextLogger.debug(
-                                                                "Failed to store success for " +
-                                                                        "lockName: {}, Error: {}",
+                                                                "Failed to store success for "
+                                                                        + "lockName: {}, Error: {}",
                                                                 lockKey, error.getMessage()))
                                         .ignoreElement()
                                         .doFinally(() -> ElasticsearchUtils.releaseLock(lockAcquired, lockKey,

@@ -38,6 +38,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
@@ -53,7 +54,7 @@ import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
         ElasticsearchIndexUtils.class, RestHighLevelClient.class, SubTypeUtils.class, SynchronizationClientRx.class,
-        LockClientRx.class})
+        LockClientRx.class, ElasticsearchUtils.class})
 public class ElasticsearchIndexUtilsCreateIndicesTest extends ContextTestHelper {
 
     @Mock
@@ -168,6 +169,8 @@ public class ElasticsearchIndexUtilsCreateIndicesTest extends ContextTestHelper 
         PowerMockito.doReturn(true).when(ElasticsearchIndexUtils.class, "isUltrawarmAvailable", anyString());
         PowerMockito.doNothing().when(ElasticsearchIndexUtils.class, "createIndices", any(), anyString(), any(), any());
 
+        PowerMockito.spy(ElasticsearchUtils.class);
+
         ElasticsearchIndexUtils.pushESPolicyWithLock(source,
                 restHighLevelClient,  redisClient, "general-worldview-es", contextLogger);
 
@@ -176,6 +179,12 @@ public class ElasticsearchIndexUtilsCreateIndicesTest extends ContextTestHelper 
 
         verifyStatic(ElasticsearchIndexUtils.class, times(1));
         ElasticsearchIndexUtils.createIndices(any(), anyString(), any(), any());
+
+        verifyStatic(ElasticsearchUtils.class, times(1));
+        ElasticsearchUtils.releaseLock(any(), anyString(), any(), anyString());
+
+        verify(redisClient, times(1)).rxGetKey(anyString(), any());
+        verify(redisClient, times(1)).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
 
         ArgumentCaptor<Object> captorArg1 = ArgumentCaptor.forClass(Object.class);
         ArgumentCaptor<String> captorInfo = ArgumentCaptor.forClass(String.class);
@@ -195,8 +204,6 @@ public class ElasticsearchIndexUtilsCreateIndicesTest extends ContextTestHelper 
         PowerMockito.when(contextLogger.createChildLogger(anyString())).thenReturn(contextLogger);
         doReturn(Single.just("nil"))
                 .when(redisClient).rxGetKey(anyString(), any());
-        doReturn(Single.just("OK"))
-                .when(redisClient).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
 
         PowerMockito.spy(ElasticsearchIndexUtils.class);
         PowerMockito.doReturn("someOpenSearchDomain").when(ElasticsearchIndexUtils.class, "getDomainName", restHighLevelClient);

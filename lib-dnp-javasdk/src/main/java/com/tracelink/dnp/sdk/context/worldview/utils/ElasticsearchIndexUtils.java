@@ -830,10 +830,27 @@ public class ElasticsearchIndexUtils {
                                 boolean isUltrawarmAvailable = isUltrawarmAvailable(domainName);
                                 Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled =
                                         Pair.of(true, isUltrawarmAvailable);
-                                return Completable.fromAction(() -> createIndices(restHighLevelClient,
-                                        elasticsearchEndpoint,
-                                        shouldPushISMPolicyAndUltrawarmEnabled,
-                                        ((DnpContextRxImpl) dnpContextRx).getRedisClient()));
+                                return Completable.fromAction(() ->
+                                                createIndices(restHighLevelClient,
+                                                        elasticsearchEndpoint,
+                                                        shouldPushISMPolicyAndUltrawarmEnabled,
+                                                        ((DnpContextRxImpl) dnpContextRx).getRedisClient()))
+                                        .andThen(redisClient.setKeyWithExpiry(lockKey,
+                                                900,
+                                                "success",
+                                                contextLogger))
+                                        .doOnSuccess(result -> contextLogger.debug(
+                                                        "Stored success with lockName: {}", lockKey))
+                                        .doOnError(error ->
+                                                        contextLogger.debug(
+                                                                "Failed to store success for " +
+                                                                        "lockName: {}, Error: {}",
+                                                                lockKey, error.getMessage()))
+                                        .ignoreElement()
+                                        .doFinally(() -> ElasticsearchUtils.releaseLock(lockAcquired, lockKey,
+                                                contextLogger, uuid)
+                                        );
+
                             });
                 }).onErrorResumeNext(e -> Completable.fromAction(() -> handleException(e,
                         dnpContextRx, restHighLevelClient,

@@ -16,6 +16,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.redisclient.lock.LockRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
@@ -808,20 +809,23 @@ public class ElasticsearchIndexUtils {
         contextLogger.info("Attempting to push policy for UUID: {}", uuid);
 
         // Create a global lock-client
-        final var esPolicyPushLockClient = dnpContextRx.synchronization().lock(LOCK_NAME);
+        final var esPolicyPushLockClient = LockRegistry.getProvider().getClient(LOCK_NAME);
 
-        ElasticsearchUtils.checkRedisForSuccessEntry(redisClient, LOCK_NAME, contextLogger)
+        String lockStatus = "push-es-policy-status";
+        contextLogger.info("Generated lock status: {} for UUID: {}", lockStatus, uuid);
+
+        ElasticsearchUtils.checkRedisForSuccessEntry(redisClient, lockStatus, contextLogger)
                 .flatMapCompletable(redisResult -> {
                     if ("success".equals(redisResult)) {
                         contextLogger.info("Policy already pushed by another pod, skipping further steps "
-                                + "for lock:{} & UUID: {}", LOCK_NAME, uuid);
+                                + "for lock:{} & UUID: {}", lockStatus, uuid);
                         return Completable.complete();
                     }
                     return ElasticsearchUtils.acquireLock(esPolicyPushLockClient, LOCK_NAME, contextLogger, uuid)
                             .flatMapCompletable(lockAcquired -> {
                                 if (lockAcquired == null) {
                                     throw new InternalServerErrorException("lockAcquired is null for lock:"
-                                            + LOCK_NAME + " & UUID:{}" + uuid);
+                                            + lockStatus + " & UUID:{}" + uuid);
                                 }
                                 String domainName = getDomainName(restHighLevelClient);
                                 boolean isUltrawarmAvailable = isUltrawarmAvailable(domainName);
@@ -832,17 +836,17 @@ public class ElasticsearchIndexUtils {
                                                         elasticsearchEndpoint,
                                                         shouldPushISMPolicyAndUltrawarmEnabled,
                                                         ((DnpContextRxImpl) dnpContextRx).getRedisClient()))
-                                        .andThen(redisClient.setKeyWithExpiry(LOCK_NAME,
+                                        .andThen(redisClient.setKeyWithExpiry(lockStatus,
                                                 900,
                                                 "success",
                                                 contextLogger))
                                         .doOnSuccess(result -> contextLogger.info(
-                                                        "Stored success with lockName: {}", LOCK_NAME))
+                                                        "Stored success with lockName: {}", lockStatus))
                                         .doOnError(error ->
                                                         contextLogger.info(
                                                                 "Failed to store success for "
                                                                         + "lockName: {}, Error: {}",
-                                                                LOCK_NAME, error.getMessage()))
+                                                                lockStatus, error.getMessage()))
                                         .ignoreElement()
                                         .doFinally(() -> ElasticsearchUtils.releaseLock(lockAcquired, LOCK_NAME,
                                                 contextLogger, uuid)
@@ -852,7 +856,7 @@ public class ElasticsearchIndexUtils {
                 }).onErrorResumeNext(e -> Completable.fromAction(() -> handleException(e,
                         dnpContextRx, restHighLevelClient,
                         redisClient, contextLogger, uuid,
-                        LOCK_NAME))).blockingAwait();
+                        lockStatus))).blockingAwait();
 
     }
 

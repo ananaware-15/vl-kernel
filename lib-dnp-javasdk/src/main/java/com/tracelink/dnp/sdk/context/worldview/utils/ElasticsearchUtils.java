@@ -311,7 +311,7 @@ public class ElasticsearchUtils {
         return esMappingPushLockClient.tryAcquire(0, 300000, TimeUnit.MILLISECONDS)
                 .doOnSuccess(lock -> {
                     if (lock != null) {
-                        contextLogger.debug("Lock acquired with lockName: {}, UUID: {}", actualLockName, uuid);
+                        contextLogger.info("Lock acquired with lockName: {}, UUID: {}", actualLockName, uuid);
                     }
                 })
                 .onErrorResumeNext(error -> {
@@ -360,7 +360,7 @@ public class ElasticsearchUtils {
     protected static void releaseLock(LockClientRx lockAcquired, String actualLockName, ContextLogger contextLogger,
                                     String uuid) {
         lockAcquired.release().subscribe(
-                () -> contextLogger.debug("Lock released for lock: {}, UUID: {}", actualLockName, uuid),
+                () -> contextLogger.info("Lock released for lock: {}, UUID: {}", actualLockName, uuid),
                 err -> contextLogger.error("Error releasing for lock: {}, UUID: {}, Message: {}", actualLockName,
                         uuid, err.getMessage())
         );

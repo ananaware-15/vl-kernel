@@ -857,7 +857,7 @@ public class ElasticsearchIndexUtils {
                         dnpContextRx, restHighLevelClient,
                         redisClient, contextLogger, elasticsearchEndpoint, uuid,
                         lockName)))
-                .blockingAwait();
+                .blockingGet();
     }
 
     protected static void handleException(

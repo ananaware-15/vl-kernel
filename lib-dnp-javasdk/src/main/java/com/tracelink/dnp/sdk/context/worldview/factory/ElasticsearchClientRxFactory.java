@@ -200,20 +200,11 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
         if (!esEndpoint.equals("disabled")) {
             if (esEndpoint.equals(DEFAULT_ES_ENDPOINT)) { // when running ES in the cloud
                 try {
-                    String appName = moduleContext.getApplicationName();
-                    // ISM Policy should be pushed by OSM application only to get rid of rate limit issue
-                    // from AWS OS. (TL-20497)
-                    boolean isISMPolicyToBePushed = StringUtils.equalsIgnoreCase("opensearch-manager", appName);
-                    contextLogger.debug("App name {} & isISMPolicyToBePushed {} ",appName, isISMPolicyToBePushed);
-
-                    if (isISMPolicyToBePushed) {
-                        ElasticsearchIndexUtils.pushESPolicyWithLock(dnpContextRx,
-                                restHighLevelClient,
-                                redisClient,
-                                esEndpoint,
-                                contextLogger);
-
-                    }
+                    ElasticsearchIndexUtils.pushESPolicyWithLock(dnpContextRx,
+                            restHighLevelClient,
+                            redisClient,
+                            esEndpoint,
+                            contextLogger);
                 } catch (RuntimeException e) {
                     var errorMessage = "Error thrown when detecting ultrawarm or bootstrapping Elasticsearch indices";
                     contextLogger.error(errorMessage, e.getCause());

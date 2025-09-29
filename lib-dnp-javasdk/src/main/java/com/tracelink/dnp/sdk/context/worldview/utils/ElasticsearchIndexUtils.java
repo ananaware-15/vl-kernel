@@ -802,25 +802,25 @@ public class ElasticsearchIndexUtils {
             String elasticsearchEndpoint,
             String uuid,
             ContextLogger contextLogger) {
-        contextLogger.debug("TL-61167 push policy at startup");
+        contextLogger.info("TL-61167 push policy at startup");
 
         final String LOCK_NAME = "push-es-policy-lock";
-        contextLogger.debug("Attempting to push policy for UUID: {}", uuid);
+        contextLogger.info("Attempting to push policy for UUID: {}", uuid);
 
         // Create a global lock-client
-        final var esMappingPushLockClient = dnpContextRx.synchronization().lock(LOCK_NAME);
+        final var esPolicyPushLockClient = dnpContextRx.synchronization().lock(LOCK_NAME);
 
         String lockKey = ElasticsearchUtils.generateLockName(dnpContextRx, LOCK_NAME);
-        contextLogger.debug("Generated lock key: {} for UUID: {}", lockKey, uuid);
+        contextLogger.info("Generated lock key: {} for UUID: {}", lockKey, uuid);
 
         ElasticsearchUtils.checkRedisForSuccessEntry(redisClient, lockKey, contextLogger)
                 .flatMapCompletable(redisResult -> {
                     if ("success".equals(redisResult)) {
-                        contextLogger.debug("Policy already pushed by another pod, skipping further steps "
+                        contextLogger.info("Policy already pushed by another pod, skipping further steps "
                                 + "for lock:{} & UUID: {}", lockKey, uuid);
                         return Completable.complete();
                     }
-                    return ElasticsearchUtils.acquireLock(esMappingPushLockClient, lockKey, contextLogger, uuid)
+                    return ElasticsearchUtils.acquireLock(esPolicyPushLockClient, lockKey, contextLogger, uuid)
                             .flatMapCompletable(lockAcquired -> {
                                 if (lockAcquired == null) {
                                     throw new InternalServerErrorException("lockAcquired is null for lock:"
@@ -839,10 +839,10 @@ public class ElasticsearchIndexUtils {
                                                 900,
                                                 "success",
                                                 contextLogger))
-                                        .doOnSuccess(result -> contextLogger.debug(
+                                        .doOnSuccess(result -> contextLogger.info(
                                                         "Stored success with lockName: {}", lockKey))
                                         .doOnError(error ->
-                                                        contextLogger.debug(
+                                                        contextLogger.info(
                                                                 "Failed to store success for "
                                                                         + "lockName: {}, Error: {}",
                                                                 lockKey, error.getMessage()))
@@ -869,7 +869,7 @@ public class ElasticsearchIndexUtils {
             String actualLockName) throws InterruptedException, InternalServerErrorException {
         if (exception.getCause() instanceof TimeoutException) {
             Thread.sleep(3000);
-            contextLogger.debug("Retry on TimeoutException while acquiring lock: {}, UUID: {}, Message: {}",
+            contextLogger.info("Retry on TimeoutException while acquiring lock: {}, UUID: {}, Message: {}",
                     actualLockName, uuid, exception.getMessage());
             pushESPolicyWithLock(dnpContextRx, restHighLevelClient, redisClient, uuid, contextLogger);
         } else {
@@ -896,7 +896,7 @@ public class ElasticsearchIndexUtils {
                 client.describeElasticsearchDomainConfig(request);
         ElasticsearchDomainConfig domainConfig = response.get().domainConfig();
         warmEnabled = domainConfig.elasticsearchClusterConfig().options().warmEnabled();
-        staticLogger.debug("Ultrawarm storage Available:" + warmEnabled);
+        staticLogger.info("Ultrawarm storage Available:" + warmEnabled);
         return warmEnabled;
     }
 
@@ -913,7 +913,7 @@ public class ElasticsearchIndexUtils {
                 .health(new ClusterHealthRequest(), RequestOptions.DEFAULT);
         var clusterName = response.getClusterName();
         var domainName = clusterName.contains(":") ? clusterName.split(":")[1] : clusterName;
-        staticLogger.debug("Elasticsearch domain name for cluster name:{} is :{}", clusterName, domainName);
+        staticLogger.info("Elasticsearch domain name for cluster name:{} is :{}", clusterName, domainName);
         return domainName;
     }
 }

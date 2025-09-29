@@ -76,7 +76,7 @@ public class EmMpfMetadataInitializer {
                             .put("maxMessageProcessingTimeInMins", 2)
                             .put("isDeleted", false)
             )))
-            .put("deadLetterQueue", "environment-manager:dead-letter-topic")
+            .put("deadLetterQueue", "environment-manager:dlq-topic")
             .put("provider", "tracelink")
             .put("applicationType", "System").toString();
 

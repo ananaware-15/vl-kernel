@@ -42,6 +42,7 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     // Only applicable for response messages
     private PartitionGroupConfiguration parentPartitionGroupConfiguration;
     private Long originalMessageFileSize;
+    private String originalContextualOwner;
 
     /**
      * Getter for message.
@@ -313,5 +314,23 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
      */
     public void setOriginalMessageFileSize(long originalMessageFileSize) {
         this.originalMessageFileSize = originalMessageFileSize;
+    }
+
+    /**
+     * Get the original contextual owner id.
+     *
+     * @return The original contextual owner id
+     */
+    public Optional<String> getOriginalContextualOwner() {
+        return Optional.ofNullable(originalContextualOwner);
+    }
+
+    /**
+     * Set the original message file size
+     *
+     * @param originalContextualOwner The original contextual owner id
+     */
+    public void setOriginalContextualOwner(String originalContextualOwner) {
+        this.originalContextualOwner = originalContextualOwner;
     }
 }

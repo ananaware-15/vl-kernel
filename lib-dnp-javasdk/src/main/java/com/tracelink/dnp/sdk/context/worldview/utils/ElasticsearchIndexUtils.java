@@ -805,11 +805,11 @@ public class ElasticsearchIndexUtils {
             ContextLogger contextLogger) {
         contextLogger.info("TL-61167 push policy at startup");
 
-        final String LOCK_NAME = "push-es-policy-lock";
+        final String lockName = "push-es-policy-lock";
         contextLogger.info("Attempting to push policy for UUID: {}", uuid);
 
         // Create a global lock-client
-        final var esPolicyPushLockClient = LockRegistry.getProvider().getClient(LOCK_NAME);
+        final var esPolicyPushLockClient = LockRegistry.getProvider().getClient(lockName);
 
         String lockStatus = "push-es-policy-status";
         contextLogger.info("Generated lock status: {} for UUID: {}", lockStatus, uuid);
@@ -818,14 +818,14 @@ public class ElasticsearchIndexUtils {
                 .flatMapCompletable(redisResult -> {
                     if ("success".equals(redisResult)) {
                         contextLogger.info("Policy already pushed by another pod, skipping further steps "
-                                + "for lock:{} & UUID: {}", lockStatus, uuid);
+                                + "for lock:{} & UUID: {}", lockName, uuid);
                         return Completable.complete();
                     }
-                    return ElasticsearchUtils.acquireLock(esPolicyPushLockClient, LOCK_NAME, contextLogger, uuid)
+                    return ElasticsearchUtils.acquireLock(esPolicyPushLockClient, lockName, contextLogger, uuid)
                             .flatMapCompletable(lockAcquired -> {
                                 if (lockAcquired == null) {
                                     throw new InternalServerErrorException("lockAcquired is null for lock:"
-                                            + lockStatus + " & UUID:{}" + uuid);
+                                            + lockName + " & UUID:{}" + uuid);
                                 }
                                 String domainName = getDomainName(restHighLevelClient);
                                 boolean isUltrawarmAvailable = isUltrawarmAvailable(domainName);
@@ -848,7 +848,7 @@ public class ElasticsearchIndexUtils {
                                                                         + "lockName: {}, Error: {}",
                                                                 lockStatus, error.getMessage()))
                                         .ignoreElement()
-                                        .doFinally(() -> ElasticsearchUtils.releaseLock(lockAcquired, LOCK_NAME,
+                                        .doFinally(() -> ElasticsearchUtils.releaseLock(lockAcquired, lockName,
                                                 contextLogger, uuid)
                                         );
 
@@ -856,7 +856,7 @@ public class ElasticsearchIndexUtils {
                 }).onErrorResumeNext(e -> Completable.fromAction(() -> handleException(e,
                         dnpContextRx, restHighLevelClient,
                         redisClient, contextLogger, uuid,
-                        lockStatus))).blockingAwait();
+                        lockName))).blockingAwait();
 
     }
 

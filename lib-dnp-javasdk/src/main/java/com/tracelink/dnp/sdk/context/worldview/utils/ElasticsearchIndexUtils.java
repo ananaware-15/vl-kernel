@@ -810,21 +810,18 @@ public class ElasticsearchIndexUtils {
         // Create a global lock-client
         final var esPolicyPushLockClient = dnpContextRx.synchronization().lock(LOCK_NAME);
 
-        String lockKey = ElasticsearchUtils.generateLockName(dnpContextRx, LOCK_NAME);
-        contextLogger.info("Generated lock key: {} for UUID: {}", lockKey, uuid);
-
-        ElasticsearchUtils.checkRedisForSuccessEntry(redisClient, lockKey, contextLogger)
+        ElasticsearchUtils.checkRedisForSuccessEntry(redisClient, LOCK_NAME, contextLogger)
                 .flatMapCompletable(redisResult -> {
                     if ("success".equals(redisResult)) {
                         contextLogger.info("Policy already pushed by another pod, skipping further steps "
-                                + "for lock:{} & UUID: {}", lockKey, uuid);
+                                + "for lock:{} & UUID: {}", LOCK_NAME, uuid);
                         return Completable.complete();
                     }
-                    return ElasticsearchUtils.acquireLock(esPolicyPushLockClient, lockKey, contextLogger, uuid)
+                    return ElasticsearchUtils.acquireLock(esPolicyPushLockClient, LOCK_NAME, contextLogger, uuid)
                             .flatMapCompletable(lockAcquired -> {
                                 if (lockAcquired == null) {
                                     throw new InternalServerErrorException("lockAcquired is null for lock:"
-                                            + lockKey + " & UUID:{}" + uuid);
+                                            + LOCK_NAME + " & UUID:{}" + uuid);
                                 }
                                 String domainName = getDomainName(restHighLevelClient);
                                 boolean isUltrawarmAvailable = isUltrawarmAvailable(domainName);
@@ -835,19 +832,19 @@ public class ElasticsearchIndexUtils {
                                                         elasticsearchEndpoint,
                                                         shouldPushISMPolicyAndUltrawarmEnabled,
                                                         ((DnpContextRxImpl) dnpContextRx).getRedisClient()))
-                                        .andThen(redisClient.setKeyWithExpiry(lockKey,
+                                        .andThen(redisClient.setKeyWithExpiry(LOCK_NAME,
                                                 900,
                                                 "success",
                                                 contextLogger))
                                         .doOnSuccess(result -> contextLogger.info(
-                                                        "Stored success with lockName: {}", lockKey))
+                                                        "Stored success with lockName: {}", LOCK_NAME))
                                         .doOnError(error ->
                                                         contextLogger.info(
                                                                 "Failed to store success for "
                                                                         + "lockName: {}, Error: {}",
-                                                                lockKey, error.getMessage()))
+                                                                LOCK_NAME, error.getMessage()))
                                         .ignoreElement()
-                                        .doFinally(() -> ElasticsearchUtils.releaseLock(lockAcquired, lockKey,
+                                        .doFinally(() -> ElasticsearchUtils.releaseLock(lockAcquired, LOCK_NAME,
                                                 contextLogger, uuid)
                                         );
 
@@ -855,7 +852,7 @@ public class ElasticsearchIndexUtils {
                 }).onErrorResumeNext(e -> Completable.fromAction(() -> handleException(e,
                         dnpContextRx, restHighLevelClient,
                         redisClient, contextLogger, uuid,
-                        lockKey))).blockingAwait();
+                        LOCK_NAME))).blockingAwait();
 
     }
 

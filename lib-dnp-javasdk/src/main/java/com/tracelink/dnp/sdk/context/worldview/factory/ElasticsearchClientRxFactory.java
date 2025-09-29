@@ -196,6 +196,12 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
     }
 
     private void bootstrapElasticsearchIndex(org.elasticsearch.client.RestHighLevelClient restHighLevelClient) {
+        if (AwsHub.getSkipBootstrapElasticsearchIndex()) {
+            return;
+        }
+
+        contextLogger.debug("Bootstrap method getting called with flag value: " + AwsHub
+                .getSkipBootstrapElasticsearchIndex() + " for manifest: " + moduleContext.getManifestId());
         String esEndpoint = ElasticsearchCoreClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
         if (!esEndpoint.equals("disabled")) {
             if (esEndpoint.equals(DEFAULT_ES_ENDPOINT)) { // when running ES in the cloud
@@ -220,6 +226,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                         esEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
             }
         }
+        AwsHub.setSkipBootstrapElasticsearchIndex(true);
     }
 
 }

@@ -873,7 +873,8 @@ public class ElasticsearchIndexUtils {
             Thread.sleep(3000);
             contextLogger.info("Retry on TimeoutException while acquiring lock: {}, UUID: {}, Message: {}",
                     actualLockName, uuid, exception.getMessage());
-            pushESPolicyWithLock(dnpContextRx, restHighLevelClient, redisClient, elasticsearchEndpoint, uuid, contextLogger);
+            pushESPolicyWithLock(dnpContextRx, restHighLevelClient, redisClient, elasticsearchEndpoint,
+                    uuid, contextLogger);
         } else {
             contextLogger.error("Error in pushing ES policy for UUID: {}, Message: {}", uuid,
                     exception.getMessage());

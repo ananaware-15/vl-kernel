@@ -855,9 +855,9 @@ public class ElasticsearchIndexUtils {
                             });
                 }).onErrorResumeNext(e -> Completable.fromAction(() -> handleException(e,
                         dnpContextRx, restHighLevelClient,
-                        redisClient, contextLogger, uuid,
-                        lockName))).blockingAwait();
-
+                        redisClient, contextLogger, elasticsearchEndpoint, uuid,
+                        lockName)))
+                .blockingAwait();
     }
 
     protected static void handleException(
@@ -866,13 +866,14 @@ public class ElasticsearchIndexUtils {
             RestHighLevelClient restHighLevelClient,
             RedisClient redisClient,
             ContextLogger contextLogger,
+            String elasticsearchEndpoint,
             String uuid,
             String actualLockName) throws InterruptedException, InternalServerErrorException {
-        if (exception.getCause() instanceof TimeoutException) {
+        if (exception instanceof TimeoutException) {
             Thread.sleep(3000);
             contextLogger.info("Retry on TimeoutException while acquiring lock: {}, UUID: {}, Message: {}",
                     actualLockName, uuid, exception.getMessage());
-            pushESPolicyWithLock(dnpContextRx, restHighLevelClient, redisClient, uuid, contextLogger);
+            pushESPolicyWithLock(dnpContextRx, restHighLevelClient, redisClient, elasticsearchEndpoint, uuid, contextLogger);
         } else {
             contextLogger.error("Error in pushing ES policy for UUID: {}, Message: {}", uuid,
                     exception.getMessage());

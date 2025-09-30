@@ -230,7 +230,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected S3ClientRxCacheAdapter cacheAdapter;
     protected S3ClientOwner s3ClientOwner;
     protected DnpContextRx dnpContextRx;
-    protected HttpClient httpClient;
+    protected final HttpClient httpClient;
 
     // It acts as local cache to keep track of, whether s3 files should be checked on old path or not
     // while processing the request.

@@ -1023,6 +1023,7 @@
                         <systemPropertyVariables>
                             <jacoco-agent.destfile>${jacoco.unit.exec.file}</jacoco-agent.destfile>
                         </systemPropertyVariables>
+                        <argLine>--add-opens java.net.http/jdk.internal.net.http=ALL-UNNAMED</argLine>
                     </configuration>
                 </plugin>
             </plugins>

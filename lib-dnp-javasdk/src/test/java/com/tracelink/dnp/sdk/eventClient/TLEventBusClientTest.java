@@ -38,13 +38,13 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
-import com.tracelink.dnp.sdk.utils.JavaProxyUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.testutils.redis.RedisServerForTest;
+import com.tracelink.dnp.utils.JavaProxyUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
@@ -141,14 +141,15 @@ public class TLEventBusClientTest extends RedisServerForTest {
         redissonClient = RedissonClientRegistry.getProvider().getBlockingClient(tlRedisClientConfig).blockingGet();
 
         RedisClientConfig redisClientConfig = new RedisClientConfig().withHost(host).withPort(port).withTest(true);
-        RedissonClient theClient = JavaProxyUtils.getProxyTarget(
-                CircuitBreakerProxy.class,
-                "target",
-                redissonClient,
-                RedissonClient.class,
-                (msg, ex) -> {
-                    System.err.println("Failed to retrieve RedissonClient from CircuitBreakerProxy: " + msg);
+        RedissonClient theClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
+                        CircuitBreakerProxy.class,
+                        "target",
+                        redissonClient,
+                        RedissonClient.class))
+                .getOrElseGet(ex -> {
+                    System.err.println("Failed to retrieve RedissonClient from CircuitBreakerProxy: " + ex.getMessage());
                     ex.printStackTrace();
+                    return redissonClient;
                 });
 
         ClusterManager mgr = new RedisClusterManager(theClient, redisClientConfig);

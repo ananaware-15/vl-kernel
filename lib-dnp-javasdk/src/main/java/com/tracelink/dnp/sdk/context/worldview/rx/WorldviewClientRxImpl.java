@@ -15,7 +15,7 @@ import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
-import com.tracelink.dnp.sdk.utils.JavaProxyUtils;
+import com.tracelink.dnp.utils.JavaProxyUtils;
 import com.tracelink.dnp.utils.functional.Try;
 
 import java.util.Optional;
@@ -216,14 +216,17 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
     }
 
     private static <T> T getProxyTarget(T target, Class<T> targetClass, ContextLogger logger) {
-        return Optional.ofNullable(target)
-                .map(trg -> JavaProxyUtils.getProxyTarget(
+        return (target == null)
+                ? null
+                : Try.of(() -> JavaProxyUtils.getProxyTarget(
                         CircuitBreakerProxy.class,
                         "target",
-                        trg,
-                        targetClass,
-                        logger::warn))
-                .orElse(target);
+                        target,
+                        targetClass))
+                .getOrElseGet(ex -> {
+                    logger.warn(ex.getMessage(), ex);
+                    return target;
+                });
     }
 
     public static WALRxClientBuilder builder() {

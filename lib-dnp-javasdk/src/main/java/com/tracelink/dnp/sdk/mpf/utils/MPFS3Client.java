@@ -492,7 +492,7 @@ public class MPFS3Client {
         return Single.fromCallable(() -> {
             contextLogger.debug(() -> "Copying src pre-signed URL: " + sourcePresignedUrl);
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
-            CompletableFuture<HttpResponse<InputStream>> response = httpClient
+            CompletableFuture<HttpResponse<InputStream>> response = getHttpClient()
                     .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
             return response.get();
         });
@@ -749,5 +749,12 @@ public class MPFS3Client {
                     return ScheduledRxUtils.singleFromFuture(s3AsyncClient.getObject(request,
                             AsyncResponseTransformer.toBytes()));
                 });
+    }
+
+    /**
+     * Returns the HTTP Client used in this class
+     */
+    protected HttpClient getHttpClient() {
+        return this.httpClient;
     }
 }

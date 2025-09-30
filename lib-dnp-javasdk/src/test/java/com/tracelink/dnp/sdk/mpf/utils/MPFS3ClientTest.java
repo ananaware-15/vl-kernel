@@ -66,6 +66,8 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequ
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.net.URL;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
@@ -94,6 +96,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 /**
@@ -107,7 +110,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({MPFS3Helper.class, TLAuthzTokenFactory.class, VaultKeyLoader.class, DefaultMetricRegistry.class,
-        S3AsyncClient.class, JsonSchemaManager.class, VertxUtils.class, S3Presigner.class})
+        S3AsyncClient.class, JsonSchemaManager.class, VertxUtils.class, S3Presigner.class, HttpClient.class})
 public class MPFS3ClientTest extends MPFTestBaseHelper {
 
     public static final String DATASPACE = "dataspace";
@@ -604,6 +607,27 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
                 .assertError(err -> err instanceof S3Exception);
 
         verify(s3AsyncClient).getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class));
+    }
+
+    @Test
+    public void testHttpClientReuse() {
+        HttpClient mockClient = mock(HttpClient.class);
+        HttpResponse<InputStream> mockResponse = mock(HttpResponse.class);
+        when(mockClient.sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(CompletableFuture.completedFuture(mockResponse));
+
+        doReturn(mockClient).when(mpfs3Client).getHttpClient();
+
+        String mockSourcePresignedUrl = "https://tracelink.com";
+        int repetitions = 5;
+
+        for (int i = 0; i < repetitions; i++) {
+            mpfs3Client.readPresignedUrl(mockSourcePresignedUrl)
+                    .test()
+                    .assertNoErrors();
+        }
+
+        verify(mockClient, times(repetitions)).sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
     }
 
     private static final String MOCK_MPF_LEGACY_PRESIGNED_URL = "https://devkubvir-devtest03-dnp-static.s3.amazonaws.com/"

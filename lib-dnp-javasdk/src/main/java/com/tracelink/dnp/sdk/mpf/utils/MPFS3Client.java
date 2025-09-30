@@ -113,6 +113,7 @@ public class MPFS3Client {
     private final Timer getObjectAttributesTimer;
     private final Timer s3ReadMetricTimer;
     private final Integer preSignedUrlExpiry;
+    private final HttpClient httpClient;
 
     private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
             DynamicS3.class,
@@ -142,6 +143,7 @@ public class MPFS3Client {
         this.staticBucketName = getBucketName(StaticS3.class);
         this.transferBucketName = getBucketName(TransferS3.class);
         this.preSignedUrlExpiry = preSignedUrlExpiry;
+        this.httpClient = HttpClient.newBuilder().build();
 
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         s3ReadMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, S3_READ_REQUEST_LATENCY_TIMER);
@@ -490,7 +492,7 @@ public class MPFS3Client {
         return Single.fromCallable(() -> {
             contextLogger.debug(() -> "Copying src pre-signed URL: " + sourcePresignedUrl);
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
-            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
+            CompletableFuture<HttpResponse<InputStream>> response = httpClient
                     .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
             return response.get();
         });

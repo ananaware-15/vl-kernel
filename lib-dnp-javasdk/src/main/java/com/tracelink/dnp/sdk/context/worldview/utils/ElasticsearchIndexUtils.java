@@ -841,12 +841,12 @@ public class ElasticsearchIndexUtils {
                                                 "success",
                                                 contextLogger))
                                         .doOnSuccess(result -> contextLogger.info(
-                                                        "Stored success with lockName: {}", lockStatus))
+                                                        "Stored success with lockName: {} UUID {}:", lockName, uuid))
                                         .doOnError(error ->
                                                         contextLogger.info(
                                                                 "Failed to store success for "
-                                                                        + "lockName: {}, Error: {}",
-                                                                lockStatus, error.getMessage()))
+                                                                        + "lockName: {} UUID {}, Error: {}",
+                                                                lockName, uuid, error.getMessage()))
                                         .ignoreElement()
                                         .doFinally(() -> ElasticsearchUtils.releaseLock(lockAcquired, lockName,
                                                 contextLogger, uuid)
@@ -857,7 +857,7 @@ public class ElasticsearchIndexUtils {
                         dnpContextRx, restHighLevelClient,
                         redisClient, contextLogger, elasticsearchEndpoint, uuid,
                         lockName)))
-                .blockingGet();
+                .blockingAwait();
     }
 
     protected static void handleException(
@@ -870,7 +870,7 @@ public class ElasticsearchIndexUtils {
             String uuid,
             String actualLockName) throws InterruptedException, InternalServerErrorException {
         if (exception instanceof TimeoutException) {
-            Thread.sleep(3000);
+            Thread.sleep(5000);
             contextLogger.info("Retry on TimeoutException while acquiring lock: {}, UUID: {}, Message: {}",
                     actualLockName, uuid, exception.getMessage());
             pushESPolicyWithLock(dnpContextRx, restHighLevelClient, redisClient, elasticsearchEndpoint,

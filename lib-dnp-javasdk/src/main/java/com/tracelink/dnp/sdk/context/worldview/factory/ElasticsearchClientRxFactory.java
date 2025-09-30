@@ -196,8 +196,6 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
     }
 
     private void bootstrapElasticsearchIndex(org.elasticsearch.client.RestHighLevelClient restHighLevelClient) {
-        contextLogger.debug("Bootstrap method getting called with flag value: " + AwsHub
-                .getSkipBootstrapElasticsearchIndex() + " for manifest: " + moduleContext.getManifestId());
         if (AwsHub.getSkipBootstrapElasticsearchIndex()) {
             return;
         }

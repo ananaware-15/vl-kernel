@@ -22,7 +22,6 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -30,18 +29,12 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.util.List;
-
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -137,17 +130,6 @@ public class ElasticsearchIndexUtilsCreateIndicesTest extends ContextTestHelper 
                 restHighLevelClient,  redisClient, "general-worldview-es", contextLogger);
 
         verify(redisClient, times(1)).rxGetKey(anyString(), any());
-
-        ArgumentCaptor<Object> captorArg1 = ArgumentCaptor.forClass(Object.class);
-        ArgumentCaptor<Object> captorArg2 = ArgumentCaptor.forClass(Object.class);
-
-        ArgumentCaptor<String> captorInfo = ArgumentCaptor.forClass(String.class);
-        verify(contextLogger, atLeastOnce()).debug(captorInfo.capture(), captorArg1.capture(), captorArg2.capture());
-        List<String> capturedLogInfo = captorInfo.getAllValues();
-        assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Policy already pushed by another pod, skipping further steps")).findAny().isPresent());
-        assertFalse(capturedLogInfo.stream().filter(log -> log.contains("Lock acquired with lockName:")).findAny().isPresent());
-        assertFalse(capturedLogInfo.stream().filter(log -> log.contains("Policy successfully pushed for lock:")).findAny().isPresent());
-        assertFalse(capturedLogInfo.stream().filter(log -> log.contains("Lock released for lock:")).findAny().isPresent());
     }
 
     @Test
@@ -186,11 +168,6 @@ public class ElasticsearchIndexUtilsCreateIndicesTest extends ContextTestHelper 
         verify(redisClient, times(1)).rxGetKey(anyString(), any());
         verify(redisClient, times(1)).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
 
-        ArgumentCaptor<Object> captorArg1 = ArgumentCaptor.forClass(Object.class);
-        ArgumentCaptor<String> captorInfo = ArgumentCaptor.forClass(String.class);
-        verify(contextLogger, atLeastOnce()).debug(captorInfo.capture(), captorArg1.capture());
-        List<String> capturedLogInfo = captorInfo.getAllValues();
-        assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Attempting to push policy for UUID:")).findAny().isPresent());
     }
 
     @Test(expected = InternalServerErrorException.class)

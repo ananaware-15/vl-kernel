@@ -76,4 +76,15 @@ public abstract class ClientFactory {
      */
     public abstract AwsClient createClient();
 
+    public Vertx getVertx() {
+        return vertx;
+    }
+
+    public ModuleContext getModuleContext() {
+        return moduleContext;
+    }
+
+    public RedisClient getRedisClient() {
+        return redisClient;
+    }
 }

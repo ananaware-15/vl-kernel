@@ -12,12 +12,8 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
-import com.tracelink.dnp.api.context.worldview.tldb.context.TLDBContext;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.sdk.context.DnpContextImpl;
-import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
-import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
+import com.tracelink.dnp.api.context.worldview.tldb.context.TLDBContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
@@ -33,6 +29,7 @@ import com.tracelink.dnp.pojos.networkadministration.gettracelinkidbycompanyresp
 import com.tracelink.dnp.pojos.networkadministration.gettracelinkidbycompanyv1.NetworkAdministrationGetTracelinkIdByCompanyV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
@@ -47,15 +44,15 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDBWriteOptions;
 import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
-import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.common.util.DbUtils;
+import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
+import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
-
 import com.tracelink.wv.utils.util.json.JsonUtils;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -63,7 +60,6 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.tuple.Pair;
-
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.ArrayList;
@@ -102,6 +98,22 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     public TLDBClientRxImpl(TLDBDelegator dbRx) {
         this.dbRx = dbRx;
+    }
+
+    /**
+     * Create a new TLDBClientRx based on this client but with a different DNP context.
+     *
+     * @param context - DNP context
+     * @return New TLDBClientRx
+     */
+    public TLDBClientRx clone(DnpContextRx context) {
+        TLDBClientRxImpl clone = new TLDBClientRxImpl(dbRx);
+        clone.dnpContext = context;
+        clone.moduleContext = moduleContext;
+        clone.redisClient = redisClient;
+        clone.wvFactGenerationConfig = wvFactGenerationConfig;
+        return clone.initProcessorChain()
+                .setAccessControlContext(tokenClient, isLinking(), moduleContext.getLinkingOff());
     }
 
     public TLDBClientRxImpl setContext(DnpContextRx dnpContext) {

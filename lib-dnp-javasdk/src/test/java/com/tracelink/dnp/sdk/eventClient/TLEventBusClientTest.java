@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.eventClient;
 
-import com.github.fppt.jedismock.RedisServer;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
@@ -39,6 +38,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
+import com.tracelink.dnp.sdk.utils.JavaProxyUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -71,15 +71,10 @@ import org.junit.runner.RunWith;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
-import org.redisson.config.Config;
 import org.testcontainers.shaded.org.apache.commons.io.IOUtils;
 
 import java.io.IOException;
-import java.lang.reflect.Field;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Proxy;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.Charset;
@@ -146,17 +141,15 @@ public class TLEventBusClientTest extends RedisServerForTest {
         redissonClient = RedissonClientRegistry.getProvider().getBlockingClient(tlRedisClientConfig).blockingGet();
 
         RedisClientConfig redisClientConfig = new RedisClientConfig().withHost(host).withPort(port).withTest(true);
-        RedissonClient theClient = redissonClient;
-        try {
-            // RedisClusterManager expects/requires a pure RedissonClient instance, not a proxy
-            InvocationHandler handler = Proxy.getInvocationHandler(redissonClient);
-            Field field = CircuitBreakerProxy.class.getDeclaredField("target");
-            field.setAccessible(true);
-            theClient = (RedissonClient) field.get(handler);
-        } catch (NoSuchFieldException | IllegalAccessException ex) {
-            System.err.println("Failed to retrieve RedissonClient from CircuitBreakerProxy");
-            ex.printStackTrace();
-        }
+        RedissonClient theClient = JavaProxyUtils.getProxyTarget(
+                CircuitBreakerProxy.class,
+                "target",
+                redissonClient,
+                RedissonClient.class,
+                (msg, ex) -> {
+                    System.err.println("Failed to retrieve RedissonClient from CircuitBreakerProxy: " + msg);
+                    ex.printStackTrace();
+                });
 
         ClusterManager mgr = new RedisClusterManager(theClient, redisClientConfig);
 

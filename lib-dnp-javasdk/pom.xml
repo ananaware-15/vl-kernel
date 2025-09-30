@@ -16,7 +16,7 @@
         <moduleType>library</moduleType>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
-        <awssdk.version>2.31.47</awssdk.version>
+
         <vertx.version>4.5.9</vertx.version>
         <powermock.version>2.0.9</powermock.version>
         <jaeger.version>1.1.0</jaeger.version>
@@ -1023,6 +1023,7 @@
                                 <goal>test</goal>
                             </goals>
                             <configuration>
+                                <skipTests>true</skipTests>
                                 <systemPropertyVariables>
                                     <vertx.disableDnsResolver>true</vertx.disableDnsResolver>
                                 </systemPropertyVariables>

@@ -10,6 +10,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
 import com.tracelink.opus.clustermanager.redis.client.RedisClientConfig;
 import com.tracelink.redisclient.impl.TLRedisClientRedissonImpl;
+import com.tracelink.redisclient.metrics.RedissonMetricsProxy;
 import com.uber.rxdogtag.RxDogTag;
 import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
@@ -102,15 +103,26 @@ public class TLLauncher extends TLLauncherInternal {
                     }
 
                     RedissonClient theClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
-                            CircuitBreakerProxy.class,
-                            "target",
-                            client,
-                            RedissonClient.class))
+                                    CircuitBreakerProxy.class,
+                                    "target",
+                                    client,
+                                    RedissonClient.class))
                             .getOrElseGet(ex -> {
                                 LOGGER.warn(ex.getMessage(), ex);
                                 return client;
                             });
-                    this.clusterManager = new RedisClusterManager(theClient, redisClientConfig);
+
+                    RedissonClient realClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
+                                    RedissonMetricsProxy.class,
+                                    "target",
+                                    theClient,
+                                    RedissonClient.class))
+                            .getOrElseGet(ex -> {
+                                LOGGER.warn(ex.getMessage(), ex);
+                                return theClient;
+                            });
+
+                    this.clusterManager = new RedisClusterManager(realClient, redisClientConfig);
                 })
                 .subscribe(ign -> LOGGER.info("Redis Cluster Manager initialized successfully"),
                         ex -> LOGGER.error("Failed to initialize Redis Cluster Manager: ", ex));

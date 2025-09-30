@@ -49,6 +49,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
 import com.tracelink.opus.clustermanager.redis.client.RedisClientConfig;
+import com.tracelink.redisclient.metrics.RedissonMetricsProxy;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -152,7 +153,18 @@ public class TLEventBusClientTest extends RedisServerForTest {
                     return redissonClient;
                 });
 
-        ClusterManager mgr = new RedisClusterManager(theClient, redisClientConfig);
+        RedissonClient realClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
+                        RedissonMetricsProxy.class,
+                        "target",
+                        theClient,
+                        RedissonClient.class))
+                .getOrElseGet(ex -> {
+                    System.err.println("Failed to retrieve RedissonClient from RedissonRxMetricsProxy: " + ex.getMessage());
+                    ex.printStackTrace();
+                    return theClient;
+                });
+
+        ClusterManager mgr = new RedisClusterManager(realClient, redisClientConfig);
 
         MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
                 .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))

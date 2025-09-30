@@ -803,21 +803,21 @@ public class ElasticsearchIndexUtils {
             String elasticsearchEndpoint,
             String uuid,
             ContextLogger contextLogger) {
-        contextLogger.info("TL-61167 push policy at startup");
+        contextLogger.debug("TL-61167 push policy at startup");
 
         final String lockName = "push-es-policy-lock";
-        contextLogger.info("Attempting to push policy for UUID: {}", uuid);
+        contextLogger.debug("Attempting to push policy for UUID: {}", uuid);
 
         // Create a global lock-client
         final var esPolicyPushLockClient = LockRegistry.getProvider().getClient(lockName);
 
         String lockStatus = "push-es-policy-status";
-        contextLogger.info("Generated lock status: {} for UUID: {}", lockStatus, uuid);
+        contextLogger.debug("Generated lock status: {} for UUID: {}", lockStatus, uuid);
 
         ElasticsearchUtils.checkRedisForSuccessEntry(redisClient, lockStatus, contextLogger)
                 .flatMapCompletable(redisResult -> {
                     if ("success".equals(redisResult)) {
-                        contextLogger.info("Policy already pushed by another pod, skipping further steps "
+                        contextLogger.debug("Policy already pushed by another pod, skipping further steps "
                                 + "for lock:{} & UUID: {}", lockName, uuid);
                         return Completable.complete();
                     }
@@ -840,10 +840,10 @@ public class ElasticsearchIndexUtils {
                                                 900,
                                                 "success",
                                                 contextLogger))
-                                        .doOnSuccess(result -> contextLogger.info(
+                                        .doOnSuccess(result -> contextLogger.debug(
                                                         "Stored success with lockName: {} UUID {}:", lockName, uuid))
                                         .doOnError(error ->
-                                                        contextLogger.info(
+                                                        contextLogger.error(
                                                                 "Failed to store success for "
                                                                         + "lockName: {} UUID {}, Error: {}",
                                                                 lockName, uuid, error.getMessage()))
@@ -871,7 +871,7 @@ public class ElasticsearchIndexUtils {
             String actualLockName) throws InterruptedException, InternalServerErrorException {
         if (exception instanceof TimeoutException) {
             Thread.sleep(5000);
-            contextLogger.info("Retry on TimeoutException while acquiring lock: {}, UUID: {}, Message: {}",
+            contextLogger.debug("Retry on TimeoutException while acquiring lock: {}, UUID: {}, Message: {}",
                     actualLockName, uuid, exception.getMessage());
             pushESPolicyWithLock(dnpContextRx, restHighLevelClient, redisClient, elasticsearchEndpoint,
                     uuid, contextLogger);
@@ -899,7 +899,7 @@ public class ElasticsearchIndexUtils {
                 client.describeElasticsearchDomainConfig(request);
         ElasticsearchDomainConfig domainConfig = response.get().domainConfig();
         warmEnabled = domainConfig.elasticsearchClusterConfig().options().warmEnabled();
-        staticLogger.info("Ultrawarm storage Available:" + warmEnabled);
+        staticLogger.debug("Ultrawarm storage Available:" + warmEnabled);
         return warmEnabled;
     }
 
@@ -916,7 +916,7 @@ public class ElasticsearchIndexUtils {
                 .health(new ClusterHealthRequest(), RequestOptions.DEFAULT);
         var clusterName = response.getClusterName();
         var domainName = clusterName.contains(":") ? clusterName.split(":")[1] : clusterName;
-        staticLogger.info("Elasticsearch domain name for cluster name:{} is :{}", clusterName, domainName);
+        staticLogger.debug("Elasticsearch domain name for cluster name:{} is :{}", clusterName, domainName);
         return domainName;
     }
 }

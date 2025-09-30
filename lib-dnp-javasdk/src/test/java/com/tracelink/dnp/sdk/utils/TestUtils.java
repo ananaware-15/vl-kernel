@@ -55,6 +55,10 @@ public class TestUtils {
         BackendRegistries.setupBackend(options);
     }
 
+    public static void closeMicrometerMetrics() {
+        BackendRegistries.getDefaultNow().close();
+    }
+
     public static <T> T assertTry(Try<T> theTry) {
         if (theTry.isFailure()) {
             theTry.getCause().printStackTrace();

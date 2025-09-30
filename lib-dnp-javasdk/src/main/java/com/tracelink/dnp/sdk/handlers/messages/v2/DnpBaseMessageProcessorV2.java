@@ -1019,4 +1019,16 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
             return message;
         });
     }
+
+    /**
+     * Get a new Map containing the original call stack or just an empty stack if the existing one is null.
+     *
+     * @param existingStack Existing stack
+     * @return new HashMap of the existing stack
+     */
+    protected Map<String, Object> getOriginalCallStack(Map<String, Object> existingStack) {
+        return Objects.nonNull(existingStack)
+                ? new HashMap<>(existingStack)
+                : new HashMap<>();
+    }
 }

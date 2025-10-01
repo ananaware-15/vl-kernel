@@ -230,7 +230,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected S3ClientRxCacheAdapter cacheAdapter;
     protected S3ClientOwner s3ClientOwner;
     protected DnpContextRx dnpContextRx;
-    protected final HttpClient httpClient;
 
     // It acts as local cache to keep track of, whether s3 files should be checked on old path or not
     // while processing the request.
@@ -299,7 +298,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         this.eventClientRx = eventClientRx;
         this.redisClient = redisClient;
         this.moduleContext = moduleContext;
-        this.httpClient = HttpClient.newBuilder().build();
 
         this.isLinkingOn = wvAccessControls.isLinkingOn();
         this.linkingOffObjectTypes = wvAccessControls.getLinkingOffObjectTypes();
@@ -400,7 +398,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         this.eventClientRx = eventClientRx;
         this.redisClient = redisClient;
         this.moduleContext = moduleContext;
-        this.httpClient = HttpClient.newBuilder().build();
 
         this.isLinkingOn = wvAccessControls.isLinkingOn();
         this.linkingOffObjectTypes = wvAccessControls.getLinkingOffObjectTypes();
@@ -974,7 +971,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             String destinationKeyRelative,
             boolean isObjectModeled,
             String processNetworkId) {
-        final HttpClient[] httpClient = {this.httpClient};
+        final HttpClient[] httpClient = {HttpClient.newBuilder().build()};
         return readPresignedUrl(sourcePresignedUrl).flatMap(httpResponse -> {
             int statusCode = httpResponse.statusCode();
             if (statusCode != 200) {
@@ -1019,7 +1016,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return Single.fromCallable(() -> {
             contextLogger.debug(() -> "Copying src pre-signed URL: " + sourcePresignedUrl);
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
-            CompletableFuture<HttpResponse<InputStream>> response = this.httpClient
+            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
                     .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
             return response.get();
         });

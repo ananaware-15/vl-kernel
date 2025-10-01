@@ -71,6 +71,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -87,6 +88,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.NO_SUCH_KEY_EXCEPTION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.VERSION_DOES_NOT_EXIST;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.VERSION_ID_NOT_FOUND_FOR_KEY_RELATIVE;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -96,6 +98,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.doAnswer;
 import static org.powermock.api.mockito.PowerMockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
@@ -611,15 +614,16 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
 
     @Test
     public void testHttpClientReuse() {
-        HttpClient mockClient = mock(HttpClient.class);
-        HttpResponse<InputStream> mockResponse = mock(HttpResponse.class);
-        when(mockClient.sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
-                .thenReturn(CompletableFuture.completedFuture(mockResponse));
-
-        doReturn(mockClient).when(mpfs3Client).getHttpClient();
-
-        String mockSourcePresignedUrl = "https://tracelink.com";
         int repetitions = 5;
+        String mockSourcePresignedUrl = "https://tracelink.com";
+
+        List<HttpClient> capturedClients = new ArrayList<>();
+
+        doAnswer(invocation -> {
+            HttpClient realClient = (HttpClient) invocation.callRealMethod();
+            capturedClients.add(realClient);
+            return realClient;
+        }).when(mpfs3Client).getHttpClient();
 
         for (int i = 0; i < repetitions; i++) {
             mpfs3Client.readPresignedUrl(mockSourcePresignedUrl)
@@ -627,7 +631,12 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
                     .assertNoErrors();
         }
 
-        verify(mockClient, times(repetitions)).sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
+        verify(mpfs3Client, times(repetitions)).getHttpClient();
+
+        HttpClient first = capturedClients.get(0);
+        for (HttpClient client : capturedClients) {
+            assertSame("Expected the same HttpClient reused on every call", first, client);
+        }
     }
 
     private static final String MOCK_MPF_LEGACY_PRESIGNED_URL = "https://devkubvir-devtest03-dnp-static.s3.amazonaws.com/"

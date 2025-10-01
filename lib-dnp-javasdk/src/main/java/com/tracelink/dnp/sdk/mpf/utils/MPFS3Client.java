@@ -113,7 +113,7 @@ public class MPFS3Client {
     private final Timer getObjectAttributesTimer;
     private final Timer s3ReadMetricTimer;
     private final Integer preSignedUrlExpiry;
-    private final HttpClient httpClient;
+    private HttpClient httpClient;
 
     private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
             DynamicS3.class,
@@ -143,7 +143,6 @@ public class MPFS3Client {
         this.staticBucketName = getBucketName(StaticS3.class);
         this.transferBucketName = getBucketName(TransferS3.class);
         this.preSignedUrlExpiry = preSignedUrlExpiry;
-        this.httpClient = HttpClient.newBuilder().build();
 
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         s3ReadMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, S3_READ_REQUEST_LATENCY_TIMER);
@@ -755,6 +754,9 @@ public class MPFS3Client {
      * Returns the HTTP Client used in this class
      */
     protected HttpClient getHttpClient() {
+        if (Objects.isNull(this.httpClient)) {
+            this.httpClient = HttpClient.newBuilder().build();
+        }
         return this.httpClient;
     }
 }

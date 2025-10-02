@@ -113,7 +113,7 @@ public class MPFS3Client {
     private final Timer getObjectAttributesTimer;
     private final Timer s3ReadMetricTimer;
     private final Integer preSignedUrlExpiry;
-    private HttpClient httpClient;
+    private volatile HttpClient httpClient;
 
     private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
             DynamicS3.class,

@@ -72,9 +72,16 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.PARTITION_BY_OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
@@ -613,11 +620,10 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testHttpClientReuse() {
+    public void testHttpClientReuse() throws ExecutionException, InterruptedException, TimeoutException {
         int repetitions = 5;
         String mockSourcePresignedUrl = "https://tracelink.com";
-
-        List<HttpClient> capturedClients = new ArrayList<>();
+        List<HttpClient> capturedClients = Collections.synchronizedList(new ArrayList<>());
 
         doAnswer(invocation -> {
             HttpClient realClient = (HttpClient) invocation.callRealMethod();
@@ -625,11 +631,22 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
             return realClient;
         }).when(mpfs3Client).getHttpClient();
 
+        ExecutorService executor = Executors.newFixedThreadPool(8);
+        List<Future<?>> futures = new ArrayList<>();
+
         for (int i = 0; i < repetitions; i++) {
-            mpfs3Client.readPresignedUrl(mockSourcePresignedUrl)
-                    .test()
-                    .assertNoErrors();
+            futures.add(executor.submit(() -> {
+                mpfs3Client.readPresignedUrl(mockSourcePresignedUrl)
+                        .test()
+                        .assertNoErrors();
+            }));
         }
+
+        for (Future<?> f : futures) {
+            f.get(5, TimeUnit.SECONDS);
+        }
+
+        executor.shutdown();
 
         verify(mpfs3Client, times(repetitions)).getHttpClient();
 

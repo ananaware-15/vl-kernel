@@ -753,7 +753,7 @@ public class MPFS3Client {
     /**
      * Returns the HTTP Client used in this class
      */
-    protected HttpClient getHttpClient() {
+    protected synchronized HttpClient getHttpClient() {
         if (Objects.isNull(this.httpClient)) {
             this.httpClient = HttpClient.newBuilder().build();
         }

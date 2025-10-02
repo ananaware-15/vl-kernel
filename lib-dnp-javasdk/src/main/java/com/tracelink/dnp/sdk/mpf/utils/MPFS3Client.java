@@ -751,11 +751,15 @@ public class MPFS3Client {
     }
 
     /**
-     * Returns the HTTP Client used in this class
+     * Returns (and initializes if needed) the HTTP Client used in this class
      */
-    protected synchronized HttpClient getHttpClient() {
+    protected HttpClient getHttpClient() {
         if (Objects.isNull(this.httpClient)) {
-            this.httpClient = HttpClient.newBuilder().build();
+            synchronized (this) {
+                if (Objects.isNull(this.httpClient)) {
+                    this.httpClient = HttpClient.newBuilder().build();
+                }
+            }
         }
         return this.httpClient;
     }

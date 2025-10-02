@@ -4,6 +4,7 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
+import com.tracelink.dnp.sdk.utils.JavaProxyUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
 import com.tracelink.opus.clustermanager.redis.client.RedisClientConfig;
@@ -101,16 +102,13 @@ public class TLLauncher extends TLLauncherInternal {
                     if (PropertiesUtils.isLocal()) {
                         redisClientConfig.setLocal(true);
                     }
-                    RedissonClient theClient = client;
-                    try {
-                        // RedisClusterManager expects/requires a pure RedissonClient instance, not a proxy
-                        InvocationHandler handler = Proxy.getInvocationHandler(client);
-                        Field field = CircuitBreakerProxy.class.getDeclaredField("target");
-                        field.setAccessible(true);
-                        theClient = (RedissonClient) field.get(handler);
-                    } catch (NoSuchFieldException | IllegalAccessException ex) {
-                        LOGGER.warn("Failed to retrieve RedissonClient from CircuitBreakerProxy", ex);
-                    }
+
+                    RedissonClient theClient = JavaProxyUtils.getProxyTarget(
+                            CircuitBreakerProxy.class,
+                            "target",
+                            client,
+                            RedissonClient.class,
+                            LOGGER::warn);
                     this.clusterManager = new RedisClusterManager(theClient, redisClientConfig);
                 })
                 .subscribe(ign -> LOGGER.info("Redis Cluster Manager initialized successfully"),

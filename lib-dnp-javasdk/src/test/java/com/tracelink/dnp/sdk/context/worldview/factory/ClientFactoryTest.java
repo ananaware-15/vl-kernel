@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -50,7 +51,6 @@ public class ClientFactoryTest {
     private static final String CLUSTER_NAME = "cluster.name";
     private static RestHighLevelClient restHighLevelClient;
     private static ContextLogger contextLogger;
-    private static ElasticsearchClientRxFactory elasticsearchClientRxFactory;
 
     @BeforeClass
     public static void startContainers() {
@@ -75,15 +75,12 @@ public class ClientFactoryTest {
 
         PowerMockito.when(moduleContext.getModuleName()).thenReturn("mockModuleName");
         PowerMockito.when(moduleContext.getApplicationName()).thenReturn("mockAppName");
-        elasticsearchClientRxFactory = new ElasticsearchClientRxFactory(contextLogger,
-                DnpHeaderDataAdapter.from(eventHeaders), moduleContext, vertx, wvAccessControlsMock,
-                Mockito.mock(RedisClient.class), dnpContextRx);
     }
 
     @Test
     public void testGetDomainName() {
         try {
-            String domainName = elasticsearchClientRxFactory.getDomainName(restHighLevelClient);
+            String domainName = ElasticsearchIndexUtils.getDomainName(restHighLevelClient);
             contextLogger.info("Domain name = " + domainName);
             assertEquals(domainName, "devkubvir-plattest03-wv-es");
         } catch (IOException e) {

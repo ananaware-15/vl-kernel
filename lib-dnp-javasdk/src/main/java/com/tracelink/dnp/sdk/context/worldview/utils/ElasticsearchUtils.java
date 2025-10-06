@@ -120,19 +120,48 @@ public class ElasticsearchUtils {
      * @param contextLogger         contextLogger
      * @param newEsMappings         Esmapping to load
      * @param enableStripOffNonIndexedFields           enableStripOffNonIndexedFields
+     * @param isVDBMapping           isVDBMapping
      * @return Responses for mapping loading operations {@code List<{@link AcknowledgedResponse}>}
      */
     public static List<AcknowledgedResponse> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient,
                                                                       ContextLogger contextLogger,
                                                                       List<String> newEsMappings,
-                                                                      Boolean enableStripOffNonIndexedFields) {
+                                                                      Boolean enableStripOffNonIndexedFields,
+                                                                      Boolean isVDBMapping) {
         return newEsMappings.stream()
                 .flatMap(mapping -> {
                     var parsedESMapping = ElasticsearchUtils
                             .parseESMapping(mapping, contextLogger, enableStripOffNonIndexedFields);
-                    return Arrays.stream(ESIndexTypeEnum.values()).distinct()
-                            .map(type -> makeMappingRequest(type, parsedESMapping.getMiddle(), restHighLevelClient,
-                                    contextLogger));
+
+                    return Arrays.stream(ESIndexTypeEnum.values())
+                            .filter(type -> {
+                                if (isVDBMapping) {
+                                    // Push to vector index only
+                                    return type == ESIndexTypeEnum.VECTOR;
+                                } else {
+                                    // Push to all except vector index
+                                    return type != ESIndexTypeEnum.VECTOR;
+                                }
+                            })
+                            .distinct()
+                            .map(type -> {
+                                String finalMapping = parsedESMapping.getMiddle();
+                                try {
+                                    ObjectMapper mapper = Json.IMPL.getMapper();
+                                    ObjectNode middleNode = (ObjectNode) mapper.readTree(parsedESMapping.getMiddle());
+                                    middleNode.put("dynamic", "strict");
+                                    finalMapping = mapper.writeValueAsString(middleNode);
+                                    contextLogger.debug("Added dynamic:strict to mapping");
+                                } catch (Exception e) {
+                                    contextLogger.error("Failed to add dynamic:strict to mapping JSON", e);
+                                }
+                                return makeMappingRequest(
+                                        type,
+                                        finalMapping,
+                                        restHighLevelClient,
+                                        contextLogger
+                                );
+                            });
                 })
                 .collect(Collectors.toList());
     }
@@ -243,7 +272,7 @@ public class ElasticsearchUtils {
      */
     public static AcknowledgedResponse pushESMappingForModuleWithLock(
             DnpContextRx dnpContextRx,
-            List<String> newEsMappings,
+            Pair<List<String>, List<String>> newEsMappings,
             RestHighLevelClient restHighLevelClient,
             RedisClient redisClient,
             ContextLogger contextLogger) throws InternalServerErrorException, InterruptedException {
@@ -254,7 +283,7 @@ public class ElasticsearchUtils {
 
     protected static AcknowledgedResponse pushESMappingForModuleWithLock(
             DnpContextRx dnpContextRx,
-            List<String> newEsMappings,
+            Pair<List<String>, List<String>> newEsMappings,
             RestHighLevelClient restHighLevelClient,
             RedisClient redisClient,
             String uuid,
@@ -336,7 +365,7 @@ public class ElasticsearchUtils {
     private static Single<AcknowledgedResponse> performMappingUpdate(
             RestHighLevelClient restHighLevelClient,
             RedisClient redisClient,
-            List<String> newEsMappings,
+            Pair<List<String>, List<String>> newEsMappings,
             String lockKey,
             LockClientRx lockAcquired,
             ContextLogger contextLogger,
@@ -346,7 +375,12 @@ public class ElasticsearchUtils {
             try {
                 // Load the Elasticsearch mapping
                 loadElasticsearchMapping(restHighLevelClient, contextLogger,
-                        newEsMappings, enableStripOffNonIndexedFields);
+                        newEsMappings.getLeft(), enableStripOffNonIndexedFields, false);
+                if (!newEsMappings.getRight().isEmpty()) {
+                    loadElasticsearchMapping(restHighLevelClient, contextLogger,
+                            newEsMappings.getRight(), enableStripOffNonIndexedFields, true);
+                }
+
                 contextLogger.info("Mapping successfully pushed for lock: {}, UUID: {}",lockKey,  uuid);
 
                 // Set the Redis key with expiry
@@ -382,7 +416,7 @@ public class ElasticsearchUtils {
     protected static void handleException(
             Exception exception,
             DnpContextRx dnpContextRx,
-            List<String> newEsMappings,
+            Pair<List<String>, List<String>> newEsMappings,
             RestHighLevelClient restHighLevelClient,
             RedisClient redisClient,
             ContextLogger contextLogger,

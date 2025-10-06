@@ -48,6 +48,8 @@ public class SchemasRepo implements TLCache {
     public static final String RELATIONSHIPS_KEY = "relationships";
     public static final String ES_MAPPINGS_KEY = "esmappings";
     public static final String ES_SCHEMAS_KEY = "esschemas";
+    public static final String VDB_SCHEMAS_KEY = "vdbschemas";
+    public static final String VDB_MAPPINGS_KEY = "vdbmappings";
     private static final String DETECT_ES_MAPPING_KEY_REGEX
             = "^" + ES_MAPPINGS_KEY + "/([^:]+:[^:]+):v(\\d+)\\.mapping\\.json$";
     private static final Pattern DETECT_ES_MAPPING_KEY_PATTERN = Pattern.compile(DETECT_ES_MAPPING_KEY_REGEX);
@@ -57,7 +59,9 @@ public class SchemasRepo implements TLCache {
                     "/schemas/relationships",
                     "/schemas/events",
                     "/schemas/esmappings",
-                    "/schemas/esschemas"));
+                    "/schemas/esschemas",
+                    "/schemas/vdbschemas",
+                    "/schemas/vdbmappings"));
     private final ConcurrentMap<String, ConcurrentMap<String, String>> schemasCache;
     private final ContextLogger contextLogger;
     private static SchemasRepo INSTANCE = null;
@@ -286,12 +290,13 @@ public class SchemasRepo implements TLCache {
      * Method to get list of schemas for Elasticsearch only
      *
      * @param appName app name
+     * @param keyType key type
      * @return List of Json Schemas as strings
      */
-    public List<String> getListOfESSchemasForAppNonRx(String appName) {
+    public List<String> getListOfESSchemasForAppNonRx(String appName, String keyType) {
         return schemasCache.getOrDefault(appName, Maps.newConcurrentMap())
                 .entrySet().stream()
-                .filter(entry -> entry.getKey().startsWith(ES_SCHEMAS_KEY))
+                .filter(entry -> entry.getKey().startsWith(keyType))
                 .map(Map.Entry::getValue)
                 .collect(Collectors.toList());
     }

@@ -19,6 +19,8 @@ import com.tracelink.wv.utils.common.schema.SchemaType;
 import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.tuple.ImmutablePair;
+import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.regions.Region;
 
 import java.util.Arrays;
@@ -35,6 +37,8 @@ import static com.tracelink.dnp.sdk.context.SchemasRepo.ES_MAPPINGS_KEY;
 import static com.tracelink.dnp.sdk.context.SchemasRepo.ES_SCHEMAS_KEY;
 import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
 import static com.tracelink.dnp.sdk.context.SchemasRepo.TYPES_KEY;
+import static com.tracelink.dnp.sdk.context.SchemasRepo.VDB_MAPPINGS_KEY;
+import static com.tracelink.dnp.sdk.context.SchemasRepo.VDB_SCHEMAS_KEY;
 
 public class AwsHub implements SchemaRepoObserver {
 
@@ -318,12 +322,23 @@ public class AwsHub implements SchemaRepoObserver {
                         .map(Map.Entry::getValue)
                         .map(SchemasRepo::removeTopLevelFields)
                         .collect(Collectors.toList());
+
+                var newVDBMappings = newItems.entrySet().stream()
+                        .filter(entry -> entry.getKey().startsWith(VDB_MAPPINGS_KEY))
+                        .map(Map.Entry::getValue)
+                        .collect(Collectors.toList());
                 logger.debug("uuid:{}, New schemas detected, refreshing ClientSchemaManager..."
                         + "newEsMappings.size: {}", uuid, newEsMappings.size());
                 logger.debug("uuid:{}, New schemas detected, refreshing ClientSchemaManager ESMapping..."
                         + "newEsMappings: {}", uuid, newEsMappings);
+
+                logger.debug("uuid:{}, New schemas detected, refreshing ClientSchemaManager..."
+                        + "newVDBMappings.size: {}", uuid, newVDBMappings.size());
+                logger.debug("uuid:{}, New schemas detected, refreshing ClientSchemaManager ESMapping..."
+                        + "newVDBMappings: {}", uuid, newVDBMappings);
+                Pair<List<String>, List<String>> pair = ImmutablePair.of(newEsMappings, newVDBMappings);
                 if (this.dnpContextRx != null) {
-                    loadElasticsearchMappings(newEsMappings, this.dnpContextRx, uuid);
+                    loadElasticsearchMappings(pair, this.dnpContextRx, uuid);
                 } else {
                     logger.warn("uuid:{}, this.dnpContextRx found as null", uuid);
                 }
@@ -342,10 +357,11 @@ public class AwsHub implements SchemaRepoObserver {
      * Loads mappings to Es
      * @param newEsMappings es mappings
      */
-    private void loadElasticsearchMappings(List<String> newEsMappings, DnpContextRx dnpContextRx, String uuid)
+    private void loadElasticsearchMappings(Pair<List<String>, List<String>> newEsMappings, DnpContextRx dnpContextRx,
+                                           String uuid)
             throws InternalServerErrorException, InterruptedException {
 
-        if (newEsMappings != null && !newEsMappings.isEmpty()) {
+        if (newEsMappings.getLeft() != null && !newEsMappings.getLeft().isEmpty()) {
             var client = new InternalElasticsearchClientFactory(logger, vertx,
                     ModuleContext
                             .builder()
@@ -378,7 +394,9 @@ public class AwsHub implements SchemaRepoObserver {
             } else if (schemaType == SchemaType.TLDB) {
                 schemas = schemasRepo.getListOfTypesAndRelationshipsSchemasForAppNonRx(appName);
             } else if (schemaType == SchemaType.ELASTICSEARCH) {
-                schemas = schemasRepo.getListOfESSchemasForAppNonRx(appName);
+                schemas = schemasRepo.getListOfESSchemasForAppNonRx(appName, ES_SCHEMAS_KEY);
+            } else if (schemaType == SchemaType.VECTOR) {
+                schemas = schemasRepo.getListOfESSchemasForAppNonRx(appName, VDB_SCHEMAS_KEY);
             }
 
             refreshSchemasHelper(clientSchemaManager, schemas);
@@ -399,6 +417,8 @@ public class AwsHub implements SchemaRepoObserver {
                         if (schemaType.equals(SchemaType.S3) || schemaType.equals(SchemaType.TLDB)) {
                             return entry.getKey().startsWith(TYPES_KEY)
                                     || entry.getKey().startsWith(RELATIONSHIPS_KEY);
+                        } else if (schemaType.equals(SchemaType.VECTOR)) {
+                            return entry.getKey().startsWith(VDB_SCHEMAS_KEY);
                         }
                         return entry.getKey().startsWith(ES_SCHEMAS_KEY);
                     })
@@ -426,8 +446,9 @@ public class AwsHub implements SchemaRepoObserver {
                                 .map(schema -> String.format("id: %s, version: %s",
                                         schema.getSchemaId(), schema.getSchemaVersion()))
                                 .collect(Collectors.toList());
-                        logger.info("Loaded schemas into ClientSchemaManager: Size {}, Schemas: {}",
-                                schemas.size(), formattedSchemas);
+                        logger.info("Loaded schemas into ClientSchemaManager: Size {}, Schemas: {}, SchemaType:"
+                                        +
+                                        " {}", schemas.size(), formattedSchemas, clientSchemaManager.schemaType);
                     })
                     .onFailure(throwable -> logger.error("Failed to initialize ClientSchemaManager", throwable))
                     .get();

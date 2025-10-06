@@ -20,6 +20,7 @@ import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.redisclient.lock.impl.LockClientRxImpl;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactivex.Single;
+import org.apache.commons.lang3.tuple.Pair;
 import org.elasticsearch.action.support.master.AcknowledgedResponse;
 import org.elasticsearch.client.IndicesClient;
 import org.elasticsearch.client.RestHighLevelClient;
@@ -41,9 +42,7 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -83,7 +82,7 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
                 .when(redisClient).rxGetKey(anyString(), any());
 
         ElasticsearchUtils.pushESMappingForModuleWithLock(source,
-                List.of("testMapping1","testMapping2"), null, redisClient, contextLogger);
+                Pair.of(List.of("testMapping1","testMapping2"), List.of("vdbMapping")), null, redisClient, contextLogger);
 
         verify(redisClient, times(1)).rxGetKey(anyString(), any());
 
@@ -119,7 +118,7 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
         PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), any())).thenCallRealMethod();
         PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), anyString(), any())).thenCallRealMethod();
         ElasticsearchUtils.pushESMappingForModuleWithLock(source,
-                List.of("testMapping1","testMapping2"), restHighLevelClient, redisClient, contextLogger);
+                Pair.of(List.of("testMapping1","testMapping2"), List.of("vdbMapping")), restHighLevelClient, redisClient, contextLogger);
         ArgumentCaptor<Object> captorArg1 = ArgumentCaptor.forClass(Object.class);
         ArgumentCaptor<Object> captorArg2 = ArgumentCaptor.forClass(Object.class);
 
@@ -171,12 +170,12 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
 
         ElasticsearchUtils
                 .pushESMappingForModuleWithLock(dnpContextRx,
-                        List.of("testMapping1","testMapping2"), null, null, contextLogger);
+                        Pair.of(List.of("testMapping1","testMapping2"), List.of("vdbMapping")), null, null, contextLogger);
         Runnable task1 = () -> {
             try {
                 ElasticsearchUtils
                         .pushESMappingForModuleWithLock(dnpContextRx,
-                                List.of("testMapping1","testMapping2"), null, null, contextLogger);
+                                Pair.of(List.of("testMapping1","testMapping2"), List.of("vdbMapping")), null, null, contextLogger);
             } catch (InternalServerErrorException e) {
                 throw new RuntimeException(e);
             } catch (InterruptedException e) {
@@ -188,7 +187,7 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
 
 
         ElasticsearchUtils.pushESMappingForModuleWithLock(dnpContextRx,
-                List.of("testMapping1","testMapping2"), null, redisClient, contextLogger);
+                Pair.of(List.of("testMapping1","testMapping2"), List.of("vdbMapping")), null, redisClient, contextLogger);
 
         verify(redisClient, times(1)).rxGetKey(anyString(), any());
 

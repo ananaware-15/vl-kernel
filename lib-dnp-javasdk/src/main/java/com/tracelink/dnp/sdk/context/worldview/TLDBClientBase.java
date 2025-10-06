@@ -831,6 +831,10 @@ public abstract class TLDBClientBase {
                                 contextLogger.debug("TLDBClientBase object level isAudited flag value is : {}",
                                         isAudited);
                                 pipelineRequestContext.setIsAudited(isAudited);
+
+                                Boolean isSemanticSearchEnabled = ProcessChainUtils.isSemanticSearchEnabled(jsonModel);
+                                pipelineRequestContext.setSemanticSearchEnabled(isSemanticSearchEnabled);
+
                                 pipelineRequestContextPack.getPipelineRequestContextList()
                                         .add(pipelineRequestContext);
                             } else {

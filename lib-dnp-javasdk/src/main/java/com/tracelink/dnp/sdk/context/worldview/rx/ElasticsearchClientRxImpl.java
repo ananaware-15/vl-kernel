@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
@@ -38,7 +40,10 @@ import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.utils.common.model.index.IndexMode;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.IndexDef;
+import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.util.Guid;
 import com.tracelink.wv.utils.util.json.JsonUtils;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
@@ -1315,23 +1320,28 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 })
                 .flatMapSingle(currentPayload -> {
                     JsonNode payloadBeingModified = JsonUtils.fromString(currentPayload);
+                    String schemaId = payloadBeingModified.get(SCHEMA_ID).textValue();
                     return validateDoc(payloadBeingModified, opType)
                             .flatMap(validationResult -> {
                                 if (validationResult.getResult().isSuccess()) {
                                     contextLogger.debug("payload sent "
                                             + "to validatePayloadAgainstESMapping: {}", payloadBeingModified);
-                                    return validatePayloadAgainstESMapping(Json.IMPL.getMapper()
-                                                    .writerWithDefaultPrettyPrinter()
-                                                    .writeValueAsString(payloadBeingModified),
-                                            indexType, apiVersion,
-                                            this.restHighLevelClient, dnpContextRx)
-                                            .map(mappingResult -> {
-                                                contextLogger.debug("payload after "
-                                                        + " validatePayloadAgainstESMapping: {}", mappingResult);
-                                                validationResult
-                                                        .setResult(JsonObject.fromJson(mappingResult));
-                                                return validationResult;
-                                            });
+                                    return prepareFinalPayload(schemaId, indexType, payloadBeingModified)
+                                            .andThen(Single.defer(() ->
+                                                    validatePayloadAgainstESMapping(Json.IMPL.getMapper()
+                                                                    .writerWithDefaultPrettyPrinter()
+                                                                    .writeValueAsString(payloadBeingModified),
+                                                            indexType, apiVersion,
+                                                            this.restHighLevelClient, dnpContextRx)
+                                                            .map(mappingResult -> {
+                                                                contextLogger.debug("payload after "
+                                                                        + " validatePayloadAgainstESMapping: {}",
+                                                                        mappingResult);
+                                                                validationResult
+                                                                        .setResult(JsonObject.fromJson(mappingResult));
+                                                                return validationResult;
+                                                            })
+                                            ));
                                 } else {
                                     return Single.just(validationResult);
                                 }
@@ -1507,6 +1517,159 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     });
                     return Pair.of(request, opensearchPayloads);
                 }).flatMap(pair -> sendBulkRequests(pair.getLeft(), pair.getRight(), opType));
+    }
+
+    /**
+     * Prepares the final payload by applying necessary transformations based on index type.
+     * For VECTOR index types, applies vector embedding field transformations.
+     *
+     * @param schemaId the schema identifier
+     * @param indexType the Elasticsearch index type
+     * @param payloadBeingModified the JSON payload to modify
+     * @return Completable that completes when payload preparation is finished
+     */
+    private Completable prepareFinalPayload(String schemaId, ESIndexTypeEnum indexType,
+                                            JsonNode payloadBeingModified) {
+        return Completable.fromAction(() -> {
+            if (indexType != ESIndexTypeEnum.VECTOR) {
+                return;
+            }
+
+            Schema schema = clientSchemaManager.getSchema(schemaId);
+            if (schema == null) {
+                contextLogger.warn("Schema not found for schemaId: {}", schemaId);
+                return;
+            }
+
+            Map<String, IndexDef> indexMap = schema.getIndexMap();
+
+            // Collect vector embedding fields and process them
+            List<String> vectorEmbeddingFields = indexMap.values().stream()
+                    .filter(indexDef -> (indexDef.getIndexMode() == IndexMode.VECTORDB_EMBEDDING
+                            && !indexDef.getFields().get(0).contains("/*/")))
+                    .map(indexDef -> normalizeFieldPath(indexDef.getFields().get(0)))
+                    .collect(Collectors.toList());
+
+            if (vectorEmbeddingFields.isEmpty()) {
+                contextLogger.debug("No vector embedding fields found for schema: {}", schemaId);
+                return;
+            }
+
+            // Process all vector embedding fields
+            for (String fieldPath : vectorEmbeddingFields) {
+                try {
+                    transformVectorEmbeddedField(payloadBeingModified, fieldPath);
+                } catch (BadRequestException e) {
+                    throw new BadRequestException("Failed to transform vector field: " + fieldPath, e);
+                }
+            }
+
+            contextLogger.debug("Applied vector transformations to {} fields for schema: {}",
+                    vectorEmbeddingFields.size(), schemaId);
+        });
+    }
+
+    /**
+     * Normalizes the field path by removing wildcard patterns.
+     *
+     * @param fieldPath the original field path
+     * @return normalized field path
+     */
+    private String normalizeFieldPath(String fieldPath) {
+//        return fieldPath.replace("/*/", "/");
+        return fieldPath;
+    }
+
+    /**
+     * Transforms a vector field by creating a new structure with _vectors suffix
+     * containing an array of objects, each with a _vector field.
+     *
+     * @param payloadBeingModified the JSON payload to modify
+     * @param fieldPath the path to the field that needs vector transformation
+     * @throws BadRequestException if the vector data format is invalid
+     */
+    private void transformVectorEmbeddedField(JsonNode payloadBeingModified, String fieldPath)
+            throws BadRequestException {
+        if (!(payloadBeingModified instanceof ObjectNode)) {
+            contextLogger.debug("Payload is not an ObjectNode, skipping transformation for path: {}", fieldPath);
+            return;
+        }
+
+        ObjectNode rootNode = (ObjectNode) payloadBeingModified;
+        String[] pathParts = fieldPath.split("/");
+
+        if (pathParts.length < 2) {
+            contextLogger.debug("Invalid field path format: {}", fieldPath);
+            return;
+        }
+
+        // Navigate to the parent node of the target field
+        ObjectNode currentNode = rootNode;
+        for (int i = 1; i < pathParts.length - 1; i++) {
+            JsonNode nextNode = currentNode.get(pathParts[i]);
+            if (!(nextNode instanceof ObjectNode)) {
+                contextLogger.debug("Cannot navigate to field path: {} at segment: {}", fieldPath, pathParts[i]);
+                return;
+            }
+            currentNode = (ObjectNode) nextNode;
+        }
+
+        String fieldName = pathParts[pathParts.length - 1];
+        JsonNode originalValue = currentNode.get(fieldName);
+
+        if (originalValue == null) {
+            contextLogger.debug("Field not found for transformation: {}", fieldPath);
+            return;
+        }
+
+        if (!originalValue.isArray()) {
+            contextLogger.debug("Field is not an array, skipping transformation: {}", fieldPath);
+            return;
+        }
+
+        transformVectorArrayToEmbeddingStructure(currentNode, fieldName, originalValue, fieldPath);
+    }
+
+    /**
+     * Transforms the vector array into the embedding structure format.
+     *
+     * @param parentNode the parent node containing the vector field
+     * @param fieldName the name of the vector field
+     * @param originalValue the original vector array value
+     * @param fieldPath the full field path for error reporting
+     * @throws BadRequestException if the vector data format is invalid
+     */
+    private void transformVectorArrayToEmbeddingStructure(ObjectNode parentNode, String fieldName,
+                                                          JsonNode originalValue, String fieldPath)
+            throws BadRequestException {
+        String vectorsFieldName = fieldName + "_vectors";
+        String vectorFieldName = fieldName + "_vector";
+
+        ArrayNode vectorsArray = parentNode.arrayNode();
+
+        // Process each vector in the original array
+        for (int i = 0; i < originalValue.size(); i++) {
+            JsonNode vectorNode = originalValue.get(i);
+
+            if (!vectorNode.isArray()) {
+                throw new BadRequestException(
+                        String.format("Invalid vector data at path '%s[%d]': expected array but found %s. "
+                                        + "Each vector embedding must be an array of numbers.",
+                                fieldPath, i, vectorNode.getNodeType()));
+            }
+
+            // Create an object for each vector
+            ObjectNode vectorObject = parentNode.objectNode();
+            vectorObject.set(vectorFieldName, vectorNode);
+            vectorsArray.add(vectorObject);
+        }
+
+        // Replace the original field with the new structure
+        parentNode.set(vectorsFieldName, vectorsArray);
+        parentNode.remove(fieldName);
+
+        contextLogger.debug("Transformed vector field: {} -> {} with {} vectors",
+                fieldPath, vectorsFieldName, vectorsArray.size());
     }
 
     private Map<String, Map<String, Object>> getDocMapWithLookupKey(

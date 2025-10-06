@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchCustomizationCache;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
@@ -41,7 +42,6 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.commons.lang3.tuple.Triple;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
 import org.elasticsearch.action.get.MultiGetRequest;
@@ -97,8 +97,20 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                       WorldviewMetricRegistry worldviewMetricRegistry,
                                       RedisClient redisClient,
                                       SolutionClient solutionClient) {
-        super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, redisClient,
-                solutionClient);
+        super(contextLogger, dnpHeaderData, clientSchemaManager,null,  wvAccessControls,
+                worldviewMetricRegistry, redisClient, solutionClient);
+    }
+
+    protected BaseElasticsearchClient(ContextLogger contextLogger,
+                                      DnpHeaderData dnpHeaderData,
+                                      ClientSchemaManager clientSchemaManager,
+                                      ClientSchemaManager vdbClientSchemaManager,
+                                      WvAccessControls wvAccessControls,
+                                      WorldviewMetricRegistry worldviewMetricRegistry,
+                                      RedisClient redisClient,
+                                      SolutionClient solutionClient) {
+        super(contextLogger, dnpHeaderData, clientSchemaManager,vdbClientSchemaManager,  wvAccessControls,
+                worldviewMetricRegistry, redisClient, solutionClient);
     }
 
     /**
@@ -193,7 +205,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             List<String> documentList,
             DocWriteRequest.OpType opType) {
         return Observable.fromIterable(documentList)
-                .flatMapSingle(input -> validateDoc(JsonUtils.fromString(input), opType))
+                .flatMapSingle(input -> validateDoc(JsonUtils.fromString(input), opType, clientSchemaManager))
                 .toList();
     }
 
@@ -206,11 +218,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @param opType {@link DocWriteRequest.OpType} Elasticsearch write operation type
      * @return {@link ElasticsearchValidationResult}
      */
-    protected Single<ElasticsearchValidationResult> validateDoc(JsonNode jsonNode, DocWriteRequest.OpType opType) {
+    protected Single<ElasticsearchValidationResult> validateDoc(JsonNode jsonNode, DocWriteRequest.OpType opType,
+                                                                ClientSchemaManager clientSchemaManager) {
         return Single.fromCallable(() -> JsonObject.fromJson(Json.IMPL.getMapper()
                                 .writerWithDefaultPrettyPrinter()
                         .writeValueAsString(jsonNode)))
-                .flatMap(jsonObject -> getSchema(jsonObject).map(
+                .flatMap(jsonObject -> getSchema(jsonObject, clientSchemaManager).map(
                         schema -> {
                             try {
                                 if (opType == DocWriteRequest.OpType.UPDATE && !jsonObject.get().containsKey("id")) {
@@ -292,9 +305,10 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      */
     protected Single<ElasticsearchValidationResult> validateContent(Map<String, Object> indexedDocMap,
                                                                     Map<String, Object> payloadDocMap,
-                                                                    ContextLogger contextLogger) {
+                                                                    ContextLogger contextLogger,
+                                                                    ClientSchemaManager clientSchemaManager) {
         try {
-            return getSchema(Try.of(() -> JsonObject.of(payloadDocMap)))
+            return getSchema(Try.of(() -> JsonObject.of(payloadDocMap)), clientSchemaManager)
                     .map(schema -> {
                         String payloadDocId = generateDocId(payloadDocMap.get(SCHEMA_ID).toString(),
                                 payloadDocMap.get("id").toString());
@@ -488,6 +502,43 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     }
 
+    private Single<Schema> getSchema(Try<JsonObject> jsonObject, ClientSchemaManager clientSchemaManager) {
+        if (jsonObject.isFailure()) {
+            return Single.error(new Exception("Failed to convert string input to json object", jsonObject.getCause()));
+        }
+
+        String schemaId;
+        int schemaVersion;
+        String subType;
+
+        if (!jsonObject.get().containsKey(SCHEMA_ID)) {
+            return Single.error(new NoSuchFieldException("field " + SCHEMA_ID + " not found"));
+        } else {
+            schemaId = jsonObject.get().getString(SCHEMA_ID);
+        }
+
+        if (jsonObject.get().containsKey(SUBTYPE)) {
+            subType = jsonObject.get().getString(SUBTYPE);
+        } else {
+            subType = null;
+        }
+
+        if (!jsonObject.get().containsKey(SCHEMA_VERSION)) {
+            return Single.error(new NoSuchFieldException("field " + SCHEMA_VERSION + " not found"));
+        } else {
+            schemaVersion = jsonObject.get().getInteger(SCHEMA_VERSION);
+        }
+        try {
+            return loadLatestSchemaFromRedis(schemaId)
+                    .toSingle(() -> clientSchemaManager.getSchema(schemaId, schemaVersion)
+                            .orElseThrow(() -> new Exception("ServerSchemaManager: invalid input: schema is null."
+                                    + "SchemaId:" + schemaId + " and Schema Version:" + schemaVersion)));
+        } catch (Throwable t) {
+            return Single.error(t);
+        }
+
+    }
+
     /**
      * Construct exception and user friendly error messages from failed ElasticsearchValidationResult
      *
@@ -614,12 +665,14 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     protected Single<Map<Boolean, List<ElasticsearchValidationResult>>> getContentValidationResult(
             Map<String, Map<String, Object>> indexedDocs,
             Map<String, Map<String, Object>> payloadDocs,
-            ContextLogger contextLogger) {
+            ContextLogger contextLogger,
+            ClientSchemaManager clientSchemaManager) {
+
 
         return Observable.fromIterable(payloadDocs.entrySet())
                 .filter(doc -> indexedDocs.get(doc.getKey()) != null)
                 .flatMapSingle(doc -> validateContent(indexedDocs.get(doc.getKey()),
-                        doc.getValue(), contextLogger))
+                        doc.getValue(), contextLogger, clientSchemaManager))
                 .toList()
                 .map(x -> x.stream().collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess())));
 
@@ -1222,55 +1275,42 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                              ESIndexTypeEnum indexType,
                                                              ESApiVersionEnum apiVersion,
                                                              RestHighLevelClient restHighLevelClient,
-                                                             DnpContextRx dnpContextRx) {
+                                                             DnpContextRx dnpContextRx,
+                                                             ElasticsearchCustomizationCache
+                                                                     .ElasticsearchCustomizationCacheBundledEntry
+                                                                     elasticsearchCustomizationCacheBundledEntry) {
         contextLogger.debug("WV ES API version: {}", apiVersion.toString());
         return Single.fromCallable(() -> {
-            JsonObject payloadJson = JsonObject.fromJson(payload).get();
-            return Triple.of(payloadJson.getString(SCHEMA_ID),
-                    payloadJson.getInteger(SCHEMA_VERSION),
-                    payloadJson.getString(SUBTYPE));
-        })
-                .onErrorResumeNext(e -> Single.error(new BadRequestException("Could not translate payload to json")))
-                .flatMap((baseSchemaIdSchemaVerAndSubTypeName) -> ElasticsearchUtils
-                        .getElasticsearchCustomizationCacheEntry(
-                                application, baseSchemaIdSchemaVerAndSubTypeName.getLeft(),
-                                baseSchemaIdSchemaVerAndSubTypeName.getMiddle(),
-                                baseSchemaIdSchemaVerAndSubTypeName.getRight(), getSolutionId(),
-                                contextLogger, this.redisClient.init(), indexType, restHighLevelClient,
-                                dnpContextRx)
-                        .toSingle())
-                .map(cacheEntry -> {
-                    Set<String> storedFields;
-                    if (apiVersion == ESApiVersionEnum.V2) {
-                        storedFields = cacheEntry
-                                .getCacheEntry()
-                                .getMappingFieldsSet()
-                                .stream()
-                                .filter(storeAndNonStoreFields ->
-                                        storeAndNonStoreFields.getRight() == true)
-                                .map(storedFieldsTrue -> storedFieldsTrue.getLeft())
-                                .collect(Collectors.toSet());
-                    } else {
-                        storedFields = cacheEntry.getCacheEntry()
-                                .getMappingFieldsSet().stream()
-                                .map(mappingFields -> mappingFields.getLeft())
-                                .collect(Collectors.toSet());
-                    }
+            Set<String> storedFields;
+            if (apiVersion == ESApiVersionEnum.V2) {
+                storedFields = elasticsearchCustomizationCacheBundledEntry
+                        .getCacheEntry()
+                        .getMappingFieldsSet()
+                        .stream()
+                        .filter(storeAndNonStoreFields ->
+                                storeAndNonStoreFields.getRight() == true)
+                        .map(storedFieldsTrue -> storedFieldsTrue.getLeft())
+                        .collect(Collectors.toSet());
+            } else {
+                storedFields = elasticsearchCustomizationCacheBundledEntry.getCacheEntry()
+                        .getMappingFieldsSet().stream()
+                        .map(mappingFields -> mappingFields.getLeft())
+                        .collect(Collectors.toSet());
+            }
 
-                    if (storedFields == null || storedFields.isEmpty()) {
-                        throw new SchemaValidationException("The ES Mapping for the object "
-                                + "you are attempting to index is incorrectly set or none of store attributes "
-                                + "are set to true. No data in the payload will be stored.");
-                    }
-                    contextLogger.debug("storedFields: " + storedFields);
-                    JsonObject payloadJson = JsonObject.fromJson(payload).get();
-                    return stripOffAttributesFromPayload(payloadJson,
-                            storedFields, null,
-                            payloadJson.getString(SCHEMA_ID),
-                            payloadJson.getString(SUBTYPE),
-                            cacheEntry.isProviderNameSetForSubtype(), contextLogger);
-                })
-                .map(JsonObject::toString);
+            if (storedFields == null || storedFields.isEmpty()) {
+                throw new SchemaValidationException("The ES Mapping for the object "
+                        + "you are attempting to index is incorrectly set or none of store attributes "
+                        + "are set to true. No data in the payload will be stored.");
+            }
+            contextLogger.debug("storedFields: " + storedFields);
+            JsonObject payloadJson = JsonObject.fromJson(payload).get();
+            return stripOffAttributesFromPayload(payloadJson,
+                    storedFields, null,
+                    payloadJson.getString(SCHEMA_ID),
+                    payloadJson.getString(SUBTYPE),
+                    elasticsearchCustomizationCacheBundledEntry.isProviderNameSetForSubtype(), contextLogger);
+        }).map(JsonObject::toString);
     }
 
 

@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchMappingParsingException;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -106,6 +107,7 @@ public class ElasticsearchUtilsTest {
     private static RestHighLevelClient restHighLevelClient;
     private static ContextLogger contextLogger;
     private static ElasticsearchContainer container;
+    private static RedisClient redisClient = mock(RedisClient.class);
     private static final String SCHEMA_JSON_TEST = ResourceUtils.loadResource("schemas/opus/new/wv.dnp-user-schema-subtype-not-supported.v1.json");
     private static final String SCHEMA_JSON_TEST_SUBTYPE = ResourceUtils.loadResource("schemas/opus/new/wv.dnp-user-schema-subtype.v1.json");
 
@@ -176,7 +178,7 @@ public class ElasticsearchUtilsTest {
         var indexTemplate = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "_template";
         String templateUrl = elasticsearchEndpoint + "/_template/" + indexTemplate;
         ElasticsearchIndexUtils.createElasticsearchISMComponent(ESIndexTypeEnum.WRITE_ONCE, "template_test",
-                templateUrl, elasticsearchEndpoint);
+                templateUrl, elasticsearchEndpoint, redisClient);
 
         IndexTemplatesExistRequest indexTemplatesExistRequest =
                 new IndexTemplatesExistRequest(indexTemplate);

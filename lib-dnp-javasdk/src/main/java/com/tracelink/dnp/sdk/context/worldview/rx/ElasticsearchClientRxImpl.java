@@ -1321,12 +1321,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .flatMapSingle(currentPayload -> {
                     JsonNode payloadBeingModified = JsonUtils.fromString(currentPayload);
                     String schemaId = payloadBeingModified.get(SCHEMA_ID).textValue();
+                    int schemaVersion = payloadBeingModified.get(SCHEMA_VERSION).intValue();
                     return validateDoc(payloadBeingModified, opType)
                             .flatMap(validationResult -> {
                                 if (validationResult.getResult().isSuccess()) {
                                     contextLogger.debug("payload sent "
                                             + "to validatePayloadAgainstESMapping: {}", payloadBeingModified);
-                                    return prepareFinalPayload(schemaId, indexType, payloadBeingModified)
+                                    return prepareFinalPayload(schemaId, schemaVersion, indexType, payloadBeingModified)
                                             .andThen(Single.defer(() ->
                                                     validatePayloadAgainstESMapping(Json.IMPL.getMapper()
                                                                     .writerWithDefaultPrettyPrinter()
@@ -1524,23 +1525,26 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * For VECTOR index types, applies vector embedding field transformations.
      *
      * @param schemaId the schema identifier
+     * @param schemaVersion the schema version
      * @param indexType the Elasticsearch index type
      * @param payloadBeingModified the JSON payload to modify
      * @return Completable that completes when payload preparation is finished
      */
-    private Completable prepareFinalPayload(String schemaId, ESIndexTypeEnum indexType,
+    private Completable prepareFinalPayload(String schemaId, int schemaVersion, ESIndexTypeEnum indexType,
                                             JsonNode payloadBeingModified) {
         return Completable.fromAction(() -> {
             if (indexType != ESIndexTypeEnum.VECTOR) {
                 return;
             }
 
-            Schema schema = clientSchemaManager.getSchema(schemaId);
-            if (schema == null) {
-                contextLogger.warn("Schema not found for schemaId: {}", schemaId);
-                return;
+            Optional<Schema> schemaOptional = clientSchemaManager.getSchema(schemaId, schemaVersion);
+            if (schemaOptional.isEmpty()) {
+                contextLogger.warn("Schema not found for schemaId: {} and version: {}", schemaId, schemaVersion);
+                throw new BadRequestException("Schema not found for schemaId: " + schemaId + " and version:"
+                        + schemaVersion);
             }
 
+            Schema schema = schemaOptional.get();
             Map<String, IndexDef> indexMap = schema.getIndexMap();
 
             // Collect vector embedding fields and process them

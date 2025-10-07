@@ -64,6 +64,7 @@ public class ElasticsearchIndexUtils {
     private static final String DEFAULT_HOT_TO_WARM_TRANSITION_PERIOD = "30d";
     private static final String HOT_TO_WARM_TRANSITION_PERIOD_KEY =
             "policy.write_once.hot_to_warm.transitions.min_index_age";
+    private static final String ISM_POLICY_AUTO_MANAGE = "plugins.index_state_management.auto_manage";
     protected static ContextLogger staticLogger = DnpLoggerFactory
             .builder().createLogger(ElasticsearchIndexUtils.class);
 
@@ -176,8 +177,7 @@ public class ElasticsearchIndexUtils {
                     if (httpResponse.statusCode() / 100 == 2) {
                         staticLogger.debug("Successfully deleted the policy from index  {}",
                                 alias);
-                        String addPolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/add/" + alias;
-                        applyPolicyOnIndex(esIndexType, componentType, addPolicyUrl);
+                        applyPolicyOnIndex(elasticsearchEndpoint, esIndexType, componentType);
                     } else {
                         throw new ElasticsearchInitializationException(String.format(
                                 "Cannot delete Policy from index type %s: Http Code %s: %s",
@@ -698,40 +698,66 @@ public class ElasticsearchIndexUtils {
 
     /**
      * Adds policy to existing indexes
-     * @param indexType indexType - write_once/mutable
-     * @param componentType file name which contains polic_id
-     * @param componentUrl url to add policy to index
+     *
+     * @param elasticsearchEndpoint OpenSearch endpoint
+     * @param indexType             indexType - write_once/mutable
+     * @param componentType         policy suffix e.g policy_no_uw
      */
-    protected static void applyPolicyOnIndex(ESIndexTypeEnum indexType,
-                                             String componentType,
-                                             String componentUrl) {
+    protected static void applyPolicyOnIndex(String elasticsearchEndpoint,
+                                             ESIndexTypeEnum indexType,
+                                             String componentType) {
 
         String policyId = BaseElasticsearchClient.getIndexByType(indexType) + "_" + componentType;
+        String writeAlias = BaseElasticsearchClient.getIndexByType(indexType) + "_write";
+        String addPolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/add/" + writeAlias;
         String addPolicyPayload = "{ \"policy_id\": \"" + policyId + "\"}";
-        Try.of(() -> HttpRequest.newBuilder()
-                        .header("Content-Type", "application/json")
-                        .uri(new URI(componentUrl))
-                        .POST(HttpRequest.BodyPublishers.ofString(addPolicyPayload))
-                        .build())
-                .map(request ->
-                        Try.of(() -> HttpClient.newBuilder()
-                                        .build()
-                                        .send(request, HttpResponse.BodyHandlers.ofString()))
-                                .map(httpResponse -> {
-                                            if (httpResponse.statusCode() / 100 == 2) {
-                                                staticLogger.debug("Added policy with url {}",
-                                                        componentUrl);
-                                                return httpResponse;
-                                            } else {
-                                                throw new ElasticsearchInitializationException(String.format(
-                                                        "Cannot apply policy %s to index: Http Code %s: %s",
-                                                        policyId,
-                                                        httpResponse.statusCode(),
-                                                        httpResponse.body()));
-                                            }
-                                        }
-                                ).get()
-                ).get();
+        Try.of(() -> {
+            var applyPolicyRequest = HttpRequest.newBuilder()
+                    .header("Content-Type", "application/json")
+                    .uri(new URI(addPolicyUrl))
+                    .POST(HttpRequest.BodyPublishers.ofString(addPolicyPayload))
+                    .build();
+
+            var applyPolicyResponse = HttpClient.newBuilder()
+                    .build()
+                    .send(applyPolicyRequest, HttpResponse.BodyHandlers.ofString());
+
+            if (applyPolicyResponse.statusCode() / 100 == 2) {
+                staticLogger.debug("Added policy {} to write alias {} with url {}",
+                        policyId, writeAlias, addPolicyUrl);
+            } else {
+                throw new ElasticsearchInitializationException(String.format(
+                        "Cannot apply policy %s to index %s : Http Code %s: %s",
+                        policyId,
+                        writeAlias,
+                        applyPolicyResponse.statusCode(),
+                        applyPolicyResponse.body()));
+            }
+
+            // Set auto_manage to null to get the index to be managed by policy
+            String autoManageUrl = elasticsearchEndpoint + "/" + writeAlias + "/_settings";
+            String autoManagePayload = "{ \"" + ISM_POLICY_AUTO_MANAGE + "\": null }";
+            var autoManageRequest = HttpRequest.newBuilder()
+                    .header("Content-Type", "application/json")
+                    .uri(new URI(autoManageUrl))
+                    .PUT(HttpRequest.BodyPublishers.ofString(autoManagePayload))
+                    .build();
+
+            var autoManageResponse = HttpClient.newBuilder()
+                    .build()
+                    .send(autoManageRequest, HttpResponse.BodyHandlers.ofString());
+
+            if (autoManageResponse.statusCode() / 100 == 2) {
+                staticLogger.debug("Set auto_manage for write alias {} with url {}", writeAlias, autoManageUrl);
+                return Pair.of(applyPolicyResponse, autoManageResponse);
+            } else {
+                throw new ElasticsearchInitializationException(String.format(
+                        "Cannot set auto_manage for %s : Http Code %s: %s",
+                        writeAlias,
+                        autoManageResponse.statusCode(),
+                        autoManageResponse.body()));
+            }
+        }).get();
     }
 
     private static void deleteElasticsearchISMComponent(String componentType, String componentUrl) {

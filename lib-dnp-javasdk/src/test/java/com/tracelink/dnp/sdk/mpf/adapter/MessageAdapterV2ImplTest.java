@@ -36,6 +36,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpActivityProcessorRxV2Test;
@@ -61,6 +62,7 @@ import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.observers.TestObserver;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang.StringUtils;
@@ -83,10 +85,12 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder.MESSAGE_STATE_PREFIX;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONTEXTUAL_OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
@@ -162,6 +166,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     private TLDeciderTest handler;
     private static TLMessagePipelineManager pipelineManager;
     private MPFRedisClient mpfRedisClient;
+    int maxMessageProcessingTimeInMins = 60;
 
     @TLMessageHandler(
             messageType = "app1:decider-message-type:v1",
@@ -310,7 +315,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 any(ModuleContext.class))).thenReturn(contextLogger);
 
         spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl
-                .createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId").blockingGet());
+                .createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins).blockingGet());
 
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(spiedMessageAdapter);
     }
@@ -430,6 +436,30 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testSkipMessageSetPriorToMethodCall() {
+        spiedMessageAdapter.setSkipMessage(false);
+        spiedMessageAdapter.shouldMessageBeSkipped()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(val -> !val);
+
+        verify(mpfConfigRetriever).useMessageStateInRedis();
+        verify(mpfRedisClient).rxGetKey(anyString(), any(ContextLogger.class));
+
+        spiedMessageAdapter.setSkipMessage(true);
+        spiedMessageAdapter.shouldMessageBeSkipped()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(Boolean::booleanValue);
+
+        // Mocks should not have been invoked again
+        verify(mpfConfigRetriever).useMessageStateInRedis();
+        verify(mpfRedisClient).rxGetKey(anyString(), any(ContextLogger.class));
+    }
+
+    @Test
     public void testProcessMessage() {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         spiedMessageAdapter.processMessage(outgoingMessage, dnpBaseDeciderProcessor)
@@ -500,7 +530,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(val -> 60 == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration().getParkBackOffInSeconds())
                 .assertValue(val -> 5 == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration().getMaxRetryCount())                .assertValue(val -> expectedKafkaCallStack.size() == 5)
                 .assertValue(val -> expectedKafkaCallStack.equals(Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getStack()))
-                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken());
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken())
+                .assertValue(val -> Objects.isNull(val.getTargetApplication()));
     }
 
     @Test
@@ -525,7 +556,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(val -> 60 == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration().getParkBackOffInSeconds())
                 .assertValue(val -> 5 == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration().getMaxRetryCount())
                 .assertValue(val -> callStack.equals(Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getStack()))
-                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken());
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken())
+                .assertValue(val -> Objects.isNull(val.getTargetApplication()));
     }
 
     @Test
@@ -542,7 +574,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertValue(val -> expectedKafkaMessageJson.equals(val.getKafkaMessageJson()))
                 .assertValue(val -> callStack.equals(Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getStack()))
-                .assertValue(val -> authZToken.equals(Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken()));
+                .assertValue(val -> authZToken.equals(Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken()))
+                .assertValue(val -> Objects.isNull(val.getTargetApplication()));
     }
 
     @Test
@@ -778,8 +811,22 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testCreateKafkaMessageTargetApplication() {
+        Message outgoingMessageClone = outgoingMessage.clone();
+        outgoingMessageClone.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
+        String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessageClone).get();
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, new MPFKafkaConfig(), APP_NAME)
+                .test()
+                .assertNoErrors()
+                .awaitCount(1)
+                .assertValue(val -> expectedKafkaMessageJson.equals(val.getKafkaMessageJson()))
+                .assertValue(val -> APP_NAME.equals(val.getTargetApplication()));
+    }
+
+    @Test
     public void testInitFromMessage() {
-        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId")
+        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins)
                 .test()
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
@@ -794,7 +841,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     public void testRetrievePayloadNoS3File() {
         incomingMessage.setS3MessageFile("");
         incomingMessage.setS3Details(null);
-        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId")
+        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins)
                 .flatMapCompletable(MessageAdapter::retrievePayload)
                 .test()
                 .awaitCount(1)
@@ -816,7 +864,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 any(ContextLogger.class)))
                 .thenReturn(Single.just(com.tracelink.dnp.utils.parser.Json.encode(incomingMessage).get()));
         spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl
-                .createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId").blockingGet());
+                .createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins).blockingGet());
         try {
             whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(spiedMessageAdapter);
         } catch (Exception ex) {
@@ -827,7 +876,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         incomingMessage.setPublishedToPartitionGroup(PARTITION_GROUP_NAME);
         incomingMessage.setConsumedFromPartition(3);
         incomingMessage.setConsumedFromTopic(TOPIC);
-        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId")
+        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins)
                 .flatMapCompletable(MessageAdapter::retrievePayload)
                 .doOnComplete(() -> {
                     Message message = (Message) spiedMessageAdapter.getMessage();
@@ -855,14 +905,16 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 any(ContextLogger.class)))
                 .thenReturn(Single.just(messageWithAdditionalFields));
         spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl
-                .createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId").blockingGet());
+                .createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins).blockingGet());
         try {
             whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(spiedMessageAdapter);
         } catch (Exception ex) {
             fail();
         }
 
-        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId")
+        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins)
                 .flatMapCompletable(MessageAdapter::retrievePayload)
                 .test()
                 .awaitCount(1)
@@ -877,7 +929,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         List<MessageStackEntry> newMessageStack = incomingMessage.getStack();
         newMessageStack.get(newMessageStack.size() - 1).setApplicationOwnerId(OWNER_ID_2);
-        MessageAdapterV2Impl.createAdapter(incomingMessage.withStack(newMessageStack), pipelineManager, "consumerClientId", "consumerBatchId")
+        MessageAdapterV2Impl.createAdapter(incomingMessage.withStack(newMessageStack), pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -885,21 +938,24 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                         .equals(OWNER_ID_2));
 
         newMessageStack.get(newMessageStack.size() - 1).setApplicationOwnerId(null);
-        MessageAdapterV2Impl.createAdapter(incomingMessage.withStack(newMessageStack), pipelineManager, "consumerClientId", "consumerBatchId")
+        MessageAdapterV2Impl.createAdapter(incomingMessage.withStack(newMessageStack), pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(messageAdapter -> messageAdapter.getDefaultMessageHandlerOwner()
                         .equals(CONTEXTUAL_OWNER_ID));
 
-        MessageAdapterV2Impl.createAdapter(incomingMessage.withStack(new ArrayList<>()), pipelineManager, "consumerClientId", "consumerBatchId")
+        MessageAdapterV2Impl.createAdapter(incomingMessage.withStack(new ArrayList<>()), pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(messageAdapter -> messageAdapter.getDefaultMessageHandlerOwner()
                         .equals(CONTEXTUAL_OWNER_ID));
 
-        MessageAdapterV2Impl.createAdapter(incomingMessage.withStack(null), pipelineManager, "consumerClientId", "consumerBatchId")
+        MessageAdapterV2Impl.createAdapter(incomingMessage.withStack(null), pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -985,6 +1041,28 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         verify(mpfRedisClient).setKeyWithExpiry(anyString(), eq(DEFAULT_MPF_MESSAGE_STATE_EXPIRY * 60L), anyString(), any(ContextLogger.class));
     }
 
+    @Test
+    public void testErrorOnPoisonMessageState_skipMessageStateCheck_False() {
+        when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
+                .thenReturn(Single.just(MPFMessageState.POISON.toString()));
+        TestObserver<Boolean> testObserver = spiedMessageAdapter.shouldMessageBeSkipped().test();
+
+        testObserver.assertError(MPFPoisonMessageException.class);
+        testObserver.assertNotComplete();
+        testObserver.assertNoValues();
+    }
+
+    @Test
+    public void testErrorOnPoisonMessageState_skipMessageStateCheck_True() {
+        when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
+                .thenReturn(Single.just(MPFMessageState.POISON.toString()));
+        TestObserver<Boolean> testObserver = spiedMessageAdapter.shouldMessageBeSkipped(true).test();
+
+        testObserver.assertError(MPFPoisonMessageException.class);
+        testObserver.assertNotComplete();
+        testObserver.assertNoValues();
+    }
+
     private void assertMessageStateRequest() {
         spiedMessageAdapter.setSkipMessage(false);
         when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
@@ -994,6 +1072,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
                 .thenReturn(Single.just(MPFMessageState.AWAITING_RESPONSE + ":12301394:u10"));
         assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped(true).blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
         when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
                 .thenReturn(Single.just(MPFMessageState.ERROR.toString()));
@@ -1010,6 +1090,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
                 .thenReturn(Single.just(MPFMessageState.COMPLETED.toString()));
         assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped(true).blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
         when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
                 .thenReturn(Single.just(MPFMessageState.AWAITING_RESPONSE + ":veryDifferentMessage:ProcessingId"));

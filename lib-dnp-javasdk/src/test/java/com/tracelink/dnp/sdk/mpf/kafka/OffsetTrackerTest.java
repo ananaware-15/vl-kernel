@@ -18,7 +18,6 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.Ac
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
@@ -51,7 +50,6 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -94,6 +92,7 @@ public class OffsetTrackerTest {
 
     private static ContextLogger contextLogger;
     private TLMessagePipelineManager pipelineManager;
+    private TLMessagePipeline messagePipeline;
     private MPFKafkaConsumer kafkaConsumer;
     private OffsetTracker offsetTracker;
     private MPFSqsClient mpfSqsClient;
@@ -123,7 +122,6 @@ public class OffsetTrackerTest {
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(OffsetTrackerTest.class));
 
         TestUtils.setupMicrometerMetrics();
-        MPFBatchMetricRegistry mpfMetricRegistry = PowerMockito.spy(new MPFBatchMetricRegistry(OffsetTrackerTest.class, moduleContext));
 
         MPFContextReqsCarrier contextReqs = mock(MPFContextReqsCarrier.class);
         mockStatic(MessageUtils.class);
@@ -138,7 +136,7 @@ public class OffsetTrackerTest {
         doNothing().when(kafkaConsumer).incrementS3ThrottlingExceptionCounter();
         when(kafkaConsumer.pauseMessageConsumption()).thenReturn(Completable.complete());
         when(kafkaConsumer.setOffsetAndResumeConsumer()).thenReturn(Completable.complete());
-        TLMessagePipeline messagePipeline = mock(TLMessagePipeline.class);
+        messagePipeline = mock(TLMessagePipeline.class);
         when(messagePipeline.getConfig()).thenReturn(MPFBaseUtil.getMockMessagePipeline()
                 .withBatchMaxSize(3).withBatchIntervalMillisec(1000));
 
@@ -158,7 +156,6 @@ public class OffsetTrackerTest {
         verify(messagePipeline, atLeastOnce()).getPipelineManager();
         verify(messagePipeline, atLeastOnce()).getConfig();
 
-
         adapter = mock(MessageAdapter.class);
         when((adapter.setMessageStateInRedis())).thenReturn(Completable.complete());
         MPFMessageStateHolder mpfMessageStateHolder = new MPFMessageStateHolder();
@@ -167,9 +164,8 @@ public class OffsetTrackerTest {
         when((adapter.getMessage())).thenReturn(new Message().withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.ACTIVITY_REQUEST));
         MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
         mockStatic(MPFConfigRetriever.class);
-        PowerMockito.when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
-        PowerMockito.when(mpfConfigRetriever.useMessageStateInRedis()).thenReturn(true);
-
+        when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
+        when(mpfConfigRetriever.useMessageStateInRedis()).thenReturn(true);
 
         TLContext context = mock(DnpContextRx.class);
         processor1 = mock(DnpBaseMessageProcessorV2.class);
@@ -205,10 +201,10 @@ public class OffsetTrackerTest {
 
     @Test
     public void postMessageProcessNullTracker() {
-        offsetTracker.postMessageProcessing(MPFControllerTest.getMockKafkaConsumerRecordV2(), true)
+        offsetTracker.postMessageProcessing(MPFControllerTest.getMockMessageHolderV2().getConsumerRecord(), true)
                 .observeOn(Schedulers.io())
                 .andThen(Completable.defer(() ->
-                        offsetTracker.postMessageProcessing(MPFControllerTest.getMockKafkaConsumerRecordV2())))
+                        offsetTracker.postMessageProcessing(MPFControllerTest.getMockMessageHolderV2().getConsumerRecord())))
                 .test()
                 .awaitCount(1)
                 .assertResult();
@@ -384,6 +380,61 @@ public class OffsetTrackerTest {
         verify(processor1, times(1)).preCommitHook(any(), anyList());
         verify(processor2, times(1)).preCommitHook(any(), anyList());
     }
+
+    @Test
+    public void testNonStaticPreCommitHookLock() {
+        TestScheduler testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+        when(processor1.preCommitHook(any(), anyList()))
+                .thenReturn(Completable.complete()
+                        .delay(10, TimeUnit.SECONDS, Schedulers.io()));
+
+        when(processor2.preCommitHook(any(), anyList()))
+                .thenReturn(Completable.complete()
+                        .delay(2, TimeUnit.SECONDS, Schedulers.io()));
+        var handler1Map = Map.of(processor1, payloadBase);
+        var handler2Map = Map.of(processor2, payloadBase);
+
+        var recordTriple0 = getMockKafkaConsumerRecordsV2(0,1).get(0);
+        var subscriber = offsetTracker.appendRecord(recordTriple0.getLeft())
+                .flatMapCompletable(record -> executeBatch(recordTriple0.getLeft(), handler1Map,
+                        Pair.of(recordTriple0.getMiddle(), recordTriple0.getRight())))
+                .test();
+        testScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
+        subscriber.awaitTerminalEvent();
+        subscriber.assertComplete();
+        subscriber.assertNoErrors();
+        assertEquals(recordTriple0.getLeft(), offsetTracker.getCommitPointer());
+        assertEquals(1, offsetTracker.getBatchSizeCounter());
+        assertFalse(offsetTracker.hasPollFinishedProcessing());
+        // Have offsetTracker start commit before offsetTracker2
+        testComputationScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
+
+        OffsetTracker offsetTracker2 = new OffsetTracker(kafkaConsumer, contextLogger, messagePipeline);
+
+        var recordTriple1 = getMockKafkaConsumerRecordsV2(1,1).get(0);
+        subscriber = offsetTracker2.appendRecord(recordTriple1.getLeft())
+                .flatMapCompletable(record -> executeBatch(recordTriple1.getLeft(), handler2Map,
+                        Pair.of(recordTriple1.getMiddle(), recordTriple1.getRight()), offsetTracker2))
+                .test();
+        testScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
+        subscriber.awaitTerminalEvent();
+        subscriber.assertComplete();
+        subscriber.assertNoErrors();
+        assertEquals(recordTriple1.getLeft(), offsetTracker2.getCommitPointer());
+        assertEquals(1, offsetTracker2.getBatchSizeCounter());
+
+        testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
+        verify(processor1, times(1)).preCommitHook(any(), anyList());
+        verify(processor2, times(1)).preCommitHook(any(), anyList());
+
+
+        assertEquals(0, offsetTracker.getBatchSizeCounter());
+        assertEquals(0, offsetTracker2.getBatchSizeCounter());
+        assertTrue(offsetTracker.hasPollFinishedProcessing());
+        RxJavaPlugins.setIoSchedulerHandler(null);
+    }
+
     @Test
     public void testDisableTimeBasedBatch() {
         TLContext context = mock(DnpContextRx.class);
@@ -846,6 +897,14 @@ public class OffsetTrackerTest {
     private Completable executeBatch(KafkaConsumerRecord<String, String> consumerRecord,
                                      Map<TLMessageProcessor, MPFPayloadBase> messageProcessorsPayloadMap,
                                      Pair<String, String> messageProcessingIdTypePair) {
+
+        return executeBatch(consumerRecord, messageProcessorsPayloadMap, messageProcessingIdTypePair, offsetTracker);
+    }
+
+    private Completable executeBatch(KafkaConsumerRecord<String, String> consumerRecord,
+                                     Map<TLMessageProcessor, MPFPayloadBase> messageProcessorsPayloadMap,
+                                     Pair<String, String> messageProcessingIdTypePair,
+                                     OffsetTracker offsetTracker) {
 
         offsetTracker.updateRecordWithMessageId(consumerRecord, messageProcessingIdTypePair);
         offsetTracker.setMessageAdapterOnMessageTracker(consumerRecord, adapter);

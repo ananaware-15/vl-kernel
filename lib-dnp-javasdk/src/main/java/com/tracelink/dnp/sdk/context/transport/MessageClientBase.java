@@ -13,6 +13,7 @@ import com.tracelink.dnp.adminutils.FactGeneratorUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
@@ -38,9 +39,11 @@ import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
+import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -49,6 +52,7 @@ import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -447,7 +451,7 @@ public class MessageClientBase {
                         .map(message -> message.withCurrentRetryCount(
                                 Optional.ofNullable(factHolder.getCurrentRetryCount()).orElse(0)))
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
-                                false, new EventClientHolder(context))));
+                                false, new EventClientHolder(context), factHolder.getTargetApplication())));
     }
 
     /**
@@ -765,6 +769,40 @@ public class MessageClientBase {
     }
 
     /**
+     * Retrieve and decode the message file from S3 using its key
+     *
+     * @param s3MessageKey the full S3 message key.
+     * @return The decoded message file
+     */
+    public Single<Message> getDecodedMessageFile(String s3MessageKey) {
+        return mpfs3Helper.getAndDecodeS3File(s3MessageKey, logger);
+    }
+
+    /**
+     * Function to set a provided message state in redis by message processing ID
+     *
+     * @param messageProcessingId the full S3 message key.
+     * @param messageState the enum MPFMessageState to be set in redis
+     * @return Completable
+     */
+    public Completable setMessageStateInRedisByMessageProcessingId(String messageProcessingId,
+                                                                   MPFMessageState messageState) {
+        MPFMessageStateHolder messageStateToUpdate = new MPFMessageStateHolder();
+        messageStateToUpdate.setMessageProcessingIdKey(messageProcessingId);
+        messageStateToUpdate.setMessageState(messageState);
+
+        long ttl = EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L;
+
+        return MPFRedisClient.getInstance()
+                .setKeyWithExpiry(messageStateToUpdate.getMessageStateKeyForRedis(), ttl,
+                        messageStateToUpdate.getMessageStateValueForRedis(), logger)
+                .doOnError(err -> logger.error("Failed to update message state in Redis with key '"
+                        + messageStateToUpdate.getMessageStateKeyForRedis() + "' and value '"
+                        + messageStateToUpdate.getMessageStateValueForRedis() + "'", err))
+                .ignoreElement();
+    }
+
+    /**
      * Resend the message at the given S3 message key after it ended up in the DLQ.
      *
      * @param s3MessageKey the full S3 message key.
@@ -904,8 +942,26 @@ public class MessageClientBase {
      * @return Completable for success of submitting the message
      */
     protected Completable sendKafkaMessage(Message message, boolean validatePayload,
+                                           boolean updatePayloadForPresignedUrls, boolean wasMessagePreCreated,
+                                           EventClientHolder holder) {
+        return sendKafkaMessage(message, validatePayload, updatePayloadForPresignedUrls, wasMessagePreCreated, holder,
+                null);
+    }
+
+    /**
+     * Submits the message to Kafka and S3. V2 implementation.
+     *
+     * @param message                       Message to submit
+     * @param validatePayload               Flag for validating the payload
+     * @param updatePayloadForPresignedUrls Flag for updating payload presignedUrl fields
+     * @param wasMessagePreCreated          Flag for whether message was created before invoking the message client
+     * @param holder                        Object holding event client for large payload support
+     * @param targetApplication             Application to target message at
+     * @return Completable for success of submitting the message
+     */
+    protected Completable sendKafkaMessage(Message message, boolean validatePayload,
                                          boolean updatePayloadForPresignedUrls, boolean wasMessagePreCreated,
-                                         EventClientHolder holder) {
+                                         EventClientHolder holder, String targetApplication) {
         return (validatePayload ? validateMessagePayload(message) : Completable.complete())
                 .andThen(Single.defer(() -> MessageAdapterV2Impl.createUploadMessageAdapter(mpfs3Helper, moduleContext,
                                 contextReqs, logger, context))
@@ -923,7 +979,7 @@ public class MessageClientBase {
                 .flatMap(uploadPair -> uploadPair.getKey().createKafkaMessage(
                         uploadPair.getValue().getKey(),
                         uploadPair.getValue().getValue(),
-                        null))
+                        null, targetApplication))
                 .flatMapCompletable(record -> MPFKafkaProducer.getInstance().publishKafkaMessage(record))
                 .observeOn(Schedulers.io());
     }

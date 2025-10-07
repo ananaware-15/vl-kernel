@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.context.worldview.NoOpCacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.utils.MockHttpResponseImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
@@ -182,7 +183,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Mockito.when(dnpPolicyClientRxImplMock.verify("policy that returns false")).thenReturn(Single.just(false));
         Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
 
-        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
 
@@ -220,7 +221,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 contextLogger,
                 moduleContext,
                 cacheAdapterMock,
-                dnpContextRxMock);
+                dnpContextRxMock,
+                Mockito.mock(S3ClientOwner.class));
 
         s3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
         unauthorizedS3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
@@ -3164,7 +3166,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         boolean isLinkingOn = false;
         Set<String> linkingOffObjectTypes = new HashSet<>();
-        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
@@ -3192,11 +3194,12 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 contextLogger,
                 moduleContext,
                 cacheAdapterMock,
-                dnpContextRxMock) {
+                dnpContextRxMock,
+                Mockito.mock(S3ClientOwner.class)) {
         };
 
         S3ClientRxImpl mock = PowerMockito.spy(s3ClientRx);
-        PipelineRequestContext pipelineRequestContext = mock.preparePipelineRequestContext(testKey, jsonObject, null, FactGenerator.Action.CREATE, testKey).blockingGet();
+        PipelineRequestContext pipelineRequestContext = mock.preparePipelineRequestContext(testKey, jsonObject, null, FactGenerator.Action.CREATE, testKey, "solutionID").blockingGet();
         PowerMockito.doCallRealMethod().when(mock, "processPipelineRequest" ,anyString(), any(), any(), any(), any(), any());
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         String model = ResourceUtils.loadResource("s3/models/test-model.json");
@@ -3238,7 +3241,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         boolean isLinkingOn = false;
         Set<String> linkingOffObjectTypes = new HashSet<>();
-        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
@@ -3266,11 +3269,12 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 contextLogger,
                 moduleContext,
                 cacheAdapterMock,
-                dnpContextRxMock) {
+                dnpContextRxMock,
+                Mockito.mock(S3ClientOwner.class)) {
         };
 
         S3ClientRxImpl mock = PowerMockito.spy(s3ClientRx);
-        PipelineRequestContext pipelineRequestContext = mock.preparePipelineRequestContext(testKey, jsonObject2, null, FactGenerator.Action.CREATE, testKey).blockingGet();
+        PipelineRequestContext pipelineRequestContext = mock.preparePipelineRequestContext(testKey, jsonObject2, null, FactGenerator.Action.CREATE, testKey, "solutionID").blockingGet();
         PowerMockito.doCallRealMethod().when(mock, "processPipelineRequest" ,anyString(), any(), any(), any(), any(), any());
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         String model = ResourceUtils.loadResource("s3/models/test-model.json");
@@ -3312,7 +3316,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         boolean isLinkingOn = false;
         Set<String> linkingOffObjectTypes = new HashSet<>();
-        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
@@ -3340,12 +3344,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 contextLogger,
                 moduleContext,
                 cacheAdapterMock,
-                dnpContextRxMock) {
+                dnpContextRxMock,
+                Mockito.mock(S3ClientOwner.class)) {
         };
 
         S3ClientRxImpl mock = PowerMockito.spy(s3ClientRx);
 //        PowerMockito.when(mock.preparePipelineRequestContext(anyString(), any(), any(), any())).thenCallRealMethod();
-        PipelineRequestContext pipelineRequestContext = mock.preparePipelineRequestContext(testKey, jsonObject, null, FactGenerator.Action.CREATE, testKey).blockingGet();
+        PipelineRequestContext pipelineRequestContext = mock.preparePipelineRequestContext(testKey, jsonObject, null, FactGenerator.Action.CREATE, testKey, "solutionID").blockingGet();
         PowerMockito.doCallRealMethod().when(mock, "processPipelineRequest" ,anyString(), any(), any(), any(), any(), any());
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         String model = ResourceUtils.loadResource("s3/models/test-model.json");
@@ -3387,7 +3392,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         boolean isLinkingOn = false;
         Set<String> linkingOffObjectTypes = new HashSet<>();
-        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
@@ -3415,12 +3420,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 contextLogger,
                 moduleContext,
                 cacheAdapterMock,
-                dnpContextRxMock) {
+                dnpContextRxMock,
+                Mockito.mock(S3ClientOwner.class)) {
         };
 
         S3ClientRxImpl mock = PowerMockito.spy(s3ClientRx);
 //        PowerMockito.when(mock.preparePipelineRequestContext(anyString(), any(), any(), any())).thenCallRealMethod();
-        PipelineRequestContext pipelineRequestContext = mock.preparePipelineRequestContext(testKey, jsonObject, null, FactGenerator.Action.CREATE, testKey).blockingGet();
+        PipelineRequestContext pipelineRequestContext = mock.preparePipelineRequestContext(testKey, jsonObject, null, FactGenerator.Action.CREATE, testKey, "solutionID").blockingGet();
         PowerMockito.doCallRealMethod().when(mock, "processPipelineRequest" ,anyString(), any(), any(), any(), any(), any());
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         String model = ResourceUtils.loadResource("s3/models/test-model.json");
@@ -3440,7 +3446,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         boolean isLinkingOn = false;
         Set<String> linkingOffObjectTypes = new HashSet<>();
-        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
@@ -3468,7 +3474,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 contextLogger,
                 moduleContext,
                 cacheAdapterMock,
-                dnpContextRxMock) {
+                dnpContextRxMock,
+                Mockito.mock(S3ClientOwner.class)) {
         };
 
         S3ClientRxImpl mock = PowerMockito.spy(s3ClientRx);
@@ -3522,7 +3529,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         final Throwable[] err1 = {null};
 //    PowerMockito.when(mock.preparePipelineRequestContext(fullkey, objectFromRequest, objectFromStore, FactGenerator.Action.UPDATE)).thenCallRealMethod();
-    Single.just(mock.preparePipelineRequestContext(fullkey, objectFromRequest, objectFromStore, FactGenerator.Action.UPDATE, fullkey))
+    Single.just(mock.preparePipelineRequestContext(fullkey, objectFromRequest, objectFromStore, FactGenerator.Action.UPDATE, fullkey, "solutionID"))
             .doOnError(err -> {
                 contextLogger.info("Inside error");
                 assertEquals(err.getMessage(), "Invalid subType=\""
@@ -3538,7 +3545,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         boolean isLinkingOn = false;
         Set<String> linkingOffObjectTypes = new HashSet<>();
-        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
@@ -3566,7 +3573,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 contextLogger,
                 moduleContext,
                 cacheAdapterMock,
-                dnpContextRxMock) {
+                dnpContextRxMock,
+                Mockito.mock(S3ClientOwner.class)) {
         };
 
         S3ClientRxImpl mock = PowerMockito.spy(s3ClientRx);
@@ -3620,7 +3628,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         final Throwable[] err1 = {null};
 //    PowerMockito.when(mock.preparePipelineRequestContext(fullkey, objectFromRequest, objectFromStore, FactGenerator.Action.UPDATE)).thenCallRealMethod();
-        Single.just(mock.preparePipelineRequestContext(fullkey, objectFromRequest, objectFromStore, FactGenerator.Action.UPDATE, fullkey))
+        Single.just(mock.preparePipelineRequestContext(fullkey, objectFromRequest, objectFromStore, FactGenerator.Action.UPDATE, fullkey, "solutionID"))
                 .test()
                 .assertNoErrors();
     }
@@ -3630,7 +3638,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         boolean isLinkingOn = false;
         Set<String> linkingOffObjectTypes = new HashSet<>();
-        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
@@ -3658,7 +3666,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 contextLogger,
                 moduleContext,
                 cacheAdapterMock,
-                dnpContextRxMock) {
+                dnpContextRxMock,
+                null) {
         };
 
         S3ClientRxImpl mock = PowerMockito.spy(s3ClientRx);
@@ -3712,7 +3721,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         final Throwable[] err1 = {null};
 //    PowerMockito.when(mock.preparePipelineRequestContext(fullkey, objectFromRequest, objectFromStore, FactGenerator.Action.UPDATE)).thenCallRealMethod();
-        Single.just(mock.preparePipelineRequestContext(fullkey, objectFromRequest, objectFromStore, FactGenerator.Action.UPDATE, fullkey))
+        Single.just(mock.preparePipelineRequestContext(fullkey, objectFromRequest, objectFromStore, FactGenerator.Action.UPDATE, fullkey, "solutionID"))
                 .doOnError(err -> {
                     assertEquals(err.getMessage(), "Invalid subType=\""
                             + objectFromRequest.getString("subType")

@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.SizeBasedWorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
@@ -29,7 +30,6 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_GROUP_NAME_TAG;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORKER_QUEUE_SIZE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORK_CLASSIFICATION_TAG;
 
 /**
@@ -76,7 +76,7 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
     protected void initWorkerQueueSizeMetric(DefaultMetricRegistry metricRegistry,
                                              Set<WorkClassification> workClassifications) {
         vertx.setPeriodic(5000, id -> workClassifications.forEach(workClassification ->
-                metricRegistry.summary(this.getClass(), PC_WORKER_QUEUE_SIZE, List.of(
+                metricRegistry.summary(this.getClass(), getWorkerQueueSizeMetricName(), List.of(
                                 Pair.of(CONSUMER_GROUP_NAME_TAG, partitionQueueManager.getConsumerGroupName()),
                                 Pair.of(PC_WORK_CLASSIFICATION_TAG, workClassification.toString())))
                         .record(workQueueMap.computeIfAbsent(workClassification, key -> new ConcurrentLinkedQueue<>())
@@ -84,12 +84,12 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
     }
 
     @Override
-    public Optional<KafkaConsumerRecord<String, String>> takeRecord(WorkClassification workClassification) {
+    public Optional<MessageHolder> takeRecord(WorkClassification workClassification) {
         if (isPaused.get()) {
             logger.debug("Work queue is currently paused. No record will be queued for processing");
             return Optional.empty();
         }
-        Optional<KafkaConsumerRecord<String, String>> recordOptional = takeRecordForClass(workClassification);
+        Optional<MessageHolder> recordOptional = takeRecordForClass(workClassification);
         if (recordOptional.isPresent()) {
             return recordOptional;
         }
@@ -113,9 +113,9 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
      * Get a kafka record from the queue by work classification
      *
      * @param workClassification work classification
-     * @return Kafka record if one exists
+     * @return Message holder of Kafka record if one exists
      */
-    protected Optional<KafkaConsumerRecord<String, String>> takeRecordForClass(WorkClassification workClassification) {
+    protected Optional<MessageHolder> takeRecordForClass(WorkClassification workClassification) {
         TopicPartition topicPartition = workQueueMap.get(workClassification).poll();
         if (Objects.isNull(topicPartition)) {
             return Optional.empty();

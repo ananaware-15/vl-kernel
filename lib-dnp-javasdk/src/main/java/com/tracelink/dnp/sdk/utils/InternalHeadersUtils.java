@@ -16,7 +16,7 @@ public class InternalHeadersUtils {
      * @param headers - Headers to copy
      * @return Copy
      */
-    public static HeadersInternalRequestHeaderV2 copyHeaders(HeadersInternalRequestHeaderV2 headers) {
+    public static HeadersInternalRequestHeaderV2 cloneHeaders(HeadersInternalRequestHeaderV2 headers) {
         return Json.convertValue(headers, HeadersInternalRequestHeaderV2.class)
                 .getOrElseGet(ex -> {
                     HeaderContextV2 existing = headers.getContext();
@@ -42,6 +42,7 @@ public class InternalHeadersUtils {
                             .withProcessNetworkId(headers.getProcessNetworkId())
                             .withPartnerNetworkNodeId(headers.getPartnerNetworkNodeId())
                             .withBusinessObjectTypeId(headers.getBusinessObjectTypeId())
+                            .withSubscriptionTopicName(headers.getSubscriptionTopicName())
                             .withContext(contextV2)
                             .withIsMock(false);
                 });

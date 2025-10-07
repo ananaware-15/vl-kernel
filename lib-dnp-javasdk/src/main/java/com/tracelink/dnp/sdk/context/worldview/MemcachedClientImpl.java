@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.MemcachedClient;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -27,18 +28,20 @@ public class MemcachedClientImpl extends BaseMemcachedClient implements Memcache
      */
     private MemcachedClientImpl(ContextLogger logger,
                                 ModuleContext moduleContext,
-                                  MemcachedClientDelegate delegate,
-                                  DnpHeaderData dnpHeaderData,
-                                  ClientSchemaManager clientSchemaManager,
-                                  WvAccessControls wvAccessControls) {
-        super(logger, delegate, dnpHeaderData, clientSchemaManager, wvAccessControls, null);
+                                MemcachedClientDelegate delegate,
+                                DnpHeaderData dnpHeaderData,
+                                ClientSchemaManager clientSchemaManager,
+                                WvAccessControls wvAccessControls,
+                                SolutionClient solutionClient) {
+        super(logger, delegate, dnpHeaderData, clientSchemaManager, wvAccessControls, null, solutionClient);
         this.memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(
                 logger,
                 moduleContext,
                 delegate,
                 dnpHeaderData,
                 clientSchemaManager,
-                wvAccessControls);
+                wvAccessControls,
+                solutionClient);
     }
 
     /**
@@ -51,6 +54,7 @@ public class MemcachedClientImpl extends BaseMemcachedClient implements Memcache
      * @param dnpHeaderData dnpHeaderData to use for access control
      * @param clientSchemaManager the clientSchemaManager to use
      * @param wvAccessControls access control util
+     * @param solutionClient the solutionClient
      * @return the MemcachedClientImpl
      */
     public static MemcachedClientImpl getMemcacheClient(ContextLogger logger,
@@ -58,14 +62,16 @@ public class MemcachedClientImpl extends BaseMemcachedClient implements Memcache
                                                         MemcachedClientDelegate delegate,
                                                         DnpHeaderData dnpHeaderData,
                                                         ClientSchemaManager clientSchemaManager,
-                                                        WvAccessControls wvAccessControls) {
+                                                        WvAccessControls wvAccessControls,
+                                                        SolutionClient solutionClient) {
         return new MemcachedClientImpl(
                 logger,
                 moduleContext,
                 delegate,
                 dnpHeaderData,
                 clientSchemaManager,
-                wvAccessControls);
+                wvAccessControls,
+                solutionClient);
     }
 
     /**

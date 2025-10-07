@@ -25,6 +25,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ThrottlingOptOutTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
@@ -37,6 +38,7 @@ import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.Messa
 import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SizeBasedWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedArrayField;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedField;
@@ -82,6 +84,7 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEA
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.QUEUE_URL_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.S3_THROTTLING_ERROR_CODE;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
@@ -446,6 +449,19 @@ public class MPFBaseUtil {
                 .withApplicationType(APPLICATION_TYPE);
     }
 
+    public static ActionFetchAppMessageInfoAppMessageInfoTypeDef getMockAppMessageInfo(
+            ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline) {
+        List<ActionFetchAppMessageInfoMessagePipelineTypeDef> messagePipelines = new ArrayList<>();
+        messagePipelines.add(messagePipeline);
+
+        return new ActionFetchAppMessageInfoAppMessageInfoTypeDef()
+                .withMessagePipelineList(messagePipelines)
+                .withApplicationName(APP_NAME)
+                .withDeadLetterQueue(DEAD_LETTER_QUEUE)
+                .withProvider(PROVIDER)
+                .withApplicationType(APPLICATION_TYPE);
+    }
+
     public static ActionFetchAppMessageInfoAppMessageInfoTypeDef getMockAppMessageInfoNoSqs() {
         List<ActionFetchAppMessageInfoMessagePipelineTypeDef> messagePipelines = new ArrayList<>();
         messagePipelines.add(getMockMessagePipeline().withMpfSqsConfiguration(null));
@@ -482,6 +498,24 @@ public class MPFBaseUtil {
                 .withIsParallelConsumerEnabled(false);
     }
 
+    public static ActionFetchAppMessageInfoMessagePipelineTypeDef getMockMessagePipelineWithPCEnabled() {
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
+        messagePipelineConfig.setIsParallelConsumerEnabled(true);
+        int partitionQueueSize = 20;
+        ParallelConsumer parallelConsumerConfig = new ParallelConsumer()
+                .withPartitionQueueSize(partitionQueueSize)
+                .withPartitionQueueResumePercentage(50)
+                .withDefaultNumberOfProcessors(25)
+                .withWorkQueuePollingDelayMs(500)
+                .withProcessorPollingDelayMs(500)
+                .withWaitCycleInterval(5000)
+                .withMaxMessageProcessingTimeInMins(7)
+                .withIsBatchProcessingEnabled(false)
+                .withClassificationType("SIMPLE");
+        messagePipelineConfig.setParallelConsumer(parallelConsumerConfig);
+        return messagePipelineConfig;
+    }
+
     public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeaderV2() {
         HeaderContextV2 headerContextV2 = new HeaderContextV2();
         headerContextV2.setAppName(APP_NAME);
@@ -502,6 +536,9 @@ public class MPFBaseUtil {
         headersInternalRequestHeaderV2.setFromMethod(FROM_METHOD);
         headersInternalRequestHeaderV2.setIsMock(IS_MOCK);
         headersInternalRequestHeaderV2.setContextualOwner(CONTEXTUAL_OWNER_ID);
+        headersInternalRequestHeaderV2.setStack(Map.of(
+                "0", "plattest03|eventgateway|module-eventgateway|mpf-test:create-helloWorld-rx:v1",
+                "1", "plattest03|mpf-test|module-mpf-test|mpf-test:create-helloWorld-rx:v1"));
         return headersInternalRequestHeaderV2;
     }
 
@@ -928,7 +965,7 @@ public class MPFBaseUtil {
         Message errorResponseMessage = createMockErrorMessage(logger).withPayload(payload);
         return MessageTimerUtils.createTimerMessageForReplay(new MPFIntermediateMessageV2(errorResponseMessage)
                         .withUpdatedHeader(errorResponseMessage.getContext().getHeaders())
-                        .withContextLogger(logger),1000, false, translateClient)
+                        .withContextLogger(logger),1000, false, translateClient, null)
                 .blockingGet();
     }
 
@@ -1200,7 +1237,7 @@ public class MPFBaseUtil {
 
     public static List<KafkaConsumerRecord<String, String>> getMockKafkaConsumerRecordsWithReceiveCount(ContextLogger logger, String receiveCount) {
         String receiptHandle = "ReceiptHandle";
-        String messageId = "MessageID";
+        String messageId = "MessageID:" + uuid();
         return getMockKafkaConsumerRecords(logger).stream()
                 .peek(record -> {
                     Headers headers = record.getDelegate().record().headers();
@@ -1212,28 +1249,68 @@ public class MPFBaseUtil {
                 }).collect(Collectors.toList());
     }
 
-    public static KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition) {
-        return getConsumerRecord(topic, partition, 0L);
+    public static KafkaConsumerRecord<String, String> getKafkaConsumerRecord(String topic, int partition) {
+        return getMessageHolder(topic, partition).getConsumerRecord();
     }
 
-    public static KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition, long offset) {
+    public static KafkaConsumerRecord<String, String> getKafkaConsumerRecord(String topic, int partition, long offset) {
+        return getMessageHolder(topic, partition, offset).getConsumerRecord();
+    }
+
+    public static MessageHolder getMessageHolder(String topic, int partition) {
+        return getMessageHolder(topic, partition, 0L);
+    }
+
+    public static MessageHolder getMessageHolder(String topic, int partition, long offset) {
         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(topic, partition, offset, "{}", "{}");
         KafkaConsumerRecordImpl<String, String> kc = new KafkaConsumerRecordImpl<>(consumerRecord);
-        return new KafkaConsumerRecord<>(kc);
+        return new MessageHolder(new KafkaConsumerRecord<>(kc));
     }
 
-    public static KafkaConsumerRecord<String, String> getConsumerRecordWithMessageSize(String topic, int partition, long messageSize) {
-        return getConsumerRecordWithMessageSize(topic, partition, 0L, messageSize);
+    public static KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition, long offset,
+                                                 boolean isSqsMessage, boolean wasMessageSentToSqs) {
+        return getMessageHolder(topic, partition, offset, isSqsMessage, wasMessageSentToSqs).getConsumerRecord();
     }
 
-    public static KafkaConsumerRecord<String, String> getConsumerRecordWithMessageSize(String topic, int partition, long offset, long messageSize) {
-        KafkaConsumerRecord<String, String> record = getConsumerRecord(topic, partition, offset);
-        record.getDelegate().record().headers().add(SizeBasedWorkQueueManager.MPF_TOTAL_MESSAGE_SIZE_HEADER, String.valueOf(messageSize).getBytes(StandardCharsets.UTF_8));
-        return record;
+
+    public static KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition) {
+        return getMessageHolder(topic, partition).getConsumerRecord();
+    }
+
+    public static MessageHolder getMessageHolder(String topic, int partition, long offset,
+                                                 boolean isSqsMessage, boolean wasMessageSentToSqs) {
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(topic, partition, offset, "{}", "{}");
+        KafkaConsumerRecordImpl<String, String> kc = new KafkaConsumerRecordImpl<>(consumerRecord);
+        KafkaConsumerRecord<String, String> record = new KafkaConsumerRecord<>(kc);
+        if (isSqsMessage) {
+            record.getDelegate().record().headers().add(RECEIPT_HANDLE_HEADER, "receiptHandle".getBytes());
+        }
+        if (wasMessageSentToSqs) {
+            record.getDelegate().record().headers().add(S3_EXCEPTION_ENCOUNTERED_HEADER, Boolean.TRUE.toString().getBytes());
+        }
+        return new MessageHolder(record);
+    }
+
+    public static KafkaConsumerRecord<String, String> getKafkaConsumerRecordWithMessageSize(String topic, int partition, long messageSize) {
+        return getMessageHolderWithMessageSize(topic, partition, 0L, messageSize).getConsumerRecord();
+    }
+
+    public static MessageHolder getMessageHolderWithMessageSize(String topic, int partition, long messageSize) {
+        return getMessageHolderWithMessageSize(topic, partition, 0L, messageSize);
+    }
+
+    public static MessageHolder getMessageHolderWithMessageSize(String topic, int partition, long offset, long messageSize) {
+        MessageHolder holder = getMessageHolder(topic, partition, offset);
+        holder.getConsumerRecord().getDelegate().record().headers().add(SizeBasedWorkQueueManager.MPF_TOTAL_MESSAGE_SIZE_HEADER, String.valueOf(messageSize).getBytes(StandardCharsets.UTF_8));
+        return holder;
     }
 
     public static Try<JsonObject> getTransactionWorkflowObject() {
         return JsonObject.fromJson(TWR_TEST_JSON);
+    }
+
+    public static Try<JsonObject> getTransactionWorkflowObjectHavingErrorMessage() {
+        return JsonObject.fromJson(TWR_TEST_WITH_JSON_ERROR_MESSAGE);
     }
 
     public static final String TRANSACTION_SCHEMA = "{\n" +
@@ -1338,6 +1415,51 @@ public class MPFBaseUtil {
             "\t\t\t\"messageService\": \"test-workflow-js:automaticJsWorkflows\",\n" +
             "\t\t\t\"baseTransitionPostAction\": \"test-workflow-js:created-processing-js-BTPA:v1|test-workflow-js:automaticJsWorkflowsActivity\",\n" +
             "\t\t\t\"customTransitionPostAction\": \"original,null:new,newsub1\"\n" +
+            "\t\t},\n" +
+            "\t\t\"schemaId\": \"test-workflow-js:testDocumentJs\",\n" +
+            "\t\t\"lastUpdatedByUserId\": \"ea8d8950-f922-11ea-a12a-0242ac110009\",\n" +
+            "\t\t\"contextualOwnerId\": \"b2db5557-41c8-499a-90a3-6736294a2e18\",\n" +
+            "\t\t\"lastUpdatedDateTime\": 1694449196617,\n" +
+            "\t\t\"creationDateTime\": 1694449196617,\n" +
+            "\t\t\"createdByUserId\": \"ea8d8950-f922-11ea-a12a-0242ac110009\",\n" +
+            "\t\t\"schemaVersion\": 1,\n" +
+            "\t\t\"data\": {\n" +
+            "\t\t\t\"testDocumentTitle\": \"Doc20\",\n" +
+            "\t\t\t\"testDocumentName\": \"test\",\n" +
+            "\t\t\t\"testDocumentType\": \"hld\",\n" +
+            "\t\t\t\"testDocumentFields\": [\n" +
+            "\t\t\t\t{\n" +
+            "\t\t\t\t\t\"testFieldImageUrl\": \"field1\",\n" +
+            "\t\t\t\t\t\"testFieldTitle\": \"Title One\",\n" +
+            "\t\t\t\t\t\"testFieldDescription\": \"field1 description\"\n" +
+            "\t\t\t\t},\n" +
+            "\t\t\t\t{\n" +
+            "\t\t\t\t\t\"testFieldImageUrl\": \"field2\",\n" +
+            "\t\t\t\t\t\"testFieldTitle\": \"Title two\",\n" +
+            "\t\t\t\t\t\"testFieldDescription\": \"field2 description\"\n" +
+            "\t\t\t\t}\n" +
+            "\t\t\t],\n" +
+            "\t\t\t\"testDocumentAuthor\": {\n" +
+            "\t\t\t\t\"testPersonName\": \"Author1\",\n" +
+            "\t\t\t\t\"testPersonEmail\": \"\"\n" +
+            "\t\t\t}\n" +
+            "\t\t}\n" +
+            "}";
+
+    public static final String TWR_TEST_WITH_JSON_ERROR_MESSAGE = "{    \n" +
+            "\t\t\"id\": \"eff65b36-4d15-4b1f-ad35-fc6e0948fdf9\",\n" +
+            "\t\t\"dataVersion\": 1,\n" +
+            "\t\t\"ownerId\": \"b2db5557-41c8-499a-90a3-6736294a2e18\",\n" +
+            "\t\t\"objectType\": \"test-workflow-js:testDocumentJs\",\n" +
+            "\t\t\"currentBaseState\": \"new\",\n" +
+            "\t\t\"currentSubState\": \"newsub1\",\n" +
+            "\t\t\"transactionDetails\": {\n" +
+            "\t\t\t\"processStatus\": \"ACTIVE\",\n" +
+            "\t\t\t\"pausedMessageProcessingId\": null,\n" +
+            "\t\t\t\"messageService\": \"test-workflow-js:automaticJsWorkflows\",\n" +
+            "\t\t\t\"baseTransitionPostAction\": \"test-workflow-js:created-processing-js-BTPA:v1|test-workflow-js:automaticJsWorkflowsActivity\",\n" +
+            "\t\t\t\"customTransitionPostAction\": \"original,null:new,newsub1\",\n" +
+            "\t\t\t\"errorMessage\": \"[license-plate] [errorDetails]\"\n"+
             "\t\t},\n" +
             "\t\t\"schemaId\": \"test-workflow-js:testDocumentJs\",\n" +
             "\t\t\"lastUpdatedByUserId\": \"ea8d8950-f922-11ea-a12a-0242ac110009\",\n" +

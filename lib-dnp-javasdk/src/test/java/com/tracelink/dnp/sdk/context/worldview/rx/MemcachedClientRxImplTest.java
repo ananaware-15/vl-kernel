@@ -95,13 +95,13 @@ public class MemcachedClientRxImplTest {
         Mockito.when(eventHeaders.contextualOwner()).thenReturn(defaultContextualOwnerId);
 
         ownerWvAccessControlsMock = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
         );
 
-        TLAuthzTokenClient tokenClient = WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null);
+        TLAuthzTokenClient tokenClient = WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null, null);
 
         ownerWvAccessControlsMock = WvAccessControls.create(
                 tokenClient,
@@ -121,7 +121,8 @@ public class MemcachedClientRxImplTest {
                 memcachedClientDelegate,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 loadSchemaValidator(),
-                ownerWvAccessControlsMock);
+                ownerWvAccessControlsMock,
+                null);
 
         dataLoader = mock(DataLoader.class);
         TestUtils.setupThreading();
@@ -207,7 +208,7 @@ public class MemcachedClientRxImplTest {
         WvAccessControls wvAccessControl = WvAccessControls.create(
                 WorldviewClientTestUtil.mockOwnerMemberships("notTheOwner",
                         defaultAppName,
-                        defaultProcessNetworkId),
+                        defaultProcessNetworkId, null),
                 false,
                 Sets.newHashSet(),
                 contextLogger);
@@ -276,7 +277,7 @@ public class MemcachedClientRxImplTest {
         String processNetworkId = "processNetworkId2";
 
         WvAccessControls wvAccessControlsMock = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -313,7 +314,7 @@ public class MemcachedClientRxImplTest {
         String processNetworkId = "processNetworkId1";
 
         WvAccessControls wvAccessControlsMock = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -345,7 +346,7 @@ public class MemcachedClientRxImplTest {
         String processNetworkId = "processNetworkId1";
 
         WvAccessControls wvAccessControlsMock = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -383,7 +384,7 @@ public class MemcachedClientRxImplTest {
         String processNetworkId = "processNetworkId1";
 
         WvAccessControls wvAccessControlsMock = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -421,7 +422,7 @@ public class MemcachedClientRxImplTest {
         String processNetworkId = "processNetworkId1";
 
         WvAccessControls wvAccessControlsMock = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -459,7 +460,7 @@ public class MemcachedClientRxImplTest {
         String processNetworkId = "processNetworkId1";
 
         WvAccessControls wvAccessControlsMock = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -497,7 +498,7 @@ public class MemcachedClientRxImplTest {
         String processNetworkId = "processNetworkId1";
 
         WvAccessControls wvAccessControlsMock = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -538,7 +539,7 @@ public class MemcachedClientRxImplTest {
         String processNetworkId = "processNetworkId2";
 
         WvAccessControls wvAccessControlsMock = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -576,7 +577,7 @@ public class MemcachedClientRxImplTest {
         String processNetworkId = "processNetworkId1";
 
         WvAccessControls wvAccessControlsMock = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -692,7 +693,8 @@ public class MemcachedClientRxImplTest {
                 memcachedClientDelegate,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 loadSchemaValidator(),
-                wvAccessControls);
+                wvAccessControls,
+                null);
     }
 
     public static ClientSchemaManager loadSchemaValidator() throws Exception {

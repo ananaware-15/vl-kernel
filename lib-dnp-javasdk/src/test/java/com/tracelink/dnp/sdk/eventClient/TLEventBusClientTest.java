@@ -1,9 +1,10 @@
 package com.tracelink.dnp.sdk.eventClient;
 
-import com.github.fppt.jedismock.RedisServer;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -23,6 +24,7 @@ import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
+import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -41,10 +43,13 @@ import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import com.tracelink.dnp.testutils.redis.RedisServerForTest;
+import com.tracelink.dnp.utils.JavaProxyUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
 import com.tracelink.opus.clustermanager.redis.client.RedisClientConfig;
+import com.tracelink.redisclient.metrics.RedissonMetricsProxy;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -67,9 +72,7 @@ import org.junit.runner.RunWith;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
-import org.redisson.config.Config;
 import org.testcontainers.shaded.org.apache.commons.io.IOUtils;
 
 import java.io.IOException;
@@ -106,11 +109,10 @@ import static org.powermock.api.mockito.PowerMockito.when;
 // The mock redis server does not support hello operation, whereas vertx redis client on initialization sends a hello
 // causing unsupported operation, we might have to look for another mock redis server
 @PrepareForTest({RedisClusterManager.class})
-public class TLEventBusClientTest {
+public class TLEventBusClientTest extends RedisServerForTest {
 
     private static final List<String> SYSTEM_PROPERTIES =
             Arrays.asList("local", "disableRouting", "skipVaultInit", "debugVaultInst", "disableShutdown");
-    private static RedisServer redisServer;
     private static Vertx vertx;
     private ModuleContext moduleContext;
     private PrefixLookupManager prefixLookupManager;
@@ -127,24 +129,42 @@ public class TLEventBusClientTest {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
+        TestUtils.setupMicrometerMetrics();
+
         SYSTEM_PROPERTIES.forEach(prop -> System.setProperty(prop, "true"));
 
-        // Create mock Redis server
-        redisServer = RedisServer.newRedisServer().start();
+        // Start Redis server
+        RedisServerForTest.beforeClassUnique();
+        String host = server.getHost();
+        int port = server.getBindPort();
 
-        String host = redisServer.getHost();
-        int port = redisServer.getBindPort();
+        TLRedisClientConfig tlRedisClientConfig = new TLRedisClientConfig().withHost(host).withPort(port);
+        redissonClient = RedissonClientRegistry.getProvider().getBlockingClient(tlRedisClientConfig).blockingGet();
 
-        // Setup Vertx instance
-        if (host.equals("0.0.0.0")) {
-            host = "localhost";
-        }
         RedisClientConfig redisClientConfig = new RedisClientConfig().withHost(host).withPort(port).withTest(true);
-        redisClient = mock(RedisClient.class);
-        Config config = new Config();
-        config.useSingleServer().setAddress("redis://" + host + ":" + port);
-        redissonClient = Redisson.create(config);
-        ClusterManager mgr = new RedisClusterManager(redissonClient, redisClientConfig);
+        RedissonClient theClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
+                        CircuitBreakerProxy.class,
+                        "target",
+                        redissonClient,
+                        RedissonClient.class))
+                .getOrElseGet(ex -> {
+                    System.err.println("Failed to retrieve RedissonClient from CircuitBreakerProxy: " + ex.getMessage());
+                    ex.printStackTrace();
+                    return redissonClient;
+                });
+
+        RedissonClient realClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
+                        RedissonMetricsProxy.class,
+                        "target",
+                        theClient,
+                        RedissonClient.class))
+                .getOrElseGet(ex -> {
+                    System.err.println("Failed to retrieve RedissonClient from RedissonRxMetricsProxy: " + ex.getMessage());
+                    ex.printStackTrace();
+                    return theClient;
+                });
+
+        ClusterManager mgr = new RedisClusterManager(realClient, redisClientConfig);
 
         MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
                 .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
@@ -173,7 +193,8 @@ public class TLEventBusClientTest {
         SYSTEM_PROPERTIES.forEach(System::clearProperty);
 
         vertx.close();
-        redisServer.stop();
+        redissonClient.shutdown();
+        RedisServerForTest.afterClassUnique();
 
         System.out.println("*************************************************************");
         System.out.println("**** End Test " + TLEventBusClientTest.class.getSimpleName());

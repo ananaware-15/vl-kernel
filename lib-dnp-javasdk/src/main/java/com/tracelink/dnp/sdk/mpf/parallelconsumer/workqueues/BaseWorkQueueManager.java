@@ -10,7 +10,9 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.SqsPartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -35,6 +37,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_SQS_WORKER_QUEUE_SIZE;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORKER_QUEUE_SIZE;
+
 /**
  * Base class for work queue managers.
  * <p>
@@ -54,6 +59,7 @@ public abstract class BaseWorkQueueManager {
     private final long redisLockTimeoutMs;
     private final long maxMessageProcessingTimeInMs;
     private final String consumerGroupName;
+    private final boolean isSqsWorkerQueue;
     private Disposable lockedPartitionsDisposable;
     private Disposable partitionsNotProcessingDisposable;
     protected final AtomicBoolean isPaused = new AtomicBoolean(false);
@@ -76,6 +82,7 @@ public abstract class BaseWorkQueueManager {
         this.maxMessageProcessingTimeInMs =
                 TimeUnit.MINUTES.toMillis(parallelConsumerConfig.getMaxMessageProcessingTimeInMins());
         this.consumerGroupName = partitionQueueManager.getConsumerGroupName();
+        this.isSqsWorkerQueue = partitionQueueManager instanceof SqsPartitionQueueManager;
         this.vertx = vertx;
         this.logger = logger;
         initWorkerQueueSizeMetric(metricRegistry, workClassifications);
@@ -92,12 +99,21 @@ public abstract class BaseWorkQueueManager {
                                             Set<WorkClassification> workClassifications);
 
     /**
+     * Get the name of the metric based on whether the work queues are for kafka or SQS messages.
+     *
+     * @return Worker queue size metric name.
+     */
+    protected String getWorkerQueueSizeMetricName() {
+        return isSqsWorkerQueue ? PC_SQS_WORKER_QUEUE_SIZE : PC_WORKER_QUEUE_SIZE;
+    }
+
+    /**
      * Take the next record from the work queue for the given work classification if one is available.
      *
      * @param workClassification Work classification for which to take the record
-     * @return Optional Kafka record
+     * @return Optional Message holder of Kafka record
      */
-    public abstract Optional<KafkaConsumerRecord<String, String>> takeRecord(WorkClassification workClassification);
+    public abstract Optional<MessageHolder> takeRecord(WorkClassification workClassification);
 
     /**
      * Clear work queues of revoked partitions
@@ -139,7 +155,7 @@ public abstract class BaseWorkQueueManager {
      * Pause giving work to the processing manager.
      */
     public void pauseWorkQueues() {
-        logger.debug(() -> "Pausing work queues");
+        logger.info(() -> "Pausing work queues");
         isPaused.set(true);
     }
 
@@ -147,7 +163,7 @@ public abstract class BaseWorkQueueManager {
      * Resume giving work to the processing manager.
      */
     public void resumeWorkQueues() {
-        logger.debug(() -> "Resuming work queues");
+        logger.info(() -> "Resuming work queues");
         isPaused.set(false);
     }
 
@@ -163,12 +179,13 @@ public abstract class BaseWorkQueueManager {
 
     /**
      * Assign partitions for the WorkQueueManager to poll. Each partition must first be checked for a lock before
-     * being queued for processing
+     * being queued for processing Kafka messages. Sqs partitions do not need to acquire lock.
      *
      * @param topicPartitions Set of TopicPartitions to poll
      */
     public void assignPartitions(Set<TopicPartition> topicPartitions) {
-        if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
+        if (MPFConfigRetriever.getInstance().useRedisOffsetManagement()
+                && !(partitionQueueManager instanceof SqsPartitionQueueManager)) {
             long timeNow = MessageUtils.getTimeNow();
             topicPartitions.forEach(partition -> lockedPartitionToAssignmentTimeMap.put(partition, timeNow));
             if (isLockedPartitionPollingPaused()) {
@@ -211,9 +228,9 @@ public abstract class BaseWorkQueueManager {
      * Report that processing was memory throttled for a record. Queue the record back at the front of its partition
      * queue. Delay polling the partition for more work based on the pipeline's waitCycleIntervalMs.
      *
-     * @param record Record that was memory throttled.
+     * @param record Message holder of record that was memory throttled.
      */
-    public void onThrottledProcessing(KafkaConsumerRecord<String, String> record) {
+    public void onThrottledProcessing(MessageHolder record) {
         Optional<TopicPartition> partitionOptional = partitionQueueManager.reprocessRecord(record);
         if (partitionOptional.isPresent()) {
             logger.info("Topic {} partition {} encountered wait cycle for offset {}. Will re-poll the record after "
@@ -222,12 +239,28 @@ public abstract class BaseWorkQueueManager {
             partitionToWaitCycleTimerId.put(partition,
                     vertx.setTimer(waitCycleIntervalMs, ign -> {
                         partitionToWaitCycleTimerId.remove(partition);
-                        onCompletedProcessing(record);
+                        onCompletedProcessing(record.getConsumerRecord());
                     }));
         } else {
             logger.info("Topic {} partition {} encountered wait cycle for offset {}. Partition is no longer assigned "
                     + "and so record will be re-processed by another consumer",
-                    record.topic(), record.partition(), record.offset(), waitCycleIntervalMs);
+                    record.topic(), record.partition(), record.offset());
+        }
+    }
+
+    /**
+     * Report that processing failed for a record. Queue the record back at the front of its partition queue.
+     *
+     * @param record Message holder of record that failed to process or be sent to SQS
+     */
+    public void onProcessingError(MessageHolder record) {
+        Optional<TopicPartition> partitionOptional = partitionQueueManager.reprocessRecord(record);
+        if (partitionOptional.isPresent()) {
+            onCompletedProcessing(record.getConsumerRecord());
+        } else {
+            logger.info("Topic {} partition {} encountered error during processing for offset {}. "
+                            + "Partition is no longer assigned and so record will be re-processed by another consumer",
+                    record.topic(), record.partition(), record.offset());
         }
     }
 

@@ -11,6 +11,7 @@ import com.tracelink.dnp.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.polyglot.ApplicationEntity;
 import com.tracelink.dnp.polyglot.ApplicationEntityProvider;
 import com.tracelink.dnp.polyglot.config.js.JavaScriptOptions;
+import com.tracelink.dnp.sdk.authzclient.opa.HandlerVerificationContext;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -128,7 +129,7 @@ public class DnpEventProcessorJs
     protected Single<DnpIntermediateRequest<GenericTLObject>> handleEvent(DnpIntermediateRequest<String> input,
                                                                           GenericTLObject request,
                                                                           String topic) {
-        return verifyPolicy(input)
+        return verifyPolicy(input, topic)
                 .flatMap(x -> getContext(input.context()))
                 .flatMap(ctx -> input.startTimer()
                         .flatMap(in -> processEvent(ctx, request))
@@ -161,13 +162,15 @@ public class DnpEventProcessorJs
                 HANDLER_FUNC, context, request);
     }
 
-    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input) {
+    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, String topic) {
         if (handlerEnforcement) {
             return getContext(input.context())
                     .flatMap(ctx -> ctx.policy().nativeClient()
-                            .verify(PolicyVerifyUtils.normalizeForHandler(ctx.headers().event().eventTopic())))
+                            .verify(PolicyVerifyUtils.normalizeForHandler(topic),
+                                    new HandlerVerificationContext()
+                                            .withEventHandlerName(topic)))
                     .doOnError(ex -> input.context().log().error("Policy verify failed ["
-                            + input.context().headers().event().eventTopic() + "]", ex))
+                            + topic + "]", ex))
                     .flatMap(this::toForbiddenExceptionIfDenied);
         } else {
             return Single.just(true);

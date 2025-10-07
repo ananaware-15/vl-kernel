@@ -10,7 +10,6 @@ import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.solutionid.SolutionIdUtils;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.EventClient;
@@ -19,10 +18,8 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.DnpContextImpl;
-import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
@@ -34,12 +31,10 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -49,13 +44,15 @@ import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConsta
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.NO_SOLUTION_FOUND;
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationStatus.FAILED;
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationStatus.IN_PROGRESS;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.USE_REDIS_FOR_SOLUTION_ID_LOOKUP;
 import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.isNotEmpty;
 
 
 public class SolutionIdCache {
+
+    private static final String BUSINESS_CTX_S3_FALLBACK = "s3SolutionIdFallback";
+    private static final String BUSINESS_CTX_USE_REDIS = "useRedisForSolutionIdLookup";
 
     private static final SolutionIdCache INSTANCE = new SolutionIdCache();
     private static final String DELIMITER = ".";
@@ -89,14 +86,6 @@ public class SolutionIdCache {
     public static void setBuilder(DnpContextBuilder builder) {
         dnpContextBuilder = builder;
         metricRegistry = DefaultMetricRegistry.instance(dnpContextBuilder.getModuleContext());
-    }
-
-    public static DnpContextRx getStartupContextRx() {
-        return startupContextRx;
-    }
-
-    public static DnpContext getStartupContext() {
-        return startupContext;
     }
 
     /**
@@ -264,16 +253,13 @@ public class SolutionIdCache {
                                                        String ownerId,
                                                        Boolean s3SolutionIdFallback) {
 
-        Single<Boolean> useRedisForSolutionIdLookup =
-                FeatureToggleClient.checkRx(USE_REDIS_FOR_SOLUTION_ID_LOOKUP, true, getStartupContextRx());
+        Single<Boolean> useRedisForSolutionIdLookup = Single.just(true);
 
         var sample = Timer.start();
-        var featureCheckSample = Timer.start();
         return useRedisForSolutionIdLookup
-                .doOnEvent((ign, ex) -> recordGetSolutionIdTimer(featureCheckSample, "featureCheck"))
                 .flatMap(useRedis -> {
-                    logger.addBusinessContext("s3SolutionIdFallback", String.valueOf(s3SolutionIdFallback));
-                    logger.addBusinessContext("useRedisForSolutionIdLookup", String.valueOf(useRedis));
+                    logger.addBusinessContext(BUSINESS_CTX_S3_FALLBACK, String.valueOf(s3SolutionIdFallback));
+                    logger.addBusinessContext(BUSINESS_CTX_USE_REDIS, String.valueOf(useRedis));
 
                     if (useRedis) {
                         // Create SolutionIdUtils instance
@@ -320,8 +306,8 @@ public class SolutionIdCache {
                     }
                 })
                 .doOnEvent((ign, ex) -> {
-                    logger.removeBusinessContext("s3SolutionIdFallback");
-                    logger.removeBusinessContext("useRedisForSolutionIdLookup");
+                    logger.removeBusinessContext(BUSINESS_CTX_S3_FALLBACK);
+                    logger.removeBusinessContext(BUSINESS_CTX_USE_REDIS);
                     recordTimer(sample, GET_SOLUTION_ID_METRIC);
                 });
     }
@@ -334,15 +320,11 @@ public class SolutionIdCache {
                                                         String appName,
                                                         String ownerId,
                                                         Boolean s3SolutionIdFallback) {
-        ConfigurationClient configurationClient = getStartupContext().configuration();
-        Map<String, Object> configMap = ((ConfigurationClientImpl) configurationClient).getConfigMap();
-
         // If the config map is non-null, then use the value in the config map if it is there
-        boolean useRedisForSolutionIdLookup = (Objects.nonNull(configMap))
-                && MapUtils.getBoolean(configMap, USE_REDIS_FOR_SOLUTION_ID_LOOKUP, true);
+        boolean useRedisForSolutionIdLookup = true;
 
-        logger.addBusinessContext("s3SolutionIdFallback", String.valueOf(s3SolutionIdFallback));
-        logger.addBusinessContext("useRedisForSolutionIdLookup", String.valueOf(useRedisForSolutionIdLookup));
+        logger.addBusinessContext(BUSINESS_CTX_S3_FALLBACK, String.valueOf(s3SolutionIdFallback));
+        logger.addBusinessContext(BUSINESS_CTX_USE_REDIS, String.valueOf(useRedisForSolutionIdLookup));
 
         if (useRedisForSolutionIdLookup) {
             // Create SolutionIdUtils instance
@@ -359,8 +341,8 @@ public class SolutionIdCache {
                         .flatMap(solutionId -> validateSolutionId(logger, eventClient, appName, ownerId,
                                 serviceId, solutionId, useRedisForSolutionIdLookup, s3SolutionIdFallback))
                         .map(solutionId -> {
-                            logger.removeBusinessContext("s3SolutionIdFallback");
-                            logger.removeBusinessContext("useRedisForSolutionIdLookup");
+                            logger.removeBusinessContext(BUSINESS_CTX_S3_FALLBACK);
+                            logger.removeBusinessContext(BUSINESS_CTX_USE_REDIS);
                             return solutionId;
                         });
             });
@@ -383,8 +365,8 @@ public class SolutionIdCache {
                         return Single.just(EMPTY);
                     })
                     .map(solutionId -> {
-                        logger.removeBusinessContext("s3SolutionIdFallback");
-                        logger.removeBusinessContext("useRedisForSolutionIdLookup");
+                        logger.removeBusinessContext(BUSINESS_CTX_S3_FALLBACK);
+                        logger.removeBusinessContext(BUSINESS_CTX_USE_REDIS);
                         return solutionId;
                     });
         }
@@ -395,11 +377,10 @@ public class SolutionIdCache {
                 serviceId, EMPTY, useRedisForSolutionIdLookup, s3SolutionIdFallback)
                 .map(solutionId -> updateCache(solutionId, serviceId, appName, ownerId, processNetworkId))
                 .map(solutionId -> {
-                    logger.removeBusinessContext("s3SolutionIdFallback");
-                    logger.removeBusinessContext("useRedisForSolutionIdLookup");
+                    logger.removeBusinessContext(BUSINESS_CTX_S3_FALLBACK);
+                    logger.removeBusinessContext(BUSINESS_CTX_USE_REDIS);
                     return solutionId;
                 });
-
     }
 
     /**
@@ -609,7 +590,7 @@ public class SolutionIdCache {
                     .flatMap(response -> handleGetPopulationStatusResponse(response, tlContext.log()));
         } else {
             // If it failed for any other reason,
-            // log the error, for debugging purposes if this is frequently logged (it shouldnt)
+            // log the error, for debugging purposes if this is frequently logged (it shouldn't)
             tlContext.log().error(err.getMessage(), err);
             return Single.error(err);
         }

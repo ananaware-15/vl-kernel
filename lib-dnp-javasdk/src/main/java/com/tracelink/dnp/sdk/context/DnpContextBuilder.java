@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.utils.InternalHeadersUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -268,6 +269,25 @@ public class DnpContextBuilder {
     public DnpContextBuilder withHandlerDisableLinking(boolean isHandlerDisableLinking) {
         this.isHandlerDisableLinking = isHandlerDisableLinking;
         return this;
+    }
+
+    @SuppressWarnings("MethodDoesntCallSuperMethod")
+    @Override
+    public DnpContextBuilder clone() {
+        return DnpContextBuilder.ofType(builderType)
+                .withConfig(config)
+                .withHeader(InternalHeadersUtils.cloneHeaders(header))
+                .withLogger(logger)
+                .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withVertx(vertx)
+                .withMpfContext(mpfContext)
+                .withMessage(message)
+                .withPrefixLookupManager(prefixLookupManager)
+                .withPolicyVerifier(policyVerifier)
+                .withApplicationCoordinator(applicationCoordinator)
+                .withHandlerDisableLinking(isHandlerDisableLinking);
     }
 
     /**

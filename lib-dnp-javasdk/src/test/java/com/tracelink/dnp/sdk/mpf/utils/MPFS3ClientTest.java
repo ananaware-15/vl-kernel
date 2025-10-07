@@ -66,10 +66,22 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequ
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.net.URL;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.PARTITION_BY_OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
@@ -83,6 +95,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.NO_SUCH_KEY_EXCEPTION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.VERSION_DOES_NOT_EXIST;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.VERSION_ID_NOT_FOUND_FOR_KEY_RELATIVE;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -92,6 +105,8 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.doAnswer;
+import static org.powermock.api.mockito.PowerMockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 /**
@@ -105,7 +120,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({MPFS3Helper.class, TLAuthzTokenFactory.class, VaultKeyLoader.class, DefaultMetricRegistry.class,
-        S3AsyncClient.class, JsonSchemaManager.class, VertxUtils.class, S3Presigner.class})
+        S3AsyncClient.class, JsonSchemaManager.class, VertxUtils.class, S3Presigner.class, HttpClient.class})
 public class MPFS3ClientTest extends MPFTestBaseHelper {
 
     public static final String DATASPACE = "dataspace";
@@ -122,6 +137,8 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
     private ArgumentCaptor<CopyObjectRequest> copyObjectCaptor;
     private static final String STATIC_BUCKET_NAME = "devkubvir-devtest03-dnp-static";
     private static final String TRANSFER_BUCKET_NAME = "devkubvir-devtest03-dnp-transfer";
+    private int maxMessageProcessingTimeInMIns = 60;
+    private ArgumentCaptor<GetObjectPresignRequest> getPresignCaptor;
 
     @BeforeClass
     public static void before() throws Exception {
@@ -170,6 +187,7 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         init();
 
         copyObjectCaptor = ArgumentCaptor.forClass(CopyObjectRequest.class);
+        getPresignCaptor = ArgumentCaptor.forClass(GetObjectPresignRequest.class);
 
         ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV6.class;
@@ -190,7 +208,7 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         when(VertxUtils.getInstance()).thenReturn(vertxUtils);
         when(VertxUtils.getInstance().getVertx()).thenReturn(java.util.Optional.ofNullable(vertx));
 
-        mpfs3Client = spy(new MPFS3Client(logger, moduleContext));
+        mpfs3Client = spy(new MPFS3Client(logger, moduleContext, maxMessageProcessingTimeInMIns));
 
         when(s3AsyncClient.getObjectAttributes(any(GetObjectAttributesRequest.class)))
                 .thenReturn(CompletableFuture.completedFuture(GetObjectAttributesResponse.builder().objectSize(101L).build()));
@@ -465,7 +483,23 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        verify(s3Presigner, times(1)).presignGetObject(any(GetObjectPresignRequest.class));
+        verify(s3Presigner, times(1)).presignGetObject(getPresignCaptor.capture());
+        assertEquals(Duration.of(maxMessageProcessingTimeInMIns, ChronoUnit.MINUTES), getPresignCaptor.getValue().signatureDuration());
+    }
+
+    @Test
+    public void testGeneratePresignedUrlNoExpiryProvided() {
+        when(s3Presigner.presignGetObject(any(GetObjectPresignRequest.class))).thenReturn(presignedGetObjectRequest);
+
+        mpfs3Client = spy(new MPFS3Client(logger, moduleContext, null));
+
+        mpfs3Client.generatePresignedUrl(MPF_S3_URI, logger)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(s3Presigner, times(1)).presignGetObject(getPresignCaptor.capture());
+        assertEquals(Duration.of(1, ChronoUnit.MINUTES), getPresignCaptor.getValue().signatureDuration());
     }
 
     @Test
@@ -490,7 +524,8 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        verify(s3Presigner, times(1)).presignGetObject(any(GetObjectPresignRequest.class));
+        verify(s3Presigner, times(1)).presignGetObject(getPresignCaptor.capture());
+        assertEquals(Duration.of(1, ChronoUnit.MINUTES), getPresignCaptor.getValue().signatureDuration());
     }
 
     @Test
@@ -582,6 +617,43 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
                 .assertError(err -> err instanceof S3Exception);
 
         verify(s3AsyncClient).getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class));
+    }
+
+    @Test
+    public void testHttpClientReuse() throws ExecutionException, InterruptedException, TimeoutException {
+        int repetitions = 5;
+        String mockSourcePresignedUrl = "https://tracelink.com";
+        List<HttpClient> capturedClients = Collections.synchronizedList(new ArrayList<>());
+
+        doAnswer(invocation -> {
+            HttpClient realClient = (HttpClient) invocation.callRealMethod();
+            capturedClients.add(realClient);
+            return realClient;
+        }).when(mpfs3Client).getHttpClient();
+
+        ExecutorService executor = Executors.newFixedThreadPool(8);
+        List<Future<?>> futures = new ArrayList<>();
+
+        for (int i = 0; i < repetitions; i++) {
+            futures.add(executor.submit(() -> {
+                mpfs3Client.readPresignedUrl(mockSourcePresignedUrl)
+                        .test()
+                        .assertNoErrors();
+            }));
+        }
+
+        for (Future<?> f : futures) {
+            f.get(5, TimeUnit.SECONDS);
+        }
+
+        executor.shutdown();
+
+        verify(mpfs3Client, times(repetitions)).getHttpClient();
+
+        HttpClient first = capturedClients.get(0);
+        for (HttpClient client : capturedClients) {
+            assertSame("Expected the same HttpClient reused on every call", first, client);
+        }
     }
 
     private static final String MOCK_MPF_LEGACY_PRESIGNED_URL = "https://devkubvir-devtest03-dnp-static.s3.amazonaws.com/"

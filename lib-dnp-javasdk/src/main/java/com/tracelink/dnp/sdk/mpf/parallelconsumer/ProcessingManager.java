@@ -13,8 +13,10 @@ import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement.OffsetManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
+import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import io.micrometer.core.instrument.Counter;
@@ -22,13 +24,13 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Observable;
-import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.tuple.Pair;
+import software.amazon.awssdk.services.sqs.model.SqsException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -41,12 +43,17 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient.isMessageFromSqs;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_PROCESSOR_IDLE_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORK_CLASSIFICATION_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_ERROR_RETRY_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_RETRY_COUNT_TAG;
 import static java.lang.Boolean.TRUE;
 
 /**
@@ -56,7 +63,8 @@ import static java.lang.Boolean.TRUE;
  */
 public class ProcessingManager {
 
-    private final BaseWorkQueueManager workQueueManager;
+    private final BaseWorkQueueManager kafkaWorkQueueManager;
+    private final BaseWorkQueueManager sqsWorkQueueManager;
     private final OffsetManager offsetManager;
     private final MPFController controller;
     private final Function<List<KafkaConsumerRecord<String, String>>, Completable> backoffFunction;
@@ -82,7 +90,8 @@ public class ProcessingManager {
      * Constructor.
      *
      * @param controller             MPF Controller
-     * @param workQueueManager       Work Queue Manager
+     * @param kafkaWorkQueueManager  Work Queue Manager for Kafka Messages
+     * @param sqsWorkQueueManager    Work Queue Manager for SQS Messages
      * @param offsetManager          Offset Manager
      * @param parallelConsumerConfig Parallel Consumer Config
      * @param backoffFunction        Function to invoke SQS backoff
@@ -90,13 +99,14 @@ public class ProcessingManager {
      * @param metricRegistry         Default Metric Registry
      * @param consumerGroupName      Consumer Group Name
      */
-    public ProcessingManager(MPFController controller, BaseWorkQueueManager workQueueManager,
-                             OffsetManager offsetManager, ParallelConsumer parallelConsumerConfig,
-                             ContextLogger logger,
+    public ProcessingManager(MPFController controller, BaseWorkQueueManager kafkaWorkQueueManager,
+                             BaseWorkQueueManager sqsWorkQueueManager, OffsetManager offsetManager,
+                             ParallelConsumer parallelConsumerConfig, ContextLogger logger,
                              Function<List<KafkaConsumerRecord<String, String>>, Completable> backoffFunction,
                              DefaultMetricRegistry metricRegistry, String consumerGroupName) {
         this.controller = controller;
-        this.workQueueManager = workQueueManager;
+        this.kafkaWorkQueueManager = kafkaWorkQueueManager;
+        this.sqsWorkQueueManager = sqsWorkQueueManager;
         this.offsetManager = offsetManager;
         this.processorPollingDelayMs = parallelConsumerConfig.getProcessorPollingDelayMs();
         this.partitionLockTimeoutMs = parallelConsumerConfig.getRedisPartitionLockTimeoutMs();
@@ -108,6 +118,15 @@ public class ProcessingManager {
                 MESSAGE_S3_THROTTLING_ERROR_COUNTER);
         this.metricRegistry = metricRegistry;
         this.consumerGroupName = consumerGroupName;
+        initializeMetrics();
+    }
+
+    /**
+     * Initialize metric for number of skips at 0.
+     * Enables alerting on any instance of a message being skipped.
+     */
+    private void initializeMetrics() {
+        metricRegistry.counter(ProcessingManager.class, SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER).increment(0);
     }
 
     /**
@@ -146,7 +165,8 @@ public class ProcessingManager {
 
         for (int i = 0; i < workClassification.getNumberOfProcessors(); i++) {
             Flowable<Object> processor = Flowable.defer(() ->
-                    Flowable.fromCallable(() -> workQueueManager.takeRecord(workClassification))
+                    Flowable.fromCallable(() -> sqsWorkQueueManager.takeRecord(workClassification)
+                            .or(() -> kafkaWorkQueueManager.takeRecord(workClassification)))
                             .flatMap(recordOptional -> {
                                 if (recordOptional.isPresent()) {
                                     recordProcessorIdleTimer(workClassification);
@@ -164,6 +184,18 @@ public class ProcessingManager {
                                 }
                             })
                             .repeatWhen(completed -> completed.delay(1, TimeUnit.MILLISECONDS))
+                            .doOnComplete(() -> logger.info(
+                                    String.format("Processor for [%s] completed",
+                                            workClassification.getWorkClassification())))
+                            .doOnCancel(() -> logger.info(
+                                    String.format("Processor for [%s] was cancelled",
+                                            workClassification.getWorkClassification())))
+                            .doOnError(error -> logger.error(
+                                    String.format("Processor for [%s] failed with error",
+                                            workClassification.getWorkClassification()), error))
+                            .doFinally(() -> logger.info(
+                                    String.format("Processor for [%s] terminated",
+                                            workClassification.getWorkClassification())))
             );
 
             processorFlowables.add(processor);
@@ -191,17 +223,20 @@ public class ProcessingManager {
     /**
      * Process a record after pulling it from the work queue.
      *
-     * @param record    Record to process
+     * @param messageHolder Message holder of record to process
      * @return Completable
      */
-    private Completable processRecord(KafkaConsumerRecord<String, String> record) {
-        TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
-        activePartitions.add(topicPartition);
-        logger.debug(() -> "Processing record from topicPartition " + topicPartition + ". Currently there are "
-                        + activePartitions.size() + " active partitions");
-        return controller.processConsumerRecord(record, "pc_no_consumer_id", "pc_no_batch_id")
-                .onErrorResumeNext(err -> handleProcessingError(err, record, topicPartition))
-                .doOnEvent(err -> handleCompletedProcessing(record, topicPartition, err))
+    private Completable processRecord(MessageHolder messageHolder) {
+        TopicPartition topicPartition = messageHolder.getTopicPartition();
+        if (!isMessageFromSqs(messageHolder.getConsumerRecord())) {
+            // Only track active kafka partitions
+            activePartitions.add(topicPartition);
+            logger.debug(() -> "Processing record from topicPartition " + topicPartition + ". Currently there are "
+                    + activePartitions.size() + " active partitions");
+        }
+        return controller.processConsumerRecord(messageHolder, "pc_no_consumer_id", "pc_no_batch_id")
+                .onErrorResumeNext(err -> handleProcessingError(err, messageHolder))
+                .doOnEvent(err -> handleCompletedProcessing(messageHolder, err))
                 .onErrorComplete()
                 .subscribeOn(Schedulers.io());
     }
@@ -210,50 +245,103 @@ public class ProcessingManager {
      * Handle the successful or error result from processing a record. In either case, update the offset and clear the
      * record from the work queue and remove partition from active partitions.
      *
-     * @param record            Record that was processed
-     * @param topicPartition    Partition record was consumed from
+     * @param messageHolder     The message holder
      * @param err               Error encountered during processing
      */
-    private void handleCompletedProcessing(KafkaConsumerRecord<String, String> record, TopicPartition topicPartition,
+    private void handleCompletedProcessing(MessageHolder messageHolder,
                                            Throwable err) {
+        KafkaConsumerRecord<String, String> record = messageHolder.getConsumerRecord();
+        TopicPartition topicPartition = messageHolder.getTopicPartition();
         if (Objects.nonNull(err)) {
             if (err instanceof MPFWaitCycleException) {
-                workQueueManager.onThrottledProcessing(record);
-                return;
+                getWorkQueueManager(record).onThrottledProcessing(messageHolder);
+            } else {
+                handleSqsPublishError(err, messageHolder);
             }
-            logger.error("Error encountered processing record with offset of {} from partition {}. To "
-                    + "avoid blocking further processing from this partition, this message will be skipped",
-                    record.offset(), topicPartition, err);
         } else {
             logger.debug(() -> "Completed processing record from topicPartition " + topicPartition);
+            offsetManager.onCompletedProcessing(messageHolder);
+            getWorkQueueManager(record).onCompletedProcessing(record);
         }
-        offsetManager.onCompletedProcessing(record);
-        workQueueManager.onCompletedProcessing(record);
-        activePartitions.remove(topicPartition);
-        revokedPartitionRefreshCountMap.remove(topicPartition);
+        if (!isMessageFromSqs(record)) {
+            activePartitions.remove(topicPartition);
+            revokedPartitionRefreshCountMap.remove(topicPartition);
+        }
     }
 
     /**
      * Catch any errors that occur as part of message processing and send them to the backoff function.
      *
      * @param err               Encountered error
-     * @param record            Record that encountered the error
-     * @param topicPartition    Partition record was consumed from
+     * @param messageHolder     The message holder
      * @return Completable
      */
-    private Completable handleProcessingError(Throwable err, KafkaConsumerRecord<String, String> record,
-                                              TopicPartition topicPartition) {
+    private Completable handleProcessingError(Throwable err, MessageHolder messageHolder) {
         if (err instanceof MPFWaitCycleException) {
             return Completable.error(err);
         }
         logger.error("Processor encountered an error while processing a record from partition "
-                + topicPartition, err);
+                + messageHolder.getTopicPartition(), err);
         if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
             s3ThrottlingExceptionCounter.increment();
         }
-        record.getDelegate().record().headers().add(S3_EXCEPTION_ENCOUNTERED_HEADER,
+        messageHolder.getConsumerRecord().getDelegate().record().headers().add(S3_EXCEPTION_ENCOUNTERED_HEADER,
                 TRUE.toString().getBytes(StandardCharsets.UTF_8));
-        return backoffFunction.apply(List.of(record));
+        return backoffFunction.apply(List.of(messageHolder.getConsumerRecord()));
+    }
+
+    /**
+     * Catch any errors that occur when trying to send errors to SQS backoff function.
+     *
+     * @param err           Error encountered when trying to send message to SQS
+     * @param messageHolder Message holder of record that failed to send to SQS
+     */
+    private void handleSqsPublishError(Throwable err, MessageHolder messageHolder) {
+        KafkaConsumerRecord<String, String> record = messageHolder.getConsumerRecord();
+        if (MPFSqsClient.isSqsSendErrorRetryable(err)) {
+            metricRegistry.counter(ProcessingManager.class, SQS_SEND_MESSAGE_ERROR_RETRY_COUNTER,
+                    Pair.of(SQS_SEND_MESSAGE_RETRY_COUNT_TAG,
+                            getRetryCountTagValue(messageHolder.incrementCurrentRetryCount()))).increment();
+            logger.error("Error encountered processing record with offset of " + messageHolder.offset()
+                    + " from partition " + messageHolder.getTopicPartition() + ". This message will be re-processed "
+                    + "to avoid data loss. This is retry " + messageHolder.getCurrentRetryCount(), err);
+            getWorkQueueManager(record).onProcessingError(messageHolder);
+        } else {
+            logger.error("Error encountered processing record with offset of " + messageHolder.offset()
+                    + " from partition " + messageHolder.getTopicPartition() + ". To avoid"
+                    + " blocking further processing from this partition, this message will be skipped", err);
+            metricRegistry.counter(ProcessingManager.class, SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER).increment();
+            offsetManager.onCompletedProcessing(messageHolder);
+            getWorkQueueManager(record).onCompletedProcessing(record);
+        }
+    }
+
+    /**
+     * Get string tag value indicating number of times message has been retried
+     *
+     * @param retryCount Number of retries
+     * @return Tag value for number of retries
+     */
+    public static String getRetryCountTagValue(int retryCount) {
+        if (retryCount <= 10) {
+            return String.valueOf(retryCount);
+        } else if (retryCount <= 100) {
+            int lowerBound = ((retryCount - 1) / 10) * 10 + 1;
+            int upperBound = lowerBound + 9;
+            return lowerBound + "-" + upperBound;
+        } else {
+            return "100+";
+        }
+    }
+
+    /**
+     * Get the relevant work queue manager based on whether the given record was received from Kafka or SQS.
+     *
+     * @param record Kafka consumer record
+     * @return Work queue manager corresponding to whether the record was received from Kafka or SQS.
+     */
+    private BaseWorkQueueManager getWorkQueueManager(KafkaConsumerRecord<String, String> record) {
+        return isMessageFromSqs(record) ? sqsWorkQueueManager : kafkaWorkQueueManager;
     }
 
     /**
@@ -276,22 +364,49 @@ public class ProcessingManager {
                 || !MPFConfigRetriever.getInstance().useRedisOffsetManagement()) {
             return;
         }
-        Observable.fromIterable(revokedPartitions)
-                .filter(activePartitions::contains)
-                .flatMapSingle(this::acquirePartitionLock)
-                .ignoreElements()
+
+        acquireLockForActivePartitions(revokedPartitions)
                 .doOnComplete(this::startTimerToRefreshPartitionLocks)
                 .subscribeOn(Schedulers.io())
                 .subscribe();
     }
 
     /**
+     * Check set of partitions to determine if they are active in the processingManager or the offsetManager.
+     * If a partition is not active, but exists in revokedPartitionRefreshCountMap, remove it.
+     * If a partition is active, acquire the lock for it.
+     *
+     * @param partitionsToCheck Partitions to check if active
+     * @return Completable
+     */
+    private Completable acquireLockForActivePartitions(Set<TopicPartition> partitionsToCheck) {
+        Set<TopicPartition> offsetManagerActivePartitions = offsetManager.getActivePartitions();
+        Map<Boolean, Set<TopicPartition>> activeAndNotActivePartitions = partitionsToCheck.stream()
+                .collect(Collectors.groupingBy(
+                        partition -> activePartitions.contains(partition)
+                                || offsetManagerActivePartitions.contains(partition),
+                        Collectors.toSet()));
+
+        if (Objects.nonNull(activeAndNotActivePartitions.get(false))) {
+            activeAndNotActivePartitions.get(false)
+                    .stream().filter(revokedPartitionRefreshCountMap::containsKey)
+                    .forEach(revokedPartitionRefreshCountMap::remove);
+        }
+
+        if (Objects.nonNull(activeAndNotActivePartitions.get(true))) {
+            return Observable.fromIterable(activeAndNotActivePartitions.get(true))
+                    .flatMapCompletable(this::acquirePartitionLock, true);
+        }
+        return Completable.complete();
+    }
+
+    /**
      * Acquire lock for the given partition.
      *
      * @param partition Partition to acquire lock for
-     * @return True if able to acquire lock, false if unable after exhausting retries.
+     * @return Completable
      */
-    private Single<Boolean> acquirePartitionLock(TopicPartition partition) {
+    private Completable acquirePartitionLock(TopicPartition partition) {
         return MPFRedisClient.getInstance().acquireRevokedPartitionLock(partition,
                         consumerGroupName, partitionLockTimeoutMs + LOCK_EXPIRY_BUFFER_MS, logger)
                 .doOnSuccess(lockAcquired -> {
@@ -314,7 +429,7 @@ public class ProcessingManager {
                         logger.warn(() -> "Unable to acquire lock for revoked partition " + partition);
                         revokedPartitionRefreshCountMap.remove(partition);
                     }
-                });
+                }).ignoreElement();
     }
 
     /**
@@ -329,8 +444,7 @@ public class ProcessingManager {
                             && MPFConfigRetriever.getInstance().useRedisOffsetManagement())
                     .doOnEach(ign -> logger.debug(() -> "Refreshing locks for revoked partitions. Currently there are "
                             + revokedPartitionRefreshCountMap.size() + " revoked partitions still processing."))
-                    .flatMapCompletable(ign -> Observable.fromIterable(revokedPartitionRefreshCountMap.keySet())
-                            .flatMapCompletable(partition -> acquirePartitionLock(partition).ignoreElement()))
+                    .flatMapCompletable(ign -> acquireLockForActivePartitions(revokedPartitionRefreshCountMap.keySet()))
                     .subscribeOn(Schedulers.io())
                     .doOnComplete(() -> logger.debug(() -> "Completed refreshing locks for revoked partitions."))
                     .doOnDispose(() -> logger.debug(() -> "Stopped refreshing locks for revoked partitions."))

@@ -18,6 +18,8 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.ParallelSqsConsumer;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.SqsPartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -33,6 +35,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang.BooleanUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
@@ -46,6 +49,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
+
 /**
  * The class for message pipeline manager, it is responsible for starting and stopping message pipelines,
  * and updating the message pipelines if there are any configuration changes
@@ -55,6 +61,8 @@ public class TLMessagePipelineManager {
     private final TLMessageHandlerRegistry messageHandlerRegistry;
     private final MPFConfigRetriever mpfConfigRetriever;
     private final MPFSqsClient mpfSqsClient;
+    private SqsPartitionQueueManager sqsPartitionQueueManager;
+    private ParallelSqsConsumer parallelSqsConsumer;
     private ModuleContext moduleContext;
     private ContextLogger contextLogger;
     private TLContext tlContext;
@@ -82,6 +90,8 @@ public class TLMessagePipelineManager {
             .withMpfSqsPollIntervalInMs(DEFAULT_SQS_POLL_INTERVAL_IN_MS)
             .withMpfSqsResumeAfterEmptyPolls(DEFAULT_SQS_RESUME_AFTER_EMPTY_POLLS);
     private boolean isParallelConsumerEnabled = false;
+    private long configCheckTimerId = 0;
+    private long sqsPollTimerId = 0;
 
     /**
      * The constructor for TLMessagePipelineManager
@@ -181,7 +191,7 @@ public class TLMessagePipelineManager {
                                     }
                                 })
                                 .doOnComplete(() -> {
-                                    vertx.setTimer(CONFIG_CHECK_INTERVAL_MS, timerId ->
+                                    configCheckTimerId = vertx.setTimer(CONFIG_CHECK_INTERVAL_MS, timerId ->
                                             checkAndConfigChange(appName)
                                                     .doOnError(err -> contextLogger.error("Failed to check and "
                                                             + "apply pipeline config for " + appName, err))
@@ -190,7 +200,8 @@ public class TLMessagePipelineManager {
                                     contextLogger.info("Successfully started message pipeline manager for "
                                             + "app {}", appName);
                                     mpfSqsConfig = mpfSqsConfig == null ? DEFAULT_MPF_SQS_CONFIGURATION : mpfSqsConfig;
-                                    vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
+                                    sqsPollTimerId = vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(),
+                                            timerId -> pollSqs());
                                 })
                                 .doOnError(err -> {
                                     started.set(false);
@@ -228,15 +239,17 @@ public class TLMessagePipelineManager {
     }
 
     protected void pollSqs() {
-        //TODO : TL-59795
         Optional<TLMessagePipeline> pipeline = messagePipelines.values().stream().findFirst();
-        if (MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled() && pipeline.isPresent()) {
+        if (MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled() && pipeline.isPresent()
+                && (BooleanUtils.isNotTrue(pipeline.get().getConfig().getIsParallelConsumerEnabled())
+                || Objects.isNull(pipeline.get().getConfig().getParallelConsumer()))) {
             pollSqsAndResume(pipeline.get())
-                    .doFinally(() -> vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs()))
+                    .doFinally(() -> sqsPollTimerId =
+                            vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs()))
                     .subscribeOn(Schedulers.io())
                     .subscribe();
         } else {
-            vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
+            sqsPollTimerId = vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
         }
     }
 
@@ -267,12 +280,28 @@ public class TLMessagePipelineManager {
      * @return a Completable
      */
     public Completable stop() {
-        return Observable.fromIterable(messagePipelines.values())
-                .doOnSubscribe(disposable -> contextLogger.info("Starting to close Message Pipeline"))
-                .doOnComplete(() -> contextLogger.info("Completed Message Pipeline shutdown"))
-                .subscribeOn(Schedulers.io())
-                .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
+        return Single.fromCallable(messagePipelines::values)
+                .observeOn(Schedulers.io())
+                .flatMapCompletable(pipelines ->
+                        Observable.fromIterable(messagePipelines.values())
+                                .doOnNext(pipeline -> contextLogger.info(
+                                        "Starting to close Message Pipeline {}", pipeline.getName()))
+                                .flatMapCompletable(this::shutdownAndDeleteMessagePipeline))
+                .doOnComplete(() -> contextLogger.info("Completed Message Pipeline Manager shutdown"));
+    }
 
+    /**
+     * The method to stop TLMessagePipelineManager and cancel its timers.
+     *
+     * @return a Completable
+     */
+    public Completable stopAndCancelTimers() {
+        contextLogger.info("Cancelling timers for TLMessagePipelineManager");
+        vertx.cancelTimer(configCheckTimerId);
+        vertx.cancelTimer(sqsPollTimerId);
+        Optional.ofNullable(parallelSqsConsumer).ifPresent(ParallelSqsConsumer::stop);
+        Optional.ofNullable(sqsPartitionQueueManager).ifPresent(SqsPartitionQueueManager::stop);
+        return stop();
     }
 
     /**
@@ -355,9 +384,11 @@ public class TLMessagePipelineManager {
 
     private Completable shutdownAndDeleteMessagePipeline(TLMessagePipeline tlMessagePipeline) {
         return tlMessagePipeline.shutdown()
+                .doOnComplete(() -> contextLogger.info("Completed Message Pipeline shutdown {}",
+                        tlMessagePipeline.getName()))
                 .doOnError(err -> contextLogger.error("Failed to shutdown message pipeline {}",
                         tlMessagePipeline.getName()))
-                .doFinally(() -> messagePipelines.remove(tlMessagePipeline.getName()));
+                .doOnEvent(ex -> messagePipelines.remove(tlMessagePipeline.getName()));
     }
 
     /**
@@ -427,7 +458,7 @@ public class TLMessagePipelineManager {
                         return Completable.complete();
                     }
                 })
-                .doFinally(() -> vertx.setTimer(CONFIG_CHECK_INTERVAL_MS, timerId ->
+                .doFinally(() -> configCheckTimerId = vertx.setTimer(CONFIG_CHECK_INTERVAL_MS, timerId ->
                         checkAndConfigChange(appName)
                                 .doOnError(err -> contextLogger.error("Failed to check and apply "
                                         + "pipeline config for " + appName, err))
@@ -472,9 +503,9 @@ public class TLMessagePipelineManager {
      * @param appName app name for which to get pipeline configs
      * @return latest pipeline configs from REDIS
      */
-    private Single<Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef>> getPipelineLatestConfig(
+    private Maybe<Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef>> getPipelineLatestConfig(
             String appName) {
-        return getMessagePipelineConfigs(appName).toSingle()
+        return getMessagePipelineConfigs(appName)
                 .map(messagePipeConfigs -> {
                     Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef> latestConfigs =
                             new HashMap<>();
@@ -541,8 +572,18 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     public Completable handleSqsRateLimitError(List<KafkaConsumerRecord<String, String>> messagesInError) {
-        return pausePipelinesForSqsProcessing()
-                .andThen(Completable.defer(() -> mpfSqsClient.sendMessageBatchToSqs(messagesInError, false)));
+        return Completable.fromAction(() -> Optional.ofNullable(parallelSqsConsumer)
+                        .ifPresent(ParallelSqsConsumer::onMessageSentToSqs))
+                .andThen(Completable.defer(this::pausePipelinesForSqsProcessing))
+                .andThen(Completable.defer(() -> {
+                    Map<Boolean, List<KafkaConsumerRecord<String, String>>> isSqsRecordMap =
+                            messagesInError.stream().collect(Collectors.partitioningBy(record ->
+                                    doesConsumerRecordContainHeader(record, RECEIPT_HANDLE_HEADER)));
+                    return Completable.mergeDelayError(List.of(
+                            mpfSqsClient.sendMessageBatchToSqs(isSqsRecordMap.get(false), false),
+                            mpfSqsClient.changeMessageVisibilityBatch(isSqsRecordMap.get(true))
+                                    .onErrorComplete()));
+                }));
     }
 
     /**
@@ -606,6 +647,48 @@ public class TLMessagePipelineManager {
      */
     public MPFSqsClient getMpfSqsClient() {
         return mpfSqsClient;
+    }
+
+    /**
+     * Get the pipeline manager's parallel consumer for SQS messages
+     *
+     * @return ParallelSqsConsumer
+     */
+    public ParallelSqsConsumer getParallelSqsConsumer() {
+        return parallelSqsConsumer;
+    }
+
+    /**
+     * Create a new parallel SQS consumer if one doesn't exist.
+     *
+     * @return Parallel SQS consumer for the pipeline manager.
+     */
+    public ParallelSqsConsumer createParallelSqsConsumerIfNeeded() {
+        if (Objects.isNull(this.parallelSqsConsumer)) {
+            this.parallelSqsConsumer = new ParallelSqsConsumer(this);
+        }
+        return this.parallelSqsConsumer;
+    }
+
+    /**
+     * Get the pipeline manager's partition queue manager for SQS messages
+     *
+     * @return SqsPartitionQueueManager
+     */
+    public SqsPartitionQueueManager getSqsPartitionQueueManager() {
+        return sqsPartitionQueueManager;
+    }
+
+    /**
+     * Create a new SQS partition queue manager if one doesn't exist.
+     *
+     * @return SQS Partition Queue Manager for the pipeline manager.
+     */
+    public SqsPartitionQueueManager createSqsPartitionQueueManagerIfNeeded() {
+        if (Objects.isNull(this.sqsPartitionQueueManager)) {
+            this.sqsPartitionQueueManager = new SqsPartitionQueueManager(this);
+        }
+        return this.sqsPartitionQueueManager;
     }
 
     /**
@@ -689,29 +772,38 @@ public class TLMessagePipelineManager {
             return configuredResumeAfterEmptyPolls <= consecutiveEmptyPolls;
         }).flatMapCompletable(maxEmptyPollsExceeded -> {
             if (maxEmptyPollsExceeded) {
-                contextLogger.info("Max empty SQS poll responses exceeded. Resuming kafka message consumption");
-                int emptyPolls = consecutiveEmptyPollResponses.get();
-                return Completable.fromAction(() -> {
-                    sqsBackoffInProgress.set(false);
-                    consecutiveEmptyPollResponses.set(0);
-                }).andThen(Completable.defer(() -> Completable.mergeDelayError(messagePipelines.values().stream()
-                                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL))
-                                .collect(Collectors.toList()))))
-                        .doOnComplete(() -> {
-                            if (!sqsBackoffInProgress.get()) {
-                                contextLogger.info("Kafka polling resumed for all consumers");
-                            } else {
-                                contextLogger.info("Kafka polling was paused while resuming");
-                            }
-                        })
-                        .doOnError(err -> {
-                            sqsBackoffInProgress.set(true);
-                            consecutiveEmptyPollResponses.set(emptyPolls);
-                            contextLogger.error("Failed to resume consumers from SQS poll: ", err);
-                        }).onErrorComplete();
+                return resumePipelinesAfterSqsBackoff();
             }
             return Completable.complete();
         });
+    }
+
+    /**
+     * Resumes all message pipeline message consumption after no longer processing SQS messages
+     *
+     * @return Completable
+     */
+    public Completable resumePipelinesAfterSqsBackoff() {
+        contextLogger.info("Max empty SQS poll responses exceeded. Resuming kafka message consumption");
+        int emptyPolls = consecutiveEmptyPollResponses.get();
+        return Completable.fromAction(() -> {
+            sqsBackoffInProgress.set(false);
+            consecutiveEmptyPollResponses.set(0);
+        }).andThen(Completable.defer(() -> Completable.mergeDelayError(messagePipelines.values().stream()
+                        .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL))
+                        .collect(Collectors.toList()))))
+                .doOnComplete(() -> {
+                    if (!sqsBackoffInProgress.get()) {
+                        contextLogger.info("Kafka polling resumed for all consumers");
+                    } else {
+                        contextLogger.info("Kafka polling was paused while resuming");
+                    }
+                })
+                .doOnError(err -> {
+                    sqsBackoffInProgress.set(true);
+                    consecutiveEmptyPollResponses.set(emptyPolls);
+                    contextLogger.error("Failed to resume consumers from SQS poll: ", err);
+                }).onErrorComplete();
     }
 
     /**

@@ -137,9 +137,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
                 .flatMapCompletable(ctx -> {
                     startupContext = ctx;
-                    messagePipelineManager.setTLContext(startupContext);
-                    MPFConfigRetriever.getInstance().setTlContext(startupContext);
                     if (ctx instanceof DnpContextRx) {
+                        messagePipelineManager.setTLContext(startupContext);
+                        MPFConfigRetriever.getInstance().setTlContext(startupContext);
                         return FeatureToggleClient.initialize((DnpContextRx) ctx);
                     } else {
                         return Completable.complete();
@@ -390,6 +390,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withApplicationCoordinator(parent.getApplicationCoordinator())
                 .withScanRecord(scanRecord)
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .withIsDefaultHandler(true)
                 .withPipelineManager(parent.getPipelineManagerRegistry()
                         .getTlMessagePipelineManager(parent.moduleContext.getApplicationName()))
                 .buildRx()
@@ -456,6 +457,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withApplicationCoordinator(parent.getApplicationCoordinator())
                 .withScanRecord(new MessageScanRecord(messageHandler))
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .withIsDefaultHandler(true)
                 .withPipelineManager(parent.getPipelineManagerRegistry()
                         .getTlMessagePipelineManager(parent.moduleContext.getApplicationName()))
                 .buildRx().flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
@@ -488,6 +490,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withApplicationCoordinator(parent.getApplicationCoordinator())
                 .withScanRecord(new MessageScanRecord(messageHandler))
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .withIsDefaultHandler(true)
                 .withPipelineManager(parent.getPipelineManagerRegistry()
                         .getTlMessagePipelineManager(parent.moduleContext.getApplicationName()))
                 .buildRx()
@@ -545,6 +548,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withApplicationCoordinator(parent.getApplicationCoordinator())
                 .withScanRecord(new MessageScanRecord(messageHandler))
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .withIsDefaultHandler(true)
                 .withPipelineManager(parent.getPipelineManagerRegistry()
                         .getTlMessagePipelineManager(parent.moduleContext.getApplicationName()))
                 .buildRx()
@@ -758,9 +762,13 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         /*
          * Unregister processors.
          */
-        return Completable.merge(List.of(unregisterEventProcessors(),
+        var unregisterProcessors = List.of(
+                unregisterEventProcessors(),
                 unregisterMessageProcessors(),
-                unregisterErrorMessageProcessors()));
+                unregisterErrorMessageProcessors());
+
+        return Completable.mergeDelayError(unregisterProcessors)
+                .observeOn(Schedulers.io());
     }
 
     private Completable unregisterMessageProcessors() {

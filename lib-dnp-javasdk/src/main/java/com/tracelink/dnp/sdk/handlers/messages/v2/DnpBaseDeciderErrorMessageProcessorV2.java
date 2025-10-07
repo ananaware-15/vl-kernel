@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -30,6 +31,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -62,6 +64,10 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
 
     @Override
     public Completable unregister(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
+        if (isDefaultHandler && !TLMessagePipelineManager.isPodShuttingDown()) {
+            return Completable.fromAction(() ->
+                    defaultLogger.info("Skipped unregistering of default error message handler: {}", getName()));
+        }
         return Completable
                 .fromRunnable(() -> messageHandlerRegistry.getErrorHandlers().removeErrorHandler(this));
     }
@@ -74,7 +80,9 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                                                        MPFS3Helper mpfS3Helper) {
         MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
         List<MessageStackEntry> originalMessageStack = new ArrayList<>(messageV2.getMessage().getStack());
-        return Single.just(messageV2)
+        Map<String, Object> originalCallStack =
+                getOriginalCallStack(messageV2.getMessage().getContext().getHeaders().getStack());
+        return setStacksToOriginal(messageV2, originalMessageStack, originalCallStack)
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
@@ -88,7 +96,7 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                 .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS, Schedulers.io())
                 .onErrorResumeNext(this::formatTimeoutError)
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
-                        moduleContext, disableTranslate, err, mpfS3Helper));
+                        originalCallStack, moduleContext, disableTranslate, err, mpfS3Helper));
     }
 
     /**
@@ -123,7 +131,7 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                                                 stack,
                                                 mpfIntermediateMessage.getMessage().getTransactionObjectId(),
                                                 errorPayload.getData().getMessageProcessingId(),
-                                                mpfIntermediateMessage.getMessage().getParentProcessingId()))
+                                                parentProcessingId))
                                 .map(message -> message.withCurrentRetryCount(mpfIntermediateMessage.getMessage()
                                         .getCurrentRetryCount()));
                     } else {
@@ -140,7 +148,7 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
      */
     @Override
     public String getFQN() {
-        return disableRouting() ? messageService : getPrefix() + messageService;
+        return isDefaultHandler || disableRouting() ? messageService : getPrefix() + messageService;
     }
 
     @Override

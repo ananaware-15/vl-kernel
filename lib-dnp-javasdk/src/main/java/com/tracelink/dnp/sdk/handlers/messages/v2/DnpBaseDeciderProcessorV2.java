@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -32,6 +32,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
@@ -66,6 +67,7 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPO
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.FACT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getParentProcessingId;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
@@ -80,9 +82,11 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_P
 public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV2<TLDeciderReturnV2> {
 
     protected static final String MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE = "decider";
+    protected final boolean isDefaultHandler;
 
     protected DnpBaseDeciderProcessorV2(DnpMessageProcessorV2Builder builder) {
         super(builder);
+        isDefaultHandler = builder.isDefaultHandler();
     }
 
     /**
@@ -110,7 +114,16 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      */
     @Override
     public Completable unregister(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
+        if (isDefaultHandler && !TLMessagePipelineManager.isPodShuttingDown()) {
+            return Completable.fromAction(() ->
+                    defaultLogger.info("Skipped unregistering of default runtime message handler: {}", getName()));
+        }
         return Completable.fromRunnable(() -> messageHandlerRegistry.getDeciderHandlers().removeDeciderHandler(this));
+    }
+
+    @Override
+    public String getFQN() {
+        return isDefaultHandler || disableRouting() ? getName() : getPrefix() + getName();
     }
 
     protected abstract <T extends TLObject> Single<TLDeciderReturnV2> handleMessage(
@@ -121,7 +134,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                        MPFS3Helper mpfS3Helper) {
         MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
         List<MessageStackEntry> originalMessageStack = new ArrayList<>(messageV2.getMessage().getStack());
-        return Single.just(messageV2)
+        Map<String, Object> originalCallStack =
+                getOriginalCallStack(messageV2.getMessage().getContext().getHeaders().getStack());
+        return setStacksToOriginal(messageV2, originalMessageStack, originalCallStack)
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
@@ -135,7 +150,26 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS, Schedulers.io())
                 .onErrorResumeNext(this::formatTimeoutError)
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
-                        moduleContext, disableTranslate, err, mpfS3Helper));
+                       originalCallStack, moduleContext, disableTranslate, err, mpfS3Helper));
+    }
+
+    /**
+     * Ensure the message stack and call stack are restored to their original value when starting the chain. This is
+     * needed because the stacks can be modified and in-pod retry attempts will have the modified stack for each retry
+     * attempt.
+     *
+     * @param messageV2             Intermediate message
+     * @param originalMessageStack  Original Message Stack
+     * @param originalCallStack     Original Call Stack
+     * @return Single of intermediate message
+     */
+    protected static Single<MPFIntermediateMessageV2> setStacksToOriginal(MPFIntermediateMessageV2 messageV2,
+                                                                          List<MessageStackEntry> originalMessageStack,
+                                                                          Map<String, Object> originalCallStack) {
+        return Single.fromCallable(() -> {
+            messageV2.getMessage().setStack(new ArrayList<>(originalMessageStack));
+            return messageV2;
+        }).flatMap(message -> setCallStackToOriginal(message, originalCallStack));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
@@ -157,8 +191,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                     getLatestMessageStackEntry(mpfIntermediateMessage.getMessage());
                             return mpfS3Helper.getAndDecodeS3File(parentMessageStackEntry, true,
                                             mpfIntermediateMessage.getContextLogger())
-                                    .doOnSuccess(latestParentS3 -> mpfIntermediateMessage.getMessage()
-                                            .withParentProcessingId(latestParentS3.getParentProcessingId()))
                                     .flatMap(latestParentS3 -> updateContextVariablesAndProcessNetworkId(
                                             mpfIntermediateMessage, latestParentS3, parentMessageStackEntry,
                                             mpfS3Helper)
@@ -235,9 +267,11 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             messageProcessingId = requestMessage.getMessageProcessingId();
             messageProcessingStartedTime = requestMessage.getMessageProcessingStartedTime();
             s3MessageKey = MessageKeyUtils.determineS3MessageKey(requestMessage);
+
             // Only remove the stack entry if also sending a response message at this time.
             if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE) {
                 stack.remove(stack.size() - 1);
+                MessageUtils.updateContextualOwnerForResponseMessage(mpfIntermediateMessage);
             }
         }
         Single<TranslateClient> translatedClient = getTranslateClient(mpfIntermediateMessage);
@@ -264,19 +298,22 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 messageProcessingId);
 
         String finalS3MessageKey = s3MessageKey;
-        return Single.zip(factList, requestMessages, timersInternal, (facts, requests, timers) -> {
-            List<Message> messageList = new ArrayList<>(facts);
-            messageList.addAll(requests);
-            messageList.addAll(timers);
-            return messageList;
-        }).flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
-                        mpfIntermediateMessage.getContext(), mpfs3Helper))
-        .map(outgoingMessages -> setMessagesTLRegionsIfNeeded(outgoingMessages,
-                mpfIntermediateMessage.getMessage().getDestinationTLRegion()))
-        .flatMap(messages -> updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages,
-                deciderReturn, numTimerRequests > 0, mpfs3Helper)
-                .toSingleDefault(messages)
-        ).flatMap(this::filterOutMultiRegionMessages);
+        return Single.zip(factList, requestMessages, timersInternal,
+                (facts, requests, timers) -> {
+                    List<Message> messageList = new ArrayList<>(facts);
+                    messageList.addAll(requests);
+                    messageList.addAll(timers);
+                    return messageList;
+                }).flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(
+                        outgoingMessages, mpfIntermediateMessage.getContext(), mpfs3Helper))
+                .map(outgoingMessages -> setMessagesTLRegionsIfNeeded(outgoingMessages,
+                        mpfIntermediateMessage.getMessage().getDestinationTLRegion()))
+                .flatMap(messages -> updateS3FileForOutgoingRequests(
+                        finalS3MessageKey, mpfIntermediateMessage, messages,
+                        deciderReturn, numTimerRequests > 0, mpfs3Helper)
+                        .toSingleDefault(messages))
+                        .flatMap(this::filterOutMultiRegionMessages);
+
     }
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,
@@ -521,7 +558,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         s3MessageKey,
                         mpfIntermediateMessage.getMessage().getTransactionObjectId(),
                         populateRetrialDefaultsIfNeeded(tlRequestMessage.getMessageOptions()).getRetrialConfiguration(),
-                        mpfIntermediateMessage.getMessage().getParentProcessingId())
+                        getParentProcessingId(stack)
+                                .orElse(mpfIntermediateMessage.getMessage().getParentProcessingId()))
                 .doOnSuccess(responseMessage -> {
                     String givenDestinationRegion = getDestinationTLRegion(tlRequestMessage.getMessageOptions())
                             .orElse(null);
@@ -689,6 +727,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         updatedMessage = Single.fromCallable(() ->
                                 updateProcessNetworkId(mpfIntermediateMessage, parentPnwId));
                     }
+                    // stashing original parent's contextual owner for usage later in post-processing
+                    mpfIntermediateMessage.setOriginalContextualOwner(
+                            originalParentS3.getContext().getHeaders().getContextualOwner());
                     return updatedMessage;
                 }).doOnError(err -> mpfIntermediateMessage.getContextLogger()
                         .error("Failed to update context variables and process network id for message with id "

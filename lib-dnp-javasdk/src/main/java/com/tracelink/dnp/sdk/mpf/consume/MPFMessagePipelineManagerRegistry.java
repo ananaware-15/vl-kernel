@@ -11,8 +11,8 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_902_DISABLE_MPFMESSAGE_THROTTLING;
 
@@ -46,6 +47,19 @@ public class MPFMessagePipelineManagerRegistry {
 
     private MPFMessagePipelineManagerRegistry() {
         KernelConfigMonitor.register(this::handleKernelConfigChange);
+    }
+
+    /**
+     * Shutdown the registry and stop all pipeline managers.
+     *
+     * @return Completable
+     */
+    public Completable shutdown() {
+        List<Completable> toStop = tlMessagePipelineManagers.values().stream()
+                .map(TLMessagePipelineManager::stopAndCancelTimers)
+                .collect(Collectors.toList());
+
+        return Completable.mergeDelayError(toStop);
     }
 
     /**

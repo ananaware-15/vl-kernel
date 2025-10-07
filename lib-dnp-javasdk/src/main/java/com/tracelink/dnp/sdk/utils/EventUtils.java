@@ -38,14 +38,19 @@ import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.lang.reflect.Field;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_AUTHZ_TOKEN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.S3_SOLUTION_ID_FALLBACK;
@@ -185,10 +190,11 @@ public class EventUtils {
 
     /**
      * Function for creating the headers with certain specified fields to overwrite normal functionality
-     * @param existingHeader        - existing header to build new header from
-     * @param appName               - Name of app to send message
-     * @param topic                 - existing topic
-     * @param overrideHeadersMap    - Map of the header fields you want to override
+     *
+     * @param existingHeader     - existing header to build new header from
+     * @param appName            - Name of app to send message
+     * @param topic              - existing topic
+     * @param overrideHeadersMap - Map of the header fields you want to override
      * @return Internal header
      */
     public HeadersInternalRequestHeaderV2 createHeadersV2Override(
@@ -201,8 +207,9 @@ public class EventUtils {
 
     /**
      * Function for creating the headers with certain specified fields to overwrite normal functionality
-     * @param existingHeader        - existing header to build new header from
-     * @param overrideHeadersMap    - Map of the fields you want to override
+     *
+     * @param existingHeader     - existing header to build new header from
+     * @param overrideHeadersMap - Map of the fields you want to override
      * @return Internal header
      */
     public HeadersInternalRequestHeaderV2 createHeadersV2Override(
@@ -214,8 +221,9 @@ public class EventUtils {
 
     /**
      * Function for creating the headers with certain specified fields to overwrite normal functionality
-     * @param existingHeader        - existing header to build new header from
-     * @param overrideHeadersMap    - Map of the fields you want to override
+     *
+     * @param existingHeader     - existing header to build new header from
+     * @param overrideHeadersMap - Map of the fields you want to override
      * @return Internal header
      */
     public static HeadersInternalRequestHeaderV2 overrideInternalRequestHeaders(
@@ -415,7 +423,7 @@ public class EventUtils {
                 .flatMap(JsonObject::fromJson)
                 .toMaybe()
                 .flatMap(json -> schemaManager.validateJson(vertx, "", json.toString(),
-                        "headers:internal-request-header:v2", defaultLogger)
+                                "headers:internal-request-header:v2", defaultLogger)
                         .andThen(Maybe.just(json.toString())))
                 .flatMap(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV2.class).toMaybe());
     }
@@ -464,10 +472,9 @@ public class EventUtils {
     /**
      * Create a Solution Client.
      *
-     * @param builder   - DNP context builder
-     * @param logger    - Context logger
-     * @param isRx      - true if this is coming from DnpContextRxImpl, otherwise false (coming from DnpContextImpl)
-     *
+     * @param builder - DNP context builder
+     * @param logger  - Context logger
+     * @param isRx    - true if this is coming from DnpContextRxImpl, otherwise false (coming from DnpContextImpl)
      * @return New SolutionClientImpl
      */
     public static Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder,
@@ -489,7 +496,7 @@ public class EventUtils {
         if (isRx) {
             EventClientRx eventClientRx = new EventClientRxImpl(builder);
             return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId,
-                    dataspace, eventClientRx, logger, s3SolutionIdFallback)
+                            dataspace, eventClientRx, logger, s3SolutionIdFallback)
                     .onErrorResumeNext(ex -> {
                         String msg = String.format(
                                 "Failed to get solution ID for app [%s], ownerId [%s], processNetworkId [%s]",
@@ -505,7 +512,7 @@ public class EventUtils {
         } else {
             EventClient eventClient = new EventClientImpl(builder);
             return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, dataspace, eventClient,
-                    logger, s3SolutionIdFallback)
+                            logger, s3SolutionIdFallback)
                     .mapException(ex -> {
                         String msg = String.format(
                                 "Failed to get solution ID for app [%s], ownerId [%s], processNetworkId [%s]",
@@ -519,41 +526,36 @@ public class EventUtils {
                             logger, s3SolutionIdFallback));
         }
     }
-    
+
     /**
-     *
      * Translate method used to substitute resource keys in eventResponse with resourceValues using translateClient.
-     * 
+     * <p>
      * example of substitution:
-     *
+     * <p>
      * input -
-     *  "payload": {
-     *     "translatedResult": {
-     *       "i18n.solution.incident.farewellMessage.i18n": "Bye {{name}} this is {{ID}}",
-     *       "i18n.solution.incident.welcomeMessage.i18n": "Hello {{name}} this is {{ID}}"
-     *     }
-     *   }
-     *   solutionId - local
-     *   headers - headers with AppName, language 'en'
+     * "payload": {
+     * "translatedResult": {
+     * "i18n.solution.incident.farewellMessage.i18n": "Bye {{name}} this is {{ID}}",
+     * "i18n.solution.incident.welcomeMessage.i18n": "Hello {{name}} this is {{ID}}"
+     * }
+     * }
+     * solutionId - local
+     * headers - headers with AppName, language 'en'
+     * <p>
+     * resourceValues for language en (retrieved from 'RESOURCE_TABLE:{local}' hash) -
+     * "incident.farewellMessage": "resourceValue1ForEn"
+     * "incident.welcomeMessage": "resourceValue2ForEn"
+     * <p>
+     * output -
+     * "payload": {
+     * "translatedResult": {
+     * "resourceValue1ForEn": "Bye {{name}} this is {{ID}}",
+     * "resourceValue2ForEn": "Hello {{name}} this is {{ID}}"
+     * }
+     * }
      *
-     *   resourceValues for language en (retrieved from 'RESOURCE_TABLE:{local}' hash) -
-     *        "incident.farewellMessage": "resourceValue1ForEn"
-     *        "incident.welcomeMessage": "resourceValue2ForEn"
-     *
-     *  output -
-     *  "payload": {
-     *           "translatedResult": {
-     *             "resourceValue1ForEn": "Bye {{name}} this is {{ID}}",
-     *             "resourceValue2ForEn": "Hello {{name}} this is {{ID}}"
-     *           }
-     *         }
-     *
-     *
-     *
-     *
-     * @param payload       the response payload.
-     * @param context       the TLContext of the internal message
-     *
+     * @param payload the response payload.
+     * @param context the TLContext of the internal message
      * @return the translated payload or the same payload if there is an error.
      */
     public String translatePayload(String payload, TLContext context) {
@@ -612,26 +614,97 @@ public class EventUtils {
         }
     }
 
+    public static class StandardEventNameInfo {
+        private final String appName;
+        private final String objectTypeName;
+        private final DataObjectEventType eventType;
+        private final String fullVersion;
+
+        private StandardEventNameInfo(String appName, String objectTypeName,
+                                      DataObjectEventType eventType, String fullVersion) {
+            this.appName = appName;
+            this.objectTypeName = objectTypeName;
+            this.eventType = eventType;
+            this.fullVersion = fullVersion;
+        }
+
+        /**
+         * Extracts the appName, objectTypeName and the eventType from a fully qualified event name if
+         * the event name is valid.
+         *
+         * @param fqnEventName The fully qualified event name in the format "app:operation-object:version"
+         *                     or "app:object-operation:version".
+         * @return A StandardEventNameInfo containing the extracted appName, objectTypeName, eventType
+         *         and version if the event name is valid.
+         *         Otherwise, returns null
+         */
+        public static StandardEventNameInfo parse(String fqnEventName) {
+            if (StringUtils.isNotBlank(fqnEventName)) {
+                String[] parts = fqnEventName.split(":");
+                if (parts.length >= 3) {
+                    var objectTypeAndAction = DataObjectEventType.parseActionAndObjectType(parts[1]);
+                    if (Objects.nonNull(objectTypeAndAction)) {
+                        return new StandardEventNameInfo(parts[0], objectTypeAndAction.getKey(),
+                                objectTypeAndAction.getValue(), parts[2]);
+                    }
+                }
+            }
+            return null;
+        }
+
+        public String getAppName() {
+            return appName;
+        }
+
+        public String getObjectTypeName() {
+            return objectTypeName;
+        }
+
+        public DataObjectEventType getEventType() {
+            return eventType;
+        }
+
+        public String getFullVersion() {
+            return fullVersion;
+        }
+    }
+
     public enum DataObjectEventType {
-        CREATE("create", false),
-        READ("read", false),
-        UPDATE("update", false),
-        DELETE("delete", false),
-        QUERY("query", false),
-        BROWSE("browse", false),
-        BULK_READ("bulkread", false),
-        IDENTITY("identity", false),
-        DOWNLOAD_ATTACHMENT("download-attachment", false),
-        ADD_ATTACHMENT("add-attachment", false),
-        IMPORT("import", true),
-        EXPORT("export", true);
+        CREATE("create", false, "new"),
+        READ("read", false, "view"),
+        UPDATE("update", false, "edit"),
+        DELETE("delete", false, "delete"),
+        QUERY("query", false, "search"),
+        BROWSE("browse", false, "search"),
+        BULK_READ("bulkread", false, "view"),
+        IDENTITY("identity", false, "view"),
+        DOWNLOAD_ATTACHMENT("download-attachment", false, "view"),
+        ADD_ATTACHMENT("add-attachment", false, "edit"),
+        IMPORT("import", true, "import"),
+        EXPORT("export", true, "export"),
+        CLONE("clone", true, "clone");
+
+        private static final Map<String, DataObjectEventType> OPERATIONS_MAP = Stream.of(IMPORT, EXPORT, CLONE)
+                .collect(Collectors.toMap(eType -> eType.type, eType -> eType));
+        private static final Map<String, DataObjectEventType> EVENTS_MAP = Arrays.stream(DataObjectEventType.values())
+                .filter(eType -> !OPERATIONS_MAP.containsKey(eType.type))
+                .collect(Collectors.toMap(eType -> eType.type, eType -> eType));
 
         private final String type;
         private final boolean isObjectOperation;
+        private final String operationPermissionName;
 
-        DataObjectEventType(String type, boolean isObjectOperation) {
+        DataObjectEventType(String type, boolean isObjectOperation, String operationPermissionName) {
             this.type = type;
             this.isObjectOperation = isObjectOperation;
+            this.operationPermissionName = operationPermissionName;
+        }
+
+        /**
+         * @return the mapping to the operation permission name
+         */
+        public String getOperationPermissionName() {
+            return operationPermissionName;
         }
 
         /**
@@ -646,6 +719,23 @@ public class EventUtils {
             return isObjectOperation
                     ? String.join("-", objectTypeName, this.type)
                     : String.join("-", this.type, objectTypeName);
+        }
+
+        static Pair<String, DataObjectEventType> parseActionAndObjectType(String actionAndObjectType) {
+            var objectType = StringUtils.substringAfterLast(actionAndObjectType, "-");
+            var action = StringUtils.remove(actionAndObjectType, "-" + objectType);
+            if (!StringUtils.equalsAny(actionAndObjectType, action, objectType)) {
+                var eventType = EVENTS_MAP.get(action);
+                if (Objects.nonNull(eventType)) {
+                    return Pair.of(objectType, eventType);
+                }
+                //no events matched. Swapping objectType with action to match an operation
+                eventType = OPERATIONS_MAP.get(objectType);
+                if (Objects.nonNull(eventType)) {
+                    return Pair.of(action, eventType);
+                }
+            }
+            return null;
         }
 
 
@@ -724,8 +814,8 @@ public class EventUtils {
     public static String constructRequestEvent(String dataObject, DataObjectEventType eventType) {
         String[] parts = dataObject.split(":");
         return parts.length == 3
-               ? String.join(":", parts[0], eventType.getEventName(parts[1]), parts[2])
-               : "";
+                ? String.join(":", parts[0], eventType.getEventName(parts[1]), parts[2])
+                : "";
     }
 
     /**
@@ -738,8 +828,8 @@ public class EventUtils {
     public static String constructResponseEvent(String dataObject, DataObjectEventType eventType) {
         String[] parts = dataObject.split(":");
         return parts.length == 3
-               ? String.join(":", parts[0], eventType.getEventName(parts[1]) + "-response", parts[2])
-               : "";
+                ? String.join(":", parts[0], eventType.getEventName(parts[1]) + "-response", parts[2])
+                : "";
     }
 
     /**

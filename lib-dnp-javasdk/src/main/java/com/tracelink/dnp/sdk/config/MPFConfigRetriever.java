@@ -13,7 +13,6 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
@@ -48,6 +47,8 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_28356_REDIS_READ_WR
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_DEDICATED_MPF_REDIS_CLIENT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_MPF_REDIS_OFFSET_MANAGEMENT;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_79873_MPF_BLOCK_CONSUMPTION_ON_SQS_ERROR;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_79873_MPF_BLOCK_CONSUMPTION_ON_SQS_ERROR_DEFAULT;
 
 /**
  * Class to retrieve MPF metadata info from Redis
@@ -177,6 +178,16 @@ public class MPFConfigRetriever implements TLCache {
     }
 
     /**
+     * Indicate if MPF should block further consumption on a partition after failing to send a message to SQS
+     *
+     * @return True if consumption should be blocked until message is processed or sent to SQS successfully, else false.
+     */
+    public boolean blockConsumptionOnSqsError() {
+        return runFeatureFlagCheck(TL_79873_MPF_BLOCK_CONSUMPTION_ON_SQS_ERROR,
+                TL_79873_MPF_BLOCK_CONSUMPTION_ON_SQS_ERROR_DEFAULT);
+    }
+
+    /**
      * Call FeatureToggleClient to check flag value.
      *
      * @param flagName      Name of FF
@@ -210,8 +221,7 @@ public class MPFConfigRetriever implements TLCache {
                         errMsg = String.format("The config for Message Type: %s doesn't exist.", messageTypeFQN);
                         return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
-                        errMsg = String.format("Fail to get config for Message Type: %s", messageTypeFQN);
-                        return Single.error(new MPFInternalServerErrorException(errMsg, err));
+                        return Single.error(err);
                     }
                 })
                 .flatMap(messageType -> Json.decodeValue(messageType, ActionFetchMessageTypeMessageTypeTypeDef.class)
@@ -232,8 +242,7 @@ public class MPFConfigRetriever implements TLCache {
                         errMsg = String.format("The config for Message Topic: %s doesn't exist.", messageTopicFQN);
                         return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
-                        errMsg = String.format("Fail to get config for Message Topic: %s", messageTopicFQN);
-                        return Single.error(new MPFInternalServerErrorException(errMsg, err));
+                        return Single.error(err);
                     }
                 })
                 .flatMap(messageType -> Json.decodeValue(messageType, ActionFetchMessageTopicMessageTopicTypeDef.class)
@@ -256,8 +265,7 @@ public class MPFConfigRetriever implements TLCache {
                         errMsg = String.format("The config for Message Service: %s doesn't exist.", messageServiceFQN);
                         return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
-                        errMsg = String.format("Fail to get config for Message Service: %s", messageServiceFQN);
-                        return Single.error(new MPFInternalServerErrorException(errMsg, err));
+                        return Single.error(err);
                     }
                 })
                 .flatMap(messageService -> Json.decodeValue(messageService,

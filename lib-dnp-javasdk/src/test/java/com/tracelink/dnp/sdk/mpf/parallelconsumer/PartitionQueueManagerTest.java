@@ -46,7 +46,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_TEST_TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_TEST_TOPIC2;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getKafkaConsumerRecord;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecords;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_PARTITION_PAUSE_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_PARTITION_QUEUE_SIZE;
@@ -258,7 +258,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
                                                                          long startOffset,
                                                                          int numRecords) {
         return Stream.range(startOffset, startOffset + numRecords)
-                .map(offset -> getConsumerRecord(partition.getTopic(), partition.getPartition(), offset))
+                .map(offset -> getKafkaConsumerRecord(partition.getTopic(), partition.getPartition(), offset))
                 .collect(Collectors.toList());
     }
 
@@ -321,8 +321,8 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         TopicPartition tp2 = new TopicPartition(TOPIC_TWO, 0);
         partitionQueueManager.partitionsAssigned(Set.of(tp1, tp2));
 
-        KafkaConsumerRecord<String, String> record1 = getConsumerRecord(TOPIC_ONE, 0);
-        KafkaConsumerRecord<String, String> record2 = getConsumerRecord(TOPIC_TWO, 0);
+        KafkaConsumerRecord<String, String> record1 = getKafkaConsumerRecord(TOPIC_ONE, 0);
+        KafkaConsumerRecord<String, String> record2 = getKafkaConsumerRecord(TOPIC_TWO, 0);
 
         Optional<TopicPartition> result1 = partitionQueueManager.addRecord(record1);
         Optional<TopicPartition> result2 = partitionQueueManager.addRecord(record2);
@@ -343,9 +343,9 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
-        KafkaConsumerRecord<String, String> record1 = getConsumerRecord(TOPIC_ONE, 0);
-        KafkaConsumerRecord<String, String> record2 = getConsumerRecord(TOPIC_ONE, 0);
-        KafkaConsumerRecord<String, String> record3 = getConsumerRecord(TOPIC_ONE, 0);
+        KafkaConsumerRecord<String, String> record1 = getKafkaConsumerRecord(TOPIC_ONE, 0);
+        KafkaConsumerRecord<String, String> record2 = getKafkaConsumerRecord(TOPIC_ONE, 0);
+        KafkaConsumerRecord<String, String> record3 = getKafkaConsumerRecord(TOPIC_ONE, 0);
 
         // Fill the queue
         Optional<TopicPartition> result1 = partitionQueueManager.addRecord(record1);
@@ -379,13 +379,13 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
 
         partitionQueueManager.addRecord(record);
         partitionQueueManager.addRecord(record2);
-        assertEquals(record, partitionQueueManager.takeRecord(topicPartition).orElse(null));
+        assertEquals(record, partitionQueueManager.takeRecord(topicPartition).map(MessageHolder::getConsumerRecord).orElse(null));
         assertEquals(record2, partitionQueueManager.peekRecord(topicPartition).orElse(null));
-        Optional<TopicPartition> result = partitionQueueManager.reprocessRecord(record);
+        Optional<TopicPartition> result = partitionQueueManager.reprocessRecord(new MessageHolder(record));
 
         assertTrue(result.isPresent());
         assertTrue(partitionQueueManager.peekRecord(topicPartition).isPresent());
-        assertEquals(record, partitionQueueManager.takeRecord(topicPartition).orElse(null));
+        assertEquals(record, partitionQueueManager.takeRecord(topicPartition).map(MessageHolder::getConsumerRecord).orElse(null));
         assertEquals(record2, partitionQueueManager.peekRecord(topicPartition).orElse(null));
 
     }
@@ -398,7 +398,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
 
         TopicPartition topicPartition = new TopicPartition(topic, partition);
 
-        Optional<TopicPartition> result = partitionQueueManager.reprocessRecord(record);
+        Optional<TopicPartition> result = partitionQueueManager.reprocessRecord(new MessageHolder(record));
 
         assertTrue(result.isEmpty());
         assertTrue(partitionQueueManager.peekRecord(topicPartition).isEmpty());
@@ -409,7 +409,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         partitionQueueManager.partitionsRevoked(Set.of(topicPartition));
 
-        Optional<KafkaConsumerRecord<String, String>> result = partitionQueueManager.takeRecord(topicPartition);
+        Optional<MessageHolder> result = partitionQueueManager.takeRecord(topicPartition);
 
         assertTrue(result.isEmpty());
     }
@@ -419,7 +419,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
-        Optional<KafkaConsumerRecord<String, String>> result = partitionQueueManager.takeRecord(topicPartition);
+        Optional<MessageHolder> result = partitionQueueManager.takeRecord(topicPartition);
 
         assertTrue(result.isEmpty());
     }
@@ -429,13 +429,13 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
-        KafkaConsumerRecord<String, String> expectedRecord = getConsumerRecord(TOPIC_ONE, 0);
+        KafkaConsumerRecord<String, String> expectedRecord = getKafkaConsumerRecord(TOPIC_ONE, 0);
         partitionQueueManager.addRecord(expectedRecord);
 
-        Optional<KafkaConsumerRecord<String, String>> result = partitionQueueManager.takeRecord(topicPartition);
+        Optional<MessageHolder> result = partitionQueueManager.takeRecord(topicPartition);
 
         assertTrue(result.isPresent());
-        assertEquals(expectedRecord, result.get());
+        assertEquals(expectedRecord, result.get().getConsumerRecord());
         assertTrue(partitionQueueManager.peekRecord(topicPartition).isEmpty());
     }
 
@@ -450,7 +450,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
 
         // Add records to the queue
         for (int i = 0; i < numRecords; i++) {
-            KafkaConsumerRecord<String, String> record = getConsumerRecord(TOPIC_ONE, 0);
+            KafkaConsumerRecord<String, String> record = getKafkaConsumerRecord(TOPIC_ONE, 0);
             partitionQueueManager.addRecord(record);
         }
 
@@ -458,10 +458,9 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
 
         for (int i = 0; i < numCompletables; i++) {
             completables.add(Completable.fromAction(() -> {
-                Optional<KafkaConsumerRecord<String, String>> record =
-                        partitionQueueManager.takeRecord(topicPartition);
+                Optional<MessageHolder> record = partitionQueueManager.takeRecord(topicPartition);
                 while (record.isPresent()) {
-                    takenRecords.add(record.get());
+                    takenRecords.add(record.get().getConsumerRecord());
                     record = partitionQueueManager.takeRecord(topicPartition);
                 }
             }));
@@ -500,7 +499,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
-        KafkaConsumerRecord<String, String> expectedRecord = getConsumerRecord(TOPIC_ONE, 0);
+        KafkaConsumerRecord<String, String> expectedRecord = getKafkaConsumerRecord(TOPIC_ONE, 0);
         partitionQueueManager.addRecord(expectedRecord);
 
         Optional<KafkaConsumerRecord<String, String>> result = partitionQueueManager.peekRecord(topicPartition);
@@ -520,7 +519,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         // Add records to the queue until it's just below the threshold
         int recordsToAdd = partitionQueueManager.getQueueResumeThreshold() - 1;
         for (int i = 0; i < recordsToAdd; i++) {
-            KafkaConsumerRecord<String, String> record = getConsumerRecord(TOPIC_ONE, 0);
+            KafkaConsumerRecord<String, String> record = getKafkaConsumerRecord(TOPIC_ONE, 0);
             partitionQueueManager.addRecord(record);
         }
 
@@ -537,7 +536,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
-        partitionQueueManager.addRecord(getConsumerRecord(TOPIC_ONE, 0));
+        partitionQueueManager.addRecord(getKafkaConsumerRecord(TOPIC_ONE, 0));
         assertFalse(partitionQueueManager.canContinueQueue(topicPartition));
 
         partitionQueueManager.takeRecord(topicPartition);
@@ -556,7 +555,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         // Add records to the queue until it's just above the threshold
         int recordsToAdd = partitionQueueManager.getQueueResumeThreshold() + 1;
         for (int i = 0; i < recordsToAdd; i++) {
-            KafkaConsumerRecord<String, String> record = getConsumerRecord(TOPIC_ONE, 0);
+            KafkaConsumerRecord<String, String> record = getKafkaConsumerRecord(TOPIC_ONE, 0);
             partitionQueueManager.addRecord(record);
         }
         reset(contextLogger);
@@ -583,9 +582,9 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         TopicPartition topicPartition1 = new TopicPartition(MPF_TEST_TOPIC, 1);
         partitionQueueManager.partitionsAssigned(Set.of(topicPartition, topicPartition1));
 
-        partitionQueueManager.addRecord(getConsumerRecord(MPF_TEST_TOPIC, 0));
-        partitionQueueManager.addRecord(getConsumerRecord(MPF_TEST_TOPIC, 1));
-        partitionQueueManager.addRecord(getConsumerRecord(MPF_TEST_TOPIC, 0));
+        partitionQueueManager.addRecord(getKafkaConsumerRecord(MPF_TEST_TOPIC, 0));
+        partitionQueueManager.addRecord(getKafkaConsumerRecord(MPF_TEST_TOPIC, 1));
+        partitionQueueManager.addRecord(getKafkaConsumerRecord(MPF_TEST_TOPIC, 0));
 
         ArgumentCaptor<Handler<Long>> timerHandlerCaptor = ArgumentCaptor.forClass(Handler.class);
         verify(vertx).setPeriodic(eq(1000L), eq(5000L), timerHandlerCaptor.capture());
@@ -606,7 +605,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         // Add records to the queue until it's just above the threshold
         int recordsToAdd = maxSize + 1;
         for (int i = 0; i < recordsToAdd; i++) {
-            KafkaConsumerRecord<String, String> record = getConsumerRecord(TOPIC_ONE, 0);
+            KafkaConsumerRecord<String, String> record = getKafkaConsumerRecord(TOPIC_ONE, 0);
             partitionQueueManager.addRecord(record);
         }
         reset(contextLogger);

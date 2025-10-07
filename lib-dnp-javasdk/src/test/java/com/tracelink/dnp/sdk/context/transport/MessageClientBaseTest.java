@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.context.transport;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
@@ -40,14 +41,17 @@ import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
+import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
@@ -238,9 +242,16 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         when(MPFKafkaProducer.getInstance()).thenReturn(mpfKafkaProducer);
 
         adapter = mock(MessageAdapterV2Impl.class);
-        when(adapter.createKafkaMessage(anyString(), any(Message.class), nullable(MPFKafkaConfig.class)))
-                .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type",
-                        0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB")));
+        when(adapter.createKafkaMessage(anyString(), any(Message.class), nullable(MPFKafkaConfig.class), isNull()))
+                .thenReturn(Single.just(KafkaOutboundMessageWrapper.builder()
+                        .withTopicName("topic_name")
+                        .withKafkaMessageJson("payload_json")
+                        .withMessageType("message_type")
+                        .withPauseDuration(0)
+                        .withCallingAppName("anApp")
+                        .withTotalMessageSize(1023L)
+                        .withMessageSizeBucket("10.0 KB - 50.0 KB")
+                        .build()));
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(adapter);
 
         mockStatic(MessageAdapterV2Impl.class);
@@ -424,7 +435,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertTrue(capturedMessage.getMessageError().isRetryableError());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
@@ -493,7 +504,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertTrue(capturedMessage.getMessageError().isRetryableError());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
@@ -553,7 +564,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertNull(capturedMessage.getPartitionGroupConfiguration().getResponsePartitionKey());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
@@ -582,9 +593,15 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                     outgoingMessage.setRetrialConfiguration(null);
                     outgoingMessage.getContext().getHeaders().setStack(null);
                     outgoingMessage.getContext().getHeaders().getContext().setAuthzToken(null);
-                    return Single.just(new KafkaOutboundMessageWrapper("topic_name",
-                            "payload_json", "message_type",
-                            0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB"));
+                    return Single.just(KafkaOutboundMessageWrapper.builder()
+                            .withTopicName("topic_name")
+                            .withKafkaMessageJson("payload_json")
+                            .withMessageType("message_type")
+                            .withPauseDuration(0)
+                            .withCallingAppName("anApp")
+                            .withTotalMessageSize(1023L)
+                            .withMessageSizeBucket("10.0 KB - 50.0 KB")
+                            .build());
                 });
         MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE);
         String stackJson = Json.encode(List.of(messageStackEntry));
@@ -616,7 +633,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         Message capturedMessage = kafkaMessageCaptor.getValue();
 
         verify(mpfs3Helper).saveMPFMessageToS3(savedMessageCaptor.capture(), anyString());
@@ -652,7 +669,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .setDestinationRegion(CURRENT_TL_REGION)
                 .build();
 
-        when(adapter.createKafkaMessage(anyString(), any(), isNull()))
+        when(adapter.createKafkaMessage(anyString(), any(), isNull(), isNull()))
                 .thenReturn(Single.error(new KeyNotFoundException("MESSAGE_TOPICS_TABLE", "PRODUCT_INFORMATION_MANAGER:pimTopic")));
 
         spiedMessageClientBase.timerPublishRequestBase(timerRequestHolder)
@@ -667,7 +684,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
@@ -756,7 +773,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(PARENT_PROCESSING_ID, capturedMessage.getParentProcessingId());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
@@ -806,7 +823,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         savedInnerMessage = savedMessageCaptor.getAllValues().get(0);
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                nullable(MPFKafkaConfig.class));
+                nullable(MPFKafkaConfig.class), isNull());
         capturedKafkaMessage = kafkaMessageCaptor.getValue();
 
         verify(adapter, times(1)).uploadMessageToS3(
@@ -827,7 +844,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(PARENT_PROCESSING_ID, savedOutboundMessage.getParentProcessingId());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         assertEquals(PARENT_PROCESSING_ID, savedInnerMessage.getParentProcessingId());
 
         assertFalse(savedInnerMessage.getStack().isEmpty());
@@ -835,7 +852,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(PARENT_PROCESSING_ID, savedInnerMessage.getParentProcessingId());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
 
         assertEquals(1, capturedParentMessage.getS3Details().getChildList().size());
         assertEquals(savedInnerMessage.getS3MessageKey(), capturedParentMessage.getS3Details().getChildList().get(0).getS3MessageKey());
@@ -876,7 +893,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertTrue(capturedMessage.getStack().isEmpty());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertTrue(capturedMessage.getStack().isEmpty());
     }
@@ -914,7 +931,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertTrue(capturedMessage.isSendNoResponse());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertTrue(capturedMessage.getStack().isEmpty());
         assertTrue(capturedMessage.isSendNoResponse());
@@ -968,7 +985,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
@@ -1021,7 +1038,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(originalMessage.getDestinationTLRegion(), capturedMessage.getOriginatingTLRegion()); // the only difference
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                isNull());
+                isNull(), isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
@@ -1118,7 +1135,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         savedInnerMessage = savedMessageCaptor.getValue();
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                nullable(MPFKafkaConfig.class));
+                nullable(MPFKafkaConfig.class), isNull());
         capturedKafkaMessage = kafkaMessageCaptor.getValue();
 
         verify(adapter, times(1)).uploadMessageToS3(
@@ -1218,7 +1235,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         ArgumentCaptor<Message> kafkaMessageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                nullable(MPFKafkaConfig.class));
+                nullable(MPFKafkaConfig.class), isNull());
         Message capturedKafkaMessage = kafkaMessageCaptor.getValue();
         assertEquals(FACT_MESSAGE_TYPE, capturedKafkaMessage.getMessageType());
 
@@ -1245,7 +1262,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         ArgumentCaptor<Message> kafkaMessageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                nullable(MPFKafkaConfig.class));
+                nullable(MPFKafkaConfig.class), isNull());
         Message capturedKafkaMessage = kafkaMessageCaptor.getValue();
         assertEquals(FACT_MESSAGE_TYPE, capturedKafkaMessage.getMessageType());
 
@@ -1355,7 +1372,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         ArgumentCaptor<Message> kafkaMessageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                nullable(MPFKafkaConfig.class));
+                nullable(MPFKafkaConfig.class), isNull());
         Message capturedKafkaMessage = kafkaMessageCaptor.getValue();
         assertEquals(DECIDER_MESSAGE_TYPE, capturedKafkaMessage.getMessageType());
         assertEquals(DECIDER_MESSAGE_SERVICE, capturedKafkaMessage.getMessageService());
@@ -1736,6 +1753,76 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(existingMessage, outgoingMessage);
         verify(redisClient, times(1)).rxDeleteKey(
                 eq(MESSAGE_STATE_PREFIX + MessageUtils.getLatestMessageStackEntry(existingMessage).getMessageProcessingId()));
+    }
+
+    @Test
+    public void testSetMessageStateInRedisByMessageProcessingId() {
+        String mockProcessingId = "msg-processing-id";
+        MPFMessageStateHolder messageStateToUpdate = new MPFMessageStateHolder();
+        messageStateToUpdate.setMessageProcessingIdKey(mockProcessingId);
+        messageStateToUpdate.setMessageState(MPFMessageState.POISON);
+
+        MPFRedisClient mockMPFRedisClient = mock(MPFRedisClient.class);
+        PowerMockito.mockStatic(MPFRedisClient.class);
+        when(MPFRedisClient.getInstance()).thenReturn(mockMPFRedisClient);
+
+        when(mockMPFRedisClient.setKeyWithExpiry(
+                eq(messageStateToUpdate.getMessageStateKeyForRedis()),
+                eq(EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L),
+                eq(messageStateToUpdate.getMessageStateValueForRedis()),
+                eq(contextLogger)
+        )).thenReturn(Single.just(""));
+
+        spiedMessageClientBase.setMessageStateInRedisByMessageProcessingId(mockProcessingId, MPFMessageState.POISON)
+                .test()
+                .assertComplete()
+                .assertNoErrors();
+
+        verify(mockMPFRedisClient, times(1)).setKeyWithExpiry(
+                eq(messageStateToUpdate.getMessageStateKeyForRedis()),
+                eq(EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L),
+                eq(messageStateToUpdate.getMessageStateValueForRedis()),
+                eq(contextLogger)
+        );
+    }
+
+    @Test
+    public void testSetMessageStateInRedisByMessageProcessingId_error() {
+        String mockProcessingId = "msg-processing-id";
+        MPFMessageStateHolder messageStateToUpdate = new MPFMessageStateHolder();
+        messageStateToUpdate.setMessageProcessingIdKey(mockProcessingId);
+        messageStateToUpdate.setMessageState(MPFMessageState.POISON);
+
+        MPFRedisClient mockMPFRedisClient = mock(MPFRedisClient.class);
+        PowerMockito.mockStatic(MPFRedisClient.class);
+        when(MPFRedisClient.getInstance()).thenReturn(mockMPFRedisClient);
+
+        String mockErrorMessage = "Mock Error Message";
+        Throwable mockException = new RuntimeException(mockErrorMessage);
+
+        when(mockMPFRedisClient.setKeyWithExpiry(
+                eq(messageStateToUpdate.getMessageStateKeyForRedis()),
+                eq(EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L),
+                eq(messageStateToUpdate.getMessageStateValueForRedis()),
+                eq(contextLogger)
+        )).thenReturn(Single.error(mockException));
+
+        spiedMessageClientBase.setMessageStateInRedisByMessageProcessingId(mockProcessingId, MPFMessageState.POISON)
+                .test()
+                .assertError(mockException)
+                .assertErrorMessage(mockErrorMessage);
+
+        verify(mockMPFRedisClient, times(1)).setKeyWithExpiry(
+                eq(messageStateToUpdate.getMessageStateKeyForRedis()),
+                eq(EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L),
+                eq(messageStateToUpdate.getMessageStateValueForRedis()),
+                eq(contextLogger)
+        );
+
+        verify(contextLogger).error(eq("Failed to update message state in Redis with key '"
+                + messageStateToUpdate.getMessageStateKeyForRedis() + "' and value '"
+                + messageStateToUpdate.getMessageStateValueForRedis() + "'"),
+                eq(mockException));
     }
 
     /**

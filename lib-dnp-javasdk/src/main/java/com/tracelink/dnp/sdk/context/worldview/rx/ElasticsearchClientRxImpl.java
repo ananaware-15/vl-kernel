@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
@@ -11,6 +13,7 @@ import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
@@ -20,6 +23,7 @@ import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv2.Opensea
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.ElasticsearchMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
@@ -38,6 +42,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.util.Guid;
+import com.tracelink.wv.utils.util.json.JsonUtils;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Completable;
@@ -114,6 +119,8 @@ import static com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils.p
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_4717_OPENSEARCH_BATCH_PROCESSING;
 import static io.reactivex.Single.defer;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_CREATE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_UPDATE;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 /**
@@ -160,7 +167,26 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         this.restHighLevelClient = restHighLevelClient;
         this.factory = factory;
         this.dnpContextRx = dnpContextRx;
+    }
 
+    /**
+     * Create a copy of this ElasticsearchClientRx with new context and headers.
+     *
+     * @param context - DNP context
+     * @param headers - New headers
+     * @return New ElasticsearchClientRx instance
+     */
+    public ElasticsearchClientRx clone(DnpContextRx context, Headers headers) {
+        return new ElasticsearchClientRxFactory(context.log(),
+                DnpHeaderDataAdapter.from(headers.event()),
+                factory.getModuleContext(),
+                factory.getVertx(),
+                WvAccessControls.create(wvAccessControls.getTokenClient(),
+                        wvAccessControls.isLinkingOn(),
+                        factory.getModuleContext().getLinkingOff(),
+                        context.log()),
+                factory.getRedisClient(),
+                context).createClient();
     }
 
     /**
@@ -315,7 +341,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     .fetchSourceContext(new FetchSourceContext(
                                             true,
                                             new String[]{},
-                                            new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID, EXTRACTED_TERMS})))
+                                            new String[]{APP_NAME, DATASPACE,
+                                                    TIEBREAKER_ID,
+                                                    EXTRACTED_TERMS,
+                                                    COMPLEX_RFT_PROPERTIES_PATTERN})))
                             .forEach(request::add);
                     return request;
                 })
@@ -650,7 +679,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                          */
                         includeFieldsWithSubstitution.add(includeFields[index]);
                     }
-                    var defaultExcludeFields = new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID, EXTRACTED_TERMS};
+                    var defaultExcludeFields = new String[]{APP_NAME,
+                            DATASPACE, TIEBREAKER_ID, EXTRACTED_TERMS, COMPLEX_RFT_PROPERTIES_PATTERN};
                     var userExcludeFields = Optional.ofNullable(queryObject.getExcludeFields())
                             .orElse(new String[]{});
                     var excludeFields = ArrayUtils.addAll(defaultExcludeFields, userExcludeFields);
@@ -1280,11 +1310,21 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
     }
 
-    Single<BulkResponse> indexInternal(ESIndexTypeEnum indexType,
-                                       List<String> payload,
-                                       DocWriteRequest.OpType opType,
-                                       ESApiVersionEnum apiVersion,
-                                       Boolean isTLS3Request) {
+    /**
+     * Internal method to index list of JSON payloads into the specified OpenSearch index.
+     * @param indexType  type of ES index to write to
+     * @param payload    list of json documents (each as String), to be indexed
+     * @param opType     type of operation update or create
+     * @param apiVersion The version of WV ES API
+     * @param isTLS3Request    flag to identify if the request is coming from tls3 client
+     * @return A Single {@link BulkResponse} object containing the information returned by Amazon elasticsearch for
+     *      the index request.
+     */
+    public Single<BulkResponse> indexInternal(ESIndexTypeEnum indexType,
+                                              List<String> payload,
+                                              DocWriteRequest.OpType opType,
+                                              ESApiVersionEnum apiVersion,
+                                              Boolean isTLS3Request) {
 
         contextLogger.debug("received index request for {} with payload  {}", indexType, payload);
 
@@ -1294,25 +1334,33 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     clientSchemaManager, jsonObj)
                             .andThen(Single.just(jsonObj));
                 })
-                .flatMapSingle(currentPayload ->
-                        validateDoc(currentPayload, opType)
-                                .flatMap(validationResult -> {
-                                    if (validationResult.getResult().isSuccess()) {
-                                        return validatePayloadAgainstESMapping(currentPayload, indexType, apiVersion,
-                                                this.restHighLevelClient, dnpContextRx)
-                                                .map(mappingResult -> {
-                                                    validationResult
-                                                            .setResult(JsonObject.fromJson(mappingResult));
-                                                    return validationResult;
-                                                });
-                                    } else {
-                                        return Single.just(validationResult);
-                                    }
-                                })
-                )
+                .flatMapSingle(currentPayload -> {
+                    JsonNode payloadBeingModified = JsonUtils.fromString(currentPayload);
+                    return validateDoc(payloadBeingModified, opType)
+                            .flatMap(validationResult -> {
+                                if (validationResult.getResult().isSuccess()) {
+                                    contextLogger.debug("payload sent "
+                                            + "to validatePayloadAgainstESMapping: {}", payloadBeingModified);
+                                    return validatePayloadAgainstESMapping(Json.IMPL.getMapper()
+                                                    .writerWithDefaultPrettyPrinter()
+                                                    .writeValueAsString(payloadBeingModified),
+                                            indexType, apiVersion,
+                                            this.restHighLevelClient, dnpContextRx)
+                                            .map(mappingResult -> {
+                                                contextLogger.debug("payload after "
+                                                        + " validatePayloadAgainstESMapping: {}", mappingResult);
+                                                validationResult
+                                                        .setResult(JsonObject.fromJson(mappingResult));
+                                                return validationResult;
+                                            });
+                                } else {
+                                    return Single.just(validationResult);
+                                }
+                            });
+                })
                 .toList()
                 .map(x -> x.stream().collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess())))
-                .map(schemaValidationResult -> {
+                .flatMap(schemaValidationResult -> {
                     List<ElasticsearchValidationResult> successes =
                             schemaValidationResult.getOrDefault(Boolean.TRUE, Collections.emptyList());
 
@@ -1326,16 +1374,46 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     var idToIndexMap = indexedDocMap.entrySet().stream()
                             .collect(Collectors.toMap(Map.Entry::getKey, item -> item.getValue().getLeft()));
 
+                    // Validate existence of documents in OpenSearch based on opType and feature flags.
+                    boolean isCreateValidationEnabled = FeatureToggleClient.check(
+                            TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_CREATE, false, dnpContextRx);
+                    boolean isUpdateValidationEnabled = FeatureToggleClient.check(
+                            TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_UPDATE, false, dnpContextRx);
+
+                    if (opType == DocWriteRequest.OpType.CREATE && isCreateValidationEnabled) {
+                        List<String> existingDocIds = docsWithId.keySet().stream()
+                                .filter(idToIndexMap::containsKey)
+                                .collect(Collectors.toList());
+
+                        if (!existingDocIds.isEmpty()) {
+                            throw new BadRequestException(
+                                    String.format("Documents with IDs %s already exist in AWS OpenSearch: create "
+                                            + "operation cannot proceed", existingDocIds));
+                        }
+                    }
+
+                    if (opType == DocWriteRequest.OpType.UPDATE && isUpdateValidationEnabled) {
+                        List<String> missingDocIds = docsWithId.keySet().stream()
+                                .filter(id -> !idToIndexMap.containsKey(id))
+                                .collect(Collectors.toList());
+
+                        if (!missingDocIds.isEmpty()) {
+                            throw new NotFoundException(
+                                    String.format("Documents with IDs %s are missing: update operation "
+                                            + "cannot proceed", missingDocIds));
+                        }
+                    }
+
                     var createAccessControlCheckResult =
                             getCreateAccessControlValidationResult(successes, idToIndexMap);
                     var updateAccessControlCheckResult =
                             getUpdateAccessControlValidationResult(idToContentMap, docsWithId);
 
-                    return new ValidationLists(idToContentMap,
+                    return Single.just(new ValidationLists(idToContentMap,
                             idToIndexMap,
                             schemaValidationResult,
                             createAccessControlCheckResult,
-                            updateAccessControlCheckResult);
+                            updateAccessControlCheckResult));
 
                 }).flatMap(validationLists -> getContentValidationResult(
                                     validationLists.idToContentMap,

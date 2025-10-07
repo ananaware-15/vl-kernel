@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBaseAC;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
@@ -123,7 +124,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         Mockito.when(solutionClientMock.id())
                 .thenReturn(solutionId);
 
-        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn,
                 linkingOffObjectTypes, contextLogger);
 
@@ -158,7 +159,8 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 contextLogger,
                 moduleContext,
                 cacheAdapterMock,
-                dnpContextRxMock);
+                dnpContextRxMock,
+                null);
         clientUnderTest1 = PowerMockito.spy(client1);
 
         PowerMockito.doAnswer(invocation -> {
@@ -201,7 +203,8 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 contextLogger,
                 moduleContext,
                 cacheAdapterMock,
-                dnpContextRxMock);
+                dnpContextRxMock,
+                null);
         clientUnderTest2 = PowerMockito.spy(client2);
 
         PowerMockito.doAnswer(invocation -> false)

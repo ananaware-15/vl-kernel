@@ -13,8 +13,9 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.QueryWithScope;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -32,7 +33,6 @@ import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.ReadResult;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import com.tracelink.wv.utils.common.model.tcp.DbConfig;
-import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 
 import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
@@ -117,6 +117,7 @@ public class TLDBContextTest {
         delegator = spy(delegator);
         clientRx = new TLDBProcessorChainRxBase(delegator);
         clientRx = spy(clientRx);
+        doReturn(mock(TLAuthzTokenClient.class)).when(clientRx).getTokenClient();
         Whitebox.setInternalState(delegator, "internalDatabase", tlDatabaseRx);
 
         Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);

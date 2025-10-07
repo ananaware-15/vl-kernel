@@ -169,4 +169,32 @@ public class DnpBaseNotificationProcessorV2Test {
         fqn = dnpBaseNotificationProcessor1.getFQN();
         Assert.assertEquals(fqn, name);
     }
+
+    @Test
+    public void prefixDefaultHandlerTest() {
+        // Prefix should still be included in FQN even for default handler
+        DnpMessageProcessorV2Builder messageProcessorBuilder = (DnpMessageProcessorV2Builder)
+                new DnpMessageProcessorV2Builder()
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate(licensePlate)
+                        .withIsDefaultHandler(true)
+                        .withPipelineManager(pipelineManager);
+        DnpBaseNotificationProcessorV2 dnpBaseNotificationProcessor1 =
+                new NotificationTestProcessorV2(messageProcessorBuilder, "n1");
+        PowerMockito.mockStatic(System.class);
+        PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("false");
+        String prefix = dnpBaseNotificationProcessor1.getPrefix();
+        String fqn = dnpBaseNotificationProcessor1.getFQN();
+        String name = dnpBaseNotificationProcessor1.getName();
+
+        Assert.assertEquals(prefix, moduleContext.getMessageHandlerPrefix());
+        Assert.assertEquals(fqn, moduleContext.getMessageHandlerPrefix() + name);
+
+        PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("true");
+
+        fqn = dnpBaseNotificationProcessor1.getFQN();
+        Assert.assertEquals(fqn, name);
+    }
 }

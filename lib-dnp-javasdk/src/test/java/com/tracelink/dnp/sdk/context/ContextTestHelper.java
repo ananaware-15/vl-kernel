@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.featureflags.FeatureFlags;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
@@ -41,6 +42,7 @@ import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.worldview.MemcachedClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
+import com.tracelink.dnp.sdk.context.worldview.factory.TLS3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -103,6 +105,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -143,6 +146,7 @@ public class ContextTestHelper {
 
     protected static Vertx vertx;
     protected static EventBus eventBus;
+    protected static S3ClientRx s3ClientRx;
     protected final CountDownLatchHelper verticleMessengerCountDown = new CountDownLatchHelper(1);
     protected JsonObject defaultConfig;
     protected HeadersInternalRequestHeaderV2 header;
@@ -183,8 +187,9 @@ public class ContextTestHelper {
     public static void beforeTestClass() {
         vertx = VertxHelper.init();
         eventBus = Mockito.spy(vertx.eventBus());
-        Mockito.when(vertx.eventBus()).thenReturn(eventBus);
+        s3ClientRx = Mockito.mock(S3ClientRx.class);
 
+        Mockito.when(vertx.eventBus()).thenReturn(eventBus);
         VertxUtils.getInstance().init(vertx);
     }
 
@@ -210,6 +215,8 @@ public class ContextTestHelper {
 
         TestUtils.setupThreading();
         MetricTestUtils.setupRegistry();
+
+        s3ClientRx = Mockito.mock(S3ClientRx.class);
 
         mockAWSClient();
         mockAWSClientRx();
@@ -249,7 +256,7 @@ public class ContextTestHelper {
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
-                metricRegistry,
+                Mockito.spy(metricRegistry),
                 new ContextCacheRepo(),
                 new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
         ResourceCircuitBreakerRegistry.getInstance().registerMessenger(verticleMessenger);
@@ -263,6 +270,7 @@ public class ContextTestHelper {
                 .withModuleInfo(moduleContext)
                 .withFileSystem(fileSystem)
                 .withLogger(altLogger)
+                .withAdditionalAllowedClasses(List.of("com.tracelink.dnp.sdk.featureflags.PolyglotFeatureFlagClientProvider"))
                 .build()
                 .get();
     }
@@ -328,15 +336,17 @@ public class ContextTestHelper {
 
     public static void mockAWSClientRx() {
         if (!manualAwsMocks) {
-            mockAWSClientRx(PowerMockito.mock(S3ClientRx.class),
+            mockAWSClientRx(s3ClientRx,
                     PowerMockito.mock(ElasticsearchClientRx.class),
-                    PowerMockito.mock(MemcachedClientRxImpl.class));
+                    PowerMockito.mock(MemcachedClientRxImpl.class),
+                    Mockito.mock(TLS3ClientRx.class));
         }
     }
 
     public static void mockAWSClientRx(S3ClientRx s3ClientRx,
                                        ElasticsearchClientRx elasticsearchClientRx,
-                                       MemcachedClientRxImpl memcachedClientRxImpl) {
+                                       MemcachedClientRxImpl memcachedClientRxImpl,
+                                       TLS3ClientRx tls3ClientRx) {
         manualAwsMocks = true;
         PowerMockito.spy(DnpContextRxImpl.class);
         Try.run(() -> {
@@ -368,6 +378,13 @@ public class ContextTestHelper {
                     any(TLAuthzTokenClient.class),
                     any(DnpContextRxImpl.class),
                     anyBoolean());
+
+            // To mock the TLS3ClientRx client.
+            TLS3ClientRxFactory mockFactory = mock(TLS3ClientRxFactory.class);
+            when(mockFactory.createClient()).thenReturn(tls3ClientRx);
+            PowerMockito.whenNew(TLS3ClientRxFactory.class)
+                    .withArguments(any(ElasticsearchClientRx.class), any(S3ClientRx.class), any(ContextLogger.class), any())
+                    .thenReturn(mockFactory);
         });
     }
 

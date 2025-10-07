@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.OptOutResourceBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.ResourceCircuitBreakerType;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -73,8 +72,6 @@ public class TLCircuitBreakerConfig {
 
                     Set<ResourceCircuitBreakerType> optOut = config.listAt("optOutResourceBreakers", String.class)
                             .stream()
-                            .map(String.class::cast)
-                            .map(OptOutResourceBreaker::fromValue)
                             .map(ResourceCircuitBreakerType::fromOptOutResourceBreaker)
                             .collect(Collectors.toSet());
 

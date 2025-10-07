@@ -58,6 +58,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.InternalHeadersUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
@@ -80,6 +81,7 @@ import java.lang.annotation.Annotation;
 import java.lang.reflect.ParameterizedType;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -459,21 +461,11 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         trimLicensePlateIfNeeded(header, moduleContext, defaultLogger);
         HeaderContextV2 context = imMessage.getMessage().getContext().getHeaders().getContext();
 
-        return Single.just(imMessage.withUpdatedHeader(new HeadersInternalRequestHeaderV2()
+        var newHeader = InternalHeadersUtils.cloneHeaders(header)
                 .withEventName(String.format("%s:%s", messageService, messageType))
                 .withCorrelationId(StringUtils.EMPTY)
-                .withLicensePlate(header.getLicensePlate())
-                .withLocalizationCode(header.getLocalizationCode())
-                .withDataspace(header.getDataspace())
                 .withFromMethod(StringUtils.EMPTY)
                 .withStack(header.getStack())
-                .withSpanId(header.getSpanId())
-                .withTraceId(header.getTraceId())
-                .withContextualOwner(header.getContextualOwner())
-                .withProcessNetworkId(header.getProcessNetworkId())
-                .withServiceId(header.getServiceId())
-                .withPartnerNetworkNodeId(header.getPartnerNetworkNodeId())
-                .withBusinessObjectTypeId(header.getBusinessObjectTypeId())
                 .withContext(new HeaderContextV2()
                         .withAuthzToken(context.getAuthzToken())
                         .withEventId(uuid())
@@ -481,8 +473,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         .withAppName(moduleContext.getApplicationName())
                         .withPublisher(uuid())
                         .withTimestamp(utcNow()))
-                .withIsMock(false)
-                .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, messageType)));
+                .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, messageType);
+        return Single.just(imMessage.withUpdatedHeader(newHeader));
     }
 
     protected Single<MPFIntermediateMessageV2> populateLogger(MPFIntermediateMessageV2 imMessage) {
@@ -1011,5 +1003,32 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     public Completable preCommitHook(DnpContextRx dnpContextRx,
                                      List<Pair<String, String>> messageProcessingIdTypePairs) {
         return messageHandlerRx.preCommitHook(dnpContextRx, messageProcessingIdTypePairs);
+    }
+
+    /**
+     * Set the callstack back to its original value.
+     *
+     * @param message           Intermediate Message
+     * @param originalCallStack Original Call stack
+     * @return Intermediate Message
+     */
+    protected static Single<MPFIntermediateMessageV2> setCallStackToOriginal(MPFIntermediateMessageV2 message,
+                                                                      Map<String, Object> originalCallStack) {
+        return Single.fromCallable(() -> {
+            message.getMessage().getContext().getHeaders().setStack(new HashMap<>(originalCallStack));
+            return message;
+        });
+    }
+
+    /**
+     * Get a new Map containing the original call stack or just an empty stack if the existing one is null.
+     *
+     * @param existingStack Existing stack
+     * @return new HashMap of the existing stack
+     */
+    protected Map<String, Object> getOriginalCallStack(Map<String, Object> existingStack) {
+        return Objects.nonNull(existingStack)
+                ? new HashMap<>(existingStack)
+                : new HashMap<>();
     }
 }

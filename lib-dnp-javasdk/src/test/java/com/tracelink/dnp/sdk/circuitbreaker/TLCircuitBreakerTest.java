@@ -17,8 +17,8 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.ResourceCircuitBreakerConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.ResourceCircuitBreakerConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.circuitbreaker.metrics.TLCircuitBreakerMetrics;
 import com.tracelink.dnp.sdk.circuitbreaker.metrics.TLSnapshot;
@@ -459,7 +459,15 @@ public class TLCircuitBreakerTest {
             }
         });
 
-        KafkaOutboundMessageWrapper messageWrapper = new KafkaOutboundMessageWrapper("topic", "json", "test");
+        KafkaOutboundMessageWrapper messageWrapper = KafkaOutboundMessageWrapper.builder()
+                .withTopicName("topic")
+                .withKafkaMessageJson("json")
+                .withMessageType("test")
+                .withPauseDuration(0)
+                .withCallingAppName("")
+                .withTotalMessageSize(0)
+                .withMessageSizeBucket("")
+                .build();
         rxClientTestCompletable(clientImpl, TLKafkaProducer.class, "kafkaProducer", readCount, KafkaException.class,
                 client -> client.publishKafkaMessage(messageWrapper));
     }

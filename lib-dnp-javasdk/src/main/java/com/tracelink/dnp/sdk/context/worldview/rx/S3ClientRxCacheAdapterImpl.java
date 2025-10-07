@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.security.RequestAccessControl;
 import io.reactivex.Maybe;
@@ -67,7 +68,14 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
             var processNetworkMembershipIds = authzTokenClient
                     .getProcessNetworkMembershipNetworkNodeIds(processNetworkId);
             requestAccessControlBuilder.withProcessNetworkInfo(processNetworkId, processNetworkMembershipIds);
+            Set<String> processTeamMemberships = WvUtils.getProcessTeamMembershipsForPN(processNetworkId,
+                    authzTokenClient);
+            if (!processTeamMemberships.isEmpty()) {
+                requestAccessControlBuilder.withProcessTeamMemberships(processTeamMemberships);
+            }
         }
+        requestAccessControlBuilder.withBaseObjectType(headers.getBaseObjectType());
+        requestAccessControlBuilder.withBusinessObject(headers.getBusinessObject());
 
         return ((MemcachedClientRxImpl) memcachedClient)
                 .getWithLoader(Set.of(fullKey), loader, logger, requestAccessControlBuilder)

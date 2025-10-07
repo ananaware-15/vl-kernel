@@ -44,18 +44,18 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROU
  * Created by Alex Stucki on 16DEC2024
  */
 public class PartitionQueueManager {
-    private final Map<TopicPartition, ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>>> partitionToQueue =
+    protected final Map<TopicPartition, ConcurrentLinkedDeque<MessageHolder>> partitionToQueue =
             new ConcurrentHashMap<>();
     // Map of kafka topics to map of start indexes to partition group name
     private final Map<String, TreeMap<Integer, String>> topicPartitionGroupNameMap = new HashMap<>();
     private final Map<TopicPartition, Long> partitionToLatestOffset = new ConcurrentHashMap<>();
-    private final int maxSize;
-    private final int queueResumeThreshold;
-    private final String consumerGroupName;
-    private final MPFKafkaClient mpfKafkaClient;
+    protected int maxSize;
+    private int queueResumeThreshold;
+    private String consumerGroupName;
+    private MPFKafkaClient mpfKafkaClient;
     private final DefaultMetricRegistry metricRegistry;
-    private final ContextLogger logger;
-    private final Map<TopicPartition, AtomicReference<Timer.Sample>> partitionIdleRefMap = new ConcurrentHashMap<>();
+    protected final ContextLogger logger;
+    protected final Map<TopicPartition, AtomicReference<Timer.Sample>> partitionIdleRefMap = new ConcurrentHashMap<>();
 
     /**
      * Construct a new PartitionQueueManager with the given maximum queue size and resume percentage.
@@ -83,6 +83,39 @@ public class PartitionQueueManager {
                 queueResumeThreshold);
         initializePartitionGroupNameMap(topicsToPoll);
         initMetricPeriodic(vertx);
+    }
+
+    /**
+     * Construct a skeleton PartitionQueueManager with the given metric registry, vertx, and logger.
+     * PartitionQueueManager will need to be initialized with the remaining fields before it can be used.
+     *
+     * @param metricRegistry Default metric registry
+     * @param vertx          Vertx
+     * @param contextLogger  Context Logger
+     */
+    protected PartitionQueueManager(DefaultMetricRegistry metricRegistry, Vertx vertx, ContextLogger contextLogger) {
+        this.metricRegistry = metricRegistry;
+        this.logger = contextLogger;
+        initMetricPeriodic(vertx);
+    }
+
+    /**
+     * Initialize the remaining fields if initially used skeleton constructor
+     *
+     * @param maxSize                        Maximum size of each queue
+     * @param partitionQueueResumePercentage Percentage of queue size at which to resume processing
+     * @param consumerGroupName              Consumer group name
+     * @param topicsToPoll                   Topics that consumer group is polling
+     */
+    protected void init(int maxSize, int partitionQueueResumePercentage, String consumerGroupName,
+                        Set<String> topicsToPoll) {
+        this.maxSize = maxSize;
+        this.queueResumeThreshold = (int) Math.floor(maxSize * partitionQueueResumePercentage / 100.00);
+        this.consumerGroupName = consumerGroupName;
+        this.logger.debug("PartitionQueueManager initialized with maxSize of {} and partitionQueueResumePercentage"
+                        + " of {}. Calculated queueResumeThreshold is {} records",
+                maxSize, partitionQueueResumePercentage, queueResumeThreshold);
+        initializePartitionGroupNameMap(topicsToPoll);
     }
 
     /**
@@ -175,7 +208,7 @@ public class PartitionQueueManager {
      */
     private void seekToLatestOffset(TopicPartition partition, Long offset) {
         partitionToLatestOffset.put(partition, offset);
-        ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>> queue = partitionToQueue.get(partition);
+        ConcurrentLinkedDeque<MessageHolder> queue = partitionToQueue.get(partition);
         if (Objects.isNull(queue)) {
             logger.warn("Attempted to seek for unassigned partition queue: {}", partition);
             return;
@@ -206,12 +239,12 @@ public class PartitionQueueManager {
      * Add a record to a partition queue. If the queue is full, The TopicPartition is returned.
      * Otherwise, an empty Optional is returned.
      *
-     * @param record    Record to add to queue
+     * @param record Record to add to queue
      * @return Optional of TopicPartition if queue is full, otherwise, an empty Optional is returned.
      */
     public Optional<TopicPartition> addRecord(KafkaConsumerRecord<String, String> record) {
         TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
-        ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>> queue = partitionToQueue.get(topicPartition);
+        ConcurrentLinkedDeque<MessageHolder> queue = partitionToQueue.get(topicPartition);
         if (Objects.isNull(queue)) {
             logger.warn("Attempted to add record to unassigned partition queue: {}", topicPartition);
             return Optional.empty();
@@ -223,7 +256,8 @@ public class PartitionQueueManager {
                     topicPartition, record.offset(), latestCommittedOffset);
             return Optional.empty();
         }
-        queue.add(record);
+        MessageHolder messageHolder = new MessageHolder(record);
+        queue.add(messageHolder);
         int queueSize = queue.size();
         boolean queueIsAtCapacity = queueSize >= maxSize;
         if (queueIsAtCapacity) {
@@ -238,13 +272,13 @@ public class PartitionQueueManager {
     /**
      * Adds the given record to the front of the partition queue to reprocess it.
      *
-     * @param record Record to reprocess
+     * @param record Message Holder of record to reprocess
      * @return TopicPartition of the queue the record was added to the front of.
      *         Empty optional if partition is no longer assigned.
      */
-    public Optional<TopicPartition> reprocessRecord(KafkaConsumerRecord<String, String> record) {
+    public Optional<TopicPartition> reprocessRecord(MessageHolder record) {
         TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
-        ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>> queue = partitionToQueue.get(topicPartition);
+        ConcurrentLinkedDeque<MessageHolder> queue = partitionToQueue.get(topicPartition);
         if (Objects.isNull(queue)) {
             logger.warn("Attempted to add record to unassigned partition queue: {}", topicPartition);
             return Optional.empty();
@@ -256,11 +290,11 @@ public class PartitionQueueManager {
     /**
      * Take the next record from a partition queue if one exists.
      *
-     * @param topicPartition    Partition to take record from
-     * @return Optional of Kafka Record
+     * @param topicPartition Partition to take record from
+     * @return Optional of Message Holder of Kafka Record
      */
-    public Optional<KafkaConsumerRecord<String, String>> takeRecord(TopicPartition topicPartition) {
-        ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>> queue = partitionToQueue.get(topicPartition);
+    public Optional<MessageHolder> takeRecord(TopicPartition topicPartition) {
+        ConcurrentLinkedDeque<MessageHolder> queue = partitionToQueue.get(topicPartition);
         if (Objects.isNull(queue)) {
             return Optional.empty();
         }
@@ -275,13 +309,13 @@ public class PartitionQueueManager {
      * @return Optional of Kafka Record
      */
     public Optional<KafkaConsumerRecord<String, String>> peekRecord(TopicPartition topicPartition) {
-        ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>> queue = partitionToQueue.get(topicPartition);
+        ConcurrentLinkedDeque<MessageHolder> queue = partitionToQueue.get(topicPartition);
         if (Objects.isNull(queue)) {
             logger.debug(() -> "No Record available for " + topicPartition);
             return Optional.empty();
         }
 
-        return queue.isEmpty() ? Optional.empty() : Optional.ofNullable(queue.peek());
+        return queue.isEmpty() ? Optional.empty() : Optional.ofNullable(queue.peek().getConsumerRecord());
     }
 
     /**
@@ -310,7 +344,7 @@ public class PartitionQueueManager {
      * @return true if the queue exists and is under the threshold, false otherwise
      */
     public boolean canContinueQueue(TopicPartition topicPartition) {
-        ConcurrentLinkedDeque queue = partitionToQueue.get(topicPartition);
+        ConcurrentLinkedDeque<MessageHolder> queue = partitionToQueue.get(topicPartition);
 
         if (Objects.isNull(queue)) {
             logger.warn("PartitionQueueManager does not have a queue for partition {}. Queue cannot be continued",

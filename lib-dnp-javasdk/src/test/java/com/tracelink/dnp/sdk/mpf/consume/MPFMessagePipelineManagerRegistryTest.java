@@ -9,8 +9,8 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
@@ -22,6 +22,7 @@ import com.tracelink.wv.utils.util.Guid;
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -99,6 +100,12 @@ public class MPFMessagePipelineManagerRegistryTest {
         when(metricRegistry.counter(anyString(), anyList())).thenReturn(counter);
         when(metricRegistry.counter(anyString(), anyMap())).thenReturn(counter);
         whenNew(MetricRegistry.class).withAnyArguments().thenReturn(metricRegistry);
+    }
+
+    @After
+    public void afterEach() {
+        Whitebox.setInternalState(MPFMessagePipelineManagerRegistry.getInstance(), "tlMessagePipelineManagers",
+                new ConcurrentHashMap<String, TLMessagePipelineManager>());
     }
 
     @Test
@@ -329,5 +336,23 @@ public class MPFMessagePipelineManagerRegistryTest {
         verify(pipelineManager1).setDeploymentErrorShutdown();
         verify(pipelineManager3, never()).disable();
         Whitebox.setInternalState(testRegistry, "tlMessagePipelineManagers", oldMap);
+    }
+
+    @Test
+    public void testShutdown() {
+        MPFMessagePipelineManagerRegistry testRegistry = MPFMessagePipelineManagerRegistry.getInstance();
+        TLMessagePipelineManager pipelineManager1 = mock(TLMessagePipelineManager.class);
+        when(pipelineManager1.stopAndCancelTimers()).thenReturn(Completable.complete());
+        TLMessagePipelineManager pipelineManager2 = mock(TLMessagePipelineManager.class);
+        when(pipelineManager2.stopAndCancelTimers()).thenReturn(Completable.complete());
+        Map<String, TLMessagePipelineManager> pipelineManagerMap = new ConcurrentHashMap<>();
+        pipelineManagerMap.put("app1", pipelineManager1);
+        pipelineManagerMap.put("app3", pipelineManager2);
+        Whitebox.setInternalState(testRegistry, "tlMessagePipelineManagers", pipelineManagerMap);
+
+        testRegistry.shutdown().test().assertNoErrors();
+
+        verify(pipelineManager1).stopAndCancelTimers();
+        verify(pipelineManager2).stopAndCancelTimers();
     }
 }

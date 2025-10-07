@@ -2137,6 +2137,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
         writeContext.setSubTypeMap(contextPack.getSubTypeMap());
         writeContext.setSolutionId(contextPack.getSolutionId());
         writeContext.setTlId(contextPack.getTlId());
+        writeContext.setBusinessObject(contextPack.getBusinessObject());
+        writeContext.setBaseObjectType(contextPack.getBaseObjectType());
         return writeContext;
     }
 
@@ -2155,6 +2157,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
         readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
         readContext.setLuceneFieldsOnly(contextPack.getReadContext().isLuceneFieldsOnly());
         readContext.setSolutionId(contextPack.getSolutionId());
+        readContext.setPartnerNodeIdsForOwner(contextPack.readContext.getPartnerNodesForOwner());
+        readContext.setBusinessObject(contextPack.getBusinessObject());
+        readContext.setBaseObjectType(contextPack.getBaseObjectType());
         return readContext;
     }
 
@@ -2181,6 +2186,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
         readContext.setLinkingOff(writeContext.getLinkingOff());
         readContext.setKeyOnly(false);
         readContext.setLuceneFieldsOnly(false);
+        writeContext.getBusinessObject().ifPresent(readContext::setBusinessObject);
+        writeContext.getBaseObjectType().ifPresent(readContext::setBaseObjectType);
         return readContext;
     }
 
@@ -2340,6 +2347,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
         protected Set<String> requesterMemberships;
         protected boolean linking;
         protected Set<String> linkingOff;
+        protected String businessObject;
+        protected String baseObjectType;
 
         protected abstract T toChild();
 
@@ -2422,6 +2431,24 @@ public class TLDBDelegator implements SchemaRepoObserver {
         public T setLinkingOff(Set<String> linkingOff) {
             this.linkingOff = linkingOff;
             return toChild();
+        }
+
+        public T setBusinessObject(String businessObject) {
+            this.businessObject = businessObject;
+            return toChild();
+        }
+
+        public String getBusinessObject() {
+            return businessObject;
+        }
+
+        public T setBaseObjectType(String baseObjectType) {
+            this.baseObjectType = baseObjectType;
+            return toChild();
+        }
+
+        public String getBaseObjectType() {
+            return baseObjectType;
         }
     }
 

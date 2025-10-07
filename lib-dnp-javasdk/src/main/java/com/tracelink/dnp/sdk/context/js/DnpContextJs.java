@@ -67,6 +67,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
     private final TranslateClient translateClient;
     private final ModuleContext moduleContext;
     private final DnpContextRx dnpContextRx;
+    private PolyglotContext polyglotContext;
 
     /**
      * Construct DnpContextJs.
@@ -85,7 +86,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
         this.secretClient = new SecretClientJs(delegate.secret(), jsInteropDelegate);
         this.synchronizationClient = new SynchronizationClientJs(delegate.synchronization(), jsInteropDelegate);
         this.timerClient = new TimerClientJs(delegate.timer());
-        this.transportClient = new TransportClientJs(delegate.transport(), jsInteropDelegate);
+        this.transportClient = new TransportClientJs(moduleContext, delegate.transport(), jsInteropDelegate);
         this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsInteropDelegate);
         this.solutionClient = delegate.solution();
         this.translateClient = delegate.translate();
@@ -100,6 +101,23 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
      * @param logger    - Logger
      */
     public DnpContextJs(DnpContextJs contextJs, ContextLogger logger) {
+        this(contextJs, logger, contextJs.contextRx());
+    }
+
+    /**
+     * Construct a child DnpContextJs.
+     *
+     * @param contextJs - DnpContextJs to copy
+     * @param logger    - Logger
+     * @param childName - Child name
+     */
+    private DnpContextJs(DnpContextJs contextJs, ContextLogger logger, String childName) {
+        this(contextJs, logger, contextJs.contextRx().createChildContext(childName));
+    }
+
+    private DnpContextJs(DnpContextJs contextJs, ContextLogger logger, DnpContextRx contextRx) {
+        this.dnpContextRx = contextRx;
+        this.polyglotContext = contextJs.polyglotContext;
         this.jsInteropDelegate = contextJs.jsInteropDelegate;
         this.configuration = contextJs.configuration;
         this.headers = new HeadersImpl(contextJs.headers, logger);
@@ -111,11 +129,10 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
         this.synchronizationClient = contextJs.synchronizationClient;
         this.timerClient = contextJs.timerClient;
         this.transportClient = new TransportClientJs(contextJs.transportClient, this.headers, logger);
-        this.worldviewClient = contextJs.worldviewClient;
+        this.worldviewClient = new WorldviewClientJs(contextRx.worldview(), jsInteropDelegate);
         this.solutionClient = contextJs.solutionClient;
         this.translateClient = contextJs.translateClient;
         this.moduleContext = contextJs.moduleContext;
-        this.dnpContextRx = contextJs.dnpContextRx;
     }
 
     @Override
@@ -129,9 +146,11 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
 
             SOURCES_FOR_INITIALIZE.forEach(context::eval);
 
+            this.polyglotContext = context;
             this.jsInteropDelegate.initialize(context.getInterop());
             this.timerClient.init(this, contextRef);
             this.instanceCacheClient.init(contextRef);
+            this.transportClient.init(contextRef);
             this.synchronizationClient.init(contextRef);
             return this;
         } finally {
@@ -142,6 +161,10 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
     @Override
     public ConfigurationClient config() {
         return dnpContextRx.configuration();
+    }
+
+    public PolyglotContext getPolyglotContext() {
+        return polyglotContext;
     }
 
     public PolyglotInterop getPolyglotInterop() {
@@ -155,7 +178,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
                     description = "New child context."))
     @HostAccess.Export
     public DnpContextJs createChildContext() {
-        return new DnpContextJs(this, logger.createChildLogger());
+        return new DnpContextJs(this, logger.createChildLogger(), (String) null);
     }
 
     @JsFunction(description = "Create a new context as a child of the current context.",
@@ -169,7 +192,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
                     description = "New child context."))
     @HostAccess.Export
     public DnpContextJs createChildContext(String childName) {
-        return new DnpContextJs(this, logger.createChildLogger(childName));
+        return new DnpContextJs(this, logger.createChildLogger(childName), childName);
     }
 
     @JsFunction(description = "Retrieves the Configuration client.",

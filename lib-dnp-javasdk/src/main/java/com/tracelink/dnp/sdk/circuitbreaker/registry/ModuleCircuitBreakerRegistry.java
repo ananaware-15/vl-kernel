@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
 import com.tracelink.dnp.common.pubsub.CommonTopics;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.config.HandlerConfigurationHelper;
@@ -16,6 +16,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 
 import java.io.Closeable;
+import java.util.Optional;
 
 /**
  * Circuit Breaker Registry for Modules (handlers and custom)
@@ -50,6 +51,7 @@ public class ModuleCircuitBreakerRegistry extends BaseCircuitBreakerRegistry imp
      */
     public void close() {
         KernelConfigMonitor.unregister(kernelConfigRegistrationId);
+        super.close();
     }
 
     /**
@@ -61,6 +63,16 @@ public class ModuleCircuitBreakerRegistry extends BaseCircuitBreakerRegistry imp
     public TLCircuitBreaker getCircuitBreaker(String topicName) {
         TLCircuitBreakerConfig config = configurationHelper.getConfig(TLCircuitBreakerType.HANDLER, topicName);
         return getCircuitBreaker(topicName, null, config, TLCircuitBreakerType.HANDLER);
+    }
+
+    /**
+     * Get the circuit breaker for the topic but only if it already exists.
+     *
+     * @param topicName - Topic name
+     * @return Optional.of(TLCircuitBreaker) if a breaker for the topic exists; Optional.empty() otherwise
+     */
+    public Optional<TLCircuitBreaker> getCircuitBreakerIfPresent(String topicName) {
+        return super.getCircuitBreakerIfPresent(topicName);
     }
 
     /**

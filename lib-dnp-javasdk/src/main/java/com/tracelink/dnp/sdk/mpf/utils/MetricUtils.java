@@ -32,6 +32,7 @@ public class MetricUtils {
     // PC
     public static final String PC_PARTITION_QUEUE_SIZE = "mpf.parallel.consumer.partition.queue.size";
     public static final String PC_WORKER_QUEUE_SIZE = "mpf.parallel.consumer.worker.queue.size";
+    public static final String PC_SQS_WORKER_QUEUE_SIZE = "mpf.parallel.consumer.sqs.worker.queue.size";
     public static final String PC_KAFKA_COMMIT_SIZE = "mpf.parallel.consumer.kafka.commit.size";
     public static final String PC_REDIS_COMMIT_SIZE = "mpf.parallel.consumer.redis.commit.size";
 
@@ -51,6 +52,9 @@ public class MetricUtils {
     public static final String SQS_MESSAGE_SUCCESS_COUNTER = "sqs.message.success";
     public static final String SQS_MESSAGE_ERROR_COUNTER = "sqs.message.error";
     public static final String SQS_MESSAGE_RETRY_COUNT_TAG = "sqs.message.retry.count";
+    public static final String SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER = "sqs.send.message.error.skip";
+    public static final String SQS_SEND_MESSAGE_ERROR_RETRY_COUNTER = "sqs.send.message.error";
+    public static final String SQS_SEND_MESSAGE_RETRY_COUNT_TAG = "sqs.send.retry.count";
     public static final String CONSUMER_RESTART_COUNTER = "consumer.restart";
     public static final String CONSUMER_DEPLOYMENT_ERROR_SHUTDOWN_COUNTER = "consumer.deployment.error.shutdown";
 

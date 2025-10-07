@@ -113,6 +113,7 @@ public class MPFS3Client {
     private final Timer getObjectAttributesTimer;
     private final Timer s3ReadMetricTimer;
     private final Integer preSignedUrlExpiry;
+    private volatile HttpClient httpClient;
 
     private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
             DynamicS3.class,
@@ -490,7 +491,7 @@ public class MPFS3Client {
         return Single.fromCallable(() -> {
             contextLogger.debug(() -> "Copying src pre-signed URL: " + sourcePresignedUrl);
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
-            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
+            CompletableFuture<HttpResponse<InputStream>> response = getHttpClient()
                     .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
             return response.get();
         });
@@ -747,5 +748,19 @@ public class MPFS3Client {
                     return ScheduledRxUtils.singleFromFuture(s3AsyncClient.getObject(request,
                             AsyncResponseTransformer.toBytes()));
                 });
+    }
+
+    /**
+     * Returns (and initializes if needed) the HTTP Client used in this class
+     */
+    protected HttpClient getHttpClient() {
+        if (Objects.isNull(this.httpClient)) {
+            synchronized (this) {
+                if (Objects.isNull(this.httpClient)) {
+                    this.httpClient = HttpClient.newBuilder().build();
+                }
+            }
+        }
+        return this.httpClient;
     }
 }

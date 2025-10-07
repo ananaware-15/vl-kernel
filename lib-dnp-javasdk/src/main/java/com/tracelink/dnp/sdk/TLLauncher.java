@@ -4,11 +4,13 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
-import com.tracelink.dnp.sdk.utils.JavaProxyUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.JavaProxyUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
 import com.tracelink.opus.clustermanager.redis.client.RedisClientConfig;
 import com.tracelink.redisclient.impl.TLRedisClientRedissonImpl;
+import com.tracelink.redisclient.metrics.RedissonMetricsProxy;
 import com.uber.rxdogtag.RxDogTag;
 import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
@@ -23,9 +25,6 @@ import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import org.redisson.api.RedissonClient;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Proxy;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class TLLauncher extends TLLauncherInternal {
@@ -103,13 +102,27 @@ public class TLLauncher extends TLLauncherInternal {
                         redisClientConfig.setLocal(true);
                     }
 
-                    RedissonClient theClient = JavaProxyUtils.getProxyTarget(
-                            CircuitBreakerProxy.class,
-                            "target",
-                            client,
-                            RedissonClient.class,
-                            LOGGER::warn);
-                    this.clusterManager = new RedisClusterManager(theClient, redisClientConfig);
+                    RedissonClient theClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
+                                    CircuitBreakerProxy.class,
+                                    "target",
+                                    client,
+                                    RedissonClient.class))
+                            .getOrElseGet(ex -> {
+                                LOGGER.warn(ex.getMessage(), ex);
+                                return client;
+                            });
+
+                    RedissonClient realClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
+                                    RedissonMetricsProxy.class,
+                                    "target",
+                                    theClient,
+                                    RedissonClient.class))
+                            .getOrElseGet(ex -> {
+                                LOGGER.warn(ex.getMessage(), ex);
+                                return theClient;
+                            });
+
+                    this.clusterManager = new RedisClusterManager(realClient, redisClientConfig);
                 })
                 .subscribe(ign -> LOGGER.info("Redis Cluster Manager initialized successfully"),
                         ex -> LOGGER.error("Failed to initialize Redis Cluster Manager: ", ex));

@@ -1337,14 +1337,20 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 return Single.just(jsonObj);
                             })
                             .toMaybe()
-                            .flatMapSingle(paylaod -> SubTypeUtils
-                                    .validateSubTypeFieldAgainstSchema(null, contextLogger,
-                                            schemaManager, paylaod)
-                                    .andThen(Single.just(paylaod)));
+                            .flatMapSingle(paylaod -> {
+                                if (!indexType.equals(ESIndexTypeEnum.VECTOR)) {
+                                    return SubTypeUtils
+                                            .validateSubTypeFieldAgainstSchema(null, contextLogger,
+                                                    schemaManager, paylaod)
+                                            .andThen(Single.just(paylaod));
+                                } else {
+                                    return Single.just(paylaod);
+                                }
+                            });
                 })
                 .flatMapSingle(currentPayload -> {
                     JsonNode payloadBeingModified = JsonUtils.fromString(currentPayload);
-                    return validateDoc(payloadBeingModified, opType, schemaManager)
+                    return validateDoc(payloadBeingModified, opType, schemaManager, indexType)
                             .flatMap(validationResult -> {
                                 if (validationResult.getResult().isSuccess()) {
                                     contextLogger.debug("payload sent "
@@ -1428,7 +1434,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     validationLists.idToContentMap,
                                     getDocMapWithLookupKey(validationLists.updateAccessControlCheckResult.getOrDefault(
                                                     Boolean.TRUE, Collections.emptyList())), contextLogger,
-                        schemaManager)
+                        schemaManager, indexType)
                             .map(result -> {
                                 validationLists.contentValidationResult = result;
                                 return validationLists;

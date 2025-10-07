@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.common.model.query.terms.In;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.utils.util.schema.SchemaUtils;
@@ -75,7 +76,7 @@ public class ElasticsearchCustomizationCache {
 
     private static final ElasticsearchCustomizationCache INSTANCE = new ElasticsearchCustomizationCache();
 
-    private final Map<String, ElasticSearchCacheEntry> esMappingAndMappingFieldsMap;
+    private final Map<String, ElasticSearchCacheEntry> esBaseCacheMap;
 
     private final Map<String, Boolean> mapOfSubTypePrimaryKeyBasedOnProviderName;
 
@@ -84,7 +85,7 @@ public class ElasticsearchCustomizationCache {
      * Initializes esMappingAndStoredFieldsMap with an empty HashMap.
      */
     private ElasticsearchCustomizationCache() {
-        this.esMappingAndMappingFieldsMap = CacheBuilder.newBuilder()
+        this.esBaseCacheMap = CacheBuilder.newBuilder()
                 .expireAfterWrite(5, TimeUnit.MINUTES) // Expire after 5 minutes
                 .removalListener(this::onCacheRemoval)
                 .build()
@@ -289,7 +290,7 @@ public class ElasticsearchCustomizationCache {
                                 .getSubTypeCacheEntryPushMappingToOSOnDelta(appName, baseSchemaId,
                                         subTypeName, solutionId,
                                         contextLogger, redisClient,
-                                        indexType, esClient, enableStripOffNonIndexedFields, clientSchemaManager)
+                                        indexType, esClient, enableStripOffNonIndexedFields, clientSchemaManager, 0)
                                 .map(entry -> {
                                     if (INSTANCE
                                             .mapOfSubTypePrimaryKeyBasedOnProviderName
@@ -353,18 +354,11 @@ public class ElasticsearchCustomizationCache {
         if (isABaseTypeRequest(subTypeName)) {
             return getBaseTypeCacheEntry(appName, baseSchemaId,
                     schemaVersion, indexType, contextLogger, enableStripOffNonIndexedFields, clientSchemaManager,
-                    esClient, rcl);
+                    esClient);
         } else {
-            if (indexType.equals(ESIndexTypeEnum.VECTOR)) {
-                ActionBatchGetBaseSchemaDetailsTypeDef baseSchemaDetailsTypeDef = SchemaUtils
-                        .getBaseSchemaFromRedis(baseSchemaId,contextLogger).blockingGet();
-                SchemaRegistryInfo vdbSchemaRegistryInfo = SchemaRegistryInfo.parse(baseSchemaDetailsTypeDef
-                                .getVdbSchema()).get();
-                clientSchemaManager.loadSchema(List.of(vdbSchemaRegistryInfo));
-            }
             return getSubTypeCacheEntryPushMappingToOSOnDelta(appName, baseSchemaId,
                     subTypeName, solutionId, contextLogger,
-                    rcl, indexType, esClient, enableStripOffNonIndexedFields, clientSchemaManager);
+                    rcl, indexType, esClient, enableStripOffNonIndexedFields, clientSchemaManager, schemaVersion);
 
         }
     }
@@ -444,7 +438,7 @@ public class ElasticsearchCustomizationCache {
                     localCacheEntry.getEsMapping(),
                     redisCacheEntry.getEsMapping());
 
-            esMappingAndMappingFieldsMap.put(subTypeCacheKey, redisCacheEntry);
+            esBaseCacheMap.put(subTypeCacheKey, redisCacheEntry);
             String esMapping = redisCacheEntry.getEsMapping();
 
             if (esMapping != null) {
@@ -487,7 +481,8 @@ public class ElasticsearchCustomizationCache {
                                                                                       RestHighLevelClient esClient,
                                                                                       Boolean isStrpOffNonIndxdFlds,
                                                                                       ClientSchemaManager
-                                                                                      clientSchemaManager) {
+                                                                                      clientSchemaManager,
+                                                                                      Integer schemaVersion) {
         if (StringUtils.isEmpty(solutionId)) {
             return Maybe.error(new BadRequestException("SolutionId is required to process subType requests"));
         }
@@ -529,6 +524,7 @@ public class ElasticsearchCustomizationCache {
                             SchemaRegistryInfo vdbSchemaRegistryInfo = SchemaRegistryInfo
                                     .parse(vdbSchema)
                                     .get();
+                            vdbSchemaRegistryInfo.setSchemaVersion(schemaVersion);
                             clientSchemaManager.loadSchema(List.of(vdbSchemaRegistryInfo));
                         }
                     } catch (Exception e) {
@@ -549,7 +545,7 @@ public class ElasticsearchCustomizationCache {
                     contextLogger.debug("OS_SUBTYPE: ES Mapping fetched from Redis is: {}", esMappingFromRedis);
 
                     ElasticSearchCacheEntry localCacheEntry =
-                            esMappingAndMappingFieldsMap.getOrDefault(subTypeCacheKey, new ElasticSearchCacheEntry());
+                            esBaseCacheMap.getOrDefault(subTypeCacheKey, new ElasticSearchCacheEntry());
                     String esMappingFromRedisWithoutTopLevel = SchemasRepo.removeTopLevelFields(esMappingFromRedis);
                     String esMappingFromRedisWithBaseTypeAsRoot =
                             getEsSubtypeMappingWithBaseTypeAtRoot(esMappingFromRedisWithoutTopLevel,
@@ -607,27 +603,25 @@ public class ElasticsearchCustomizationCache {
                                                      ClientSchemaManager clientSchemaManager,
                                                      String baseTypeCacheKey,
                                                      Boolean enableStripOffNonIndexedFields,
-                                                     RestHighLevelClient esClient,
-                                                     Single<TLRedisClient> rcl) throws Exception {
+                                                     Integer schemaVersion) throws Exception {
+
 
         ActionBatchGetBaseSchemaDetailsTypeDef baseSchemaDetailsTypeDef = SchemaUtils
                 .getBaseSchemaFromRedis(baseSchemaId,contextLogger).blockingGet();
-        SchemaRegistryInfo vdbSchemaRegistryInfo = SchemaRegistryInfo.parse(baseSchemaDetailsTypeDef.getVdbSchema())
-                .get();
-        clientSchemaManager.loadSchema(List.of(vdbSchemaRegistryInfo));
-
         var vdbMapping = baseSchemaDetailsTypeDef.getVdbMapping();
         var vdbSchema = baseSchemaDetailsTypeDef.getVdbSchema();
-        ElasticSearchCacheEntry cacheEntry = esMappingAndMappingFieldsMap.getOrDefault(baseTypeCacheKey,
-                new ElasticSearchCacheEntry());
+        //Default schemaVersion needs to be set when loading into clientSchemaManager
+        SchemaRegistryInfo vdbSchemaRegistryInfo = SchemaRegistryInfo.parse(vdbSchema)
+                .get();
+        vdbSchemaRegistryInfo.setSchemaVersion(schemaVersion);
+        clientSchemaManager.loadSchema(List.of(vdbSchemaRegistryInfo));
+
         ElasticSearchCacheEntry redisEntry = this.parseESMapping(vdbMapping, contextLogger,
                 enableStripOffNonIndexedFields);
         redisEntry.setEsSchema(vdbSchema);
-        pushMappingForBaseOrSubtypeIfDelta(redisEntry, cacheEntry, contextLogger, baseSchemaId, null,
-                baseTypeCacheKey, ESIndexTypeEnum.VECTOR, esClient);
 
-        esMappingAndMappingFieldsMap.put(baseTypeCacheKey, redisEntry);
-        return Maybe.just(esMappingAndMappingFieldsMap.getOrDefault(baseTypeCacheKey, new ElasticSearchCacheEntry()));
+        esBaseCacheMap.put(baseTypeCacheKey, redisEntry);
+        return Maybe.just(esBaseCacheMap.getOrDefault(baseTypeCacheKey, new ElasticSearchCacheEntry()));
     }
 
 
@@ -638,15 +632,14 @@ public class ElasticsearchCustomizationCache {
                                                                  ContextLogger contextLogger,
                                                                  Boolean enableStripOffNonIndexedFields,
                                                                  ClientSchemaManager clientSchemaManager,
-                                                                 RestHighLevelClient esClient,
-                                                                 Single<TLRedisClient> rcl) throws Exception {
+                                                                 RestHighLevelClient esClient) throws Exception {
         String baseTypeCacheKey = getBaseTypeCacheKey(indexType, baseSchemaId, schemaVersion);
         contextLogger.debug("OS_SUBTYPE: Querying local cache for key: {} where cache keyset is: {} ",
-                baseTypeCacheKey, this.esMappingAndMappingFieldsMap.keySet());
+                baseTypeCacheKey, this.esBaseCacheMap.keySet());
 
-        if (!esMappingAndMappingFieldsMap.isEmpty()
-                && esMappingAndMappingFieldsMap.containsKey(baseTypeCacheKey)) {
-            return Maybe.just(esMappingAndMappingFieldsMap.getOrDefault(baseTypeCacheKey,
+        if (!esBaseCacheMap.isEmpty()
+                && esBaseCacheMap.containsKey(baseTypeCacheKey)) {
+            return Maybe.just(esBaseCacheMap.getOrDefault(baseTypeCacheKey,
                     new ElasticSearchCacheEntry()));
         }
 
@@ -656,8 +649,7 @@ public class ElasticsearchCustomizationCache {
                      clientSchemaManager,
                      baseTypeCacheKey,
                      enableStripOffNonIndexedFields,
-                     esClient,
-                    rcl);
+                    schemaVersion);
         }
 
         //3. Now that it doesnt exist in local cache, fall back and
@@ -676,20 +668,20 @@ public class ElasticsearchCustomizationCache {
                                     contextLogger, enableStripOffNonIndexedFields));
                 })
                 .filter(pair -> StringUtils.isNotBlank(pair.getLeft())
-                        && !esMappingAndMappingFieldsMap.containsKey(pair.getLeft()))
+                        && !esBaseCacheMap.containsKey(pair.getLeft()))
                 .doOnNext(pair -> {
                     ElasticSearchCacheEntry baseEntry = pair.getRight();
                     contextLogger.debug("OS_SUBTYPE: Adding base type {} to ElasticSearchMappingCache"
                                     + " with stored field set: {} and mapping: {}",
                             pair.getLeft(), baseEntry.getMappingFieldsSet(), baseEntry.getEsMapping());
-                    esMappingAndMappingFieldsMap.put(pair.getLeft(), baseEntry);
+                    esBaseCacheMap.put(pair.getLeft(), baseEntry);
                 })
                 .ignoreElements()
                 .andThen(Maybe.fromCallable(() -> {
                     contextLogger.debug("OS_SUBTYPE: Finally querying local cache now "
                                     + "with key: {} when cache keyset is: {}",
-                            baseTypeCacheKey, this.esMappingAndMappingFieldsMap.keySet());
-                    return esMappingAndMappingFieldsMap.getOrDefault(baseTypeCacheKey, new ElasticSearchCacheEntry());
+                            baseTypeCacheKey, this.esBaseCacheMap.keySet());
+                    return esBaseCacheMap.getOrDefault(baseTypeCacheKey, new ElasticSearchCacheEntry());
                 }));
     }
 
@@ -714,9 +706,9 @@ public class ElasticsearchCustomizationCache {
     private Maybe<ElasticSearchCacheEntry> finallyReturnSubtypeCacheEntry(String subTypeKey,
                                                                           ContextLogger contextLogger) {
         contextLogger.debug("OS_SUBTYPE: Finally querying local cache for subTypeKey: {} from cache, which currently"
-                + " contains keyset: {}", subTypeKey, this.esMappingAndMappingFieldsMap.keySet());
-        if (this.esMappingAndMappingFieldsMap.containsKey(subTypeKey)) {
-            ElasticSearchCacheEntry foundEntry = this.esMappingAndMappingFieldsMap.get(subTypeKey);
+                + " contains keyset: {}", subTypeKey, this.esBaseCacheMap.keySet());
+        if (this.esBaseCacheMap.containsKey(subTypeKey)) {
+            ElasticSearchCacheEntry foundEntry = this.esBaseCacheMap.get(subTypeKey);
             contextLogger.debug("OS_SUBTYPE: Entry found in cache for subTypeKey: {} "
                             + "with mappingFieldSet: {} and mapping: {}",
                     subTypeKey, foundEntry.getMappingFieldsSet(), foundEntry.getEsMapping());
@@ -745,9 +737,9 @@ public class ElasticsearchCustomizationCache {
     private static void evictCacheEntryOnError(String cacheKey, ContextLogger contextLogger) {
         contextLogger.warn("OS_SUBTYPE: Attempting to evict the cacheKey {}"
                         + " from local cache with keyset: {} ", cacheKey,
-                INSTANCE.esMappingAndMappingFieldsMap.keySet());
+                INSTANCE.esBaseCacheMap.keySet());
 
-        INSTANCE.esMappingAndMappingFieldsMap.remove(cacheKey);
+        INSTANCE.esBaseCacheMap.remove(cacheKey);
     }
 
 

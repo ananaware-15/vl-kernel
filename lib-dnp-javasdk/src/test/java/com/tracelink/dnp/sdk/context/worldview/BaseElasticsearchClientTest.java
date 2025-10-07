@@ -531,7 +531,7 @@ public class BaseElasticsearchClientTest {
         ElasticsearchValidationResult elasticsearchValidationResult = defaultElasticsearchClientRx.validateContent(
                 JsonObject.fromJson(schemaVersion2Payload).get().getMap(),
                 JsonObject.fromJson(schemaVersion1Payload).get().getMap(),
-                contextLogger, clientSchemaManager).blockingGet();
+                contextLogger, clientSchemaManager, ESIndexTypeEnum.MUTABLE).blockingGet();
 
         try {
             elasticsearchValidationResult.getResult().get();
@@ -549,7 +549,7 @@ public class BaseElasticsearchClientTest {
         ElasticsearchValidationResult elasticsearchValidationResult = defaultElasticsearchClientRx.validateContent(
                 JsonObject.fromJson(indexedPayload).get().getMap(),
                 JsonObject.fromJson(requestPayload).get().getMap(),
-                contextLogger, clientSchemaManager).blockingGet();
+                contextLogger, clientSchemaManager, ESIndexTypeEnum.MUTABLE).blockingGet();
 
         try {
             elasticsearchValidationResult.getResult().get();
@@ -566,7 +566,7 @@ public class BaseElasticsearchClientTest {
         ElasticsearchValidationResult elasticsearchValidationResult = defaultElasticsearchClientRx.validateContent(
                 JsonObject.fromJson(indexedPayload).get().getMap(),
                 JsonObject.fromJson(requestPayload).get().getMap(),
-                contextLogger, clientSchemaManager).blockingGet();
+                contextLogger, clientSchemaManager, ESIndexTypeEnum.MUTABLE).blockingGet();
 
         try {
             elasticsearchValidationResult.getResult().get();

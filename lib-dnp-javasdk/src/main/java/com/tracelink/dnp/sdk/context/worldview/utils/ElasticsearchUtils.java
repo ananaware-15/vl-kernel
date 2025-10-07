@@ -144,24 +144,12 @@ public class ElasticsearchUtils {
                                 }
                             })
                             .distinct()
-                            .map(type -> {
-                                String finalMapping = parsedESMapping.getMiddle();
-                                try {
-                                    ObjectMapper mapper = Json.IMPL.getMapper();
-                                    ObjectNode middleNode = (ObjectNode) mapper.readTree(parsedESMapping.getMiddle());
-                                    middleNode.put("dynamic", "strict");
-                                    finalMapping = mapper.writeValueAsString(middleNode);
-                                    contextLogger.debug("Added dynamic:strict to mapping");
-                                } catch (Exception e) {
-                                    contextLogger.error("Failed to add dynamic:strict to mapping JSON", e);
-                                }
-                                return makeMappingRequest(
-                                        type,
-                                        finalMapping,
-                                        restHighLevelClient,
-                                        contextLogger
-                                );
-                            });
+                            .map(type -> makeMappingRequest(
+                                    type,
+                                    parsedESMapping.getMiddle(),
+                                    restHighLevelClient,
+                                    contextLogger
+                            ));
                 })
                 .collect(Collectors.toList());
     }

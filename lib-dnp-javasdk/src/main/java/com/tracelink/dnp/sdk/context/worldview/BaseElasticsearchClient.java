@@ -205,7 +205,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             List<String> documentList,
             DocWriteRequest.OpType opType) {
         return Observable.fromIterable(documentList)
-                .flatMapSingle(input -> validateDoc(JsonUtils.fromString(input), opType, clientSchemaManager))
+                .flatMapSingle(input -> validateDoc(JsonUtils.fromString(input), opType, clientSchemaManager,
+                        null))
                 .toList();
     }
 
@@ -219,11 +220,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @return {@link ElasticsearchValidationResult}
      */
     protected Single<ElasticsearchValidationResult> validateDoc(JsonNode jsonNode, DocWriteRequest.OpType opType,
-                                                                ClientSchemaManager clientSchemaManager) {
+                                                                ClientSchemaManager clientSchemaManager,
+                                                                ESIndexTypeEnum indexType) {
         return Single.fromCallable(() -> JsonObject.fromJson(Json.IMPL.getMapper()
                                 .writerWithDefaultPrettyPrinter()
                         .writeValueAsString(jsonNode)))
-                .flatMap(jsonObject -> getSchema(jsonObject, clientSchemaManager).map(
+                .flatMap(jsonObject -> getSchema(jsonObject, clientSchemaManager, indexType).map(
                         schema -> {
                             try {
                                 if (opType == DocWriteRequest.OpType.UPDATE && !jsonObject.get().containsKey("id")) {
@@ -306,9 +308,10 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     protected Single<ElasticsearchValidationResult> validateContent(Map<String, Object> indexedDocMap,
                                                                     Map<String, Object> payloadDocMap,
                                                                     ContextLogger contextLogger,
-                                                                    ClientSchemaManager clientSchemaManager) {
+                                                                    ClientSchemaManager clientSchemaManager,
+                                                                    ESIndexTypeEnum indexType) {
         try {
-            return getSchema(Try.of(() -> JsonObject.of(payloadDocMap)), clientSchemaManager)
+            return getSchema(Try.of(() -> JsonObject.of(payloadDocMap)), clientSchemaManager, indexType)
                     .map(schema -> {
                         String payloadDocId = generateDocId(payloadDocMap.get(SCHEMA_ID).toString(),
                                 payloadDocMap.get("id").toString());
@@ -472,37 +475,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         return Optional.empty();
     }
 
-    private Single<Schema> getSchema(Try<JsonObject> jsonObject) {
-        if (jsonObject.isFailure()) {
-            return Single.error(new Exception("Failed to convert string input to json object", jsonObject.getCause()));
-        }
-
-        String schemaId;
-        int schemaVersion;
-
-        if (!jsonObject.get().containsKey(SCHEMA_ID)) {
-            return Single.error(new NoSuchFieldException("field " + SCHEMA_ID + " not found"));
-        } else {
-            schemaId = jsonObject.get().getString(SCHEMA_ID);
-        }
-
-        if (!jsonObject.get().containsKey(SCHEMA_VERSION)) {
-            return Single.error(new NoSuchFieldException("field " + SCHEMA_VERSION + " not found"));
-        } else {
-            schemaVersion = jsonObject.get().getInteger(SCHEMA_VERSION);
-        }
-        try {
-            return loadLatestSchemaFromRedis(schemaId)
-                    .toSingle(() -> clientSchemaManager.getSchema(schemaId, schemaVersion)
-                            .orElseThrow(() -> new Exception("ServerSchemaManager: invalid input: schema is null."
-                                    + "SchemaId:" + schemaId + " and Schema Version:" + schemaVersion)));
-        } catch (Throwable t) {
-            return Single.error(t);
-        }
-
-    }
-
-    private Single<Schema> getSchema(Try<JsonObject> jsonObject, ClientSchemaManager clientSchemaManager) {
+    private Single<Schema> getSchema(Try<JsonObject> jsonObject, ClientSchemaManager clientSchemaManager,
+                                     ESIndexTypeEnum indexType) {
         if (jsonObject.isFailure()) {
             return Single.error(new Exception("Failed to convert string input to json object", jsonObject.getCause()));
         }
@@ -530,9 +504,17 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         }
         try {
             return loadLatestSchemaFromRedis(schemaId)
-                    .toSingle(() -> clientSchemaManager.getSchema(schemaId, schemaVersion)
-                            .orElseThrow(() -> new Exception("ServerSchemaManager: invalid input: schema is null."
-                                    + "SchemaId:" + schemaId + " and Schema Version:" + schemaVersion)));
+                    .toSingle(() -> {
+                        String keyToFetch;
+                        if (subType != null && indexType.equals(ESIndexTypeEnum.VECTOR)) {
+                            keyToFetch = schemaId.split(":")[0] + ":" + subType;
+                        } else {
+                            keyToFetch = schemaId;
+                        }
+                        return clientSchemaManager.getSchema(keyToFetch, schemaVersion)
+                                .orElseThrow(() -> new Exception("ClientSchemaManager: invalid input: schema is "
+                                        + "null. SchemaId:" + keyToFetch + " and Schema Version:" + schemaVersion));
+                    });
         } catch (Throwable t) {
             return Single.error(t);
         }
@@ -666,13 +648,14 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             Map<String, Map<String, Object>> indexedDocs,
             Map<String, Map<String, Object>> payloadDocs,
             ContextLogger contextLogger,
-            ClientSchemaManager clientSchemaManager) {
+            ClientSchemaManager clientSchemaManager,
+            ESIndexTypeEnum indexType) {
 
 
         return Observable.fromIterable(payloadDocs.entrySet())
                 .filter(doc -> indexedDocs.get(doc.getKey()) != null)
                 .flatMapSingle(doc -> validateContent(indexedDocs.get(doc.getKey()),
-                        doc.getValue(), contextLogger, clientSchemaManager))
+                        doc.getValue(), contextLogger, clientSchemaManager, indexType))
                 .toList()
                 .map(x -> x.stream().collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess())));
 

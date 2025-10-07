@@ -119,9 +119,9 @@ public class ElasticsearchIndexUtils {
                 ElasticsearchActionType.READ);
         String componentType;
         if (!shouldPushISMPolicyAndUltrawarmEnabled.getRight()) {
-            componentType = "policy_id_no_uw";
+            componentType = "policy_no_uw";
         } else {
-            componentType = "policy_id";
+            componentType = "policy";
         }
 
         // If date-based index doesn't exist then create it and also map that newly create time-based index
@@ -381,6 +381,9 @@ public class ElasticsearchIndexUtils {
             String componentType;
             String indexPolicy;
             String policyUrl;
+
+            // Let's do clean up i.e. delete ultrawarm policy for non-ultrawarm cluster and
+            // delete non-ultrawarm policy for ultrawarm cluster
             if (!shouldPushISMPolicyAndUltrawarmEnabled.getRight()) {
                 //To delete the ultrawarm policy if exists
                 componentType = "policy";
@@ -700,35 +703,35 @@ public class ElasticsearchIndexUtils {
      * @param componentUrl url to add policy to index
      */
     protected static void applyPolicyOnIndex(ESIndexTypeEnum indexType,
-                                                          String componentType,
-                                                          String componentUrl) {
-        getElasticsearchFile(indexType, componentType)
-                .map(componentDef ->
-                        Try.of(() -> HttpRequest.newBuilder()
-                                        .header("Content-Type", "application/json")
-                                        .uri(new URI(componentUrl))
-                                        .POST(HttpRequest.BodyPublishers.ofString(componentDef))
-                                        .build())
-                                .orElseThrow(ex -> new ElasticsearchInitializationException(
-                                        "Cannot find policy Id " + componentType, ex)))
-                .map(request -> Try.of(() -> HttpClient.newBuilder()
-                                .build()
-                                .send(request, HttpResponse.BodyHandlers.ofString()))
-                        .map(httpResponse -> {
-                            if (httpResponse.statusCode() / 100 == 2) {
-                                staticLogger.debug("Added policy with url {}",
-                                        componentUrl);
-                                return httpResponse;
-                            } else {
-                                throw new ElasticsearchInitializationException(String.format(
-                                        "Cannot add policy to index: Http Code %s: %s",
-                                        componentType,
-                                        httpResponse.statusCode(),
-                                        httpResponse.body()));
-                            }
-                        })
-                        .orElseThrow(ex -> new ElasticsearchInitializationException(
-                                "Cannot update policy for " + componentType, ex)));
+                                             String componentType,
+                                             String componentUrl) {
+
+        String policyId = BaseElasticsearchClient.getIndexByType(indexType) + "_" + componentType;
+        String addPolicyPayload = "{ \"policy_id\": \"" + policyId + "\"}";
+        Try.of(() -> HttpRequest.newBuilder()
+                        .header("Content-Type", "application/json")
+                        .uri(new URI(componentUrl))
+                        .POST(HttpRequest.BodyPublishers.ofString(addPolicyPayload))
+                        .build())
+                .map(request ->
+                        Try.of(() -> HttpClient.newBuilder()
+                                        .build()
+                                        .send(request, HttpResponse.BodyHandlers.ofString()))
+                                .map(httpResponse -> {
+                                            if (httpResponse.statusCode() / 100 == 2) {
+                                                staticLogger.debug("Added policy with url {}",
+                                                        componentUrl);
+                                                return httpResponse;
+                                            } else {
+                                                throw new ElasticsearchInitializationException(String.format(
+                                                        "Cannot apply policy %s to index: Http Code %s: %s",
+                                                        policyId,
+                                                        httpResponse.statusCode(),
+                                                        httpResponse.body()));
+                                            }
+                                        }
+                                ).get()
+                ).get();
     }
 
     private static void deleteElasticsearchISMComponent(String componentType, String componentUrl) {

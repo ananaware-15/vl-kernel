@@ -164,7 +164,6 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyObject;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -340,7 +339,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Mockito.when(dnpContextRx.log()).thenReturn(logger);
         PowerMockito.mockStatic(FeatureToggleClient.class);
         PowerMockito.when(
-                FeatureToggleClient.check(anyString(), anyBoolean(), (DnpContextRx) anyObject()))
+                FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(false);
         // default client is owner membership with linking enabled
         defaultElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
@@ -401,7 +400,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     public void setupFeatureClient(){
         PowerMockito.mockStatic(FeatureToggleClient.class);
         PowerMockito.when(
-                FeatureToggleClient.check(anyString(), anyBoolean(), (DnpContextRx) anyObject()))
+                FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(false);
     }
 
@@ -507,7 +506,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         List<String> payload = List.of(dnpUserData);
         PowerMockito.mockStatic(FeatureToggleClient.class);
         PowerMockito.when(
-                FeatureToggleClient.check(anyString(), anyBoolean(), (DnpContextRx) anyObject()))
+                FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(true);
         Single<BulkResponse> indexResponse = defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
         TransportClientRxImpl transportClientRx = mock(TransportClientRxImpl.class);
@@ -613,7 +612,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         PowerMockito.when(
                         FeatureToggleClient.check(eq(TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE),
                                 anyBoolean(),
-                                (DnpContextRx) anyObject()))
+                                any(DnpContextRx.class)))
                 .thenReturn(true);
         Single<SearchResponse> searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.WRITE_ONCE, queryObject);
         searchResponse.test().assertErrorMessage("Unbounded search queries "
@@ -636,7 +635,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         PowerMockito.when(
                         FeatureToggleClient.check(eq(TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE),
                                 anyBoolean(),
-                                (DnpContextRx) anyObject()))
+                                any(DnpContextRx.class)))
                 .thenReturn(false);
 
 

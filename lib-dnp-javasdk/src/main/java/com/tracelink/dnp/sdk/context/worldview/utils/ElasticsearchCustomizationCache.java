@@ -489,6 +489,8 @@ public class ElasticsearchCustomizationCache {
         //1. Create the cache key to be used to query local cache
         String subTypeCacheKey = getSubTypeCacheKey(indexType, baseSchemaId, subTypeName);
 
+        contextLogger.info("Fetching schema and mapping from redis for schemaId: {} and subtype: {}"
+                + baseSchemaId, subTypeName);
         return SubTypeUtils
                 .getSubTypeFromRedisWithSubTypeName(
                         baseSchemaId, subTypeName, solutionId, contextLogger, rcl)
@@ -525,6 +527,8 @@ public class ElasticsearchCustomizationCache {
                                     .parse(vdbSchema)
                                     .get();
                             vdbSchemaRegistryInfo.setSchemaVersion(schemaVersion);
+                            contextLogger.info("Loading schema into schemaManager for schemaId: {},"
+                                    + vdbSchemaRegistryInfo.getSchemaInfoMapKey());
                             clientSchemaManager.loadSchema(List.of(vdbSchemaRegistryInfo));
                         }
                     } catch (Exception e) {
@@ -608,6 +612,7 @@ public class ElasticsearchCustomizationCache {
 
         ActionBatchGetBaseSchemaDetailsTypeDef baseSchemaDetailsTypeDef = SchemaUtils
                 .getBaseSchemaFromRedis(baseSchemaId,contextLogger).blockingGet();
+        contextLogger.info("Loading base schema from redis into clientSchemaManager for schemaId: {}", baseSchemaId);
         var vdbMapping = baseSchemaDetailsTypeDef.getVdbMapping();
         var vdbSchema = baseSchemaDetailsTypeDef.getVdbSchema();
         //Default schemaVersion needs to be set when loading into clientSchemaManager
@@ -639,11 +644,14 @@ public class ElasticsearchCustomizationCache {
 
         if (!esBaseCacheMap.isEmpty()
                 && esBaseCacheMap.containsKey(baseTypeCacheKey)) {
+            contextLogger.info("getBaseTypeCacheEntry: Data found in cache for baseSchema: {}",baseTypeCacheKey);
             return Maybe.just(esBaseCacheMap.getOrDefault(baseTypeCacheKey,
                     new ElasticSearchCacheEntry()));
         }
 
         if (indexType.equals(ESIndexTypeEnum.VECTOR)) {
+            contextLogger.info("getBaseTypeCacheEntry: fetching vdb schema and mapping from redis for schemaId: "
+                    + "{}", baseSchemaId);
             return getBaseVectorSchemaMappingFromRedis(baseSchemaId,
                     contextLogger,
                      clientSchemaManager,

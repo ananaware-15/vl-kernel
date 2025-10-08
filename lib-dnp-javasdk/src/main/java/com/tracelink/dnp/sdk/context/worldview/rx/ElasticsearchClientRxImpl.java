@@ -1344,6 +1344,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                     schemaManager, paylaod)
                                             .andThen(Single.just(paylaod));
                                 } else {
+                                    contextLogger.info("Skipped validateSubTypeFieldAgainstSchema for vector "
+                                            + "index request");
                                     return Single.just(paylaod);
                                 }
                             });

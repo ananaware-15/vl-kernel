@@ -22,7 +22,7 @@ import java.util.Optional;
 
 public class AppConfigFeatureFlagClient implements FeatureFlagClient {
     private static final String REQUEST_URI_APPLICATION = "opus";
-    private static final String REQUEST_URI_CONFIGURATION = "opus-profile-feature-flag";
+    private static final String REQUEST_URI_CONFIGURATION = "opus-profile-feature-flag-";
     private static final String REQUEST_SCHEME;
     private static final String REQUEST_HOST;
     private static final String REQUEST_PATH;
@@ -41,8 +41,9 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
         REQUEST_SCHEME = scheme;
         REQUEST_HOST = host;
         REQUEST_PORT = EnvironmentUtils.getValue("APP_CONFIG_AGENT_PORT", 2772);
+        String env = EnvironmentUtils.getNamespace();
         REQUEST_PATH = String.format("/applications/%s/environments/%s/configurations/%s",
-                REQUEST_URI_APPLICATION, EnvironmentUtils.getNamespace(), REQUEST_URI_CONFIGURATION);
+                REQUEST_URI_APPLICATION, env, REQUEST_URI_CONFIGURATION + env);
     }
 
     private final HttpClient httpClient;
@@ -100,8 +101,10 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
                         .mapTry(EntityUtils::toString)
                         .orElse(StringUtils.EMPTY);
 
+                logger.debug(() -> String.format("AppConfigFeatureFlagClient REQ %s : (%d) %s",
+                        requestURI, status, entityStr));
                 if (status == 200) {
-                    response = Json.decodeValue(entityStr, AppConfigResponse.class).getOrElseGet(ex -> {
+                    response = Json.decodeValueRelaxed(entityStr, AppConfigResponse.class).getOrElseGet(ex -> {
                         logger.warn("AppConfigFeatureFlagClient failed to decode response [" + entityStr + "]", ex);
                         return null;
                     });

@@ -112,7 +112,8 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
                                 if (ex instanceof NoSuchElementException) {
                                     ex = new DecodeException("Missing required 'enabled' field", ex);
                                 }
-                                logger.warn("AppConfigFeatureFlagClient failed to decode response [" + entityStr + "]", ex);
+                                logger.warn("AppConfigFeatureFlagClient failed to decode response ["
+                                        + entityStr + "]", ex);
                                 return null;
                             });
                 } else if (status > 400) {

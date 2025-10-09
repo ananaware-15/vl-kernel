@@ -230,6 +230,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected S3ClientRxCacheAdapter cacheAdapter;
     protected S3ClientOwner s3ClientOwner;
     protected DnpContextRx dnpContextRx;
+    private volatile HttpClient httpClient;
 
     // It acts as local cache to keep track of, whether s3 files should be checked on old path or not
     // while processing the request.
@@ -971,7 +972,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             String destinationKeyRelative,
             boolean isObjectModeled,
             String processNetworkId) {
-        final HttpClient[] httpClient = {HttpClient.newBuilder().build()};
+        final HttpClient[] httpClient = {getHttpClient()};
         return readPresignedUrl(sourcePresignedUrl).flatMap(httpResponse -> {
             int statusCode = httpResponse.statusCode();
             if (statusCode != 200) {
@@ -1016,7 +1017,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return Single.fromCallable(() -> {
             contextLogger.debug(() -> "Copying src pre-signed URL: " + sourcePresignedUrl);
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
-            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
+            CompletableFuture<HttpResponse<InputStream>> response = getHttpClient()
                     .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
             return response.get();
         });
@@ -3721,5 +3722,24 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .onErrorResumeNext(ex -> {
                     return handleExceptionMaybe(ex, s3TypeEnum, keyRelative);
                 });
+    }
+
+    /**
+     * Returns (and initializes if needed) the HTTP Client used in this class
+     */
+    HttpClient getHttpClient() {
+        if (Objects.isNull(this.httpClient)) {
+            synchronized (this) {
+                if (Objects.isNull(this.httpClient)) {
+                    contextLogger.info("BaseS3Client: Creating new httpClient");
+                    this.httpClient = HttpClient.newBuilder().build();
+                } else {
+                    contextLogger.info("BaseS3Client: Returning existing httpClient");
+                }
+            }
+        } else {
+            contextLogger.info("BaseS3Client: Returning existing httpClient");
+        }
+        return this.httpClient;
     }
 }

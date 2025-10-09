@@ -459,7 +459,15 @@ public class TLCircuitBreakerTest {
             }
         });
 
-        KafkaOutboundMessageWrapper messageWrapper = new KafkaOutboundMessageWrapper("topic", "json", "test");
+        KafkaOutboundMessageWrapper messageWrapper = KafkaOutboundMessageWrapper.builder()
+                .withTopicName("topic")
+                .withKafkaMessageJson("json")
+                .withMessageType("test")
+                .withPauseDuration(0)
+                .withCallingAppName("")
+                .withTotalMessageSize(0)
+                .withMessageSizeBucket("")
+                .build();
         rxClientTestCompletable(clientImpl, TLKafkaProducer.class, "kafkaProducer", readCount, KafkaException.class,
                 client -> client.publishKafkaMessage(messageWrapper));
     }

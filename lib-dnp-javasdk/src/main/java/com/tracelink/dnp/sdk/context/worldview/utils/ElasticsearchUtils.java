@@ -356,7 +356,7 @@ public class ElasticsearchUtils {
     }
 
 
-    private static void releaseLock(LockClientRx lockAcquired, String actualLockName, ContextLogger contextLogger,
+    protected static void releaseLock(LockClientRx lockAcquired, String actualLockName, ContextLogger contextLogger,
                                     String uuid) {
         lockAcquired.release().subscribe(
                 () -> contextLogger.debug("Lock released for lock: {}, UUID: {}", actualLockName, uuid),

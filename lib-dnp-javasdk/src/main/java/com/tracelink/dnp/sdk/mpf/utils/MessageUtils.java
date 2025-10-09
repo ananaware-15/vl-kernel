@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -107,6 +107,8 @@ public class MessageUtils {
 
     private static final String PAYLOAD_REGEX = "ayload\":\".*?}\"";
     protected static final String PAYLOAD_CENSOR = "ayload\":\"[CENSORED]\"";
+
+    public static final String MPF_TARGET_APP_HEADER = "MPF_TARGET_APP";
 
     private static final Pattern PATTERN = Pattern
             .compile("(i18n\\.(solution|app)\\.)([a-zA-Z0-9-_]+\\.)*?(i18n)", Pattern.MULTILINE);
@@ -586,6 +588,19 @@ public class MessageUtils {
             return null;
         }
         return stack.get(stack.size() - 1);
+    }
+
+    /**
+     * Get the parent processing id for the message with the given stack as the processing id of the latest entry.
+     *
+     * @param stack Message stack of message to determine parentProcessingId for
+     * @return Optional of parentProcessingId for message with given stack.
+     */
+    public static Optional<String> getParentProcessingId(List<MessageStackEntry> stack) {
+        if (CollectionUtils.isEmpty(stack)) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(stack.get(stack.size() - 1).getMessageProcessingId());
     }
 
     /**
@@ -1213,5 +1228,33 @@ public class MessageUtils {
                         ? pgConfig.getPartitionGroupName()
                         : DEFAULT_PARTITION_GROUP)
                 .orElse(DEFAULT_PARTITION_GROUP);
+    }
+
+    /**
+     * Update the contextual owner in updated header for a given response message
+     * to restore the original contextual owner when the corresponding request was sent
+     *
+     * @param mpfIntermediateMessage Message with headers to update
+     */
+    public static void updateContextualOwnerForResponseMessage(MPFIntermediateMessageV2 mpfIntermediateMessage) {
+        Optional<String> originalContextOwner = mpfIntermediateMessage.getOriginalContextualOwner();
+
+        if (originalContextOwner.isEmpty()) {
+            return;
+        }
+
+        if (Objects.isNull(mpfIntermediateMessage.getUpdatedHeader())) {
+            mpfIntermediateMessage.setUpdatedHeader(InternalHeadersUtils.cloneHeaders(
+                    mpfIntermediateMessage.getMessage().getContext().getHeaders()));
+        }
+
+        String currentContextOwner = mpfIntermediateMessage.getUpdatedHeader().getContextualOwner();
+
+        if (!StringUtils.equals(currentContextOwner, originalContextOwner.get())) {
+            mpfIntermediateMessage.getContextLogger()
+                    .debug("Updating Contextual Owner from {} to {}",
+                            currentContextOwner, originalContextOwner.get());
+            mpfIntermediateMessage.getUpdatedHeader().setContextualOwner(originalContextOwner.get());
+        }
     }
 }

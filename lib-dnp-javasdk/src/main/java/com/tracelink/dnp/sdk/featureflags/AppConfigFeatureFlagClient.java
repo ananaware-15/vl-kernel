@@ -1,12 +1,16 @@
 package com.tracelink.dnp.sdk.featureflags;
 
+import com.fasterxml.jackson.annotation.JsonAnyGetter;
+import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonGetter;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
+import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureFlagClient;
-import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
@@ -17,6 +21,8 @@ import org.apache.http.impl.client.HttpClients;
 import org.apache.http.util.EntityUtils;
 
 import java.net.URI;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -84,7 +90,7 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
     private boolean checkKey(String flag, boolean defaultValue, ContextLogger logger) {
         return requestFlag(flag, logger)
                 .map(resp -> Optional.ofNullable(resp)
-                        .orElse(new AppConfigResponse().withEnabled(defaultValue)))
+                        .orElse(new AppConfigResponse(defaultValue)))
                 .map(AppConfigResponse::isEnabled)
                 .getOrElseGet(ex -> defaultValue);
     }
@@ -104,7 +110,7 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
                 logger.debug(() -> String.format("AppConfigFeatureFlagClient REQ %s : (%d) %s",
                         requestURI, status, entityStr));
                 if (status == 200) {
-                    response = Json.decodeValueRelaxed(entityStr, AppConfigResponse.class).getOrElseGet(ex -> {
+                    response = Json.decodeValue(entityStr, AppConfigResponse.class).getOrElseGet(ex -> {
                         logger.warn("AppConfigFeatureFlagClient failed to decode response [" + entityStr + "]", ex);
                         return null;
                     });
@@ -117,9 +123,16 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
         });
     }
 
-    @SuppressWarnings("unused")
+    @SuppressWarnings({"unused", "FieldMayBeFinal"})
     static class AppConfigResponse {
         private boolean enabled;
+
+        public AppConfigResponse(@JsonProperty(value = "enabled", required = true) boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        @JsonIgnore
+        private Map<String, Object> additionalProperties = new HashMap<>();
 
         @JsonGetter
         public boolean isEnabled() {
@@ -134,6 +147,16 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
         public AppConfigResponse withEnabled(boolean enabled) {
             this.enabled = enabled;
             return this;
+        }
+
+        @JsonAnyGetter
+        public Map<String, Object> getAdditionalProperties() {
+            return this.additionalProperties;
+        }
+
+        @JsonAnySetter
+        public void setAdditionalProperty(String name, Object value) {
+            this.additionalProperties.put(name, value);
         }
     }
 }

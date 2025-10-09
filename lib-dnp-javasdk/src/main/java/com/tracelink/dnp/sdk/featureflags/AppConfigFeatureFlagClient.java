@@ -1,16 +1,13 @@
 package com.tracelink.dnp.sdk.featureflags;
 
-import com.fasterxml.jackson.annotation.JsonAnyGetter;
-import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonGetter;
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureFlagClient;
+import com.tracelink.dnp.utils.exceptions.DecodeException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
@@ -21,8 +18,7 @@ import org.apache.http.impl.client.HttpClients;
 import org.apache.http.util.EntityUtils;
 
 import java.net.URI;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -110,10 +106,15 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
                 logger.debug(() -> String.format("AppConfigFeatureFlagClient REQ %s : (%d) %s",
                         requestURI, status, entityStr));
                 if (status == 200) {
-                    response = Json.decodeValue(entityStr, AppConfigResponse.class).getOrElseGet(ex -> {
-                        logger.warn("AppConfigFeatureFlagClient failed to decode response [" + entityStr + "]", ex);
-                        return null;
-                    });
+                    response = Json.decodeValueRelaxed(entityStr, AppConfigResponse.class)
+                            .filter(cfgResp -> Objects.nonNull(cfgResp.isEnabled()))
+                            .getOrElseGet(ex -> {
+                                if (ex instanceof NoSuchElementException) {
+                                    ex = new DecodeException("Missing required 'enabled' field", ex);
+                                }
+                                logger.warn("AppConfigFeatureFlagClient failed to decode response [" + entityStr + "]", ex);
+                                return null;
+                            });
                 } else if (status > 400) {
                     logger.warn("AppConfigFeatureFlagClient failed to request flag from AppConfig Agent [{} '{}']",
                             status, entityStr);
@@ -123,40 +124,30 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
         });
     }
 
-    @SuppressWarnings({"unused", "FieldMayBeFinal"})
+    @SuppressWarnings({"unused"})
     static class AppConfigResponse {
-        private boolean enabled;
+        private Boolean enabled;
 
-        public AppConfigResponse(@JsonProperty(value = "enabled", required = true) boolean enabled) {
+        public AppConfigResponse() {
+        }
+
+        public AppConfigResponse(Boolean enabled) {
             this.enabled = enabled;
         }
 
-        @JsonIgnore
-        private Map<String, Object> additionalProperties = new HashMap<>();
-
         @JsonGetter
-        public boolean isEnabled() {
+        public Boolean isEnabled() {
             return enabled;
         }
 
         @JsonSetter
-        public void setEnabled(boolean enabled) {
+        public void setEnabled(Boolean enabled) {
             this.enabled = enabled;
         }
 
-        public AppConfigResponse withEnabled(boolean enabled) {
+        public AppConfigResponse withEnabled(Boolean enabled) {
             this.enabled = enabled;
             return this;
-        }
-
-        @JsonAnyGetter
-        public Map<String, Object> getAdditionalProperties() {
-            return this.additionalProperties;
-        }
-
-        @JsonAnySetter
-        public void setAdditionalProperty(String name, Object value) {
-            this.additionalProperties.put(name, value);
         }
     }
 }

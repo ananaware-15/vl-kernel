@@ -1003,7 +1003,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     processNetworkId,
                     httpClient).doFinally(() -> inputStream.close())
                     .toSingle();
-        }).doFinally(() -> httpClient[0] = null);
+        });
     }
 
     /**

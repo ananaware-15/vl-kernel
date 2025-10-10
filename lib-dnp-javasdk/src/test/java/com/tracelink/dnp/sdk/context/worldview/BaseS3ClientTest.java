@@ -303,7 +303,7 @@ public class BaseS3ClientTest {
         for (int i = 0; i < repetitions; i++) {
 
             futures.add(executor.submit(() -> {
-                baseS3ClientUnderTest1.readPresignedUrl(mockSourcePresignedUrl)
+                baseS3ClientUnderTest1.readPresignedUrl(mockSourcePresignedUrl, baseS3ClientUnderTest1.getHttpClient())
                         .test()
                         .assertNoErrors();
             }));

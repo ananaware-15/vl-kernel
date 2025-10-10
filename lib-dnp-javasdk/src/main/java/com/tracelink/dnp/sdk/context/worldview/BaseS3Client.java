@@ -972,8 +972,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             String destinationKeyRelative,
             boolean isObjectModeled,
             String processNetworkId) {
-        final HttpClient[] httpClient = {getHttpClient()};
-        return readPresignedUrl(sourcePresignedUrl).flatMap(httpResponse -> {
+        HttpClient httpClient = getHttpClient();
+        return readPresignedUrl(sourcePresignedUrl, httpClient).flatMap(httpResponse -> {
             int statusCode = httpResponse.statusCode();
             if (statusCode != 200) {
                 String message =
@@ -1001,7 +1001,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     isObjectModeled, sourcePresignedUrl, destinationS3Type,
                     destinationKeyRelative,
                     processNetworkId,
-                    httpClient).doFinally(() -> inputStream.close())
+                    new HttpClient[]{httpClient}).doFinally(() -> inputStream.close())
                     .toSingle();
         });
     }
@@ -1011,13 +1011,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * Only visible for unit testing.
      *
      * @param sourcePresignedUrl The pre-signed URL to read from.
+     * @param httpClient httpClient
      * @return A Single containing the HTTP response as an input stream.
      */
-    public Single<HttpResponse<InputStream>> readPresignedUrl(String sourcePresignedUrl) {
+    public Single<HttpResponse<InputStream>> readPresignedUrl(String sourcePresignedUrl, HttpClient httpClient) {
         return Single.fromCallable(() -> {
             contextLogger.debug(() -> "Copying src pre-signed URL: " + sourcePresignedUrl);
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
-            CompletableFuture<HttpResponse<InputStream>> response = getHttpClient()
+            CompletableFuture<HttpResponse<InputStream>> response = httpClient
                     .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
             return response.get();
         });
@@ -3728,18 +3729,15 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * Returns (and initializes if needed) the HTTP Client used in this class
      */
     HttpClient getHttpClient() {
-        if (Objects.isNull(this.httpClient)) {
+        if (httpClient == null) {
             synchronized (this) {
-                if (Objects.isNull(this.httpClient)) {
+                if (httpClient == null) {
                     contextLogger.info("BaseS3Client: Creating new httpClient");
-                    this.httpClient = HttpClient.newBuilder().build();
-                } else {
-                    contextLogger.info("BaseS3Client: Returning existing httpClient");
+                    httpClient = HttpClient.newBuilder().build();
                 }
             }
-        } else {
-            contextLogger.info("BaseS3Client: Returning existing httpClient");
         }
-        return this.httpClient;
+        contextLogger.debug("BaseS3Client: Returning existing httpClient");
+        return httpClient;
     }
 }

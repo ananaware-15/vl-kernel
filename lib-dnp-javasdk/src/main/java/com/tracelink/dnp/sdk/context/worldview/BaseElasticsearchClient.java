@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.NullNode;
+import com.google.common.base.Strings;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
@@ -740,7 +741,15 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 || dnpHeaderData.getBusinessObject().equals(dnpHeaderData.getBaseObjectType())) {
             return "";
         }
-        return " AND " + SUBTYPE + ":\"" + dnpHeaderData.getBusinessObject() + "\"";
+        return " AND " + SUBTYPE + ":\"" + getSubTypeFromBusinessObject(dnpHeaderData.getBusinessObject()) + "\"";
+    }
+
+    private String getSubTypeFromBusinessObject(String businessObject) {
+        if (!Strings.isNullOrEmpty(businessObject) && businessObject.contains(":")) {
+            businessObject = StringUtils.split(businessObject, ":")[1];
+            contextLogger.debug("BaseElasticsearchClient: businessObject contains ':' {}", businessObject);
+        }
+        return businessObject;
     }
 
 

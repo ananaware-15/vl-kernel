@@ -6,7 +6,6 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureFlagClient;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.exceptions.DecodeException;
-import com.tracelink.dnp.utils.parser.Json;
 import org.apache.http.HttpResponse;
 import org.apache.http.StatusLine;
 import org.apache.http.client.HttpClient;
@@ -167,9 +166,8 @@ public class AppConfigFeatureFlagClientTest {
     }
 
     private void mockHttpClientExecuteSuccess() throws IOException {
-        AppConfigFeatureFlagClient.AppConfigResponse appConfigResponse =
-                new AppConfigFeatureFlagClient.AppConfigResponse().withEnabled(!DEFAULT_VALUE);
-        String json = Json.encode(appConfigResponse).get();
+        String json = String.format("{\"enabled\":%s,\"tag\":[\"owner_test\",\"release_2026.1.0\",\"type_temp\"]}",
+                !DEFAULT_VALUE);
         mockHttpClientExecute(200, json, ContentType.APPLICATION_JSON);
     }
 

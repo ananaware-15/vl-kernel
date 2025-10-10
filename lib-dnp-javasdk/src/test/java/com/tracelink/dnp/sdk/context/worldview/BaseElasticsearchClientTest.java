@@ -36,6 +36,7 @@ import com.tracelink.wv.utils.common.schema.SchemaType;
 import com.tracelink.wv.utils.common.util.schema.ROTProperties;
 import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
+import com.tracelink.wv.utils.common.schema.Schema;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.HttpHost;
@@ -68,6 +69,7 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SUBTYPE;
 import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.*;
+import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -1223,4 +1225,58 @@ public class BaseElasticsearchClientTest {
         assertTrue(!strippedOffJson.getJsonObject("dnpUserWithNestedType")
                 .containsKey("address"));
     }
+
+    public ElasticsearchClientRxImpl setUpElasticSearchClient(EventHeaders eventHeaders) throws Exception {
+        String schemaId = "dnp:nonPBOPickList";
+        ClientSchemaManager mockClientSchemaManager = PowerMockito.mock(ClientSchemaManager.class);
+        Schema schema = PowerMockito.mock(Schema.class);
+        when(mockClientSchemaManager.getSchema(schemaId)).thenReturn(schema);
+        String dataNodeStr = ResourceUtils.loadResource("/elasticsearch/dataNode/dnp.nonPBOPickList.schema.json");
+        JsonNode dataNode = Json.decodeValue(dataNodeStr, JsonNode.class).get();
+        when(schema.getDataNode()).thenReturn(dataNode);
+        WorldviewMetricRegistry worldviewMetricRegistry =
+                new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, ModuleContext.builder().build());
+
+        return PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                mockClientSchemaManager,
+                partnerWvAccessControlsMock,
+                restHighLevelClientRx,
+                restHighLevelClient,
+                worldviewMetricRegistry,
+                Mockito.mock(RedisClient.class),
+                dnpContextRx,
+                null));
+    }
+
+    @Test
+    public void testInjectSubTypeAccessControlBusinessObjectEmpty() throws Exception {
+        String schemaId = "dnp:nonPBOPickList";
+        Mockito.when(eventHeaders.businessObject()).thenReturn("");
+        ElasticsearchClientRxImpl elasticsearchClientRx = setUpElasticSearchClient(eventHeaders);
+        String acl = elasticsearchClientRx.injectAccessControl(schemaId);
+        assertTrue(acl.contains(" AND ownerId:\"prometheus\""));
+        assertFalse(acl.contains(" AND subType:\""));
+    }
+
+    @Test
+    public void testInjectSubTypeAccessControlBusinessWithColon() throws Exception {
+        Mockito.when(eventHeaders.businessObject()).thenReturn("dpn:ext_subType");
+        String schemaId = "dnp:nonPBOPickList";
+        ElasticsearchClientRxImpl elasticsearchClientRx = setUpElasticSearchClient(eventHeaders);
+        String acl = elasticsearchClientRx.injectAccessControl(schemaId);
+        assertTrue(acl.contains(" AND ownerId:\"prometheus\""));
+        assertTrue(acl.contains(" AND subType:\"ext_subType\""));
+    }
+
+    @Test
+    public void testInjectSubTypeAccessControlBusinessWithOutColon() throws Exception {
+        Mockito.when(eventHeaders.businessObject()).thenReturn("ext_subType");
+        String schemaId = "dnp:nonPBOPickList";
+        ElasticsearchClientRxImpl elasticsearchClientRx = setUpElasticSearchClient(eventHeaders);
+        String acl = elasticsearchClientRx.injectAccessControl(schemaId);
+        assertTrue(acl.contains(" AND ownerId:\"prometheus\""));
+        assertTrue(acl.contains(" AND subType:\"ext_subType\""));
+    }
+
 }

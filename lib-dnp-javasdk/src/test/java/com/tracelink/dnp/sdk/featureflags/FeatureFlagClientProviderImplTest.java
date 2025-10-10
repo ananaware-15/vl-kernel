@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.secret.SecretClient;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.featureflags.FeatureFlagClient;
 import com.tracelink.dnp.featureflags.FeatureFlagClientProvider;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.testutils.redis.RedisServerForTest;
 import com.tracelink.dnp.utils.functional.Try;
@@ -47,6 +48,7 @@ public class FeatureFlagClientProviderImplTest {
 
     @BeforeClass
     public static void beforeAll() {
+        TestUtils.setupMicrometerMetrics();
         RedisServerForTest.beforeClassUnique();
         var hostAndPort = RedisServerForTest.getRedisServerHostAndPort();
         redisClientConfig = new TLRedisClientConfig()
@@ -69,6 +71,7 @@ public class FeatureFlagClientProviderImplTest {
     @AfterClass
     public static void afterAll() {
         RedisServerForTest.afterClassUnique();
+        TestUtils.closeMicrometerMetrics();
     }
 
     @Before

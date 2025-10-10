@@ -128,6 +128,7 @@ public class ElasticsearchClientRxImplUnitTest {
         when(factory.getElasticsearchRxClient(any(Boolean.class))).thenReturn(restHighLevelClientRx);
 
         // Setup schema manager
+        ClientSchemaManager esClientSchemaManager = new ClientSchemaManager(SchemaType.ELASTICSEARCH);
         ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.VECTOR);
         List<String> schemas = new ArrayList<>();
         schemas.add(ResourceUtils.loadResource("/elasticsearch/schemas/tlqe-jswvtestapp:TlqeVectorDbTesting1:v1.json"));
@@ -143,6 +144,7 @@ public class ElasticsearchClientRxImplUnitTest {
         elasticsearchClient = new ElasticsearchClientRxImpl(
                 contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
+                esClientSchemaManager,
                 clientSchemaManager,
                 wvAccessControls,
                 restHighLevelClientRx,

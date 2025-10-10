@@ -6,6 +6,8 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -37,6 +39,7 @@ import com.tracelink.wv.utils.common.util.schema.ROTProperties;
 import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.common.schema.Schema;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.HttpHost;
@@ -103,6 +106,8 @@ public class BaseElasticsearchClientTest {
     private static SolutionClient solutionClient;
     private static DnpContextRxImpl dnpContextRx;
     private static EventHeaders eventHeaders;
+    private static EventClientRx eventClientRxMock;
+    private static TransportClientRx transportClientRxMock;
     private List<String> defaultData = List.of("/elasticsearch/data/dnpPlayer1.data.json",
             "/elasticsearch/data/dnpPlayer2.data.json",
             "/elasticsearch/data/dnpPlayer3.data.json");
@@ -159,6 +164,9 @@ public class BaseElasticsearchClientTest {
         restHighLevelClientRx = io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient
                 .create(vertx, RestClient.builder(
                         HttpHost.create(container.getHttpHostAddress())));
+        RedisClient redisClient = Mockito.mock(RedisClient.class);
+        TLRedisClient tlRedisClient = Mockito.mock(TLRedisClient.class);
+        when(redisClient.init()).thenReturn(Single.just(tlRedisClient));
 
         // default setting for ES client, if need to test things like access control with different ownerId
         // or token membership, please create an ES client with different params
@@ -202,7 +210,10 @@ public class BaseElasticsearchClientTest {
 
         dnpContextRx = Mockito.mock(DnpContextRxImpl.class);
         Mockito.when(dnpContextRx.solution()).thenReturn(solutionClient);
-
+        eventClientRxMock = Mockito.mock(EventClientRx.class);
+        transportClientRxMock = Mockito.mock(TransportClientRx.class);
+        Mockito.when(dnpContextRx.transport()).thenReturn(transportClientRxMock);
+        Mockito.when(transportClientRxMock.events()).thenReturn(eventClientRxMock);
         defaultElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
@@ -210,7 +221,7 @@ public class BaseElasticsearchClientTest {
                 restHighLevelClientRx,
                 restHighLevelClient,
                 worldviewMetricRegistry,
-                Mockito.mock(RedisClient.class),
+                redisClient,
                 dnpContextRx,
                 null));
         unAuthorizedPartnerElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
@@ -220,7 +231,7 @@ public class BaseElasticsearchClientTest {
                 restHighLevelClientRx,
                 restHighLevelClient,
                 worldviewMetricRegistry,
-                Mockito.mock(RedisClient.class),
+                redisClient,
                 dnpContextRx,
                 null));
         partnerElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
@@ -230,7 +241,7 @@ public class BaseElasticsearchClientTest {
                 restHighLevelClientRx,
                 restHighLevelClient,
                 worldviewMetricRegistry,
-                Mockito.mock(RedisClient.class),
+                redisClient,
                 dnpContextRx,
                 null));
 
@@ -247,7 +258,7 @@ public class BaseElasticsearchClientTest {
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
 
         ClientFactory clientFactoryMock = new ElasticsearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeaders),
-                moduleContext, vertx, ownerWvAccessControlsMock, Mockito.mock(RedisClient.class), solutionClient);
+                moduleContext, vertx, ownerWvAccessControlsMock, redisClient, solutionClient);
 
         var testMapping = getTestElasticsearchMapping(contextLogger);
         PowerMockito.spy(ElasticsearchUtils.class);

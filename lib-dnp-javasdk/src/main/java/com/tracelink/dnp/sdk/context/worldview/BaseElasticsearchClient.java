@@ -7,6 +7,7 @@ import com.google.common.base.Strings;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
@@ -100,6 +101,17 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                       SolutionClient solutionClient) {
         super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, redisClient,
                 solutionClient);
+    }
+
+    protected BaseElasticsearchClient(ContextLogger contextLogger,
+                                      DnpHeaderData dnpHeaderData,
+                                      ClientSchemaManager clientSchemaManager,
+                                      WvAccessControls wvAccessControls,
+                                      WorldviewMetricRegistry worldviewMetricRegistry,
+                                      RedisClient redisClient,
+                                      SolutionClient solutionClient, EventClientRx eventClientRx) {
+        super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, redisClient,
+                solutionClient, eventClientRx);
     }
 
     /**
@@ -220,14 +232,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                 }
                                 var docMap = jsonObject.get().getMap();
                                 String subTypeFromPayload = null;
-                                String schemaIdFromPayload = docMap.get(SCHEMA_ID).toString();
                                 if (docMap.get(SUBTYPE) != null) {
                                     subTypeFromPayload = docMap.get(SUBTYPE).toString();
                                 }
-                                clientSchemaManager.validateData(schema, jsonNode,
-                                        false, true, getSolutionId(),
-                                        List.of(Pair.of(schemaIdFromPayload,
-                                                subTypeFromPayload))).get();
+                                clientSchemaManager.rotCheckAndValidateData(schema, jsonNode, false,
+                                        getSolutionId(), subTypeFromPayload, dnpHeaderData.getContextualOwner(),
+                                        null, true).get();
                                 String docId = null;
                                 if (docMap.get("id") != null) {
                                     docId = generateDocId(docMap.get(SCHEMA_ID).toString(),
@@ -479,6 +489,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             schemaVersion = jsonObject.get().getInteger(SCHEMA_VERSION);
         }
         try {
+            clientSchemaManager.setRedisClient(redisClient.init().blockingGet());
+            clientSchemaManager.setEventClientRx(eventClientRx);
             return loadLatestSchemaFromRedis(schemaId)
                     .toSingle(() -> clientSchemaManager.getSchema(schemaId, schemaVersion)
                             .orElseThrow(() -> new Exception("ServerSchemaManager: invalid input: schema is null."

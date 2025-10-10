@@ -1576,7 +1576,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 return;
             }
 
-            Optional<Schema> schemaOptional = clientSchemaManager.getSchema(schemaId, schemaVersion);
+            Optional<Schema> schemaOptional = vdbClientSchemaManager.getSchema(schemaId, schemaVersion);
             if (schemaOptional.isEmpty()) {
                 contextLogger.warn("Schema not found for schemaId: {} and version: {}", schemaId, schemaVersion);
                 throw new BadRequestException("Schema not found for schemaId: " + schemaId + " and version:"

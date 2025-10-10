@@ -17,7 +17,7 @@ import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestUtils;
-import io.reactivex.Maybe;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.junit.After;
@@ -254,10 +254,7 @@ public class MemoClientRxImplTest extends JavaTestBase {
 
     @Test
     public void testRemoveListenerSuccess() {
-        Mockito.when(memoListenerCollection.removeListener(anyString())).thenAnswer(inv -> {
-            String id = inv.getArgument(0);
-            return Maybe.just(id);
-        });
+        Mockito.when(memoListenerCollection.removeListener(anyString())).thenReturn(Completable.complete());
 
         MemoClientRx memoClientRx = createClient(createRequestHeader());
         String listenerId = uuid();
@@ -276,21 +273,21 @@ public class MemoClientRxImplTest extends JavaTestBase {
 
     @Test
     public void testRemoveListenerSuccess_NotFound() {
-        Mockito.when(memoListenerCollection.removeListener(anyString())).thenReturn(Maybe.empty());
+        Mockito.when(memoListenerCollection.removeListener(anyString())).thenReturn(Completable.error(new IllegalArgumentException("Expected")));
 
         MemoClientRx memoClientRx = createClient(createRequestHeader());
         String listenerId = uuid();
         memoClientRx.removeListener(listenerId)
                 .test()
-                .assertNoErrors();
+                .assertError(IllegalArgumentException.class);
 
         Mockito.verify(memoListenerCollection).removeListener(eq(listenerId));
 
         ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<Object> logArg0 = ArgumentCaptor.forClass(Object.class);
-        Mockito.verify(contextLogger).warn(logMsg.capture(), logArg0.capture());
-        assertThat(logMsg.getValue(), is("Attempted to remove listener for non-existent listener ID [{}]"));
-        assertThat(logArg0.getValue(), is(listenerId));
+        ArgumentCaptor<Throwable> logEx = ArgumentCaptor.forClass(Throwable.class);
+        Mockito.verify(contextLogger).error(logMsg.capture(), logEx.capture());
+        assertThat(logMsg.getValue(), is("Failed to remove listener ID [" + listenerId + "]"));
+        assertThat(logEx.getValue(), is(instanceOf(IllegalArgumentException.class)));
     }
 
     @Test

@@ -47,6 +47,7 @@ public class TimerPayloadBuilder {
     private String serviceId;
     private TLTimerMessageV2 timerMessage;
     private MessageError messageError;
+    private String targetApplication;
 
     public TimerPayloadBuilder withAuthZToken(String authZToken) {
         this.authZToken = authZToken;
@@ -144,6 +145,11 @@ public class TimerPayloadBuilder {
         return this;
     }
 
+    public TimerPayloadBuilder withTargetApplication(String targetApplication) {
+        this.targetApplication = targetApplication;
+        return this;
+    }
+
     /**
      * Build the MessageServiceManagerTimerMessagePayloadV 4 or 5 based on feature flag.
      *
@@ -176,6 +182,7 @@ public class TimerPayloadBuilder {
                                         .withTransactionObjectId(transactionObjectId)
                                         .withParentProcessingID(parentProcessingID)
                                         .withServiceId(serviceId)
+                                        .withTargetApplication(targetApplication)
                                         .withMessageError(messageError)).toSingle()
                                 .map(jsonBlob -> new MessageServiceManagerTimerMessagePayloadV5()
                                         .withData(new Data().withTimerName(timerMessage.getTimerName())

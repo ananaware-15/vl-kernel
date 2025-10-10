@@ -95,7 +95,9 @@ public class MemoClientRxImpl implements MemoClientRx {
             RReliableTopicRx reliableTopic = client.getReliableTopic(topic);
             return toV2Single(reliableTopic.publish(redisPayload))
                     .doOnEvent((count, ex) -> {
-                        Map<String, String> tags = Map.of("isSuccess", String.valueOf(Objects.isNull(ex)));
+                        Map<String, String> tags = Map.of(
+                                "topic", topic,
+                                "isSuccess", String.valueOf(Objects.isNull(ex)));
                         String name = METRIC_MEMO_DISPATCH_PREFIX + topic.replaceAll(":", "_");
                         metricRegistry.summary(name, tags).record(redisPayload.length());
                         if (ex == null) {
@@ -168,10 +170,9 @@ public class MemoClientRxImpl implements MemoClientRx {
                 dnpContextBuilder.getModuleContext(), MemoListenerCollection.class);
 
         return collection.removeListener(listenerId)
-                .doOnSuccess(id -> logger.info("MemoClient removed listener [{}]", id))
-                .doOnComplete(() ->
-                        logger.warn("Attempted to remove listener for non-existent listener ID [{}]", listenerId))
-                .ignoreElement();
+                .doOnComplete(() -> logger.info("MemoClient removed listener [{}]", listenerId))
+                .doOnError(ex ->
+                        logger.error("Failed to remove listener ID [" + listenerId + "]", ex));
     }
 
     /**

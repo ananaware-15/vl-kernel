@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.exceptions.ElasticsearchMappingParsingException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -143,24 +144,12 @@ public class ElasticsearchUtils {
                                 }
                             })
                             .distinct()
-                            .map(type -> {
-                                String finalMapping = parsedESMapping.getMiddle();
-                                try {
-                                    ObjectMapper mapper = Json.IMPL.getMapper();
-                                    ObjectNode middleNode = (ObjectNode) mapper.readTree(parsedESMapping.getMiddle());
-                                    middleNode.put("dynamic", "strict");
-                                    finalMapping = mapper.writeValueAsString(middleNode);
-                                    contextLogger.debug("Added dynamic:strict to mapping");
-                                } catch (Exception e) {
-                                    contextLogger.error("Failed to add dynamic:strict to mapping JSON", e);
-                                }
-                                return makeMappingRequest(
-                                        type,
-                                        finalMapping,
-                                        restHighLevelClient,
-                                        contextLogger
-                                );
-                            });
+                            .map(type -> makeMappingRequest(
+                                    type,
+                                    parsedESMapping.getMiddle(),
+                                    restHighLevelClient,
+                                    contextLogger
+                            ));
                 })
                 .collect(Collectors.toList());
     }
@@ -195,7 +184,9 @@ public class ElasticsearchUtils {
      * @param indexType The index type for which this ES request is being processed.
      * @param restHighLevelClient ES client to later push the mapping to opensearch.
      * @param dnpContextRx dnpContextRx
+     * @param clientSchemaManager clientSchemaManager
      * @return a {@code Maybe} object representing the stored field set for the mapping, or an empty
+     * @throws Exception exception
      */
     public static Maybe<Set<Pair<String, Boolean>>> getESMappingFieldSet(String appName, String baseSchemaId,
                                                                 Integer schemaVersion,
@@ -204,10 +195,12 @@ public class ElasticsearchUtils {
                                                                 Single<TLRedisClient> rcl,
                                                                 ESIndexTypeEnum indexType,
                                                                 RestHighLevelClient restHighLevelClient,
-                                                                DnpContextRx dnpContextRx) {
+                                                                DnpContextRx dnpContextRx,
+                                                                ClientSchemaManager clientSchemaManager)
+                                                                throws Exception {
         return ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, baseSchemaId,
                         schemaVersion, subTypeName, solutionId,
-                        contextLogger, rcl, indexType, restHighLevelClient, dnpContextRx)
+                        contextLogger, rcl, indexType, restHighLevelClient, dnpContextRx, clientSchemaManager)
                 .map(localCacheEntry -> localCacheEntry.getMappingFieldsSet());
     }
 
@@ -225,23 +218,31 @@ public class ElasticsearchUtils {
      * @param index The index type for which this ES request is being processed.
      * @param es ES client to later push the mapping to opensearch.
      * @param ctx dnpContextRx
+     * @param clientSchemaManager clientSchemaManager
      * @return a {@code Maybe} object representing the stored field set for the mapping, or an empty
+     * @throws Exception exception
      */
     public static
             Maybe<ElasticsearchCustomizationCache
             .ElasticsearchCustomizationCacheBundledEntry> getElasticsearchCustomizationCacheEntry(String appName,
-                                                                                              String baseSchemaId,
-                                                                                              Integer schemaVersion,
-                                                                                              String subTypeName,
-                                                                                              String solutionId,
-                                                                                              ContextLogger cl,
-                                                                                              Single<TLRedisClient> rl,
-                                                                                              ESIndexTypeEnum index,
-                                                                                              RestHighLevelClient es,
-                                                                                              DnpContextRx ctx) {
+                                                                                                  String baseSchemaId,
+                                                                                                  Integer schemaVersion,
+                                                                                                  String subTypeName,
+                                                                                                  String solutionId,
+                                                                                                  ContextLogger cl,
+                                                                                                  Single<TLRedisClient>
+                                                                                                  rl,
+                                                                                                  ESIndexTypeEnum index,
+                                                                                                  RestHighLevelClient
+                                                                                                  es,
+                                                                                                  DnpContextRx ctx,
+                                                                                                  ClientSchemaManager
+                                                                                                  clientSchemaManager)
+                                                                                                  throws Exception {
+
         return ElasticsearchCustomizationCache
                 .getElasticsearchCustomizationEntry(appName, baseSchemaId, schemaVersion, subTypeName,
-                solutionId, cl, rl, index, es, ctx);
+                solutionId, cl, rl, index, es, ctx, clientSchemaManager);
     }
 
     /**

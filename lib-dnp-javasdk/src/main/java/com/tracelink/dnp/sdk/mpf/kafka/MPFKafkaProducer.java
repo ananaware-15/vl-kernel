@@ -38,9 +38,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MPF_TARGET_APP_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_REQUEST_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_REQUEST_SIZE_BYTES_SUMMARY;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CALLING_APP_NAME_TAG;
@@ -230,6 +232,9 @@ public class MPFKafkaProducer implements TLKafkaProducer {
         record.addHeader(SizeBasedWorkQueueManager.MPF_TOTAL_MESSAGE_SIZE_HEADER,
                 String.valueOf(kafkaOutboundMessageWrapper.getTotalMessageSize()));
         recordSize.record(record.value().getBytes(StandardCharsets.UTF_8).length);
+        if (Objects.nonNull(kafkaOutboundMessageWrapper.getTargetApplication())) {
+            record.addHeader(MPF_TARGET_APP_HEADER, kafkaOutboundMessageWrapper.getTargetApplication());
+        }
         Timer.Sample sample = Timer.start();
         String partitionGroupName = kafkaOutboundMessageWrapper.getPartitionGroupConfiguration()
                 .getPartitionGroupName();

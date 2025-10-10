@@ -31,6 +31,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -79,7 +80,9 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                                                        MPFS3Helper mpfS3Helper) {
         MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
         List<MessageStackEntry> originalMessageStack = new ArrayList<>(messageV2.getMessage().getStack());
-        return setStackToOriginal(messageV2, originalMessageStack)
+        Map<String, Object> originalCallStack =
+                getOriginalCallStack(messageV2.getMessage().getContext().getHeaders().getStack());
+        return setStacksToOriginal(messageV2, originalMessageStack, originalCallStack)
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
@@ -93,7 +96,7 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                 .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS, Schedulers.io())
                 .onErrorResumeNext(this::formatTimeoutError)
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
-                        moduleContext, disableTranslate, err, mpfS3Helper));
+                        originalCallStack, moduleContext, disableTranslate, err, mpfS3Helper));
     }
 
     /**

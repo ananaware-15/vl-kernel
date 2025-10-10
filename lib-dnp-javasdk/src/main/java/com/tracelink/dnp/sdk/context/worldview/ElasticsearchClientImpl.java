@@ -147,7 +147,8 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
             Map<Boolean, List<ElasticsearchValidationResult>> toJson = payload.stream()
                     .map(input -> {
                         try {
-                            return validateDoc(JsonUtils.fromString(input), opType).blockingGet();
+                            return validateDoc(JsonUtils.fromString(input), opType, clientSchemaManager, indexType)
+                                    .blockingGet();
                         } catch (Exception e) {
                             throw new InternalException(e);
                         }

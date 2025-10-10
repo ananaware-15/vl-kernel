@@ -273,6 +273,21 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public Single<KafkaOutboundMessageWrapper> createKafkaMessage(String s3ObjectId, MPFPayloadBase message,
                                                                   MPFKafkaConfig config) {
+        return createKafkaMessage(s3ObjectId, message, config, null);
+    }
+
+    /**
+     * Creates the MPF Kafka Message object given an MPF Payload object
+     *
+     * @param s3ObjectId        S3 object ID for the message
+     * @param message           Message to be published to Kafka
+     * @param config            kafka configuration. used for getting topic name. deadLetterQueueName used for error
+     * @param targetApplication app to target message at
+     * @return list of kafka wrapper object containing topic names and kafka json messages and message type.
+     *      message type will be used to check for an error message.
+     */
+    public Single<KafkaOutboundMessageWrapper> createKafkaMessage(String s3ObjectId, MPFPayloadBase message,
+                                                                  MPFKafkaConfig config, String targetApplication) {
         return Single.fromCallable(() -> {
             Message outgoingMessage = (Message) message;
             outgoingMessage.setS3MessageFile(outgoingMessage.getMessageProcessingId());
@@ -324,7 +339,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                             validateAndSetPartitionGroupName(outgoingMessageAndIsForDLQ.getLeft(), pgMap, topic);
                             return topic;
                         }))
-                .map(topic -> getKafkaOutboundMessageWrapper(outgoingMessageAndIsForDLQ.getLeft(), topic)));
+                .map(topic -> getKafkaOutboundMessageWrapper(outgoingMessageAndIsForDLQ.getLeft(), topic,
+                        targetApplication)));
     }
 
     /**
@@ -442,20 +458,25 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     /**
      * Creates the kafka outbound message wrapper.
      *
-     * @param outgoingMessage Outgoing message
-     * @param topic           topic name
+     * @param outgoingMessage   Outgoing message
+     * @param topic             topic name
+     * @param targetApplication Target application
      * @return new kafka outbound message wrapper
      */
     private KafkaOutboundMessageWrapper getKafkaOutboundMessageWrapper(Message outgoingMessage,
-                                                                       String topic) {
-
-        return new KafkaOutboundMessageWrapper(topic,
-                Json.encode(outgoingMessage).orElseThrow(IllegalStateException::new),
-                outgoingMessage.getMessageType(), outgoingMessage.getMessageDelay(),
-                outgoingMessage.getPartitionGroupConfiguration(),
-                outgoingMessage.getContext().getHeaders().getContext().getAppName(),
-                outgoingMessage.getTotalMessageSize(),
-                MetricUtils.getMessageSizeBucket(outgoingMessage.getTotalMessageSize(), moduleContext, messageLogger));
+                                                                       String topic, String targetApplication) {
+        return KafkaOutboundMessageWrapper.builder()
+                .withTopicName(topic)
+                .withKafkaMessageJson(Json.encode(outgoingMessage).orElseThrow(IllegalStateException::new))
+                .withMessageType(outgoingMessage.getMessageType())
+                .withPauseDuration(outgoingMessage.getMessageDelay())
+                .withPartitionGroupConfiguration(outgoingMessage.getPartitionGroupConfiguration())
+                .withCallingAppName(outgoingMessage.getContext().getHeaders().getContext().getAppName())
+                .withTotalMessageSize(outgoingMessage.getTotalMessageSize())
+                .withMessageSizeBucket(MetricUtils
+                        .getMessageSizeBucket(outgoingMessage.getTotalMessageSize(), moduleContext, messageLogger))
+                .withTargetApplication(targetApplication)
+                .build();
     }
 
     /**
@@ -512,6 +533,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public Single<Boolean> shouldMessageBeSkipped(boolean skipMessageStateCheck) {
+        if (skipMessage) {
+            return Single.just(skipMessage);
+        }
         boolean isMessageFromDLQ = StringUtils.isBlank(incomingMessage.getS3MessageFile());
         if (isMessageFromDLQ) {
             setSkipMessage(true);

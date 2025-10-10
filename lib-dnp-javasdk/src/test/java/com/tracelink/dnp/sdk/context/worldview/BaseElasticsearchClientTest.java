@@ -204,6 +204,7 @@ public class BaseElasticsearchClientTest {
         defaultElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
+                null,
                 ownerWvAccessControlsMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
@@ -214,6 +215,7 @@ public class BaseElasticsearchClientTest {
         unAuthorizedPartnerElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
+                null,
                 unAuthorizedPartnerWvAccessControlMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
@@ -224,6 +226,7 @@ public class BaseElasticsearchClientTest {
         partnerElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
+                null,
                 partnerWvAccessControlsMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
@@ -528,7 +531,7 @@ public class BaseElasticsearchClientTest {
         ElasticsearchValidationResult elasticsearchValidationResult = defaultElasticsearchClientRx.validateContent(
                 JsonObject.fromJson(schemaVersion2Payload).get().getMap(),
                 JsonObject.fromJson(schemaVersion1Payload).get().getMap(),
-                contextLogger).blockingGet();
+                contextLogger, clientSchemaManager, ESIndexTypeEnum.MUTABLE).blockingGet();
 
         try {
             elasticsearchValidationResult.getResult().get();
@@ -546,7 +549,7 @@ public class BaseElasticsearchClientTest {
         ElasticsearchValidationResult elasticsearchValidationResult = defaultElasticsearchClientRx.validateContent(
                 JsonObject.fromJson(indexedPayload).get().getMap(),
                 JsonObject.fromJson(requestPayload).get().getMap(),
-                contextLogger).blockingGet();
+                contextLogger, clientSchemaManager, ESIndexTypeEnum.MUTABLE).blockingGet();
 
         try {
             elasticsearchValidationResult.getResult().get();
@@ -563,7 +566,7 @@ public class BaseElasticsearchClientTest {
         ElasticsearchValidationResult elasticsearchValidationResult = defaultElasticsearchClientRx.validateContent(
                 JsonObject.fromJson(indexedPayload).get().getMap(),
                 JsonObject.fromJson(requestPayload).get().getMap(),
-                contextLogger).blockingGet();
+                contextLogger, clientSchemaManager, ESIndexTypeEnum.MUTABLE).blockingGet();
 
         try {
             elasticsearchValidationResult.getResult().get();

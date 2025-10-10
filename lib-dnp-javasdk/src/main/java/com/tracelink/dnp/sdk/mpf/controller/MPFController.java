@@ -21,7 +21,6 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
-import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -56,6 +55,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.kafka.common.header.Header;
 
 import java.util.HashMap;
 import java.util.List;
@@ -73,6 +73,7 @@ import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.WAIT_CYCLE_HEADER
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
 import static com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient.MPF_SQS_RETRIES_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isMPFPoisonMessageException;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MPF_TARGET_APP_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.censorSensitiveData;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isTransactionWorkflowClass;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
@@ -204,9 +205,33 @@ public class MPFController {
                         .flatMapSingle(decodedMessage -> MessageAdapterV2Impl.createAdapter(decodedMessage,
                                 pipelineManager, consumerClientId, consumerBatchId,
                                 config.getMaxMessageProcessingTimeInMins()))))
+                .doOnSuccess(adapter -> setSkipMessageIfNotTargetApp(consumerRecord, adapter))
                 .doOnError(err -> pipelineManager.getContextLogger().error("Error creating MessageAdapter. "
                         + "No version found for kafka message while decoding: "
                         + censorSensitiveData(consumerRecord.value()) + ". Error: ", err));
+    }
+
+    /**
+     * Look for target app header on the kafka record. If it is present and does not match the current app, set
+     * skipMessage to true.
+     *
+     * @param consumerRecord    Kafka record to check
+     * @param adapter           Message Adapter
+     */
+    private void setSkipMessageIfNotTargetApp(KafkaConsumerRecord<String, String> consumerRecord,
+                                              MessageAdapter adapter) {
+        Header targetAppHeader = consumerRecord.getDelegate().record().headers()
+                .lastHeader(MPF_TARGET_APP_HEADER);
+        if (Objects.nonNull(targetAppHeader)) {
+            String targetApp = new String(targetAppHeader.value());
+            String currentApp = pipelineManager.getModuleContext().getApplicationName();
+            if (!currentApp.equals(targetApp)) {
+                adapter.getMessageLogger().info("Target application on record {} does not match current "
+                        + "application {}. This message will be skipped. Message key: {}", targetApp, currentApp,
+                        ((Message) adapter.getMessage()).getS3MessageKey());
+                adapter.setSkipMessage(true);
+            }
+        }
     }
 
     /**
@@ -845,7 +870,8 @@ public class MPFController {
                 .withMessageStateHolder(messageAdapter.getMessageStateToUpdate());
 
         return MPFErrorHandlingUtil.handleMessageError(messageV2, message.getStack(),
-                messageAdapter.getModuleContext(), true, error, messageAdapter.getMpfS3Helper())
+                        message.getContext().getHeaders().getStack(), messageAdapter.getModuleContext(), true, error,
+                        messageAdapter.getMpfS3Helper())
                 .doOnSuccess(x -> messageAdapter.setErrorMessageState());
     }
 

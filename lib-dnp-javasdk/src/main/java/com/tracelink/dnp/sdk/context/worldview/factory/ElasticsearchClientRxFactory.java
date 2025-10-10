@@ -164,6 +164,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
         return new ElasticsearchClientRxImpl(contextLogger,
                 dnpHeaderData,
                 awsHub.getSchemaValidator(SchemaType.ELASTICSEARCH),
+                awsHub.getSchemaValidator(SchemaType.VECTOR),
                 wvAccessControls,
                 reactiveRestHighLevelClient,
                 restHighLevelClient,

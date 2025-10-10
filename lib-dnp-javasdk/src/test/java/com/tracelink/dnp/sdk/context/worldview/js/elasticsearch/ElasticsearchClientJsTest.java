@@ -251,6 +251,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         ElasticsearchClientRxImpl elasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
+                null,
                 wvAccessControlsMock,
                 restHighLevelClientRx,
                 restHighLevelClient,

@@ -32,7 +32,7 @@ import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
-import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv5.DatameshPipelineManagerDataMeshFactV5;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv6.DatameshPipelineManagerDataMeshFactV6;
 import com.tracelink.dnp.pojos.opensearchmanager.documentobjecttypedefinitionv1.OpensearchManagerDocumentObjectTypeDefinitionV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -287,8 +287,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                            WvAccessControls wvAccessControls,
                            ModuleContext moduleContext,
                            EventClientRx eventClientRx) {
-        super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, redisClient,
-                solutionClient, eventClientRx);
+        super(contextLogger, dnpHeaderData, clientSchemaManager, null, wvAccessControls,
+                worldviewMetricRegistry, redisClient, solutionClient, eventClientRx);
         this.vertx = vertx;
         this.s3Configuration = clientConfig.getS3Configuration();
         this.s3Client = s3Client;
@@ -387,8 +387,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                            S3ClientRxCacheAdapter cacheAdapter,
                            S3ClientOwner s3ClientOwner,
                            DnpContextRx dnpContextRx) {
-        super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, redisClient,
-                solutionClient, eventClientRx);
+        super(contextLogger, dnpHeaderData, clientSchemaManager, null, wvAccessControls,
+                worldviewMetricRegistry, redisClient, solutionClient, eventClientRx);
         this.vertx = vertx;
         this.s3Configuration = clientConfig.getS3Configuration();
         this.s3Client = s3Client;
@@ -2030,6 +2030,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         Boolean isAudited = ProcessChainUtils.isAudited(model);
         contextLogger.debug("BaseS3Client object level isAudited flag value is : {}", isAudited);
 
+        Boolean isSemanticSearchEnabled = ProcessChainUtils.isSemanticSearchEnabled(model);
+        contextLogger.debug("BaseS3Client object level isSemanticSearchEnabled flag value is : {}",
+                isSemanticSearchEnabled);
+
         // get business rule validator from customization
         RuleValidatorManager ruleValidatorManager;
         if (rotSchemaInfo != null) {
@@ -2043,6 +2047,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         pipelineRequestContext.setAction(action);
         pipelineRequestContext.setAttributeVsDataMeshFlagMap(attributeMap);
         pipelineRequestContext.setIsAudited(isAudited);
+        pipelineRequestContext.setSemanticSearchEnabled(isSemanticSearchEnabled);
         pipelineRequestContext.setObjectFromRequest(objectFromRequestJson);
         pack.setPipelineRequestContextList(Arrays.asList(pipelineRequestContext));
 
@@ -2296,7 +2301,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Completable
      * @throws WvClientException in case of MessageClientRx is not initialized
      */
-    public Completable publishFactMessageRx(DatameshPipelineManagerDataMeshFactV5 factMessage)
+    public Completable publishFactMessageRx(DatameshPipelineManagerDataMeshFactV6 factMessage)
             throws WvClientException {
         if (messageClientRx == null) {
             String message = "Unable to publish fact message: MessageClientRx passed to S3ClientRx instance is null";

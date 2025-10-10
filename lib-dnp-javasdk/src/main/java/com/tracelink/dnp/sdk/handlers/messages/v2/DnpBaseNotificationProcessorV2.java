@@ -32,6 +32,7 @@ import io.reactivex.schedulers.Schedulers;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
@@ -87,7 +88,9 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
         MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
         List<MessageStackEntry> originalMessageStack = messageV2.getMessage().getStack().isEmpty()
                 ? new ArrayList<>() :  new ArrayList<>(messageV2.getMessage().getStack());
-        return Single.just(messageV2)
+        Map<String, Object> originalCallStack =
+                getOriginalCallStack(messageV2.getMessage().getContext().getHeaders().getStack());
+        return setCallStackToOriginal(messageV2, originalCallStack)
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
@@ -100,7 +103,7 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                 .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS, Schedulers.io())
                 .onErrorResumeNext(this::formatTimeoutError)
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
-                        moduleContext, disableTranslate, err, mpfs3Helper));
+                        originalCallStack, moduleContext, disableTranslate, err, mpfs3Helper));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,

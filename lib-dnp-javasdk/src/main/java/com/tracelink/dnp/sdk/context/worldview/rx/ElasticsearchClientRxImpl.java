@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
@@ -22,6 +23,7 @@ import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv2.Opensea
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.ElasticsearchMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
@@ -165,7 +167,26 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         this.restHighLevelClient = restHighLevelClient;
         this.factory = factory;
         this.dnpContextRx = dnpContextRx;
+    }
 
+    /**
+     * Create a copy of this ElasticsearchClientRx with new context and headers.
+     *
+     * @param context - DNP context
+     * @param headers - New headers
+     * @return New ElasticsearchClientRx instance
+     */
+    public ElasticsearchClientRx clone(DnpContextRx context, Headers headers) {
+        return new ElasticsearchClientRxFactory(context.log(),
+                DnpHeaderDataAdapter.from(headers.event()),
+                factory.getModuleContext(),
+                factory.getVertx(),
+                WvAccessControls.create(wvAccessControls.getTokenClient(),
+                        wvAccessControls.isLinkingOn(),
+                        factory.getModuleContext().getLinkingOff(),
+                        context.log()),
+                factory.getRedisClient(),
+                context).createClient();
     }
 
     /**

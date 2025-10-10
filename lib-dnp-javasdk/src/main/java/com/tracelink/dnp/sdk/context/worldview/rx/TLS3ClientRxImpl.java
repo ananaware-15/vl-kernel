@@ -1,27 +1,27 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
-import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
-import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
-import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
-import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
-import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
-import com.tracelink.wv.utils.common.util.schema.RftVersionedFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
+import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.TLS3WriteResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.TLS3WriteResultImp;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
@@ -39,13 +39,10 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
-import java.util.ArrayList;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.ID;
-import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 /**
@@ -56,6 +53,7 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
     S3ClientRx s3ClientRx;
     ContextLogger contextLogger;
     private final S3ClientRxImplHelper s3ClientRxImplHelper;
+    private final AwsClientConfiguration awsClientConfiguration;
 
     /**
      * Construct object for TLS3ClientRxImpl
@@ -104,10 +102,37 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, clientSchemaManager,
                 worldviewMetricRegistry, messageClientRx, redisClient, solutionClient, wvFactGenerationConfig,
                 wvAccessControls, moduleContext, eventClientRx, cacheAdapter, s3ClientOwner, dnpContextRx);
+        this.awsClientConfiguration = clientConfig;
         this.elasticsearchClientRx = elasticsearchClientRx;
         this.s3ClientRx = s3ClientRx;
         this.contextLogger = contextLogger;
         s3ClientRxImplHelper = new S3ClientRxImplHelper(s3ClientRx);
+    }
+
+    /**
+     * Create a new TLS3ClientRx based on this client but with a different DNP context.
+     *
+     * @param elasticsearchClientRx - New TL ES client
+     * @param s3ClientRx            - New TL S3 client
+     * @param headers               - New headers
+     * @param logger                - New logger
+     * @return New TLS3ClientRx
+     */
+    public TLS3ClientRx clone(ElasticsearchClientRx elasticsearchClientRx,
+                              S3ClientRx s3ClientRx,
+                              Headers headers,
+                              ContextLogger logger) {
+        return new TLS3ClientRxBuilder()
+                .withElasticsearchClientRx(elasticsearchClientRx)
+                .withS3Client(s3Client)
+                .withS3ClientRx(s3ClientRx)
+                .withS3AsyncClient(s3AsyncClient)
+                .withContextLogger(logger)
+                .withVertx(vertx)
+                .withDnpHeaderData(DnpHeaderDataAdapter.from(headers.event()))
+                .withAwsClientConfiguration(awsClientConfiguration)
+                .withSchemaValidator(clientSchemaManager)
+                .build();
     }
 
     @Override

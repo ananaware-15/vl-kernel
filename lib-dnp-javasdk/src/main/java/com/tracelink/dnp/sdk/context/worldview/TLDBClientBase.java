@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -46,6 +48,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.MutableTriple;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
+import org.elasticsearch.common.Strings;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -55,6 +58,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.DEFAULT_DELETE_MANY_LIMIT;
@@ -110,6 +114,10 @@ public abstract class TLDBClientBase {
     protected TLROTSchemaInfoCache tlrotSchemaInfoCache;
     protected WriteRequestProcessorChain writeRequestProcessorChain;
     protected TLDBMetricRegistry tldbMetricRegistry;
+    private static final int CACHE_EXPIRE_SECONDS = 300;
+    private static final Cache<String, String> TLID_CACHE = CacheBuilder.newBuilder()
+            .expireAfterWrite(CACHE_EXPIRE_SECONDS, TimeUnit.SECONDS)
+            .build();
 
     protected TLDBDelegator.WriteContextPack packContext(WriteContext writeContext) {
         String solutionId = getSolutionId();
@@ -129,7 +137,8 @@ public abstract class TLDBClientBase {
                 .setLinking(isLinking())
                 .setLinkingOff(getLinkingOff())
                 .setBaseObjectType(getBaseObjectType(writeContext.getDnpContextRx()))
-                .setBusinessObject(getBusinessObject(writeContext.getDnpContextRx()));
+                .setBusinessObject(getBusinessObject(writeContext.getDnpContextRx()))
+                .setTlId(getTLIDForContextualOwnerID(getContextualOwnerId()));
     }
 
     protected TLDBDelegator.ReadContextPack packContext(ReadContext readContext) {
@@ -796,8 +805,6 @@ public abstract class TLDBClientBase {
                                                 schemaRegistryInfo.getSubVersion()));
                             }
                             TLROTSchemaInfoCache.ROTSchemaInfo rotSchemaInfo = rotSchemaInfoMap.get(key);
-                            packContext.setTlId(getTLIDForStandardPickList(rotSchemaInfo,
-                                    packContext.contextualOwnerId));
                             // only if request has rule or data mesh is true, then we need to add it to
                             // context pack for further pipeline validation
                             String model = customization.getModel();
@@ -874,22 +881,45 @@ public abstract class TLDBClientBase {
                         NetworkAdministrationGetTracelinkIdByCompanyV1 request =
                                 new NetworkAdministrationGetTracelinkIdByCompanyV1();
                         request.setNetworkNodeId(contextualOwnerId);
-                        try {
-                            String tlId = getTLID(request).getTracelinkId();
-                            getContextLogger().debug("COMPANY Scope, contextualOwnerId: {}, tlId: {}",
-                                    contextualOwnerId, tlId);
-                            return tlId.contains(":") ? tlId.split(":")[0] : tlId;
-
-                        } catch (Exception ex) {
-                            getContextLogger().error("Failed to retrieve TLID for COMPANY scope. "
-                                    + "Field '{}', Error: {}", fieldName, ex.getMessage(), ex);
-                            throw new RuntimeException("Failed to fetch TLID for COMPANY scope", ex);
+                        String tlId = getTLIDForContextualOwnerID(contextualOwnerId);
+                        getContextLogger().debug("COMPANY Scope, contextualOwnerId: {}, tlId: {}",
+                                contextualOwnerId, tlId);
+                        if (Strings.isNullOrEmpty(tlId)) {
+                            getContextLogger().error("Failed to retrieve TLID for COMPANY scope. ", fieldName);
+                            throw new RuntimeException("Failed to fetch TLID for COMPANY scope");
                         }
+                        return tlId.contains(":") ? tlId.split(":")[0] : tlId;
                     }
                 }
             }
         }
         return null;
+    }
+
+    private String getTLIDForContextualOwnerID(String contextualOwnerId) {
+        if (Strings.isNullOrEmpty(contextualOwnerId)) {
+            return null;
+        }
+
+        String tlId = TLID_CACHE.getIfPresent(contextualOwnerId);
+        if (tlId != null) {
+            return tlId;
+        }
+        NetworkAdministrationGetTracelinkIdByCompanyV1 request =
+                new NetworkAdministrationGetTracelinkIdByCompanyV1();
+        request.setNetworkNodeId(contextualOwnerId);
+        try {
+            tlId = getTLID(request).getTracelinkId();
+            getContextLogger().debug("COMPANY Scope, contextualOwnerId: {}, tlId: {}",
+                    contextualOwnerId, tlId);
+            String tlIdResult = tlId.contains(":") ? tlId.split(":")[0] : tlId;
+            TLID_CACHE.put(contextualOwnerId, tlIdResult);
+            return tlIdResult;
+        } catch (Exception ex) {
+            getContextLogger().error("Failed to retrieve TLID scope. "
+                    + ", Error: {}", ex.getMessage(), ex);
+        }
+        return tlId;
     }
 
     protected abstract NetworkAdministrationGetTracelinkIdByCompanyResponseV1 getTLID(

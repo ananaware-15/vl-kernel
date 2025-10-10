@@ -755,7 +755,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .toSingle()
                 .onErrorResumeNext((error) -> {
                     inputStream.close();
-                    httpClient[0] = null;
                     contextLogger
                             .debug("CopyPresignedUrl: fetching inputstream from S3 to insert as unmodeled object");
                     return copyPresignedUrlObjectInternal(sourcePresignedUrl,

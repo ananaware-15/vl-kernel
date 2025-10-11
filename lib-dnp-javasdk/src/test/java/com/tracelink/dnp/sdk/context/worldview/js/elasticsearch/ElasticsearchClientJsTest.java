@@ -105,7 +105,6 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     private static final String dnpPlayer2Payload = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer2.data.json");
     private static final String dnpUserPayload = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
 
-//    private static io.reactiverse.opensearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
     private static org.opensearch.client.RestHighLevelClient restHighLevelClient;
     private static final Vertx vertx = Vertx.vertx();
     private static OpensearchContainer container;
@@ -199,11 +198,6 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
         //Sleep for 1 sec to ensure that the indexing is done
         Thread.sleep(1000);
-
-//        restHighLevelClientRx =
-//                io.reactiverse.opensearch.client.reactivex.RestHighLevelClient
-//                        .create(vertx, RestClient.builder(
-//                                HttpHost.create(container.getHttpHostAddress())));
     }
 
     @Before
@@ -253,7 +247,6 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
                 wvAccessControlsMock,
-//                restHighLevelClientRx,
                 restHighLevelClient,
                 worldviewMetricRegistry,
                 Mockito.mock(RedisClient.class),

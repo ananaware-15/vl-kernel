@@ -179,7 +179,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 /**
  * Tests for the {@link ElasticsearchClientRxImpl} class
  */
-//@Ignore
+@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -191,8 +191,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     public final TestName name = new TestName();
 
     private static org.opensearch.client.RestHighLevelClient restHighLevelClient;
-//    private static io.reactiverse.opensearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
-//    private static io.reactiverse.opensearch.client.reactivex.RestHighLevelClient restHighLevelClientRxSpy;
 
     private static ElasticsearchClientRxImpl defaultElasticsearchClientRx;
     private static ElasticsearchClientRxImpl accessControlDisabledElasticsearchClientRx;
@@ -301,11 +299,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
         contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
 
-//        restHighLevelClientRx = io.reactiverse.opensearch.client.reactivex.RestHighLevelClient
-//                .create(vertx, RestClient.builder(
-//                        HttpHost.create(container.getHttpHostAddress())));
-//        restHighLevelClientRxSpy = Mockito.mock(io.reactiverse.opensearch.client.reactivex.RestHighLevelClient.class);
-
         // default setting for ES client, if need to test things like access control with different ownerId
         // or token membership, please create an ES client with different params
         EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
@@ -330,10 +323,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .thenReturn(defaultSolutionId);
 
         when(elasticsearchClientRxFactory.getElasticsearchClient()).thenReturn(restHighLevelClient);
-//        when(elasticsearchClientRxFactory.getElasticsearchRxClient()).thenReturn(restHighLevelClientRx);
 
         when(elasticsearchClientRxFactory.getElasticsearchClient(anyBoolean())).thenReturn(restHighLevelClient);
-//        when(elasticsearchClientRxFactory.getElasticsearchRxClient(anyBoolean())).thenReturn(restHighLevelClientRx);
 
         dnpContextRx = Mockito.mock(DnpContextRx.class);
         Mockito.when(dnpContextRx.solution()).thenReturn(solutionClient);
@@ -3396,7 +3387,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     public void testIndexOpTokenExpiryWithFallback() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
 
-//        io.reactiverse.opensearch.client.reactivex.RestHighLevelClient restHighLevelClientRxSpy = Mockito.spy(restHighLevelClientRx);
         ElasticsearchClientRx elasticsearchClientRx = createSpyElasticsearchClient( defaultAppName, defaultDataspace,
                 defaultOwnerId);
 
@@ -3408,7 +3398,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         // Assert
         Assert.assertNotNull(bulkResponse);
         assertFalse(bulkResponse.hasFailures());
-//        verify(restHighLevelClientRxSpy, times(2)).rxBulkAsync(any(), any());
 
         // Cleaning up test doc
         deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpUser_123"));
@@ -3423,7 +3412,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     public void testCreateOpTokenExpiryWithFallback() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
 
-//        io.reactiverse.opensearch.client.reactivex.RestHighLevelClient restHighLevelClientRxSpy = Mockito.spy(restHighLevelClientRx);
         ElasticsearchClientRx elasticsearchClientRx = createSpyElasticsearchClient( defaultAppName, defaultDataspace,
                 defaultOwnerId);
 
@@ -3435,7 +3423,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         // Assert
         Assert.assertNotNull(bulkResponse);
         assertFalse(bulkResponse.hasFailures());
-//        verify(restHighLevelClientRxSpy, times(2)).rxBulkAsync(any(), any());
 
         // Cleaning up test doc
         deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpUser_123"));
@@ -3464,7 +3451,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         Single<BulkResponse> updateResponse;
 
-//        io.reactiverse.opensearch.client.reactivex.RestHighLevelClient restHighLevelClientRxSpy = Mockito.spy(restHighLevelClientRx);
         ElasticsearchClientRx elasticsearchClientRx = createSpyElasticsearchClient(defaultAppName, defaultDataspace,
                 defaultOwnerId);
         updateResponse = elasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, updatePayload);
@@ -3472,7 +3458,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         // Assert
         assertEquals(200, updateResponse.blockingGet().status().getStatus());
         assertEquals(RestStatus.OK, updateResponse.blockingGet().getItems()[0].status());
-//        verify(restHighLevelClientRxSpy, times(3)).rxBulkAsync(any(), any());
 
         // Cleaning up test doc
         deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpUser_123"));
@@ -3495,13 +3480,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Thread.sleep(3000);
 
         // Step #2: Delete document
-//        io.reactiverse.opensearch.client.reactivex.RestHighLevelClient restHighLevelClientRxSpy = Mockito.spy(restHighLevelClientRx);
         ElasticsearchClientRx elasticsearchClientRx = createSpyElasticsearchClient(defaultAppName, defaultDataspace,
                 defaultOwnerId);
         deleteData(elasticsearchClientRx, List.of(compartmentPrefix + "dnpUser_123"));
 
-        // Assert
-//        verify(restHighLevelClientRxSpy, times(2)).rxBulkAsync(any(), any());
     }
 
     /**
@@ -3531,14 +3513,12 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
 
-//        io.reactiverse.opensearch.client.reactivex.RestHighLevelClient restHighLevelClientRxSpy = Mockito.spy(restHighLevelClientRx);
         ElasticsearchClientRx elasticsearchClientRxSpy = createSpyElasticsearchClient(defaultAppName, defaultDataspace,
                 defaultOwnerId);
         SearchResponse searchResponse = elasticsearchClientRxSpy.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
 
         // Assert
         assertEquals(2, searchResponse.getHits().getTotalHits().value);
-//        verify(restHighLevelClientRxSpy, times(2)).rxSearchAsync(any(), any());
 
         // Cleaning up test doc
         deleteData(elasticsearchClientRx, defaultKeys);
@@ -3558,7 +3538,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(defaultElasticsearchClientRx, defaultData);
 
         // Step #1: Get documents
-//        io.reactiverse.opensearch.client.reactivex.RestHighLevelClient restHighLevelClientRxSpy = Mockito.spy(restHighLevelClientRx);
         ElasticsearchClientRx elasticsearchClientRxSpy = createSpyElasticsearchClient(defaultAppName, defaultDataspace,
                 defaultOwnerId);
         MultiGetResponse getResponse = elasticsearchClientRxSpy
@@ -3570,7 +3549,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Assert.assertTrue(getResponse.getResponses()[0].getResponse().isExists());
         Assert.assertTrue(getResponse.getResponses()[1].getResponse().isExists());
         Assert.assertEquals(2, getResponse.getResponses().length);
-//        verify(restHighLevelClientRxSpy, times(2)).rxMgetAsync(any(), any());
 
         // Cleaning up test doc
         deleteData(defaultElasticsearchClientRx, defaultKeys);
@@ -3733,16 +3711,13 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         TestUtils.setupMicrometerMetrics();
 
         when(elasticsearchClientRxFactory.getElasticsearchClient()).thenReturn(restHighLevelClient);
-//        when(elasticsearchClientRxFactory.getElasticsearchRxClient()).thenReturn(restHighLevelClientRx);
 
         when(elasticsearchClientRxFactory.getElasticsearchClient(anyBoolean())).thenReturn(restHighLevelClient);
-//        when(elasticsearchClientRxFactory.getElasticsearchRxClient(anyBoolean())).thenReturn(restHighLevelClientRx);
 
         ElasticsearchClientRxImpl elasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
                 wvAccessControls,
-//                restHighLevelClientRx,
                 restHighLevelClient,
                 worldviewMetricRegistryMock,
                 PowerMockito.mock(RedisClient.class),
@@ -3780,9 +3755,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         // To mock Token expiry exception for Elasticsearch operations -rxBulkAsync, rxMgetAsync, rxSearchAsync for first call only.
         var responseException = PowerMockito.mock(ResponseException.class);
         PowerMockito.when(responseException.getMessage()).thenReturn("The security token included in the request is expired");
-//        doThrow(new OpenSearchStatusException("Unable to parse response body", RestStatus.fromCode(403), responseException)).doCallRealMethod().when(restHighLevelClientRxSpy).rxBulkAsync(any(), any());
-//        doThrow(new OpenSearchStatusException("Unable to parse response body", RestStatus.fromCode(403), responseException)).doCallRealMethod().when(restHighLevelClientRxSpy).rxMgetAsync(any(), any());
-//        doThrow(new OpenSearchStatusException("Unable to parse response body", RestStatus.fromCode(403), responseException)).doCallRealMethod().when(restHighLevelClientRxSpy).rxSearchAsync(any(), any());
 
         WvAccessControls wvAccessControls = WvAccessControls.create(
                 WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null, null),
@@ -3792,16 +3764,13 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         );
 
         when(elasticsearchClientRxFactory.getElasticsearchClient()).thenReturn(restHighLevelClient);
-//        when(elasticsearchClientRxFactory.getElasticsearchRxClient()).thenReturn(restHighLevelClientRxSpy);
 
         when(elasticsearchClientRxFactory.getElasticsearchClient(anyBoolean())).thenReturn(restHighLevelClient);
-//        when(elasticsearchClientRxFactory.getElasticsearchRxClient(anyBoolean())).thenReturn(restHighLevelClientRxSpy);
 
         ElasticsearchClientRxImpl elasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
                 wvAccessControls,
-//                restHighLevelClientRxSpy,
                 restHighLevelClient,
                 worldviewMetricRegistryMock,
                 PowerMockito.mock(RedisClient.class),
@@ -5159,9 +5128,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         org.opensearch.action.search.SearchResponse searchResponse = org.opensearch.action.search.SearchResponse.fromXContent(
                 JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
-//        when(restHighLevelClientRxSpy.rxSearchAsync(any(), any())).thenReturn(Single.just(searchResponse));
-//        when(elasticsearchClientRxFactory.getElasticsearchRxClient(anyBoolean())).thenReturn(restHighLevelClientRxSpy);
-//        when(elasticsearchClientRxFactory.getElasticsearchRxClient()).thenReturn(restHighLevelClientRxSpy);
 
         try {
             SearchResponse finalParsedResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)

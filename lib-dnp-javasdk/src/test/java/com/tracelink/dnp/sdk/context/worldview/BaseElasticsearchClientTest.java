@@ -1253,7 +1253,6 @@ public class BaseElasticsearchClientTest {
                 DnpHeaderDataAdapter.from(eventHeaders),
                 mockClientSchemaManager,
                 partnerWvAccessControlsMock,
-                restHighLevelClientRx,
                 restHighLevelClient,
                 worldviewMetricRegistry,
                 Mockito.mock(RedisClient.class),

@@ -39,6 +39,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
@@ -83,6 +84,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_PAUSED_START_TIME;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_PROCESSING_START_TIME;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_MAX_BACKOFF_IN_SECONDS;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_USE_LINEAR_BACKOFF;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.MAX_BACKOFF_IN_SECONDS;
@@ -511,6 +514,14 @@ public class MPFErrorHandlingUtil {
                     if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {
                         logger.debug("Error message info for transaction population skipped");
                         return Completable.complete();
+                    }
+
+                    if (TransactionProcessStatus.ERROR == status
+                            || transactionDetails.containsKey(TRANSACTION_PROCESSING_START_TIME)) {
+                        transactionDetails.put(TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli());
+                        workflowObject.put(
+                                TRANSACTION_DETAILS, WorldviewWorkflowHelper.calculateTransactionProcessingTime(
+                                        transactionDetails, workflowObject.getLong(JsonAttributes.LAST_UPDATE_DATE)));
                     }
 
                     transactionDetails.put(PROCESS_STATUS, status);

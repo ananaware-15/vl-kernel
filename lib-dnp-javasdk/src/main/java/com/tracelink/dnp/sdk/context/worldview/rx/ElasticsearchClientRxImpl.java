@@ -158,7 +158,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                      ElasticsearchClientRxFactory factory
                                      ) {
         super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, redisClient,
-                dnpContextRx.solution());
+                dnpContextRx.solution(), dnpContextRx.transport().events());
         this.restHighLevelClient = restHighLevelClient;
         this.factory = factory;
         this.dnpContextRx = dnpContextRx;

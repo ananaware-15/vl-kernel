@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -69,6 +71,9 @@ public class ElasticsearchClientRxFactoryTest {
 
     private ElasticsearchClientRxFactory elasticsearchClientRxFactory;
 
+    private static EventClientRx eventClientRxMock;
+    private static TransportClientRx transportClientRxMock;
+
     @Before
     public void setUp() {
         MockitoAnnotations.initMocks(this);
@@ -76,6 +81,9 @@ public class ElasticsearchClientRxFactoryTest {
         PowerMockito.when(AwsHub.getInstance(vertx, moduleContext, contextLogger)).thenReturn(awsHub);
         Mockito.when(moduleContext.getApplicationName()).thenReturn("opensearch-manager");
 
+        transportClientRxMock = Mockito.mock(TransportClientRx.class);
+        Mockito.when(dnpContextRx.transport()).thenReturn(transportClientRxMock);
+        Mockito.when(transportClientRxMock.events()).thenReturn(eventClientRxMock);
         elasticsearchClientRxFactory = new ElasticsearchClientRxFactory(contextLogger, dnpHeaderData,
                 moduleContext, vertx, wvAccessControls, redisClient, dnpContextRx);
     }

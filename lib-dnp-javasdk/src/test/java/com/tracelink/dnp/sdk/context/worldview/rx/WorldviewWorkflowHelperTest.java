@@ -37,6 +37,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.Metadata;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
@@ -63,7 +64,6 @@ import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -76,6 +76,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -94,6 +95,10 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.REDIS_REBUILD_FLAG;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.STARTING_DEFAULT_BASE_STATES_DOESNT_HAVE_SUB_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.STARTING_SUB_STATE_NOT_SET;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_PAUSED_DURATION;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_PAUSED_START_TIME;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_PROCESSING_DURATION;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_PROCESSING_START_TIME;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_WORKFLOW_CREATE_FAILED;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_WORKFLOW_UPDATE_ACTIVE_FAIL;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_WORKFLOW_UPDATE_BTPA_FAILED;
@@ -2059,7 +2064,8 @@ public class WorldviewWorkflowHelperTest {
     @Test
     public void testSuccess_unpauseTransactionWorkflow() {
         JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
-                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value());
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value())
+                .put(TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli()-1000L);
         JsonObject transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
 
         JsonObject oldDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
@@ -2084,7 +2090,8 @@ public class WorldviewWorkflowHelperTest {
     @Test
     public void testSuccess_unpauseTransactionWorkflowFromCtpa() {
         JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
-                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value());
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
+                .put(TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli()-1000L);
         JsonObject transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
 
         JsonObject oldDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
@@ -2107,6 +2114,46 @@ public class WorldviewWorkflowHelperTest {
 
         WorldviewWorkflowHelper.processTransition(condition, false, context, adapter, redisClient, "",
                 getSomeWorkflowDataSubStateTransition(), null)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors();
+
+        verify(((MessageClientRxImpl) messages), times(1))
+                .unpauseTransactionWorkflowInternal(any(), any(), any());
+    }
+
+    @Test
+    public void testSuccess_unpauseTransactionWorkflowFromCtpaCalculatePauseTime() {
+        JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
+                .put(TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli()-1000L)
+                .put(TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli()-1004L);
+        JsonObject transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+
+        JsonObject oldDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
+                .put(TRANSACTION_PAUSED_START_TIME, 2000L)
+                .put(TRANSACTION_PROCESSING_START_TIME, 30000L)
+                .put(TRANSACTION_PROCESSING_DURATION, 2000L);
+        CommonConditionV1 condition = new CommonConditionV1().withAdditionalProperty(JsonAttributes.TRANSACTION_DETAILS, oldDetails)
+                .withId(transactionWorkflow.getString(JsonAttributes.ID)).withData(new com.tracelink.dnp.pojos.common.conditionv1.Data()
+                        .withFromState(new com.tracelink.dnp.pojos.common.conditionv1.WorkflowState()
+                                .withSubState("imma test")
+                                .withBaseState("whatever"))
+                        .withToState(new com.tracelink.dnp.pojos.common.conditionv1.WorkflowState()
+                                .withSubState("beyond")
+                                .withBaseState("whatever")));
+        when(s3Client.createWorkflowWorldviewAdapter(any())).thenCallRealMethod();
+        WorkflowS3Adapter adapter = s3Client.createWorkflowWorldviewAdapter(S3TypeEnum.STATIC);
+        adapter.setData(transactionWorkflow);
+
+        JsonObject ctpaResult = transactionWorkflow.copy();
+        ctpaResult.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value());
+        when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(Single.just(ctpaResult.toString()));
+
+        WorldviewWorkflowHelper.processTransition(condition, false, context, adapter, redisClient, "",
+                        getSomeWorkflowDataSubStateTransition(), null)
                 .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
@@ -2364,6 +2411,30 @@ public class WorldviewWorkflowHelperTest {
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
                 anyList())).thenReturn(Single.just(Map.of(subWorkflowId, subWorkflowBlob,
                 WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+    }
+
+    @Test
+    public void test_calculateTransactionPauseTime() {
+        JsonObject expectedDetails = new TLJsonObject()
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value())
+                .put(TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli()-500);
+        JsonObject response = WorldviewWorkflowHelper.calculateTransactionPauseTime(expectedDetails, Instant.now().toEpochMilli()-5000);
+        assertTrue("Paused duration should be greater than expected",
+                response.getLong(TRANSACTION_PAUSED_DURATION) > 200L);
+
+    }
+
+    @Test
+    public void test_calculateTransactionProcessingTime() {
+        JsonObject expectedDetails = new TLJsonObject()
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE.value())
+                .put(TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli()-2000)
+                .put(TRANSACTION_PROCESSING_DURATION, 100L);
+        JsonObject response = WorldviewWorkflowHelper.calculateTransactionProcessingTime(expectedDetails, Instant.now().toEpochMilli()-5000);
+        System.out.println("processingTime " + response.getLong(TRANSACTION_PROCESSING_DURATION));
+        assertTrue("transaction duration should be greater than expected",
+                response.getLong(TRANSACTION_PROCESSING_DURATION) > 100L);
+
     }
 
     private WorkflowData getSomeWorkflowData() {

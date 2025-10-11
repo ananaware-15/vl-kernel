@@ -120,6 +120,11 @@ public class WorldviewWorkflowHelper {
     private static final String GET_CONDITION_JS = "workflow-manager:get-transition-conditions:v2";
     private static final String GET_TRANSITION_JS = "workflow-manager:get-transition-actions:v1";
     public static final String INVALID_TRANSITION = "Invalid transition ";
+    public static final String VALIDATION_FAILED = "validation-failed";
+    public static final String TRANSACTION_PROCESSING_START_TIME = "transactionProcessingStartTime";
+    public static final String TRANSACTION_PROCESSING_DURATION = "transactionProcessingDuration";
+    public static final String TRANSACTION_PAUSED_DURATION = "transactionPausedDuration";
+    public static final String TRANSACTION_PAUSED_START_TIME = "transactionPausedStartTime";
     private static final int GUID_SIZE = 36;
     public static final String REDIS_WORKFLOW_VERSION_HASH = "GLOBAL_WORKFLOW_VERSION";
     public static final String WORKFLOW_ROUTING_HASH = "WORKFLOW_ROUTING_TABLE:";
@@ -837,14 +842,27 @@ public class WorldviewWorkflowHelper {
                             || newStatus.equals(TransactionProcessStatus.DONE))) {
                         context.log().debug("Resubmitting paused transaction: {}",
                                 payload.getString(JsonAttributes.ID));
-                        String messageProcessingId = newDetails.getString(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
+                        if ((TransactionProcessStatus.PAUSED.equals(originalStatus)
+                                || TransactionProcessStatus.PAUSED_WTH_ERROR.equals(originalStatus))
+                                && newDetails.containsKey(TRANSACTION_PROCESSING_START_TIME)
+                                && newDetails.containsKey(TRANSACTION_PAUSED_START_TIME)) {
+                            payload.put(JsonAttributes.TRANSACTION_DETAILS, calculateTransactionPauseTime(
+                                    newDetails, newDetails.getLong(TRANSACTION_PAUSED_START_TIME)));
+                        }
                         String owner = payload.getString(JsonAttributes.CONTEXTUAL_OWNER_ID);
+                        String messageProcessingId = newDetails.getString(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
                         unpause = ((MessageClientRxImpl) context.transport().messages())
                                 .unpauseTransactionWorkflowInternal(payload, messageProcessingId, owner);
                     } else if (isStatusCompleted(originalStatus)
                             && (newStatus.equals(TransactionProcessStatus.SUBMITTED))) {
                         context.log().debug("Resubmitting finished transaction: {}",
                                 payload.getString(JsonAttributes.ID));
+                        if (TransactionProcessStatus.ERROR.equals(originalStatus)
+                                && newDetails.containsKey(TRANSACTION_PROCESSING_START_TIME)
+                                && newDetails.containsKey(TRANSACTION_PAUSED_START_TIME)) {
+                            payload.put(JsonAttributes.TRANSACTION_DETAILS, calculateTransactionPauseTime(
+                                    newDetails, newDetails.getLong(TRANSACTION_PAUSED_START_TIME)));
+                        }
                         unpause = context.transport().messages().sendRequest(
                                 MPF_TRANSACTION_WORKFLOW_RESUBMIT_REQUEST_TYPE,
                                 originalDetails.getString(JsonAttributes.MESSAGE_SERVICE), payload);
@@ -1980,12 +1998,12 @@ public class WorldviewWorkflowHelper {
         String workflowVersionId = request.getData().getWorkflowVersionId();
         String subWorkflowId = request.getData().getSubWorkflowId();
         var workflowId = workflowVersionId == null ? subWorkflowId : workflowVersionId;
-        return redisClient.setKeyWithExpiry(REDIS_KEY_PRE_RELOAD + workflowId, EXPIRY_TIME, IN_PROGRESS, context.log())
+        return redisClient.setKeyWithExpiry(
+                REDIS_KEY_PRE_RELOAD + workflowId, EXPIRY_TIME, IN_PROGRESS, context.log())
                         .flatMap(resp -> context.transport().events()
                                 .send(WORKFLOW_RELOAD_WORKFLOW_EVENT_V1, WORKFLOW_MANAGER_APP_NAME, request,
                                         WorkflowManagerActionRetrieveWorkflowResponseV5.class));
     }
-
 
     /**
      * Verifies if an entry is present in the cache and determines the next action.
@@ -3379,6 +3397,30 @@ public class WorldviewWorkflowHelper {
     }
 
     /**
+     * Removes transaction processing–related fields (such as
+     * {@code transactionProcessingStartTime}, {@code transactionProcessingDuration},
+     * {@code transactionPausedStartTime}, etc.) from the given transaction JSON object
+     * and updates the modified transaction object into S3 storage.
+     *
+     * <p>This method is typically used when certain workflow or schema validations
+     * fail because these processing fields are not part of the object schema.
+     * It ensures that only schema-compliant data is persisted to S3.</p>
+     *
+     * @param context   the {@link DnpContextRx} execution context containing logging and configuration information
+     * @param transaction the {@link TLJsonObject} representing the transaction whose
+     *                    processing fields need to be removed
+     * @param objectId  the unique identifier of the object to be updated in S3
+     * @return a {@link Single} emitting the {@link PutObjectResponse} once the S3 update operation completes
+     */
+    public static Single<PutObjectResponse> removeTransactionProcessingFieldsUpdateIntoS3(
+            DnpContextRx context, TLJsonObject transaction, String objectId) {
+        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).remove(TRANSACTION_PROCESSING_START_TIME);
+        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).remove(TRANSACTION_PROCESSING_DURATION);
+        return context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, objectId, transaction,
+                S3Options.builder().withEnableOptimisticLocking(true).build());
+    }
+
+    /**
      * Take the transition that was made for the object and find the whole transition object in the workflow.
      *
      * @param context   context
@@ -3571,5 +3613,50 @@ public class WorldviewWorkflowHelper {
             id = S3TypeEnum.STATIC + SCHEMA_CONNECTOR + keyRelative;
         }
         return id;
+    }
+
+    /**
+     * Calculates and updates the transaction processing time and pause duration.
+     *
+     * - If TRANSACTION_PROCESSING_START_TIME is greater than 0, increments
+     *   TRANSACTION_PROCESSING_DURATION and resets the start time to 0.
+     * - If TRANSACTION_PAUSED_START_TIME is greater than 0, increments
+     *   TRANSACTION_PAUSED_DURATION and resets the pause start time to 0.
+     *
+     * @param transactionDetails JSON object containing transaction attributes
+     * @param lastUpdatedTime last updated transaction time in S3
+     * @return the same {@code transactionDetails} object, updated with recalculated
+     *         processing and pause durations
+     */
+    public static JsonObject calculateTransactionProcessingTime(JsonObject transactionDetails, Long lastUpdatedTime) {
+        long transactionDuration = transactionDetails.getLong(TRANSACTION_PROCESSING_DURATION, 0L);
+        long newDuration = (Instant.now().toEpochMilli() - lastUpdatedTime) + transactionDuration;
+        transactionDetails.put(TRANSACTION_PROCESSING_DURATION, newDuration);
+        return transactionDetails;
+    }
+
+
+    /**
+     * Calculates and updates the transaction pause duration.
+     *
+     * - If {@code TRANSACTION_PAUSED_START_TIME} is greater than 0, calculates
+     *   the new pause duration as the difference between the current system time
+     *   and the recorded pause start time, adjusted for any existing
+     *   {@code TRANSACTION_PAUSED_DURATION}.
+     * - Updates the {@code TRANSACTION_PAUSED_DURATION} field with the new value.
+     *
+     * @param transactionDetails JSON object containing transaction attributes such as
+     *                           {@code TRANSACTION_PAUSED_START_TIME} and
+     *                           {@code TRANSACTION_PAUSED_DURATION}
+     * @param lastUpdatedDateTime last updated transaction time in S3
+     * @return the same {@code transactionDetails} object, updated with the recalculated
+     *         pause duration
+     */
+    public static JsonObject calculateTransactionPauseTime(JsonObject transactionDetails, Long lastUpdatedDateTime) {
+
+        long currentPauseDuration = transactionDetails.getLong(TRANSACTION_PAUSED_DURATION, 0L);
+        long newPauseDuration = (Instant.now().toEpochMilli() - lastUpdatedDateTime) + currentPauseDuration;
+        transactionDetails.put(TRANSACTION_PAUSED_DURATION, newPauseDuration);
+        return transactionDetails;
     }
 }

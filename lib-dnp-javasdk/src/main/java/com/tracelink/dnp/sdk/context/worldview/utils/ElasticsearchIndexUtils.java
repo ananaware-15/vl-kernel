@@ -21,7 +21,7 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
 import org.opensearch.OpenSearchStatusException;
-import org.elasticsearch.action.admin.cluster.health.ClusterHealthRequest;
+import org.opensearch.action.admin.cluster.health.ClusterHealthRequest;
 import org.opensearch.action.admin.indices.alias.Alias;
 import org.opensearch.action.admin.indices.alias.IndicesAliasesRequest;
 import org.opensearch.action.admin.indices.alias.get.GetAliasesRequest;
@@ -910,7 +910,7 @@ public class ElasticsearchIndexUtils {
      * @throws IOException if anything goes wrong
      *
      */
-    public static String getDomainName(org.elasticsearch.client.RestHighLevelClient restHighLevelClient)
+    public static String getDomainName(org.opensearch.client.RestHighLevelClient restHighLevelClient)
             throws IOException {
         var response = restHighLevelClient.cluster()
                 .health(new ClusterHealthRequest(), RequestOptions.DEFAULT);

@@ -333,7 +333,7 @@ public final class OS2ESResponseConverter {
         java.util.List<org.elasticsearch.search.aggregations.Aggregation> esAggList = new ArrayList<>();
 
         for (org.opensearch.search.aggregations.Aggregation osAgg : osAggs) {
-            // Create a simple wrapper that delegates to the OpenSearch aggregation
+            // Create an enhanced wrapper that properly handles aggregation value
             org.elasticsearch.search.aggregations.Aggregation esAgg = new ElasticsearchAggregationWrapper(osAgg);
             esAggList.add(esAgg);
         }
@@ -342,7 +342,8 @@ public final class OS2ESResponseConverter {
     }
 
     /**
-     * Simple wrapper to adapt OpenSearch aggregations to Elasticsearch aggregations interface
+     * Enhanced wrapper to adapt OpenSearch aggregations to Elasticsearch aggregations interface
+     * with proper handling of aggregation values and value_as_string fields
      */
     private static class ElasticsearchAggregationWrapper implements org.elasticsearch.search.aggregations.Aggregation {
         private final org.opensearch.search.aggregations.Aggregation osAggregation;

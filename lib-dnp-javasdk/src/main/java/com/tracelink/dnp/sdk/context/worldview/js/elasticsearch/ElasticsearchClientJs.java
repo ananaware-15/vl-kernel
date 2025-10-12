@@ -336,7 +336,7 @@ public class ElasticsearchClientJs {
                                 fromDocumentCreationUTCTimestampInMS,
                                 toDocumentCreationUTCTimestampInMS)
                         .map(JsSearchResponse::fromElasticsearchResponse));
-        return jsJava.toAsyncObject(result);
+        return jsJava.toAsyncElasticsearchSearchResult(result);
     }
 
     /**

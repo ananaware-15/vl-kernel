@@ -7,7 +7,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.metadatamanager.getcustomandbasetypeschemaresponsev3.ActionBatchGetSchemaDetailsSubTypesTypeDef;
+import com.tracelink.dnp.pojos.metadatamanager.getcustomandbasetypeschemaresponsev6.ActionBatchGetSchemaDetailsSubTypesTypeDef;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;

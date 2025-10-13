@@ -52,8 +52,7 @@ public class AwsHub implements SchemaRepoObserver {
 
     // supported client classes
     private static final List<Class<?>> SUPPORTED_CLASSES = Arrays.asList(
-            io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class,
-            org.elasticsearch.client.RestHighLevelClient.class
+            org.opensearch.client.RestHighLevelClient.class
     );
 
     /**

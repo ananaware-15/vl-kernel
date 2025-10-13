@@ -130,6 +130,7 @@ public class ElasticsearchUtilsTest {
         var elasticsearchEndpoint = "http://" + container.getHttpHostAddress();
         Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.VECTOR, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
 
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class);
@@ -169,6 +170,31 @@ public class ElasticsearchUtilsTest {
                 .getJsonObject("dnpUser")
                 .getJsonObject("properties")
                 .getJsonObject("username").getString("type"));
+    }
+
+    @Test
+    public void testLoadVectorDBMappingsIntoElasticsearch() throws Exception {
+
+        var testMapping = BaseElasticsearchClientTest.getTestVDBMapping(contextLogger);
+        PowerMockito.spy(ElasticsearchUtils.class);
+        BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, "appName", contextLogger))
+                .willReturn(testMapping);
+        List<AcknowledgedResponse> response =
+                ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false, true);
+        assertTrue(response.get(0).isAcknowledged());
+
+        Request mappingRequest = new Request("GET",
+                BaseElasticsearchClient.getIndexAliasByTypeAndAction(ESIndexTypeEnum.VECTOR,
+                        ElasticsearchActionType.READ) + "/_mapping");
+        Response mappingResponse = restHighLevelClient.getLowLevelClient().performRequest(mappingRequest);
+
+        JsonObject mappingJson = JsonObject.fromJson(EntityUtils.toString(mappingResponse.getEntity())).get();
+        assertEquals("text", mappingJson.getJsonObject("vector")
+                .getJsonObject("mappings")
+                .getJsonObject("properties")
+                .getJsonObject("demo-motd:testPersisterEngine20")
+                .getJsonObject("properties")
+                .getJsonObject("extractedTerms").getString("type"));
     }
 
     @Test

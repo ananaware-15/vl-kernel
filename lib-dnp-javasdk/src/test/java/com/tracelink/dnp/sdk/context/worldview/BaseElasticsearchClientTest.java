@@ -604,6 +604,23 @@ public class BaseElasticsearchClientTest {
         esMappings.addAll(mappingsFromFiles);
         return esMappings;
     }
+
+    public static List<String> getTestVDBMapping(ContextLogger contextLogger) {
+        String filePath = "/elasticsearch/vdbMappings";
+
+        List<String> vdbMappings = new ArrayList<>();
+        var mappingsFromFiles = ElasticsearchUtils.loadFilesInDirectory(filePath, contextLogger)
+                .map(pairList -> pairList
+                        .stream()
+                        .map(Pair::getRight)
+                        .collect(Collectors.toList())
+                ).getOrElseGet(ex -> {
+                    contextLogger.error("Exception thrown when loading Elasticsearch mapping", ex);
+                    throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings");
+                });
+        vdbMappings.addAll(mappingsFromFiles);
+        return vdbMappings;
+    }
     @Test
     public void testGetFieldTypeScenario1(){
         PowerMockito.mockStatic(SchemasRepo.class);

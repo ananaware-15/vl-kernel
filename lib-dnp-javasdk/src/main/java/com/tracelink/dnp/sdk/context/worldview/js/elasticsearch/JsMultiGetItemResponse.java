@@ -28,7 +28,7 @@ public class JsMultiGetItemResponse {
     public static JsMultiGetItemResponse fromElasticsearchResponse(MultiGetItemResponse multiGetItemResponse) {
         return new JsMultiGetItemResponse()
                 .withIndex(multiGetItemResponse.getIndex())
-                .withType(multiGetItemResponse.getType())
+                .withType("_doc")
                 .withId(multiGetItemResponse.getId())
                 .withFound(multiGetItemResponse.getResponse().isExists())
                 .withSourceAsMap((Map<String, Object>) ElasticsearchUtils

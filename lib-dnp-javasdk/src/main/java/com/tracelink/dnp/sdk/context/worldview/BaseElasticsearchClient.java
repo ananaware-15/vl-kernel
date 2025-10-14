@@ -7,6 +7,7 @@ import com.google.common.base.Strings;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
@@ -43,26 +44,26 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
-import org.elasticsearch.action.DocWriteRequest;
-import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
-import org.elasticsearch.action.get.MultiGetRequest;
-import org.elasticsearch.action.index.IndexRequest;
-import org.elasticsearch.action.update.UpdateRequest;
-import org.elasticsearch.client.GetAliasesResponse;
-import org.elasticsearch.client.RequestOptions;
-import org.elasticsearch.client.RestHighLevelClient;
-import org.elasticsearch.common.settings.Settings;
-import org.elasticsearch.common.xcontent.NamedXContentRegistry;
-import org.elasticsearch.common.xcontent.XContentFactory;
-import org.elasticsearch.common.xcontent.XContentParser;
-import org.elasticsearch.common.xcontent.XContentType;
-import org.elasticsearch.index.query.Operator;
-import org.elasticsearch.index.query.QueryStringQueryBuilder;
-import org.elasticsearch.search.SearchModule;
-import org.elasticsearch.search.builder.SearchSourceBuilder;
-import org.elasticsearch.search.sort.FieldSortBuilder;
-import org.elasticsearch.search.sort.SortBuilder;
-import org.elasticsearch.search.sort.SortOrder;
+import org.opensearch.action.DocWriteRequest;
+import org.opensearch.action.admin.indices.alias.get.GetAliasesRequest;
+import org.opensearch.action.get.MultiGetRequest;
+import org.opensearch.action.index.IndexRequest;
+import org.opensearch.action.update.UpdateRequest;
+import org.opensearch.client.GetAliasesResponse;
+import org.opensearch.client.RequestOptions;
+import org.opensearch.client.RestHighLevelClient;
+import org.opensearch.common.settings.Settings;
+import org.opensearch.core.xcontent.NamedXContentRegistry;
+import org.opensearch.common.xcontent.XContentFactory;
+import org.opensearch.core.xcontent.XContentParser;
+import org.opensearch.common.xcontent.XContentType;
+import org.opensearch.index.query.Operator;
+import org.opensearch.index.query.QueryStringQueryBuilder;
+import org.opensearch.search.SearchModule;
+import org.opensearch.search.builder.SearchSourceBuilder;
+import org.opensearch.search.sort.FieldSortBuilder;
+import org.opensearch.search.sort.SortBuilder;
+import org.opensearch.search.sort.SortOrder;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -100,6 +101,17 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                       SolutionClient solutionClient) {
         super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, redisClient,
                 solutionClient);
+    }
+
+    protected BaseElasticsearchClient(ContextLogger contextLogger,
+                                      DnpHeaderData dnpHeaderData,
+                                      ClientSchemaManager clientSchemaManager,
+                                      WvAccessControls wvAccessControls,
+                                      WorldviewMetricRegistry worldviewMetricRegistry,
+                                      RedisClient redisClient,
+                                      SolutionClient solutionClient, EventClientRx eventClientRx) {
+        super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, redisClient,
+                solutionClient, eventClientRx);
     }
 
     /**
@@ -220,14 +232,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                 }
                                 var docMap = jsonObject.get().getMap();
                                 String subTypeFromPayload = null;
-                                String schemaIdFromPayload = docMap.get(SCHEMA_ID).toString();
                                 if (docMap.get(SUBTYPE) != null) {
                                     subTypeFromPayload = docMap.get(SUBTYPE).toString();
                                 }
-                                clientSchemaManager.validateData(schema, jsonNode,
-                                        false, true, getSolutionId(),
-                                        List.of(Pair.of(schemaIdFromPayload,
-                                                subTypeFromPayload))).get();
+                                clientSchemaManager.rotCheckAndValidateData(schema, jsonNode, false,
+                                        getSolutionId(), subTypeFromPayload, dnpHeaderData.getContextualOwner(),
+                                        null, true).get();
                                 String docId = null;
                                 if (docMap.get("id") != null) {
                                     docId = generateDocId(docMap.get(SCHEMA_ID).toString(),
@@ -479,6 +489,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             schemaVersion = jsonObject.get().getInteger(SCHEMA_VERSION);
         }
         try {
+            clientSchemaManager.setRedisClient(redisClient.init().blockingGet());
+            clientSchemaManager.setEventClientRx(eventClientRx);
             return loadLatestSchemaFromRedis(schemaId)
                     .toSingle(() -> clientSchemaManager.getSchema(schemaId, schemaVersion)
                             .orElseThrow(() -> new Exception("ServerSchemaManager: invalid input: schema is null."
@@ -962,7 +974,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                              String subTypeNameToSubstitute,
                                              boolean isSortQuery,
                                              Boolean isProviderNameSet) throws IOException, BadRequestException {
-        SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
+        SearchModule searchModule = new SearchModule(Settings.EMPTY, Collections.emptyList());
 
         if (isSortQuery) {
             /***
@@ -1000,8 +1012,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                             false,
                             isProviderNameSet);
 
-            XContentParser parser = XContentFactory
-                    .xContent(XContentType.JSON)
+            XContentParser parser = XContentType.JSON
+                    .xContent()
                     .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
                             null,
                             updatedQueryAfterSubstitution);
@@ -1047,8 +1059,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                             false,
                             isProviderNameSet);
 
-            XContentParser parser = XContentFactory
-                    .xContent(XContentType.JSON)
+            XContentParser parser = XContentType.JSON
+                    .xContent()
                     .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
                             null,
                             updatedQueryAfterSubstitution);

@@ -50,8 +50,8 @@ import org.apache.http.auth.AuthScope;
 import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.client.CredentialsProvider;
 import org.apache.http.impl.client.BasicCredentialsProvider;
-import org.elasticsearch.client.RestClient;
-import org.elasticsearch.common.unit.Fuzziness;
+import org.opensearch.client.RestClient;
+import org.opensearch.common.unit.Fuzziness;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
@@ -65,7 +65,8 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import org.testcontainers.elasticsearch.ElasticsearchContainer;
+import org.opensearch.testcontainers.OpensearchContainer;
+import org.testcontainers.utility.DockerImageName;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -104,10 +105,9 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     private static final String dnpPlayer2Payload = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer2.data.json");
     private static final String dnpUserPayload = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
 
-    private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
-    private static org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
+    private static org.opensearch.client.RestHighLevelClient restHighLevelClient;
     private static final Vertx vertx = Vertx.vertx();
-    private static ElasticsearchContainer container;
+    private static OpensearchContainer container;
     private static String dnpPlayerPayloadKey;
     private static String dnpPlayer2PayloadKey;
     private static String dnpUserPayloadKey;
@@ -151,14 +151,14 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         String dnpUserId = dnpUserInput.getString("id");
         dnpUserPayloadKey = compartmentPrefix + dnpUserSchemaId + BaseElasticsearchClient.DOC_ID_SEPARATOR + dnpUserId;
 
-        container = new ElasticsearchContainer(ELASTICSEARCH_DOCKER_IMAGE);
+        container = new OpensearchContainer(DockerImageName.parse(ELASTICSEARCH_DOCKER_IMAGE));
         container.start();
 
         final CredentialsProvider credentialsProvider = new BasicCredentialsProvider();
         credentialsProvider.setCredentials(AuthScope.ANY,
                 new UsernamePasswordCredentials(ELASTICSEARCH_USERNAME, ELASTICSEARCH_PASSWORD));
 
-        restHighLevelClient = new org.elasticsearch.client.RestHighLevelClient(RestClient.builder(
+        restHighLevelClient = new org.opensearch.client.RestHighLevelClient(RestClient.builder(
                 HttpHost.create(container.getHttpHostAddress())));
 
         Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
@@ -198,11 +198,6 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
         //Sleep for 1 sec to ensure that the indexing is done
         Thread.sleep(1000);
-
-        restHighLevelClientRx =
-                io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient
-                        .create(vertx, RestClient.builder(
-                                HttpHost.create(container.getHttpHostAddress())));
     }
 
     @Before
@@ -252,7 +247,6 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
                 wvAccessControlsMock,
-                restHighLevelClientRx,
                 restHighLevelClient,
                 worldviewMetricRegistry,
                 Mockito.mock(RedisClient.class),

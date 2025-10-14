@@ -751,22 +751,10 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     private String injectSubTypeAccessControl(String schemaId) {
         if (StringUtils.isEmpty(dnpHeaderData.getBusinessObject())
                 || dnpHeaderData.getBusinessObject().equals(dnpHeaderData.getBaseObjectType())
-                || !isBaseObjectTypeEqualToSchemaId(dnpHeaderData.getBaseObjectType(), schemaId)) {
+                || !AccessControlHelper.isBaseObjectTypeEqualToSchemaId(dnpHeaderData.getBaseObjectType(), schemaId)) {
             return "";
         }
         return " AND " + SUBTYPE + ":\"" + getSubTypeFromBusinessObject(dnpHeaderData.getBusinessObject()) + "\"";
-    }
-
-    /**
-     * @param baseObjectType - baseObjectType from dnpHeaderData
-     * @param schemaId       - schemaId of the payload
-     * @return boolean true if baseObjectType match schemaId otherwise false
-     */
-    private static boolean isBaseObjectTypeEqualToSchemaId(String baseObjectType, String schemaId) {
-        if (Strings.isNullOrEmpty(baseObjectType) || Strings.isNullOrEmpty(schemaId)) {
-            return false;
-        }
-        return baseObjectType.equals(schemaId);
     }
 
     private String getSubTypeFromBusinessObject(String businessObject) {

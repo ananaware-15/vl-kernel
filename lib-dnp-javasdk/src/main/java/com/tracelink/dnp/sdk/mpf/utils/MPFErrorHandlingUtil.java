@@ -859,6 +859,8 @@ public class MPFErrorHandlingUtil {
                                 .flatMap(originalParentMessage -> {
                                     messageV2.setOriginalContextualOwner(
                                             originalParentMessage.getContext().getHeaders().getContextualOwner());
+                                    messageV2.setOriginalAuthzToken(
+                                            originalParentMessage.getContext().getHeaders().getContext().getAuthzToken());
                                     return createMpfErrorMessageForFailedResponse(messageV2, originalParentMessage,
                                             latestParentMessage, err, disableTranslate, mpfS3Helper, moduleContext,
                                             originalCallStack);
@@ -898,6 +900,7 @@ public class MPFErrorHandlingUtil {
                     + " encountered errors with downstream requests/responses. Notifying parent "
                     + "messageService: " + messageService + ". Errors encountered were:", err);
             MessageUtils.updateContextualOwnerForResponseMessage(messageV2);
+            MessageUtils.updateAuthzTokenForResponseMessage(messageV2);
             return createMpfErrorMessage(messageV2.getContextLogger(), messageService,
                     messageV2.getMessage(), originalRequestMessage, latestRequestMessage, messageV2.getUpdatedHeader(),
                     getTranslateClient(messageV2, disableTranslate),

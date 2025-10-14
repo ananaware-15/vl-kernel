@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -175,6 +177,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 ESIndexTypeEnum.MUTABLE, clientSchemaManager,
                 ESIndexTypeEnum.WRITE_ONCE, clientSchemaManager// extend for others
         );
+    }
 
     /**
      * Create a copy of this ElasticsearchClientRx with new context and headers.

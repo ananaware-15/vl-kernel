@@ -1249,6 +1249,7 @@ public class BaseElasticsearchClientTest {
         return PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 mockClientSchemaManager,
+                mockClientSchemaManager,
                 partnerWvAccessControlsMock,
                 restHighLevelClient,
                 worldviewMetricRegistry,

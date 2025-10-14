@@ -22,27 +22,28 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.common.schema.*;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
-import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Single;
-import org.elasticsearch.action.DocWriteRequest;
-import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
-import org.elasticsearch.action.bulk.BulkRequest;
-import org.elasticsearch.action.bulk.BulkResponse;
-import org.elasticsearch.action.index.IndexRequest;
-import org.elasticsearch.client.GetAliasesResponse;
-import org.elasticsearch.client.IndicesClient;
-import org.elasticsearch.client.RequestOptions;
-import org.elasticsearch.rest.RestStatus;
+import org.opensearch.action.DocWriteRequest;
+import org.opensearch.action.admin.indices.alias.get.GetAliasesRequest;
+import org.opensearch.action.bulk.BulkRequest;
+import org.opensearch.action.bulk.BulkResponse;
+import org.opensearch.action.index.IndexRequest;
+import org.opensearch.client.GetAliasesResponse;
+import org.opensearch.client.IndicesClient;
+import org.opensearch.client.RequestOptions;
+import org.opensearch.core.rest.RestStatus;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.opensearch.client.RestHighLevelClient;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
+import java.io.IOException;
 import java.util.*;
 
 import static org.junit.Assert.*;
@@ -56,7 +57,7 @@ import static org.mockito.Mockito.*;
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({IndicesClient.class, org.elasticsearch.client.RestHighLevelClient.class})
+@PrepareForTest({IndicesClient.class, org.opensearch.client.RestHighLevelClient.class})
 public class ElasticsearchClientRxImplUnitTest {
 
     @Mock
@@ -119,13 +120,12 @@ public class ElasticsearchClientRxImplUnitTest {
         when(worldviewMetricRegistry.getFailureTimer(any(), any())).thenReturn(mock(Timer.class));
 
         // Setup elasticsearch client
-        org.elasticsearch.client.RestHighLevelClient restHighLevelClient = PowerMockito.mock(org.elasticsearch.client.RestHighLevelClient.class);
+        RestHighLevelClient restHighLevelClient = PowerMockito.mock(RestHighLevelClient.class);
         IndicesClient mockIndicesClient = PowerMockito.mock(IndicesClient.class);
         PowerMockito.when(restHighLevelClient.indices()).thenReturn(mockIndicesClient);
         when(mockIndicesClient.getAlias(any(GetAliasesRequest.class), any(RequestOptions.class)))
                 .thenReturn(mock(GetAliasesResponse.class));
         when(factory.getElasticsearchClient(any(Boolean.class))).thenReturn(restHighLevelClient);
-        when(factory.getElasticsearchRxClient(any(Boolean.class))).thenReturn(restHighLevelClientRx);
 
         // Setup schema manager
         ClientSchemaManager esClientSchemaManager = new ClientSchemaManager(SchemaType.ELASTICSEARCH);
@@ -147,7 +147,6 @@ public class ElasticsearchClientRxImplUnitTest {
                 esClientSchemaManager,
                 clientSchemaManager,
                 wvAccessControls,
-                restHighLevelClientRx,
                 restHighLevelClient,
                 worldviewMetricRegistry,
                 redisClient,
@@ -168,14 +167,14 @@ public class ElasticsearchClientRxImplUnitTest {
         List<String> payloads = Arrays.asList(testPayload);
 
         ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
-        when(restHighLevelClientRx.rxBulkAsync(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
-                .thenReturn(Single.just(mockBulkResponse));
+        when(restHighLevelClientRx.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
+                .thenReturn(mockBulkResponse);
 
         // Act
-        Single<BulkResponse> result = elasticsearchClient.index(ESIndexTypeEnum.VECTOR, payloads, ESApiVersionEnum.V1);
+        Single<org.elasticsearch.action.bulk.BulkResponse> result = elasticsearchClient.index(ESIndexTypeEnum.VECTOR, payloads, ESApiVersionEnum.V1);
 
         // Assert
-        BulkResponse response = result.blockingGet();
+        org.elasticsearch.action.bulk.BulkResponse response = result.blockingGet();
         assertNotNull(response);
         assertEquals(RestStatus.OK, response.status());
 
@@ -228,14 +227,14 @@ public class ElasticsearchClientRxImplUnitTest {
         List<String> payloads = Arrays.asList(testPayload);
 
         ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
-        when(restHighLevelClientRx.rxBulkAsync(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
-                .thenReturn(Single.just(mockBulkResponse));
+        when(restHighLevelClientRx.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
+                .thenReturn(mockBulkResponse);
 
         // Act
-        Single<BulkResponse> result = elasticsearchClient.index(ESIndexTypeEnum.VECTOR, payloads, ESApiVersionEnum.V1);
+        Single<org.elasticsearch.action.bulk.BulkResponse> result = elasticsearchClient.index(ESIndexTypeEnum.VECTOR, payloads, ESApiVersionEnum.V1);
 
         // Assert
-        BulkResponse response = result.blockingGet();
+        org.elasticsearch.action.bulk.BulkResponse response = result.blockingGet();
         assertNotNull(response);
         assertEquals(RestStatus.OK, response.status());
 
@@ -259,18 +258,18 @@ public class ElasticsearchClientRxImplUnitTest {
      * non-array values mixed with valid array values.
      */
     @Test(expected = RuntimeException.class)
-    public void testIndex_WithVectorEmbedded_WithIncorrectValueType() {
+    public void testIndex_WithVectorEmbedded_WithIncorrectValueType() throws IOException {
         // Arrange
         String testPayload = createVectorDbTestingPayload(true, true);
         List<String> payloads = Arrays.asList(testPayload);
 
         ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
-        when(restHighLevelClientRx.rxBulkAsync(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
-                .thenReturn(Single.just(mockBulkResponse));
+        when(restHighLevelClientRx.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
+                .thenReturn(mockBulkResponse);
 
         // Act & Assert
         try {
-            Single<BulkResponse> result = elasticsearchClient.index(ESIndexTypeEnum.VECTOR, payloads, ESApiVersionEnum.V1);
+            Single<org.elasticsearch.action.bulk.BulkResponse> result = elasticsearchClient.index(ESIndexTypeEnum.VECTOR, payloads, ESApiVersionEnum.V1);
             result.blockingGet();
             fail("Expected exception for incorrect vector value type");
         } catch (Exception e) {

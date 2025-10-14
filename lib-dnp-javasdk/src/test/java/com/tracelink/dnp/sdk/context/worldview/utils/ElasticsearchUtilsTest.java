@@ -315,7 +315,7 @@ public class ElasticsearchUtilsTest {
                 .thenThrow(new OpenSearchStatusException("Unable to parse response body",
                         RestStatus.fromCode(403), new Exception("The security token included in the request is expired")));
         try {
-            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient1, contextLogger, mappings, false);
+            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient1, contextLogger, mappings, false, false);
         } catch (OpenSearchStatusException exception) {
             assert(exception.getMessage().contains("The security token included in the request is expired"));
             throw exception;

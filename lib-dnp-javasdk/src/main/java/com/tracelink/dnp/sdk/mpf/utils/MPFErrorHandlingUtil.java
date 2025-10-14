@@ -860,7 +860,8 @@ public class MPFErrorHandlingUtil {
                                     messageV2.setOriginalContextualOwner(
                                             originalParentMessage.getContext().getHeaders().getContextualOwner());
                                     messageV2.setOriginalAuthzToken(
-                                            originalParentMessage.getContext().getHeaders().getContext().getAuthzToken());
+                                            originalParentMessage.getContext()
+                                                    .getHeaders().getContext().getAuthzToken());
                                     return createMpfErrorMessageForFailedResponse(messageV2, originalParentMessage,
                                             latestParentMessage, err, disableTranslate, mpfS3Helper, moduleContext,
                                             originalCallStack);

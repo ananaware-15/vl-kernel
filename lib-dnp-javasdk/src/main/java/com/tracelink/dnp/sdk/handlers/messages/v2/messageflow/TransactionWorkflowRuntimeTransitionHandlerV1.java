@@ -52,7 +52,6 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNE
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_PROCESSING_START_TIME;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.VALIDATION_FAILED;
 
 /**
@@ -144,7 +143,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         TLJsonObject transactionDetails = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
         if (transactionDetails.getString(JsonAttributes.PROCESS_STATUS)
                 .equals(TransactionProcessStatus.SUBMITTED.value())) {
-            transactionDetails.put(TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli());
+            transactionDetails.put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli());
         }
         transactionDetails.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
         return Single.just(transaction);
@@ -174,7 +173,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                         JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
                                 transaction);
                         TLJsonObject transactionDetails = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
-                        if (transactionDetails.getLong(TRANSACTION_PROCESSING_START_TIME, 0L) > 0) {
+                        if (transactionDetails.getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, 0L) > 0) {
                             transaction.put(JsonAttributes.TRANSACTION_DETAILS,
                                     WorldviewWorkflowHelper.calculateTransactionProcessingTime(
                                             transactionDetails, transaction.getLong(JsonAttributes.LAST_UPDATE_DATE)));
@@ -552,12 +551,15 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         String keyRelative = WorldviewWorkflowHelper.getKeyRelativeFromTransaction(id);
         removeTransactionNullOrEmptyFields(transaction);
         TLJsonObject transactionDetails = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
-        if (transactionDetails.getLong(TRANSACTION_PROCESSING_START_TIME, 0L) > 0 && isBeginTransition) {
+        if (transactionDetails.getLong(
+                JsonAttributes.TRANSACTION_PROCESSING_START_TIME, 0L) > 0 && isBeginTransition) {
             transaction.put(JsonAttributes.TRANSACTION_DETAILS,
                     WorldviewWorkflowHelper.calculateTransactionProcessingTime(
-                            transactionDetails, transactionDetails.getLong(TRANSACTION_PROCESSING_START_TIME)));
+                            transactionDetails, transactionDetails.getLong(
+                                    JsonAttributes.TRANSACTION_PROCESSING_START_TIME)));
         }
-        if (transactionDetails.getLong(TRANSACTION_PROCESSING_START_TIME, 0L) > 0 && !isBeginTransition) {
+        if (transactionDetails.getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, 0L) > 0
+                && !isBeginTransition) {
             transaction.put(JsonAttributes.TRANSACTION_DETAILS,
                     WorldviewWorkflowHelper.calculateTransactionProcessingTime(
                             transactionDetails, transaction.getLong(JsonAttributes.LAST_UPDATE_DATE)));
@@ -575,7 +577,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                 .onErrorResumeNext(err -> {
                     String message = err.getMessage();
                     if (message != null && message.contains(VALIDATION_FAILED)
-                            && transactionDetails.containsKey(TRANSACTION_PROCESSING_START_TIME)) {
+                            && transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)) {
                         context.log().warn("Schema validation failed for transactionProcessingStartTime, "
                                 + "skipping field addition.");
                         return WorldviewWorkflowHelper.removeTransactionProcessingFieldsUpdateIntoS3(

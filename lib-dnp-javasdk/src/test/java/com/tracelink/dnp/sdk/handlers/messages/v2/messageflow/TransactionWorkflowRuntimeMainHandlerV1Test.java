@@ -76,9 +76,6 @@ import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.RequestCharged;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.*;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_PAUSED_START_TIME;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_PROCESSING_DURATION;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_PROCESSING_START_TIME;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeMainHandlerV1.BTPA_REPEAT_COUNT;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeTransitionHandlerV1Test.TRANSACTION_ID;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -1434,8 +1431,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 TransactionProcessStatus.DONE.value());
         JsonObject expectedDetails = new TLJsonObject()
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE.value())
-                .put(TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli())
-                .put(TRANSACTION_PROCESSING_DURATION, 100L);
+                .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli())
+                .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 100L);
         when(WorldviewWorkflowHelper.calculateTransactionProcessingTime(any(), any())).thenReturn(expectedDetails);
         when(s3ClientRx.getModeledObject(any(), anyString())).thenReturn(Maybe.just(existing));
         SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
@@ -1454,7 +1451,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                         MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
                 .assertValue(response -> {
                     TLJsonObject payloadJson = TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get();
-                    return expectedDetails.getLong(TRANSACTION_PROCESSING_DURATION) == payloadJson.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getLong(TRANSACTION_PROCESSING_DURATION);
+                    return expectedDetails.getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION)
+                            == payloadJson.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION);
                 });
     }
 
@@ -1603,9 +1601,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         JsonObject expectedDetails = new TLJsonObject()
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
                 .put(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID, "mockedMessageProcessingId")
-                .put(TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli()-200)
-                .put(TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli())
-                .put(TRANSACTION_PROCESSING_DURATION, 100L);
+                .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli()-200)
+                .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli())
+                .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 100L);
         TLJsonObject expectedTransaction = new TLJsonObject()
                 .put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000")
                 .put(JsonAttributes.DATA, new JsonObject().put("ExistingAttribute", "AnotherAttribute"))
@@ -1974,9 +1972,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 TransactionProcessStatus.ACTIVE.value());
         if (transactionProcessing) {
             existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                    .put(TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli()-200)
-                    .put(TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli())
-                    .put(TRANSACTION_PROCESSING_DURATION, 100L);;
+                    .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli()-200)
+                    .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli())
+                    .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 100L);;
         }
         return existing;
     }

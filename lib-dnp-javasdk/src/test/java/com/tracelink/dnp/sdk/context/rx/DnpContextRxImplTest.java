@@ -82,7 +82,7 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         assertThat(source, is(notNullValue()));
 
         // Overwrite internal variables with null
-        List<String> fieldsToNull = Arrays.asList("policyClient", "worldviewClient");
+        List<String> fieldsToNull = Arrays.asList("policyClient", "secretClient");
         fieldsToNull.forEach(field -> Whitebox.setInternalState(source, field, (Object) null));
 
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());

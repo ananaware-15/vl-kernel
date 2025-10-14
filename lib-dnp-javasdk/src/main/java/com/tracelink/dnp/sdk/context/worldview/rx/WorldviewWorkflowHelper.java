@@ -121,10 +121,6 @@ public class WorldviewWorkflowHelper {
     private static final String GET_TRANSITION_JS = "workflow-manager:get-transition-actions:v1";
     public static final String INVALID_TRANSITION = "Invalid transition ";
     public static final String VALIDATION_FAILED = "validation-failed";
-    public static final String TRANSACTION_PROCESSING_START_TIME = "transactionProcessingStartTime";
-    public static final String TRANSACTION_PROCESSING_DURATION = "transactionProcessingDuration";
-    public static final String TRANSACTION_PAUSED_DURATION = "transactionPausedDuration";
-    public static final String TRANSACTION_PAUSED_START_TIME = "transactionPausedStartTime";
     private static final int GUID_SIZE = 36;
     public static final String REDIS_WORKFLOW_VERSION_HASH = "GLOBAL_WORKFLOW_VERSION";
     public static final String WORKFLOW_ROUTING_HASH = "WORKFLOW_ROUTING_TABLE:";
@@ -844,10 +840,10 @@ public class WorldviewWorkflowHelper {
                                 payload.getString(JsonAttributes.ID));
                         if ((TransactionProcessStatus.PAUSED.equals(originalStatus)
                                 || TransactionProcessStatus.PAUSED_WTH_ERROR.equals(originalStatus))
-                                && newDetails.containsKey(TRANSACTION_PROCESSING_START_TIME)
-                                && newDetails.containsKey(TRANSACTION_PAUSED_START_TIME)) {
+                                && newDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)
+                                && newDetails.containsKey(JsonAttributes.TRANSACTION_PAUSED_START_TIME)) {
                             payload.put(JsonAttributes.TRANSACTION_DETAILS, calculateTransactionPauseTime(
-                                    newDetails, newDetails.getLong(TRANSACTION_PAUSED_START_TIME)));
+                                    newDetails, newDetails.getLong(JsonAttributes.TRANSACTION_PAUSED_START_TIME)));
                         }
                         String owner = payload.getString(JsonAttributes.CONTEXTUAL_OWNER_ID);
                         String messageProcessingId = newDetails.getString(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
@@ -858,10 +854,10 @@ public class WorldviewWorkflowHelper {
                         context.log().debug("Resubmitting finished transaction: {}",
                                 payload.getString(JsonAttributes.ID));
                         if (TransactionProcessStatus.ERROR.equals(originalStatus)
-                                && newDetails.containsKey(TRANSACTION_PROCESSING_START_TIME)
-                                && newDetails.containsKey(TRANSACTION_PAUSED_START_TIME)) {
+                                && newDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)
+                                && newDetails.containsKey(JsonAttributes.TRANSACTION_PAUSED_START_TIME)) {
                             payload.put(JsonAttributes.TRANSACTION_DETAILS, calculateTransactionPauseTime(
-                                    newDetails, newDetails.getLong(TRANSACTION_PAUSED_START_TIME)));
+                                    newDetails, newDetails.getLong(JsonAttributes.TRANSACTION_PAUSED_START_TIME)));
                         }
                         unpause = context.transport().messages().sendRequest(
                                 MPF_TRANSACTION_WORKFLOW_RESUBMIT_REQUEST_TYPE,
@@ -3198,6 +3194,18 @@ public class WorldviewWorkflowHelper {
         } else if (!StringUtils.equals(detailsFromStore.getString(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION),
                 newDetails.getString(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION))) {
             return true;
+        } else if (!Objects.equals(detailsFromStore.getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, 0L),
+                newDetails.getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, 0L))) {
+            return true;
+        } else if (!Objects.equals(detailsFromStore.getLong(JsonAttributes.TRANSACTION_PAUSED_START_TIME, 0L),
+                newDetails.getLong(JsonAttributes.TRANSACTION_PAUSED_START_TIME, 0L))) {
+            return true;
+        } else if (!Objects.equals(detailsFromStore.getLong(JsonAttributes.TRANSACTION_PAUSED_DURATION, 0L),
+                newDetails.getLong(JsonAttributes.TRANSACTION_PAUSED_DURATION, 0L))) {
+            return true;
+        } else if (!Objects.equals(detailsFromStore.getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 0L),
+                newDetails.getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 0L))) {
+            return true;
         } else if (!StringUtils.equals(detailsFromStore.getString(JsonAttributes.MESSAGE_SERVICE),
                 newDetails.getString(JsonAttributes.MESSAGE_SERVICE))) {
             return true;
@@ -3414,8 +3422,10 @@ public class WorldviewWorkflowHelper {
      */
     public static Single<PutObjectResponse> removeTransactionProcessingFieldsUpdateIntoS3(
             DnpContextRx context, TLJsonObject transaction, String objectId) {
-        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).remove(TRANSACTION_PROCESSING_START_TIME);
-        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).remove(TRANSACTION_PROCESSING_DURATION);
+        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).remove(
+                JsonAttributes.TRANSACTION_PROCESSING_START_TIME);
+        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).remove(
+                JsonAttributes.TRANSACTION_PROCESSING_DURATION);
         return context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, objectId, transaction,
                 S3Options.builder().withEnableOptimisticLocking(true).build());
     }
@@ -3629,9 +3639,9 @@ public class WorldviewWorkflowHelper {
      *         processing and pause durations
      */
     public static JsonObject calculateTransactionProcessingTime(JsonObject transactionDetails, Long lastUpdatedTime) {
-        long transactionDuration = transactionDetails.getLong(TRANSACTION_PROCESSING_DURATION, 0L);
+        long transactionDuration = transactionDetails.getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 0L);
         long newDuration = (Instant.now().toEpochMilli() - lastUpdatedTime) + transactionDuration;
-        transactionDetails.put(TRANSACTION_PROCESSING_DURATION, newDuration);
+        transactionDetails.put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, newDuration);
         return transactionDetails;
     }
 
@@ -3654,9 +3664,9 @@ public class WorldviewWorkflowHelper {
      */
     public static JsonObject calculateTransactionPauseTime(JsonObject transactionDetails, Long lastUpdatedDateTime) {
 
-        long currentPauseDuration = transactionDetails.getLong(TRANSACTION_PAUSED_DURATION, 0L);
+        long currentPauseDuration = transactionDetails.getLong(JsonAttributes.TRANSACTION_PAUSED_DURATION, 0L);
         long newPauseDuration = (Instant.now().toEpochMilli() - lastUpdatedDateTime) + currentPauseDuration;
-        transactionDetails.put(TRANSACTION_PAUSED_DURATION, newPauseDuration);
+        transactionDetails.put(JsonAttributes.TRANSACTION_PAUSED_DURATION, newPauseDuration);
         return transactionDetails;
     }
 }

@@ -95,10 +95,6 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.REDIS_REBUILD_FLAG;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.STARTING_DEFAULT_BASE_STATES_DOESNT_HAVE_SUB_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.STARTING_SUB_STATE_NOT_SET;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_PAUSED_DURATION;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_PAUSED_START_TIME;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_PROCESSING_DURATION;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_PROCESSING_START_TIME;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_WORKFLOW_CREATE_FAILED;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_WORKFLOW_UPDATE_ACTIVE_FAIL;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_WORKFLOW_UPDATE_BTPA_FAILED;
@@ -1317,6 +1313,62 @@ public class WorldviewWorkflowHelperTest {
     }
 
     @Test
+    public void testSuccess_validateTransactionWorkflow_notTWR_removeTransactionStartTime() {
+        JsonObject transactionDetailsFromStore = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
+                .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli()-1000)
+                .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 200)
+                .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli()-500);;
+        JsonObject jsonFromStore = mockedTransactionWorkflow().put("transactionDetails", transactionDetailsFromStore);
+
+        JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
+                .putNull(JsonAttributes.TRANSACTION_PROCESSING_START_TIME);
+        JsonObject transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative", contextLogger)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_PAUSED_FAIL));
+
+        transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
+                .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, transactionDetailsFromStore.getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME))
+                .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 1000000L);
+        transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative", contextLogger)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_PAUSED_FAIL));
+
+        transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
+                .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, transactionDetailsFromStore.getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME))
+                .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, transactionDetailsFromStore.getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION))
+                .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, 0L);
+        transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative", contextLogger)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_PAUSED_FAIL));
+
+        transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
+                .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, transactionDetailsFromStore.getLong(JsonAttributes.TRANSACTION_PAUSED_START_TIME))
+                .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, transactionDetailsFromStore.getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME))
+                .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, transactionDetailsFromStore.getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION))
+                .put(JsonAttributes.TRANSACTION_PAUSED_DURATION, 1234L);
+        transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative", contextLogger)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_PAUSED_FAIL));
+    }
+
+    @Test
     public void testSuccess_validateTransactionWorkflow_notTWR_removeCTPA() {
         JsonObject transactionDetailsFromStore = mockedTransactionWorkflow().getJsonObject("transactionDetails")
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value());
@@ -2065,7 +2117,7 @@ public class WorldviewWorkflowHelperTest {
     public void testSuccess_unpauseTransactionWorkflow() {
         JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value())
-                .put(TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli()-1000L);
+                .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli()-1000L);
         JsonObject transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
 
         JsonObject oldDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
@@ -2091,7 +2143,7 @@ public class WorldviewWorkflowHelperTest {
     public void testSuccess_unpauseTransactionWorkflowFromCtpa() {
         JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
-                .put(TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli()-1000L);
+                .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli()-1000L);
         JsonObject transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
 
         JsonObject oldDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
@@ -2127,15 +2179,15 @@ public class WorldviewWorkflowHelperTest {
     public void testSuccess_unpauseTransactionWorkflowFromCtpaCalculatePauseTime() {
         JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
-                .put(TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli()-1000L)
-                .put(TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli()-1004L);
+                .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli()-1000L)
+                .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli()-1004L);
         JsonObject transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
 
         JsonObject oldDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
-                .put(TRANSACTION_PAUSED_START_TIME, 2000L)
-                .put(TRANSACTION_PROCESSING_START_TIME, 30000L)
-                .put(TRANSACTION_PROCESSING_DURATION, 2000L);
+                .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, 2000L)
+                .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, 30000L)
+                .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 2000L);
         CommonConditionV1 condition = new CommonConditionV1().withAdditionalProperty(JsonAttributes.TRANSACTION_DETAILS, oldDetails)
                 .withId(transactionWorkflow.getString(JsonAttributes.ID)).withData(new com.tracelink.dnp.pojos.common.conditionv1.Data()
                         .withFromState(new com.tracelink.dnp.pojos.common.conditionv1.WorkflowState()
@@ -2417,10 +2469,11 @@ public class WorldviewWorkflowHelperTest {
     public void test_calculateTransactionPauseTime() {
         JsonObject expectedDetails = new TLJsonObject()
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value())
-                .put(TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli()-500);
-        JsonObject response = WorldviewWorkflowHelper.calculateTransactionPauseTime(expectedDetails, Instant.now().toEpochMilli()-5000);
+                .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli()-500);
+        JsonObject response = WorldviewWorkflowHelper.calculateTransactionPauseTime(
+                expectedDetails, Instant.now().toEpochMilli()-5000);
         assertTrue("Paused duration should be greater than expected",
-                response.getLong(TRANSACTION_PAUSED_DURATION) > 200L);
+                response.getLong(JsonAttributes.TRANSACTION_PAUSED_DURATION) > 200L);
 
     }
 
@@ -2428,12 +2481,12 @@ public class WorldviewWorkflowHelperTest {
     public void test_calculateTransactionProcessingTime() {
         JsonObject expectedDetails = new TLJsonObject()
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE.value())
-                .put(TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli()-2000)
-                .put(TRANSACTION_PROCESSING_DURATION, 100L);
+                .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli()-2000)
+                .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 100L);
         JsonObject response = WorldviewWorkflowHelper.calculateTransactionProcessingTime(expectedDetails, Instant.now().toEpochMilli()-5000);
-        System.out.println("processingTime " + response.getLong(TRANSACTION_PROCESSING_DURATION));
+        System.out.println("processingTime " + response.getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION));
         assertTrue("transaction duration should be greater than expected",
-                response.getLong(TRANSACTION_PROCESSING_DURATION) > 100L);
+                response.getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION) > 100L);
 
     }
 

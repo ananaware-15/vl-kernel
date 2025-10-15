@@ -1152,7 +1152,7 @@ public class MPFController {
                     }
                     if (messageProcessorOptional.isEmpty()) {
                         String log = "Message handler " + messageHandlerFQN
-                                + " not found, is the message intended for this app?";
+                                + " not found, did the handler register successfully on module startup?";
                         messageAdapter.getMessageLogger().info(log);
                         throw new NotFoundException(log);
                     }

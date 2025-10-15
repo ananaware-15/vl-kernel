@@ -433,7 +433,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         initMocksForEmptySubWorkflow("next");
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                 .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, 10000L)
-                .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 200L);
+                .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 200L)
+                .put(JsonAttributes.IS_RESPONSE_SENT, Boolean.TRUE);
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
         JsonObject expectedDetails = transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).copy();
         expectedDetails.put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli())
@@ -472,7 +473,10 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                         .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)))
                 .assertValue(response -> TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
                         .get()
-                        .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME) != 10000L);
+                        .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME) != 10000L)
+                .assertValue(response -> Boolean.TRUE.equals(TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                        .get()
+                        .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getBoolean(JsonAttributes.IS_RESPONSE_SENT)));
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(1));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());

@@ -144,7 +144,9 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         if (transactionDetails.getString(JsonAttributes.PROCESS_STATUS)
                 .equals(TransactionProcessStatus.SUBMITTED.value())) {
             transactionDetails.put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli());
-            transactionDetails.put(JsonAttributes.IS_RESPONSE_SENT, Boolean.FALSE);
+            if (!transactionDetails.getBoolean(JsonAttributes.IS_RESPONSE_SENT, Boolean.FALSE)) {
+                transactionDetails.put(JsonAttributes.IS_RESPONSE_SENT, Boolean.FALSE);
+            }
         }
         transactionDetails.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
         return Single.just(transaction);

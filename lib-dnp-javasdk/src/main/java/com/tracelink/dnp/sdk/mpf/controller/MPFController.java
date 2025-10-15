@@ -719,7 +719,7 @@ public class MPFController {
                         if (processorErrorPair.getRight() instanceof KeyNotFoundException) {
                             messageAdapter.getMessageLogger().warn("Detected KeyNotFoundException in pre-processing,"
                                     + " but the message is intended for this app. RetryableException will be used to "
-                                    + "facilitate retries");
+                                    + "facilitate retries", processorErrorPair.getRight());
                             errorToUse = new RetryableException("Retrying due to KeyNotFoundException in "
                                     + "pre-processing", processorErrorPair.getRight());
                         } else {

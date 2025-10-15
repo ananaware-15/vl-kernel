@@ -725,6 +725,11 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                 transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS),
                                 transaction.getLong(JsonAttributes.LAST_UPDATE_DATE)));
             }
+            if (transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                    .containsKey(JsonAttributes.IS_RESPONSE_SENT)) {
+                transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                        .put(JsonAttributes.IS_RESPONSE_SENT, Boolean.TRUE);
+            }
             return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction,
                             S3Options.builder().withEnableOptimisticLocking(true).build())
                     .onErrorResumeNext(err -> {
@@ -817,10 +822,19 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                         || StringUtils.equals(messageType, workflowData.getDoneMessageFlowTypeFqn())) {
                                     response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
 
-                                    transaction.put(JsonAttributes.TRANSACTION_DETAILS,
-                                            WorldviewWorkflowHelper.calculateTransactionProcessingTime(
-                                                    transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS),
-                                                    transaction.getLong(JsonAttributes.LAST_UPDATE_DATE)));
+                                    JsonObject transactionDetails = transaction.getJsonObject(
+                                            JsonAttributes.TRANSACTION_DETAILS);
+                                    if (transactionDetails.containsKey(
+                                            JsonAttributes.TRANSACTION_PROCESSING_START_TIME)) {
+                                        transaction.put(JsonAttributes.TRANSACTION_DETAILS,
+                                                WorldviewWorkflowHelper.calculateTransactionProcessingTime(
+                                                        transactionDetails,
+                                                        transaction.getLong(JsonAttributes.LAST_UPDATE_DATE)));
+                                    }
+                                    if (transactionDetails.containsKey(JsonAttributes.IS_RESPONSE_SENT)) {
+                                        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(
+                                                JsonAttributes.IS_RESPONSE_SENT, Boolean.TRUE);
+                                    }
 
                                 }
                                 context.log().debug("Message Service: {}", messageService);

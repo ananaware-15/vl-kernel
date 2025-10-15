@@ -515,14 +515,18 @@ public class MPFErrorHandlingUtil {
                     }
 
                     if (TransactionProcessStatus.ERROR == status
-                            || transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)) {
+                            && transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)) {
                         transactionDetails.put(
                                 JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli());
                         workflowObject.put(
                                 TRANSACTION_DETAILS, WorldviewWorkflowHelper.calculateTransactionProcessingTime(
                                         transactionDetails, workflowObject.getLong(JsonAttributes.LAST_UPDATE_DATE)));
                     }
-
+                    if (TransactionProcessStatus.ERROR == status
+                            && transactionDetails.containsKey(JsonAttributes.IS_RESPONSE_SENT)) {
+                        workflowObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(
+                                JsonAttributes.IS_RESPONSE_SENT, Boolean.TRUE);
+                    }
                     transactionDetails.put(PROCESS_STATUS, status);
                     return mpfS3Helper.saveTransactionWorkflowObject(
                             messageInError, moduleContext.getApplicationName(), workflowObject)

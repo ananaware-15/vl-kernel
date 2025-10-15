@@ -144,6 +144,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         if (transactionDetails.getString(JsonAttributes.PROCESS_STATUS)
                 .equals(TransactionProcessStatus.SUBMITTED.value())) {
             transactionDetails.put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli());
+            transactionDetails.put(JsonAttributes.IS_RESPONSE_SENT, Boolean.FALSE);
         }
         transactionDetails.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
         return Single.just(transaction);
@@ -575,13 +576,17 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                             S3Options.builder().withEnableOptimisticLocking(true).build());
                 })
                 .onErrorResumeNext(err -> {
-                    String message = err.getMessage();
-                    if (message != null && message.contains(VALIDATION_FAILED)
-                            && transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)) {
-                        context.log().warn("Schema validation failed for transactionProcessingStartTime, "
-                                + "skipping field addition.");
+                    String errMessage = err.getMessage();
+                    if (errMessage != null && errMessage.contains(VALIDATION_FAILED)
+                            && (transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)
+                            || transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_DURATION)
+                            || transactionDetails.containsKey(JsonAttributes.TRANSACTION_PAUSED_START_TIME)
+                            || transactionDetails.containsKey(JsonAttributes.TRANSACTION_PAUSED_DURATION)
+                            || transactionDetails.containsKey(JsonAttributes.IS_RESPONSE_SENT))) {
+                        context.log().warn("Schema validation failed for transactionProcessingStartTime "
+                                + "or isResponseSent, skipping field addition.");
                         return WorldviewWorkflowHelper.removeTransactionProcessingFieldsUpdateIntoS3(
-                                context, transaction, keyRelative);
+                                context, transaction, keyRelative, errMessage);
                     }
                     if (err instanceof OptimisticLockingException) {
                         context.log().warn(

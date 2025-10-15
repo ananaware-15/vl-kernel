@@ -121,6 +121,13 @@ public class WorldviewWorkflowHelper {
     private static final String GET_TRANSITION_JS = "workflow-manager:get-transition-actions:v1";
     public static final String INVALID_TRANSITION = "Invalid transition ";
     public static final String VALIDATION_FAILED = "validation-failed";
+    public static final String IS_RESPONSE_SENT_VALIDATION = "$.transactionDetails.isResponseSent";
+    public static final String TRANSACTION_START_TIME_VALIDATION =
+            "$.transactionDetails.transactionProcessingStartTime:";
+    public static final String TRANSACTION_DURATION_VALIDATION = "$.transactionDetails.transactionProcessingDuration";
+    public static final String TRANSACTION_PAUSED_TIME_VALIDATION = "$.transactionDetails.transactionPausedStartTime";
+    public static final String TRANSACTION_PAUSED_DURATION_VALIDATION =
+            "$.transactionDetails.transactionPausedDuration";
     private static final int GUID_SIZE = 36;
     public static final String REDIS_WORKFLOW_VERSION_HASH = "GLOBAL_WORKFLOW_VERSION";
     public static final String WORKFLOW_ROUTING_HASH = "WORKFLOW_ROUTING_TABLE:";
@@ -3417,15 +3424,29 @@ public class WorldviewWorkflowHelper {
      * @param context   the {@link DnpContextRx} execution context containing logging and configuration information
      * @param transaction the {@link TLJsonObject} representing the transaction whose
      *                    processing fields need to be removed
+     * @param errMessage  the error message got when exception is raised
      * @param objectId  the unique identifier of the object to be updated in S3
      * @return a {@link Single} emitting the {@link PutObjectResponse} once the S3 update operation completes
      */
     public static Single<PutObjectResponse> removeTransactionProcessingFieldsUpdateIntoS3(
-            DnpContextRx context, TLJsonObject transaction, String objectId) {
-        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).remove(
-                JsonAttributes.TRANSACTION_PROCESSING_START_TIME);
-        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).remove(
-                JsonAttributes.TRANSACTION_PROCESSING_DURATION);
+            DnpContextRx context, TLJsonObject transaction, String objectId, String errMessage) {
+        if (errMessage.contains(IS_RESPONSE_SENT_VALIDATION)) {
+            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).remove(
+                    JsonAttributes.IS_RESPONSE_SENT);
+        }
+        if (errMessage.contains(TRANSACTION_START_TIME_VALIDATION)
+                || errMessage.contains(TRANSACTION_DURATION_VALIDATION)
+                || errMessage.contains(TRANSACTION_PAUSED_TIME_VALIDATION)
+                || errMessage.contains(TRANSACTION_PAUSED_DURATION_VALIDATION)) {
+            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).remove(
+                    JsonAttributes.TRANSACTION_PROCESSING_START_TIME);
+            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).remove(
+                    JsonAttributes.TRANSACTION_PROCESSING_DURATION);
+            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).remove(
+                    JsonAttributes.TRANSACTION_PAUSED_START_TIME);
+            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).remove(
+                    JsonAttributes.TRANSACTION_PAUSED_DURATION);
+        }
         return context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, objectId, transaction,
                 S3Options.builder().withEnableOptimisticLocking(true).build());
     }

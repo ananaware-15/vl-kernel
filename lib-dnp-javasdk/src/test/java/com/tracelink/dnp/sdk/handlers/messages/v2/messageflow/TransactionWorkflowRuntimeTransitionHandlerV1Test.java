@@ -15,12 +15,11 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
-import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InvalidTransitionConditionsException;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
+import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
@@ -69,12 +68,11 @@ import io.reactivex.Single;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.RequestCharged;
 
-import javax.annotation.meta.When;
-
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.MULTIPLE_STARTING_STATES;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_START_TIME_VALIDATION;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeTransitionHandlerV1.B2B_TRANSACTION;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeTransitionHandlerV1.SENDER_NETWORK_NODE_ID;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -495,10 +493,10 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE);
         when(WorldviewWorkflowHelper.calculateTransactionProcessingTime(any(), any()))
                 .thenReturn(expectedDetails);
-        when(WorldviewWorkflowHelper.removeTransactionProcessingFieldsUpdateIntoS3(any(), any(), any()))
+        when(WorldviewWorkflowHelper.removeTransactionProcessingFieldsUpdateIntoS3(any(), any(), any(), anyString()))
                 .thenReturn(Single.just(createPutObjectResponse()));
         when(s3ClientRx.updateModeledObject(any(), any(), any(), any()))
-                .thenReturn(Single.error(new Exception("validation-failed")));
+                .thenReturn(Single.error(new SchemaValidationException("validation-failed " + TRANSACTION_START_TIME_VALIDATION)));
         handler.processMessage(context, payload)
                 .test()
                 .assertNoErrors()
@@ -534,7 +532,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(1));
         WorldviewWorkflowHelper.calculateTransactionProcessingTime(any(), any());
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(1));
-        WorldviewWorkflowHelper.removeTransactionProcessingFieldsUpdateIntoS3(any(), any(), any());
+        WorldviewWorkflowHelper.removeTransactionProcessingFieldsUpdateIntoS3(any(), any(), any(), anyString());
     }
 
 

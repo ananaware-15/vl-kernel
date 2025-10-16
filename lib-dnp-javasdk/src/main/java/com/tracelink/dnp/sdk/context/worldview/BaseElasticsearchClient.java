@@ -119,11 +119,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     protected BaseElasticsearchClient(ContextLogger contextLogger,
                                       DnpHeaderData dnpHeaderData,
                                       ClientSchemaManager clientSchemaManager,
+                                      ClientSchemaManager vdbClientSchemaManager,
                                       WvAccessControls wvAccessControls,
                                       WorldviewMetricRegistry worldviewMetricRegistry,
                                       RedisClient redisClient,
                                       SolutionClient solutionClient, EventClientRx eventClientRx) {
-        super(contextLogger, dnpHeaderData, clientSchemaManager, null,  wvAccessControls,
+        super(contextLogger, dnpHeaderData, clientSchemaManager, vdbClientSchemaManager,  wvAccessControls,
                 worldviewMetricRegistry, redisClient, solutionClient, eventClientRx);
     }
 

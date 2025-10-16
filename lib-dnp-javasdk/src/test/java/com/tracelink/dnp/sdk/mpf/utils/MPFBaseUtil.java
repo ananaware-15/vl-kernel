@@ -1414,7 +1414,10 @@ public class MPFBaseUtil {
             "\t\t\t\"pausedMessageProcessingId\": null,\n" +
             "\t\t\t\"messageService\": \"test-workflow-js:automaticJsWorkflows\",\n" +
             "\t\t\t\"baseTransitionPostAction\": \"test-workflow-js:created-processing-js-BTPA:v1|test-workflow-js:automaticJsWorkflowsActivity\",\n" +
-            "\t\t\t\"customTransitionPostAction\": \"original,null:new,newsub1\"\n" +
+            "\t\t\t\"customTransitionPostAction\": \"original,null:new,newsub1\",\n" +
+            "\t\t\t\"transactionProcessingStartTime\": 1000,\n" +
+            "\t\t\t\"isResponseSent\": false,\n" +
+            "\t\t\t\"transactionProcessingDuration\": 200\n" +
             "\t\t},\n" +
             "\t\t\"schemaId\": \"test-workflow-js:testDocumentJs\",\n" +
             "\t\t\"lastUpdatedByUserId\": \"ea8d8950-f922-11ea-a12a-0242ac110009\",\n" +

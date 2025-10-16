@@ -1605,7 +1605,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             if (indexType != ESIndexTypeEnum.VECTOR) {
                 return;
             }
-
+            contextLogger.debug("prepareFinalPayload called with schemaId: {}, schemaVersion: {}, indexType: {}",
+                    schemaId, schemaVersion, indexType);
+            contextLogger.debug("vdbClientSchemaManager instance: {}", vdbClientSchemaManager);
             Optional<Schema> schemaOptional = vdbClientSchemaManager.getSchema(schemaId, schemaVersion);
             if (schemaOptional.isEmpty()) {
                 contextLogger.warn("Schema not found for schemaId: {} and version: {}", schemaId, schemaVersion);

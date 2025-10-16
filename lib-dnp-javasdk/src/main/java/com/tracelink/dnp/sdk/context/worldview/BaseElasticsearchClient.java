@@ -706,7 +706,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 .orElse(false)) {
             return injectApplicationMembership(schemaId);
         } else {
-            return injectSubTypeAccessControl() + injectOwnerAccessControl();
+            return injectSubTypeAccessControl(schemaId) + injectOwnerAccessControl();
         }
     }
 
@@ -733,12 +733,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             Set<String> processTeamMemberships =
                     WvUtils.getProcessTeamMembershipsForPN(processNetworkId, wvAccessControls.getTokenClient());
             queryStringSB.append(injectProcessNetworkAccessControl(schemaId))
-                    .append(injectSubTypeAccessControl())
+                    .append(injectSubTypeAccessControl(schemaId))
                     .append(injectOwnerAccessControl())
                     .append(injectProcessTeamAccessControl(schemaId, processTeamMemberships));
         } else {
             queryStringSB.append(injectProcessNetworkAccessControl(schemaId))
-                    .append(injectSubTypeAccessControl())
+                    .append(injectSubTypeAccessControl(schemaId))
                     .append(injectOwnerAccessControl())
                     .append(injectPartnerAccessControl(schemaId, processNetworkMembershipNetworkNodeIds));
         }
@@ -758,7 +758,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             throw new AccessDeniedException(String.format("Invalid request - membership "
                     + "is missing to query the object type %s", schemaId));
         }
-        queryStringSB.append(injectSubTypeAccessControl());
+        queryStringSB.append(injectSubTypeAccessControl(schemaId));
         if (AccessControlHelper.isOwner(ownerId, appMembershipNetworkNodeIds)) {
             queryStringSB.append(injectOwnerAccessControl());
         } else {
@@ -786,9 +786,10 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @return a query string fragment that filters by subtype, or an empty string if no subtype filtering is needed.
      *         The returned string is in the format " AND subtype:\"businessObjectValue\"" when filtering is applied.
      */
-    private String injectSubTypeAccessControl() {
+    private String injectSubTypeAccessControl(String schemaId) {
         if (StringUtils.isEmpty(dnpHeaderData.getBusinessObject())
-                || dnpHeaderData.getBusinessObject().equals(dnpHeaderData.getBaseObjectType())) {
+                || dnpHeaderData.getBusinessObject().equals(dnpHeaderData.getBaseObjectType())
+                || !AccessControlHelper.isBaseObjectTypeEqualToSchemaId(dnpHeaderData.getBaseObjectType(), schemaId)) {
             return "";
         }
         return " AND " + SUBTYPE + ":\"" + getSubTypeFromBusinessObject(dnpHeaderData.getBusinessObject()) + "\"";

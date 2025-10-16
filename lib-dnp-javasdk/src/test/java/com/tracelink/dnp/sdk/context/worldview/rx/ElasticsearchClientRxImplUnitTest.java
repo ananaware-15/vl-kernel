@@ -7,6 +7,8 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -15,6 +17,8 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchCustomizationCache;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -23,6 +27,8 @@ import com.tracelink.wv.utils.common.schema.*;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
+import org.apache.commons.lang3.tuple.Pair;
+import org.mockito.Mockito;
 import org.opensearch.action.DocWriteRequest;
 import org.opensearch.action.admin.indices.alias.get.GetAliasesRequest;
 import org.opensearch.action.bulk.BulkRequest;
@@ -42,6 +48,7 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
+import io.reactivex.Maybe;
 
 import java.io.IOException;
 import java.util.*;
@@ -49,6 +56,7 @@ import java.util.*;
 import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.powermock.api.mockito.PowerMockito.mock;
 
 /**
  * Unit tests for ElasticsearchClientRxImpl class.
@@ -57,7 +65,7 @@ import static org.mockito.Mockito.*;
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({IndicesClient.class, org.opensearch.client.RestHighLevelClient.class})
+@PrepareForTest({IndicesClient.class, org.opensearch.client.RestHighLevelClient.class, ElasticsearchUtils.class, OS2ESResponseConverter.class})
 public class ElasticsearchClientRxImplUnitTest {
 
     @Mock
@@ -65,7 +73,7 @@ public class ElasticsearchClientRxImplUnitTest {
     @Mock
     private WvAccessControls wvAccessControls;
     @Mock
-    private RestHighLevelClient restHighLevelClientRx;
+    private RestHighLevelClient restHighLevelClient;
     @Mock
     private WorldviewMetricRegistry worldviewMetricRegistry;
     @Mock
@@ -104,6 +112,70 @@ public class ElasticsearchClientRxImplUnitTest {
         when(dnpContextRx.solution()).thenReturn(solutionClient);
         when(dnpContextRx.log()).thenReturn(contextLogger);
 
+        TransportClientRx transportClientRxMock = mock(TransportClientRx.class);
+        Mockito.when(transportClientRxMock.events()).thenReturn(mock(EventClientRx.class));
+        Mockito.when(dnpContextRx.transport()).thenReturn(transportClientRxMock);
+
+        PowerMockito.mockStatic(ElasticsearchUtils.class);
+
+        // Mock the ElasticsearchUtils.getElasticsearchCustomizationCacheEntry method
+        ElasticsearchCustomizationCache.ElasticsearchCustomizationCacheBundledEntry mockCacheEntry =
+                mock(ElasticsearchCustomizationCache.ElasticsearchCustomizationCacheBundledEntry.class);
+
+        ElasticsearchCustomizationCache.ElasticSearchCacheEntry mockInnerCacheEntry =
+                mock(ElasticsearchCustomizationCache.ElasticSearchCacheEntry.class);
+
+        // Create mock stored fields set
+        Set<Pair<String, Boolean>> mockMappingFieldsSet = new HashSet<>();
+        mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeESSubject", true));
+        mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails", true));
+        mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeESAddress", true));
+        mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.vectorEmbeddingTopLevelField", true));
+        mockMappingFieldsSet.add(Pair.of("id", true));
+        mockMappingFieldsSet.add(Pair.of("schemaId", true));
+        mockMappingFieldsSet.add(Pair.of("schemaVersion", true));
+        mockMappingFieldsSet.add(Pair.of("dataVersion", true));
+        mockMappingFieldsSet.add(Pair.of("objectType", true));
+        mockMappingFieldsSet.add(Pair.of("contextualOwnerId", true));
+        mockMappingFieldsSet.add(Pair.of("appName", true));
+        mockMappingFieldsSet.add(Pair.of("dataspace", true));
+        mockMappingFieldsSet.add(Pair.of("createdByUserId", true));
+        mockMappingFieldsSet.add(Pair.of("creationDateTime", true));
+        mockMappingFieldsSet.add(Pair.of("lastUpdatedByUserId", true));
+        mockMappingFieldsSet.add(Pair.of("lastUpdatedDateTime", true));
+        mockMappingFieldsSet.add(Pair.of("currentBaseState", true));
+        mockMappingFieldsSet.add(Pair.of("currentSubState", true));
+        mockMappingFieldsSet.add(Pair.of("subWorkflowName", true));
+        mockMappingFieldsSet.add(Pair.of("tiebreakerId", true));
+        mockMappingFieldsSet.add(Pair.of("reasoningArtifactId", true));
+        mockMappingFieldsSet.add(Pair.of("ownerId", true));
+
+        // Setup the mock cache entry
+        when(mockInnerCacheEntry.getMappingFieldsSet()).thenReturn(mockMappingFieldsSet);
+        when(mockCacheEntry.getCacheEntry()).thenReturn(mockInnerCacheEntry);
+        when(mockCacheEntry.isProviderNameSetForSubtype()).thenReturn(false);
+
+        PowerMockito.when(ElasticsearchUtils.getElasticsearchCustomizationCacheEntry(
+                        anyString(), anyString(), anyInt(), isNull(), anyString(),
+                        any(ContextLogger.class), any(Single.class), any(ESIndexTypeEnum.class),
+                        any(RestHighLevelClient.class), any(DnpContextRx.class), any(ClientSchemaManager.class)))
+                .thenReturn(Maybe.just(mockCacheEntry));
+
+
+        PowerMockito.mockStatic(OS2ESResponseConverter.class);
+
+        // Create a mock Elasticsearch BulkResponse to return from the converter
+        org.elasticsearch.action.bulk.BulkResponse mockElasticsearchBulkResponse =
+                mock(org.elasticsearch.action.bulk.BulkResponse.class);
+
+        // Configure the mock Elasticsearch response
+        when(mockElasticsearchBulkResponse.status()).thenReturn(org.elasticsearch.rest.RestStatus.OK);
+        when(mockElasticsearchBulkResponse.hasFailures()).thenReturn(false);
+
+        // Mock the convertBulkResponse method to return the Elasticsearch BulkResponse
+        PowerMockito.when(OS2ESResponseConverter.convertBulkResponse(any(BulkResponse.class)))
+                .thenReturn(mockElasticsearchBulkResponse);
+
         // Setup redis client
         when(redisClient.init()).thenReturn(Single.just(mock(TLRedisClient.class)));
 
@@ -120,7 +192,7 @@ public class ElasticsearchClientRxImplUnitTest {
         when(worldviewMetricRegistry.getFailureTimer(any(), any())).thenReturn(mock(Timer.class));
 
         // Setup elasticsearch client
-        RestHighLevelClient restHighLevelClient = PowerMockito.mock(RestHighLevelClient.class);
+        restHighLevelClient = PowerMockito.mock(RestHighLevelClient.class);
         IndicesClient mockIndicesClient = PowerMockito.mock(IndicesClient.class);
         PowerMockito.when(restHighLevelClient.indices()).thenReturn(mockIndicesClient);
         when(mockIndicesClient.getAlias(any(GetAliasesRequest.class), any(RequestOptions.class)))
@@ -167,7 +239,7 @@ public class ElasticsearchClientRxImplUnitTest {
         List<String> payloads = Arrays.asList(testPayload);
 
         ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
-        when(restHighLevelClientRx.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
+        when(restHighLevelClient.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
                 .thenReturn(mockBulkResponse);
 
         // Act
@@ -176,7 +248,7 @@ public class ElasticsearchClientRxImplUnitTest {
         // Assert
         org.elasticsearch.action.bulk.BulkResponse response = result.blockingGet();
         assertNotNull(response);
-        assertEquals(RestStatus.OK, response.status());
+        assertEquals(org.elasticsearch.rest.RestStatus.OK, response.status());
 
         BulkRequest capturedRequest = bulkRequestCaptor.getValue();
         assertNotNull(capturedRequest);
@@ -227,7 +299,7 @@ public class ElasticsearchClientRxImplUnitTest {
         List<String> payloads = Arrays.asList(testPayload);
 
         ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
-        when(restHighLevelClientRx.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
+        when(restHighLevelClient.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
                 .thenReturn(mockBulkResponse);
 
         // Act
@@ -236,7 +308,7 @@ public class ElasticsearchClientRxImplUnitTest {
         // Assert
         org.elasticsearch.action.bulk.BulkResponse response = result.blockingGet();
         assertNotNull(response);
-        assertEquals(RestStatus.OK, response.status());
+        assertEquals(org.elasticsearch.rest.RestStatus.OK, response.status());
 
         BulkRequest capturedRequest = bulkRequestCaptor.getValue();
         IndexRequest indexRequest = (IndexRequest) capturedRequest.requests().get(0);
@@ -264,7 +336,7 @@ public class ElasticsearchClientRxImplUnitTest {
         List<String> payloads = Arrays.asList(testPayload);
 
         ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
-        when(restHighLevelClientRx.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
+        when(restHighLevelClient.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
                 .thenReturn(mockBulkResponse);
 
         // Act & Assert

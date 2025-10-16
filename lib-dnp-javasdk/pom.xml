@@ -235,8 +235,8 @@
 
         <dependency>
             <groupId>com.tracelink</groupId>
-            <artifactId>lib-bedrock</artifactId>
-            <version>1.0.0-CB-PR-2-DRAFT-SNAPSHOT</version>
+            <artifactId>lib-ai-utils</artifactId>
+            <version>1.0.0</version>
         </dependency>
 
         <dependency>

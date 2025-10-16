@@ -16,7 +16,7 @@
         <moduleType>library</moduleType>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
-        <awssdk.version>2.31.47</awssdk.version>
+
         <vertx.version>4.5.9</vertx.version>
         <powermock.version>2.0.9</powermock.version>
         <jaeger.version>1.1.0</jaeger.version>
@@ -25,7 +25,7 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
-        <lib.dnp.polyglot.version>1.19.0</lib.dnp.polyglot.version>
+        <lib.dnp.polyglot.version>1.20.0</lib.dnp.polyglot.version>
     </properties>
 
     <reporting>
@@ -233,6 +233,12 @@
                     <artifactId>redisson</artifactId>
                 </exclusion>
             </exclusions>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>lib-ai-utils</artifactId>
+            <version>1.0.0</version>
         </dependency>
 
         <dependency>
@@ -699,7 +705,6 @@
                 </exclusion>
             </exclusions>
         </dependency>
-        <!-- https://mvnrepository.com/artifact/com.github.luben/zstd-jni -->
         <dependency>
             <groupId>com.github.luben</groupId>
             <artifactId>zstd-jni</artifactId>

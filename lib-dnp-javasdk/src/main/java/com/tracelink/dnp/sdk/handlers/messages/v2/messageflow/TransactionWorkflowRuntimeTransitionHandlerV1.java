@@ -588,7 +588,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                         context.log().warn("Schema validation failed for transactionProcessingStartTime "
                                 + "or isResponseSent, skipping field addition.");
                         return WorldviewWorkflowHelper.removeTransactionProcessingFieldsUpdateIntoS3(
-                                context, transaction, keyRelative, errMessage);
+                                context, transaction, keyRelative, errMessage, isBeginTransition);
                     }
                     if (err instanceof OptimisticLockingException) {
                         context.log().warn(

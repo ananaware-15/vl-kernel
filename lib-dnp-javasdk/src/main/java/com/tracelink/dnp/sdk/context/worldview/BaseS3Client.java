@@ -3422,7 +3422,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     }
 
                     if (rotProperties != null && !rotProperties.getAttachmentFields().isEmpty()) {
-                        collectedAttachments.addAll(collectFileAttachmentFields(jsonObject, contextLogger));
+                        collectedAttachments.addAll(collectFileAttachmentFields(jsonObject,
+                                rotProperties.getAttachmentFields(), contextLogger));
                     }
 
                     attachmentsFieldsList.set(collectedAttachments);

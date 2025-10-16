@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.eventClient;
 
-import com.github.fppt.jedismock.RedisServer;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
@@ -45,10 +44,12 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.testutils.redis.RedisServerForTest;
+import com.tracelink.dnp.utils.JavaProxyUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
 import com.tracelink.opus.clustermanager.redis.client.RedisClientConfig;
+import com.tracelink.redisclient.metrics.RedissonMetricsProxy;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -71,15 +72,10 @@ import org.junit.runner.RunWith;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
-import org.redisson.config.Config;
 import org.testcontainers.shaded.org.apache.commons.io.IOUtils;
 
 import java.io.IOException;
-import java.lang.reflect.Field;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Proxy;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.Charset;
@@ -146,19 +142,29 @@ public class TLEventBusClientTest extends RedisServerForTest {
         redissonClient = RedissonClientRegistry.getProvider().getBlockingClient(tlRedisClientConfig).blockingGet();
 
         RedisClientConfig redisClientConfig = new RedisClientConfig().withHost(host).withPort(port).withTest(true);
-        RedissonClient theClient = redissonClient;
-        try {
-            // RedisClusterManager expects/requires a pure RedissonClient instance, not a proxy
-            InvocationHandler handler = Proxy.getInvocationHandler(redissonClient);
-            Field field = CircuitBreakerProxy.class.getDeclaredField("target");
-            field.setAccessible(true);
-            theClient = (RedissonClient) field.get(handler);
-        } catch (NoSuchFieldException | IllegalAccessException ex) {
-            System.err.println("Failed to retrieve RedissonClient from CircuitBreakerProxy");
-            ex.printStackTrace();
-        }
+        RedissonClient theClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
+                        CircuitBreakerProxy.class,
+                        "target",
+                        redissonClient,
+                        RedissonClient.class))
+                .getOrElseGet(ex -> {
+                    System.err.println("Failed to retrieve RedissonClient from CircuitBreakerProxy: " + ex.getMessage());
+                    ex.printStackTrace();
+                    return redissonClient;
+                });
 
-        ClusterManager mgr = new RedisClusterManager(theClient, redisClientConfig);
+        RedissonClient realClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
+                        RedissonMetricsProxy.class,
+                        "target",
+                        theClient,
+                        RedissonClient.class))
+                .getOrElseGet(ex -> {
+                    System.err.println("Failed to retrieve RedissonClient from RedissonRxMetricsProxy: " + ex.getMessage());
+                    ex.printStackTrace();
+                    return theClient;
+                });
+
+        ClusterManager mgr = new RedisClusterManager(realClient, redisClientConfig);
 
         MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
                 .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))

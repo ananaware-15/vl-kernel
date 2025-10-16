@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
-import com.carrotsearch.hppc.procedures.ObjectProcedure;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -33,25 +32,25 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
-import org.elasticsearch.ElasticsearchStatusException;
-import org.elasticsearch.action.admin.indices.settings.get.GetSettingsRequest;
-import org.elasticsearch.action.admin.indices.settings.get.GetSettingsResponse;
-import org.elasticsearch.action.admin.indices.settings.put.UpdateSettingsRequest;
-import org.elasticsearch.action.support.master.AcknowledgedResponse;
-import org.elasticsearch.client.RequestOptions;
-import org.elasticsearch.client.RestHighLevelClient;
-import org.elasticsearch.client.indices.GetIndexTemplatesRequest;
-import org.elasticsearch.client.indices.GetIndexTemplatesResponse;
-import org.elasticsearch.client.indices.GetMappingsRequest;
-import org.elasticsearch.client.indices.IndexTemplatesExistRequest;
-import org.elasticsearch.client.indices.PutIndexTemplateRequest;
-import org.elasticsearch.client.indices.PutMappingRequest;
-import org.elasticsearch.cluster.metadata.AliasMetadata;
-import org.elasticsearch.common.settings.Settings;
-import org.elasticsearch.common.unit.TimeValue;
-import org.elasticsearch.common.xcontent.XContentFactory;
-import org.elasticsearch.common.xcontent.XContentType;
-import org.elasticsearch.rest.RestStatus;
+import org.opensearch.OpenSearchStatusException;
+import org.opensearch.action.admin.indices.settings.get.GetSettingsRequest;
+import org.opensearch.action.admin.indices.settings.get.GetSettingsResponse;
+import org.opensearch.action.admin.indices.settings.put.UpdateSettingsRequest;
+import org.opensearch.action.support.master.AcknowledgedResponse;
+import org.opensearch.client.RequestOptions;
+import org.opensearch.client.RestHighLevelClient;
+import org.opensearch.client.indices.GetIndexTemplatesRequest;
+import org.opensearch.client.indices.GetIndexTemplatesResponse;
+import org.opensearch.client.indices.GetMappingsRequest;
+import org.opensearch.client.indices.IndexTemplatesExistRequest;
+import org.opensearch.client.indices.PutIndexTemplateRequest;
+import org.opensearch.client.indices.PutMappingRequest;
+import org.opensearch.cluster.metadata.AliasMetadata;
+import org.opensearch.common.settings.Settings;
+import org.opensearch.common.unit.TimeValue;
+import org.opensearch.common.xcontent.XContentFactory;
+import org.opensearch.common.xcontent.XContentType;
+import org.opensearch.core.rest.RestStatus;
 
 import java.io.File;
 import java.io.IOException;
@@ -357,7 +356,7 @@ public class ElasticsearchUtils {
     }
 
 
-    private static void releaseLock(LockClientRx lockAcquired, String actualLockName, ContextLogger contextLogger,
+    protected static void releaseLock(LockClientRx lockAcquired, String actualLockName, ContextLogger contextLogger,
                                     String uuid) {
         lockAcquired.release().subscribe(
                 () -> contextLogger.debug("Lock released for lock: {}, UUID: {}", actualLockName, uuid),
@@ -561,7 +560,7 @@ public class ElasticsearchUtils {
                     + "request is expired")) {
                 contextLogger.error("The security token included in the request is expired. "
                         + "Please refresh your access token.");
-                throw new ElasticsearchStatusException("The security token included in the request is expired",
+                throw new OpenSearchStatusException("The security token included in the request is expired",
                         RestStatus.fromCode(403), exc.getCause());
             } else {
                 contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, exc);
@@ -617,7 +616,7 @@ public class ElasticsearchUtils {
             defaultLimit = 50;
             settingType = "index.mapping.nested_fields.limit";
         }
-        response.getIndexToSettings().values().forEach((ObjectProcedure<? super Settings>) settings ->
+        response.getIndexToSettings().values().forEach(settings ->
                 Try.of(() -> {
                     limit.set(settings.getAsInt(settingType, defaultLimit));
                     Settings.Builder settingsBuilder = Settings.builder();

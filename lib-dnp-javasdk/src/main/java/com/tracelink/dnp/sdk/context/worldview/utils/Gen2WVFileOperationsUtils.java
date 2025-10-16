@@ -4,14 +4,15 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
+import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.pipeline.rule.validator.FileStatus;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.util.json.JsonUtils;
 import io.reactivex.Completable;
@@ -21,10 +22,8 @@ import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.services.s3.model.PutObjectTaggingResponse;
 
 
-import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Collections;
@@ -435,21 +434,25 @@ public class Gen2WVFileOperationsUtils {
     }
 
 
-    /***
-     * Collects the RftFileAttachment fields from the jsonObject,
-     * validates them and returns only fields set to UPLOADED
-     * @param json json
-     * @param logger contextlogger
-     * @return RftFileAttachmentFields set to UPLOADED status
+    /**
+     * Collects RftFileAttachment fields from the JSON object using specified attachment field paths,
+     * validates their status, and returns only fields with UPLOADED status.
+     *
+     * @param json The JSON object containing the data
+     * @param attachmentFields List of field paths to search for file attachments (e.g., "/data/resume",
+     *                         "/data/certifications[]/ext_certificateCopy")
+     * @param logger Context logger for debugging and error messages
+     * @return List of pairs containing the field path and RftFileAttachment object, filtered to only include
+     *      UPLOADED status attachments
+     * @throws ValidationException if validation of attachment fields fails
      */
     public static List<Pair<String, RftFileAttachment>> collectFileAttachmentFields(JsonObject json,
+                                                                                    List<String> attachmentFields,
                                                                                     ContextLogger logger
-    ) {
+    ) throws ValidationException {
         String objectId = json.getString(ID);
         List<Pair<String, RftFileAttachment>> attachments =
-                collectAttachmentsFromJsonObject(json,
-                        new ArrayList<Pair<String, RftFileAttachment>>(),
-                        null, logger);
+                collectAttachmentsFromJsonObject(json, attachmentFields, logger);
         if (attachments == null || attachments.size() == 0) {
             return Collections.emptyList();
         }
@@ -462,51 +465,64 @@ public class Gen2WVFileOperationsUtils {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * Collects RftFileAttachment objects from a JSON object using specified attachment field paths.
+     * This method uses SchemaUtils to efficiently extract file attachments based on provided field paths.
+     *
+     * @param jsonObject The JSON object containing the data
+     * @param attachmentFields List of field paths that may contain file attachments (supports array notation with [])
+     * @param contextLogger Logger for debugging and error messages
+     * @return List of pairs containing the resolved field path and corresponding RftFileAttachment object
+     * @throws ValidationException if there's an error during attachment extraction or validation
+     */
+    protected static List<Pair<String, RftFileAttachment>> collectAttachmentsFromJsonObject(
+            JsonObject jsonObject,
+            List<String> attachmentFields,
+            ContextLogger contextLogger) throws ValidationException {
 
-    protected static List<Pair<String, RftFileAttachment>> collectAttachmentsFromJsonObject(JsonObject jsonObject,
-                                                           List<Pair<String, RftFileAttachment>> attachments,
-                                                           String parentField,
-                                                           ContextLogger contextLogger) {
-        Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
-        while (fieldIterator.hasNext()) {
-            String field = fieldIterator.next();
-            String absoluteField = parentField != null && !parentField.isEmpty()
-                    ? parentField + "/" + field
-                    : "/" + field;
-            // This field is valid, recursively validate any nested objects
-            if (jsonObject.getValue(field) instanceof JsonObject) {
-                collectAttachmentsFromJsonObject(jsonObject.getJsonObject(field),
-                        attachments, absoluteField, contextLogger);
-            } else if (jsonObject.getValue(field) instanceof JsonArray) {
-                JsonArray jsonArray = jsonObject.getJsonArray(field);
-                for (int i = 0; i < jsonArray.size(); i++) {
-                    if (jsonArray.getValue(i) instanceof JsonObject) {
-                        collectAttachmentsFromJsonObject(jsonArray.getJsonObject(i),
-                                attachments, absoluteField + "/" + i, contextLogger);
-                    }
-                }
-            } else {
-                Object currentValueOfField = jsonObject.getValue(field);
-                if (currentValueOfField instanceof String) {
-
-                    RftFileAttachment typeObject = null;
-                    try {
-                        JsonNode jsonObj = objectMapper.readTree(currentValueOfField.toString());
-                        typeObject = objectMapper.convertValue(jsonObj, RftFileAttachment.class);
-                    } catch (Exception ex) {
-                        contextLogger.debug("Gen2WVFileOperationsUtils: "
-                                + "ignore field when trying to convert to RftFileAttachment {} ", absoluteField);
-                    }
-
-                    if (typeObject != null) {
-                        contextLogger.debug("Gen2WVFileOperationsUtils: "
-                                + "collectAttachmentsFromJsonObject at path: {} ", absoluteField);
-                        attachments.add(Pair.of(absoluteField, typeObject));
-                    }
-                }
-            }
+        if (jsonObject == null) {
+            contextLogger.warn("Gen2WVFileOperationsUtils: Received null jsonObject, returning empty list");
+            return Collections.emptyList();
         }
-        return attachments;
+
+        if (attachmentFields == null || attachmentFields.isEmpty()) {
+            contextLogger.debug("Gen2WVFileOperationsUtils: No attachment fields specified, returning empty list");
+            return Collections.emptyList();
+        }
+
+        try {
+            contextLogger.debug("Gen2WVFileOperationsUtils: Collecting attachments field paths: {}",
+                    attachmentFields);
+
+            // Convert JsonObject to JsonNode for SchemaUtils processing
+            JsonNode jsonNode = objectMapper.valueToTree(jsonObject.getMap());
+            Map<String, RftFileAttachment> attachments = SchemaUtils.getRftFileAttachments(jsonNode, attachmentFields);
+
+            if (attachments.isEmpty()) {
+                contextLogger.debug("Gen2WVFileOperationsUtils: No file attachments found in payload");
+                return Collections.emptyList();
+            }
+
+            contextLogger.debug("Gen2WVFileOperationsUtils: Successfully collected attachments from Payload paths: {}",
+                    attachments.entrySet());
+
+            // Convert map to list of pairs with improved stream processing
+            List<Pair<String, RftFileAttachment>> attachmentsList = attachments.entrySet()
+                    .stream()
+                    .filter(entry -> entry.getValue() != null)
+                    .map(entry -> Pair.of(entry.getKey(), entry.getValue()))
+                    .collect(Collectors.toList());
+
+            contextLogger.debug("Gen2WVFileOperationsUtils: Successfully collected {} file attachments",
+                    attachmentsList.size());
+
+            return attachmentsList;
+
+        } catch (Exception e) {
+            contextLogger.error("Gen2WVFileOperationsUtils: Error collecting file attachments: {}",
+                    e.getMessage(), e);
+            throw new ValidationException("Failed to collect file attachments from JSON object", e);
+        }
     }
 
     private static void replaceFileAttachmentFieldInJsonObject(String path,

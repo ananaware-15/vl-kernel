@@ -34,6 +34,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -51,6 +52,7 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNE
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.VALIDATION_FAILED;
 
 /**
  * Transaction Workflow runtime layer (TWR) Transition handler (performs workflow transitions)
@@ -80,15 +82,23 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         context.log().debug("TRANSACTION WORKFLOW RUNTIME transition handler this time");
         return handleB2bPartnerInteractions(context, message.getPayload())
                 .flatMap(transaction -> {
+                    TLJsonObject transactionDetails = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
                     if (StringUtils.isNotEmpty(transaction.getString(JsonAttributes.ID))) {
                         String id = WorldviewWorkflowHelper
                                 .convertGuidToS3Identifier(transaction.getString(JsonAttributes.ID),
                                         transaction.getString(JsonAttributes.OBJECT_TYPE));
                         transaction.put(JsonAttributes.ID, id);
                     }
-                    transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                            .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
-                    return transitionWorkflow(context, transaction, message)
+
+                    return addTransactionProcessingFields(context, message, transaction)
+                            .onErrorResumeNext(err -> {
+                                transactionDetails.put(
+                                        JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
+                                context.log().warn("Error while adding transaction processing fields: "
+                                        + err.getMessage());
+                                return Single.just(transaction);
+                            })
+                            .flatMap(transactionResp -> transitionWorkflow(context, transaction, message))
                             .flatMap(value -> formatResponse(context, message,
                                     Pair.of(message.getPayloadWrapper().getMessageService(),
                                             MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE),
@@ -109,6 +119,38 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                 return Single.error(error);
                             });
                 });
+    }
+
+
+    /**
+     * Adds transaction processing fields (such as processing start time, duration, and pause duration)
+     * to the given transaction object if they are defined in the corresponding object schema.
+     * <p>
+     * This method first checks whether the transaction's schema supports the required processing
+     * fields. If supported, the fields are added or updated accordingly in the transaction payload.
+     * If the schema does not support these fields or an error occurs during field addition,
+     * the method ensures graceful handling to allow the workflow to continue.
+     * </p>
+     *
+     * @param context     the {@link DnpContextRx} containing configuration, logging, and client context
+     * @param message     the {@link SingleMessage} wrapper containing the transaction message payload
+     * @param transaction the {@link TLJsonObject} representing the current transaction data
+     * @return a {@link Single} emitting the updated {@link TLJsonObject} after adding the
+     *         transaction processing fields, or the original transaction if fields are not applicable
+     */
+    private Single<TLJsonObject> addTransactionProcessingFields(
+            DnpContextRx context, SingleMessage<TLJsonObject> message, TLJsonObject transaction) {
+        TLJsonObject transactionDetails = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
+        if (transactionDetails.getString(JsonAttributes.PROCESS_STATUS)
+                .equals(TransactionProcessStatus.SUBMITTED.value())) {
+            transactionDetails.put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli());
+            if (!transactionDetails.getBoolean(JsonAttributes.IS_RESPONSE_SENT, Boolean.FALSE)) {
+                transactionDetails.put(JsonAttributes.IS_RESPONSE_SENT, Boolean.FALSE);
+            }
+        }
+        transactionDetails.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
+        return Single.just(transaction);
+
     }
 
     /**
@@ -133,6 +175,12 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                         removeTransactionNullOrEmptyFields(transaction);
                         JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
                                 transaction);
+                        TLJsonObject transactionDetails = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
+                        if (transactionDetails.getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, 0L) > 0) {
+                            transaction.put(JsonAttributes.TRANSACTION_DETAILS,
+                                    WorldviewWorkflowHelper.calculateTransactionProcessingTime(
+                                            transactionDetails, transaction.getLong(JsonAttributes.LAST_UPDATE_DATE)));
+                        }
                         context.log().debug("Writing transaction workflow to "
                                 + transactionObjectId + " transition with transaction: " + transaction);
                         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
@@ -505,6 +553,20 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         context.log().debug("performTransition Transaction Id: " + id);
         String keyRelative = WorldviewWorkflowHelper.getKeyRelativeFromTransaction(id);
         removeTransactionNullOrEmptyFields(transaction);
+        TLJsonObject transactionDetails = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
+        if (transactionDetails.getLong(
+                JsonAttributes.TRANSACTION_PROCESSING_START_TIME, 0L) > 0 && isBeginTransition) {
+            transaction.put(JsonAttributes.TRANSACTION_DETAILS,
+                    WorldviewWorkflowHelper.calculateTransactionProcessingTime(
+                            transactionDetails, transactionDetails.getLong(
+                                    JsonAttributes.TRANSACTION_PROCESSING_START_TIME)));
+        }
+        if (transactionDetails.getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, 0L) > 0
+                && !isBeginTransition) {
+            transaction.put(JsonAttributes.TRANSACTION_DETAILS,
+                    WorldviewWorkflowHelper.calculateTransactionProcessingTime(
+                            transactionDetails, transaction.getLong(JsonAttributes.LAST_UPDATE_DATE)));
+        }
         return Single.just(isBeginTransition)
                 .flatMap(isBegin -> {
                     context.log().debug("Writing transaction workflow to " + keyRelative
@@ -516,6 +578,18 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                             S3Options.builder().withEnableOptimisticLocking(true).build());
                 })
                 .onErrorResumeNext(err -> {
+                    String errMessage = err.getMessage();
+                    if (errMessage != null && errMessage.contains(VALIDATION_FAILED)
+                            && (transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)
+                            || transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_DURATION)
+                            || transactionDetails.containsKey(JsonAttributes.TRANSACTION_PAUSED_START_TIME)
+                            || transactionDetails.containsKey(JsonAttributes.TRANSACTION_PAUSED_DURATION)
+                            || transactionDetails.containsKey(JsonAttributes.IS_RESPONSE_SENT))) {
+                        context.log().warn("Schema validation failed for transactionProcessingStartTime "
+                                + "or isResponseSent, skipping field addition.");
+                        return WorldviewWorkflowHelper.removeTransactionProcessingFieldsUpdateIntoS3(
+                                context, transaction, keyRelative, errMessage, isBeginTransition);
+                    }
                     if (err instanceof OptimisticLockingException) {
                         context.log().warn(
                                 "Found the optimisticLockingException while updating transaction object.");

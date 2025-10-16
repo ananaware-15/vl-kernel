@@ -154,7 +154,6 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.secretClient = context.secretClient;
         this.transportClient = new TransportClientRxImpl(context.transportClient, this.headers, logger);
         this.instanceCacheClient = context.instanceCacheClient;
-        this.worldviewClient = context.worldviewClient;
         this.metricClient = context.metricClient;
         this.javaScriptClient = context.javaScriptClient;
         this.solutionClient = context.solutionClient;
@@ -162,6 +161,9 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.translateClient = context.translateClient;
         this.synchronizationClient = context.synchronizationClient;
         this.isLinking = context.isLinking;
+
+        // Create new WV client last as it depends on the other clients
+        this.worldviewClient = ((WorldviewClientRxImpl) context.worldviewClient).clone(this, this.headers, logger);
         validateFields(this);
     }
 

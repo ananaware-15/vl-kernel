@@ -131,7 +131,7 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                                                 stack,
                                                 mpfIntermediateMessage.getMessage().getTransactionObjectId(),
                                                 errorPayload.getData().getMessageProcessingId(),
-                                                mpfIntermediateMessage.getMessage().getParentProcessingId()))
+                                                parentProcessingId))
                                 .map(message -> message.withCurrentRetryCount(mpfIntermediateMessage.getMessage()
                                         .getCurrentRetryCount()));
                     } else {

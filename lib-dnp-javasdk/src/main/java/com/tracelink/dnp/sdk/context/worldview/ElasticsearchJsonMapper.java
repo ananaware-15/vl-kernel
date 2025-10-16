@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.utils.exceptions.EncodeException;
 import com.tracelink.dnp.utils.functional.Try;
-import org.elasticsearch.search.aggregations.bucket.terms.ParsedStringTerms;
+import org.opensearch.search.aggregations.bucket.terms.ParsedStringTerms;
 
 public class ElasticsearchJsonMapper {
     private static final ObjectMapper IMPL = createObjectMapper();

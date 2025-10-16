@@ -1,0 +1,9 @@
+{
+  "properties" : {
+    "productCommercialStatus" : {
+      "standardPickListName" : "mdProductCommercialStatusStandardPicklist",
+      "standardPickListScope" : "STANDARD",
+      "es_type" : "text"
+    }
+  }
+}

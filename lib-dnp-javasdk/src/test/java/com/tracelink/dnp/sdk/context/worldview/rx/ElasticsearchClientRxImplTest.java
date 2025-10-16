@@ -8,10 +8,12 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
@@ -182,7 +184,15 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*","com.sun.jna.*",           // JNA support
+        "org.testcontainers.*",    // TestContainers
+        "com.github.dockerjava.*", // Docker Java client
+        "org.apache.http.*",       // HTTP client used by Docker
+        "javax.net.*",             // Network operations
+        "java.net.*",              // Network operations
+        "sun.security.*",          // Security providers
+        "javax.crypto.*"           // Crypto operations
+})
 @PrepareForTest({SchemasRepo.class, XContentFactory.class, ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
 ElasticsearchUtils.class, ElasticsearchClientRxImpl.class, FeatureToggleClient.class, TransportClientRxImpl.class, ResponseException.class, SubTypeUtils.class})
 public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
@@ -201,6 +211,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     private static SolutionClient solutionClient;
     private static DnpContextRx dnpContextRx;
     private static ElasticsearchClientRxFactory elasticsearchClientRxFactory = mock(ElasticsearchClientRxFactory.class);
+    private static RedisClient redisClientMock;
     private final List<String> defaultData = List.of("/elasticsearch/data/dnpPlayer1.data.json",
             "/elasticsearch/data/dnpPlayer1_withMultiplePartners.data.json",
             "/elasticsearch/data/dnpPlayer2.data.json",
@@ -263,7 +274,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 HttpHost.create(container.getHttpHostAddress())));
 
         Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
-        String elasticsearchEndpoint = "http://" + container.getHttpHostAddress();
+        String elasticsearchEndpoint =  container.getHttpHostAddress();
 
         // Create elasticsearch indices
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE,  elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
@@ -330,10 +341,17 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Mockito.when(dnpContextRx.solution()).thenReturn(solutionClient);
         ContextLogger logger = Mockito.mock(ContextLogger.class);
         Mockito.when(dnpContextRx.log()).thenReturn(logger);
+        TransportClientRx transportClientRxMock = mock(TransportClientRx.class);
+        Mockito.when(transportClientRxMock.events()).thenReturn(mock(EventClientRx.class));
+        Mockito.when(dnpContextRx.transport()).thenReturn(transportClientRxMock);
         PowerMockito.mockStatic(FeatureToggleClient.class);
         PowerMockito.when(
                 FeatureToggleClient.check(anyString(), anyBoolean(), (DnpContextRx) anyObject()))
                 .thenReturn(false);
+
+        RedisClient redisClientMock = Mockito.mock(RedisClient.class);
+        Mockito.when(redisClientMock.init()).thenReturn(Single.just(mock(TLRedisClient.class)));
+
         // default client is owner membership with linking enabled
         defaultElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
@@ -343,7 +361,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 //                restHighLevelClientRx,
                 restHighLevelClient,
                 worldviewMetricRegistryMock,
-                Mockito.mock(RedisClient.class),
+                redisClientMock,
                 dnpContextRx,
                 elasticsearchClientRxFactory));
 
@@ -363,7 +381,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 //                restHighLevelClientRx,
                 restHighLevelClient,
                 worldviewMetricRegistryMock,
-                Mockito.mock(RedisClient.class),
+                redisClientMock,
                 dnpContextRx,
                 elasticsearchClientRxFactory));
 
@@ -3723,7 +3741,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 wvAccessControls,
                 restHighLevelClient,
                 worldviewMetricRegistryMock,
-                PowerMockito.mock(RedisClient.class),
+                redisClientMock,
                 dnpContextRx,
                 elasticsearchClientRxFactory));
 
@@ -3777,7 +3795,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 wvAccessControls,
                 restHighLevelClient,
                 worldviewMetricRegistryMock,
-                PowerMockito.mock(RedisClient.class),
+                redisClientMock,
                 dnpContextRx,
                 elasticsearchClientRxFactory));
 

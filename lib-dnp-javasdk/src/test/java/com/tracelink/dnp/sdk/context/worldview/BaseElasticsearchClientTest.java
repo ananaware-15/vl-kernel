@@ -86,7 +86,7 @@ public class BaseElasticsearchClientTest {
     @Rule
     public final TestName name = new TestName();
 
-    public static final String ELASTICSEARCH_DOCKER_IMAGE = "opensearchproject/opensearch:2.12.0";
+    public static final String ELASTICSEARCH_DOCKER_IMAGE = "opensearchproject/opensearch:2.19.0";
     public static final String ELASTICSEARCH_USERNAME = "elastic";
     public static final String ELASTICSEARCH_PASSWORD = "changeme";
     private static final String defaultSolutionId = "defaultSolutionId";

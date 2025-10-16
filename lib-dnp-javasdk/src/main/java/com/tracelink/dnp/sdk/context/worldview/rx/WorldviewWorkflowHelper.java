@@ -3424,12 +3424,14 @@ public class WorldviewWorkflowHelper {
      * @param context   the {@link DnpContextRx} execution context containing logging and configuration information
      * @param transaction the {@link TLJsonObject} representing the transaction whose
      *                    processing fields need to be removed
+     * @param keyRelative  the unique identifier of the object to be updated in S3
      * @param errMessage  the error message got when exception is raised
-     * @param objectId  the unique identifier of the object to be updated in S3
+     * @param isBeginTransition  It is boolean flag to check is transaction started new or existing
      * @return a {@link Single} emitting the {@link PutObjectResponse} once the S3 update operation completes
      */
     public static Single<PutObjectResponse> removeTransactionProcessingFieldsUpdateIntoS3(
-            DnpContextRx context, TLJsonObject transaction, String objectId, String errMessage) {
+            DnpContextRx context, TLJsonObject transaction, String keyRelative, String errMessage,
+            Boolean isBeginTransition) {
         if (errMessage.contains(IS_RESPONSE_SENT_VALIDATION)) {
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).remove(
                     JsonAttributes.IS_RESPONSE_SENT);
@@ -3447,8 +3449,16 @@ public class WorldviewWorkflowHelper {
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).remove(
                     JsonAttributes.TRANSACTION_PAUSED_DURATION);
         }
-        return context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, objectId, transaction,
-                S3Options.builder().withEnableOptimisticLocking(true).build());
+        return Single.just(isBeginTransition)
+                .flatMap(isBegin -> {
+                    context.log().debug("Writing fields removed transaction workflow to " + keyRelative
+                            + " isBegin: " + isBeginTransition + " with transaction: " + transaction);
+                    return isBegin
+                            ? context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, keyRelative, transaction,
+                            S3Options.builder().withEnableOptimisticLocking(true).build())
+                            : context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, keyRelative, transaction,
+                            S3Options.builder().withEnableOptimisticLocking(true).build());
+                });
     }
 
     /**

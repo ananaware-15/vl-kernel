@@ -12,7 +12,7 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.SchemaType;
 import io.vertx.reactivex.core.Vertx;
-import org.elasticsearch.client.RestHighLevelClient;
+import org.opensearch.client.RestHighLevelClient;
 
 import java.util.Collections;
 

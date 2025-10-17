@@ -13,21 +13,21 @@ import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
 import com.tracelink.wv.utils.common.util.Guid;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
-import org.apache.commons.collections4.map.HashedMap;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import static com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 
 public class WriteBatchImpl implements WriteBatch {
     private static final TLDBWriteOptions DEFAULT_WV_OPTION = new TLDBWriteOptions();
-    private Map<String, TLDBWriteOptions> deleteMap;
-    private Map<FactGenerator.Action, List<String>> jsonMap;
-    private Map<TLDBOperations, List<String>> tldbOperationsJsonMap;
+    private ConcurrentHashMap<String, TLDBWriteOptions> deleteMap;
+    private ConcurrentHashMap<FactGenerator.Action, List<String>> jsonMap;
+    private ConcurrentHashMap<TLDBOperations, List<String>> tldbOperationsJsonMap;
     private TLDBWriteBatch batch;
     private ContextLogger contextLogger ;
 
@@ -37,9 +37,9 @@ public class WriteBatchImpl implements WriteBatch {
      */
     public WriteBatchImpl(ContextLogger contextLogger) {
         batch = new TLDBWriteBatchImpl();
-        deleteMap = new HashMap<>();
-        jsonMap = new HashedMap<>();
-        tldbOperationsJsonMap = new HashedMap<>();
+        deleteMap = new ConcurrentHashMap<>();
+        jsonMap = new ConcurrentHashMap<>();
+        tldbOperationsJsonMap = new ConcurrentHashMap<>();
         this.contextLogger = contextLogger;
     }
 
@@ -216,7 +216,7 @@ public class WriteBatchImpl implements WriteBatch {
             modifiedJsons = jsons.stream().map(this::injectIdInJson).collect(Collectors.toList());
         }
         if (!jsonMap.containsKey(type)) {
-            jsonMap.put(type, new ArrayList<>());
+            jsonMap.put(type, Collections.synchronizedList(new ArrayList<>()));
         }
         jsonMap.get(type).addAll(modifiedJsons);
         return modifiedJsons;
@@ -228,7 +228,7 @@ public class WriteBatchImpl implements WriteBatch {
             modifiedJson = injectIdInJson(json);
         }
         if (!jsonMap.containsKey(type)) {
-            jsonMap.put(type, new ArrayList<>());
+            jsonMap.put(type, Collections.synchronizedList(new ArrayList<>()));
         }
         jsonMap.get(type).add(modifiedJson);
         return modifiedJson;
@@ -252,7 +252,7 @@ public class WriteBatchImpl implements WriteBatch {
     private List<String> addToBatchTLDBOperationsJsonMap(TLDBOperations type, List<String> jsons) {
         List<String> modifiedJsons = jsons;
         if (!tldbOperationsJsonMap.containsKey(type)) {
-            tldbOperationsJsonMap.put(type, new ArrayList<>());
+            tldbOperationsJsonMap.put(type, Collections.synchronizedList(new ArrayList<>()));
         }
         tldbOperationsJsonMap.get(type).addAll(modifiedJsons);
         return modifiedJsons;
@@ -261,7 +261,7 @@ public class WriteBatchImpl implements WriteBatch {
     private String addToBatchTLDBOperationsJsonMap(TLDBOperations type, String json) {
         String modifiedJson = json;
         if (!tldbOperationsJsonMap.containsKey(type)) {
-            tldbOperationsJsonMap.put(type, new ArrayList<>());
+            tldbOperationsJsonMap.put(type, Collections.synchronizedList(new ArrayList<>()));
         }
         tldbOperationsJsonMap.get(type).add(modifiedJson);
         return modifiedJson;

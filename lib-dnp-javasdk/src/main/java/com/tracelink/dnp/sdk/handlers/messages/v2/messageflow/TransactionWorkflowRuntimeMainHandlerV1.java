@@ -37,8 +37,8 @@ import io.reactivex.subjects.PublishSubject;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
-import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -132,9 +132,20 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             DnpContextRx context, JsonObject existingObject, TLJsonObject requestObject) {
         context.log().debug("Updating existing json object: {}, with request object {}", existingObject, requestObject);
         TLJsonObject fullObject = TLJsonObject.of(existingObject.getMap());
+        JsonObject reqTransactionDetails = requestObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
         fullObject.put(JsonAttributes.TRANSACTION_DETAILS,
                 TLJsonObject.of(
                         existingObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject()).getMap()));
+        if (reqTransactionDetails.containsKey(JsonAttributes.TRANSACTION_PAUSED_DURATION)) {
+            fullObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                    .put(JsonAttributes.TRANSACTION_PAUSED_DURATION,
+                            reqTransactionDetails.getLong(JsonAttributes.TRANSACTION_PAUSED_DURATION));
+        }
+        if (reqTransactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_DURATION)) {
+            fullObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                    .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION,
+                            reqTransactionDetails.getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION));
+        }
         fullObject.put(JsonAttributes.DATA_VERSION, existingObject.getValue(JsonAttributes.DATA_VERSION));
         fullObject.put(JsonAttributes.DATA,
                 TLJsonObject.of(existingObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject()).getMap()));
@@ -707,6 +718,18 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
             context.log().debug("Writing transaction workflow to "
                     + objectId + " ending with transaction: " + transaction);
+            if (transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                    .getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, 0L) > 0) {
+                transaction.put(JsonAttributes.TRANSACTION_DETAILS, WorldviewWorkflowHelper
+                        .calculateTransactionProcessingTime(
+                                transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS),
+                                transaction.getLong(JsonAttributes.LAST_UPDATE_DATE)));
+            }
+            if (transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                    .containsKey(JsonAttributes.IS_RESPONSE_SENT)) {
+                transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                        .put(JsonAttributes.IS_RESPONSE_SENT, Boolean.TRUE);
+            }
             return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction,
                             S3Options.builder().withEnableOptimisticLocking(true).build())
                     .onErrorResumeNext(err -> {
@@ -798,6 +821,21 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                 if (StringUtils.equals(MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE, messageType)
                                         || StringUtils.equals(messageType, workflowData.getDoneMessageFlowTypeFqn())) {
                                     response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+
+                                    JsonObject transactionDetails = transaction.getJsonObject(
+                                            JsonAttributes.TRANSACTION_DETAILS);
+                                    if (transactionDetails.containsKey(
+                                            JsonAttributes.TRANSACTION_PROCESSING_START_TIME)) {
+                                        transaction.put(JsonAttributes.TRANSACTION_DETAILS,
+                                                WorldviewWorkflowHelper.calculateTransactionProcessingTime(
+                                                        transactionDetails,
+                                                        transaction.getLong(JsonAttributes.LAST_UPDATE_DATE)));
+                                    }
+                                    if (transactionDetails.containsKey(JsonAttributes.IS_RESPONSE_SENT)) {
+                                        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(
+                                                JsonAttributes.IS_RESPONSE_SENT, Boolean.TRUE);
+                                    }
+
                                 }
                                 context.log().debug("Message Service: {}", messageService);
                                 context.log().debug("Message Type: {}", messageType);
@@ -877,13 +915,19 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     private Single<TLRequestMessageV2> pauseTransactionWorkflow(DnpContextRx context, TLJsonObject transaction,
                                           TransactionProcessStatus processStatus,
                                           SingleMessage<TLJsonObject> message) {
-        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                .put(JsonAttributes.PROCESS_STATUS, processStatus.value())
-                .put(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID, message.getMessageProcessingId());
+        JsonObject transactionDetails = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
+        transactionDetails.put(JsonAttributes.PROCESS_STATUS, processStatus.value());
+        transactionDetails.put(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID, message.getMessageProcessingId());
         context.log().debug("Pausing transaction: " + transaction);
         context.log().debug("Writing transaction workflow to "
                 + message.getPayloadWrapper().getTransactionObjectId()
                 + " pausing with transaction: " + transaction);
+        if (transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)) {
+            transactionDetails.put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli());
+            transaction.put(JsonAttributes.TRANSACTION_DETAILS,
+                    WorldviewWorkflowHelper.calculateTransactionProcessingTime(
+                            transactionDetails, transaction.getLong(JsonAttributes.LAST_UPDATE_DATE)));
+        }
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
                 message.getPayloadWrapper().getTransactionObjectId(), transaction,
                         S3Options.builder().withEnableOptimisticLocking(true).build())

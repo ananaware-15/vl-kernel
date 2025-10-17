@@ -95,6 +95,13 @@ public interface MessageAdapter {
     Single<Boolean> shouldMessageBeSkipped(boolean skipMessageStateCheck);
 
     /**
+     * Retrieve app name from message service of the incoming message
+     *
+     * @return application name from message service of incoming message
+     */
+    String getAppNameFromService();
+
+    /**
      * Sets the value stored for determining if the message should be skipped.
      *
      * @param skipMessage value to be stored for determining if the message should be skipped.

@@ -290,13 +290,13 @@ public class SchemasRepo implements TLCache {
      * Method to get list of schemas for Elasticsearch only
      *
      * @param appName app name
-     * @param keyType key type
+     * @param schemaType key type
      * @return List of Json Schemas as strings
      */
-    public List<String> getListOfESSchemasForAppNonRx(String appName, String keyType) {
+    public List<String> getListOfESSchemasForAppNonRx(String appName, String schemaType) {
         return schemasCache.getOrDefault(appName, Maps.newConcurrentMap())
                 .entrySet().stream()
-                .filter(entry -> entry.getKey().startsWith(keyType))
+                .filter(entry -> entry.getKey().startsWith(schemaType))
                 .map(Map.Entry::getValue)
                 .collect(Collectors.toList());
     }

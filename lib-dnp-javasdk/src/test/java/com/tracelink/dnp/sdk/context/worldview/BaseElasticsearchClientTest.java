@@ -237,7 +237,7 @@ public class BaseElasticsearchClientTest {
         partnerElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
-                clientSchemaManager,
+                vdbClientSchemaManager,
                 partnerWvAccessControlsMock,
                 restHighLevelClient,
                 worldviewMetricRegistry,

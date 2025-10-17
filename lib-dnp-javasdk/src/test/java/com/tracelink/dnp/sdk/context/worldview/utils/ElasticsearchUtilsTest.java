@@ -130,6 +130,7 @@ public class ElasticsearchUtilsTest {
         var elasticsearchEndpoint = "http://" + container.getHttpHostAddress();
         Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.VECTOR, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
 
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class);
@@ -154,7 +155,7 @@ public class ElasticsearchUtilsTest {
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, "appName", contextLogger))
                 .willReturn(testMapping);
         List<AcknowledgedResponse> response =
-                ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false);
+                ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false, false);
         assertTrue(response.get(0).isAcknowledged());
 
         Request mappingRequest = new Request("GET",
@@ -169,6 +170,37 @@ public class ElasticsearchUtilsTest {
                 .getJsonObject("dnpUser")
                 .getJsonObject("properties")
                 .getJsonObject("username").getString("type"));
+    }
+
+    /**
+     * Tests the loading of Vector Database mappings into Elasticsearch.
+     *
+     * @throws Exception if any error occurs during mapping loading, Elasticsearch communication,
+     *                   or response validation
+     */
+    @Test
+    public void testLoadVectorDBMappingsIntoElasticsearch() throws Exception {
+
+        var testMapping = BaseElasticsearchClientTest.getTestVDBMapping(contextLogger);
+        PowerMockito.spy(ElasticsearchUtils.class);
+        BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, "appName", contextLogger))
+                .willReturn(testMapping);
+        List<AcknowledgedResponse> response =
+                ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false, true);
+        assertTrue(response.get(0).isAcknowledged());
+
+        Request mappingRequest = new Request("GET",
+                BaseElasticsearchClient.getIndexAliasByTypeAndAction(ESIndexTypeEnum.VECTOR,
+                        ElasticsearchActionType.READ) + "/_mapping");
+        Response mappingResponse = restHighLevelClient.getLowLevelClient().performRequest(mappingRequest);
+
+        JsonObject mappingJson = JsonObject.fromJson(EntityUtils.toString(mappingResponse.getEntity())).get();
+        assertEquals("text", mappingJson.getJsonObject("vector")
+                .getJsonObject("mappings")
+                .getJsonObject("properties")
+                .getJsonObject("demo-motd:testPersisterEngine20")
+                .getJsonObject("properties")
+                .getJsonObject("extractedTerms").getString("type"));
     }
 
     @Test
@@ -192,7 +224,7 @@ public class ElasticsearchUtilsTest {
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, "appName", contextLogger))
                 .willReturn(testMapping);
         List<AcknowledgedResponse> response =
-                ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false);
+                ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false, false);
         assertTrue(response.get(0).isAcknowledged());
 
         Request mappingRequest = new Request("GET",
@@ -232,7 +264,7 @@ public class ElasticsearchUtilsTest {
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(any(), anyString(), any())).willReturn(mappings);
 
         try {
-            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, mappings, false);
+            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, mappings, false, false);
         } catch (ElasticsearchInitializationException exception) {
             assert(exception.getMessage().contains("Cannot initialize Elasticsearch mappings"));
             throw exception;
@@ -315,7 +347,7 @@ public class ElasticsearchUtilsTest {
                 .thenThrow(new OpenSearchStatusException("Unable to parse response body",
                         RestStatus.fromCode(403), new Exception("The security token included in the request is expired")));
         try {
-            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient1, contextLogger, mappings, false);
+            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient1, contextLogger, mappings, false, false);
         } catch (OpenSearchStatusException exception) {
             assert(exception.getMessage().contains("The security token included in the request is expired"));
             throw exception;

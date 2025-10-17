@@ -7,7 +7,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.metadatamanager.getcustomandbasetypeschemaresponsev3.ActionBatchGetSchemaDetailsSubTypesTypeDef;
+import com.tracelink.dnp.pojos.metadatamanager.getcustomandbasetypeschemaresponsev6.ActionBatchGetSchemaDetailsSubTypesTypeDef;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
@@ -41,7 +41,6 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 /**
@@ -87,7 +86,7 @@ public class ElasticsearchCustomizationCacheTest {
 
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion,
                         null, null, contextLogger,
-                        null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                        null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx, null)
                 .map(entry -> {
                     assertTrue(entry.getEsMapping().isEmpty());
                     assertTrue(entry.getMappingFieldsSet().isEmpty());
@@ -99,7 +98,7 @@ public class ElasticsearchCustomizationCacheTest {
      * Test retrieving an indexed field set from the SchemasRepo and parse it and cache it for future use.
      */
     @Test
-    public void testB_testGetIndexedFieldSetForBaseType_fromLocalCache() {
+    public void testB_testGetIndexedFieldSetForBaseType_fromLocalCache() throws Exception {
         String schemaId = "tlqe:dnpHike";
         String appName = "tlqe";
         Integer schemaVersion = 1;
@@ -115,7 +114,7 @@ public class ElasticsearchCustomizationCacheTest {
 
         // 1st call - This call will parse and load schema into cache and then return it.
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion, null,
-                        null, contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                        null, contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx, null)
                 .map(entry -> {
                     Mockito.verify(schemasRepo, Mockito.times(1))
                             .getESMappingsWithSchemaInfo(appName);
@@ -140,7 +139,7 @@ public class ElasticsearchCustomizationCacheTest {
         // 2nd call - This call will get ES Mapping from local cache
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion,
                         null, null, contextLogger,
-                        null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                        null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx, null)
                 .map(entry -> {
                     Mockito.verify(schemasRepo, Mockito.times(1))
                             .getESMappingsWithSchemaInfo(appName);
@@ -179,7 +178,7 @@ public class ElasticsearchCustomizationCacheTest {
                 .thenReturn(Collections.singletonList(Triple.of(schemaId, schemaVersion, dnpHikeMapping)));
 
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion, subTypeName, null,
-                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx, null)
                 .test()
                 .assertError(BadRequestException.class);
     }
@@ -224,7 +223,7 @@ public class ElasticsearchCustomizationCacheTest {
                         Triple.of(schemaId, schemaVersion4, dnpYearMapping4)));
 
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion3, null, null,
-                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx, null)
                 .map(entry -> {
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
                             .map(mappingFields -> mappingFields.getLeft())
@@ -242,7 +241,7 @@ public class ElasticsearchCustomizationCacheTest {
                 }).blockingGet();
 
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion4, null, null,
-                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx, null)
                 .map(entry -> {
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
                             .map(mappingFields -> mappingFields.getLeft())
@@ -261,7 +260,7 @@ public class ElasticsearchCustomizationCacheTest {
 
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion4,
                         subTypeName, solutionId, contextLogger,
-                        null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                        null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx, null)
                 .map(entry -> {
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
                             .map(mappingFields -> mappingFields.getLeft())
@@ -311,7 +310,7 @@ public class ElasticsearchCustomizationCacheTest {
         when(schemasRepo.getESMappingsWithSchemaInfo(appName))
                 .thenReturn(Collections.singletonList(Triple.of(schemaId, schemaVersion, dnpHikeMapping)));
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion, subTypeName, solutionId,
-                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx, null)
                 .map(entry -> {
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
                             .map(mappingFields -> mappingFields.getLeft())
@@ -367,7 +366,7 @@ public class ElasticsearchCustomizationCacheTest {
         when(schemasRepo.getESMappingsWithSchemaInfo(appName))
                 .thenReturn(Collections.singletonList(Triple.of(schemaId, schemaVersion, dnpHikeMapping)));
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion, subTypeName, solutionId,
-                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx, null)
                 .map(entry -> {
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
                             .map(mappingFields -> mappingFields.getLeft())
@@ -428,7 +427,7 @@ public class ElasticsearchCustomizationCacheTest {
         when(schemasRepo.getESMappingsWithSchemaInfo(appName))
                 .thenReturn(Collections.singletonList(Triple.of(schemaId, schemaVersion, dnpHikeMapping)));
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion, subTypeName, solutionId,
-                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx, null)
                 .map(entry -> {
                     ElasticsearchUtils.makeMappingRequest(ESIndexTypeEnum.MUTABLE, subTypeMappingWithFinalCustomFields, null, contextLogger);
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
@@ -493,7 +492,7 @@ public class ElasticsearchCustomizationCacheTest {
         when(schemasRepo.getESMappingsWithSchemaInfo(appName))
                 .thenReturn(Collections.singletonList(Triple.of(schemaId, schemaVersion, dnpHikeMapping)));
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion, subTypeName, solutionId,
-                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx, null)
                 .map(entry -> {
                     ElasticsearchUtils.makeMappingRequest(ESIndexTypeEnum.MUTABLE, subTypeMappingWithFinalCustomFields, null, contextLogger);
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
@@ -558,7 +557,7 @@ public class ElasticsearchCustomizationCacheTest {
         when(schemasRepo.getESMappingsWithSchemaInfo(appName))
                 .thenReturn(Collections.singletonList(Triple.of(schemaId, schemaVersion, dnpHikeMapping)));
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion, subTypeName, solutionId,
-                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx, null)
                 .map(entry -> {
                     ElasticsearchUtils.makeMappingRequest(ESIndexTypeEnum.MUTABLE, subTypeMappingWithFinalCustomFields, null, contextLogger);
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
@@ -615,7 +614,7 @@ public class ElasticsearchCustomizationCacheTest {
         when(schemasRepo.getESMappingsWithSchemaInfo(appName))
                 .thenReturn(Collections.singletonList(Triple.of(schemaId, schemaVersion, dnpHikeMapping)));
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion, subTypeName, solutionId,
-                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx, null)
                 .map(entry -> {
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
                             .map(mappingFields -> mappingFields.getLeft())
@@ -670,7 +669,7 @@ public class ElasticsearchCustomizationCacheTest {
         when(schemasRepo.getESMappingsWithSchemaInfo(appName))
                 .thenReturn(Collections.singletonList(Triple.of(schemaId, schemaVersion, dnpHikeMapping)));
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion, subTypeName, solutionId,
-                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx, null)
                 .map(entry -> {
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
                             .map(mappingFields -> mappingFields.getLeft())
@@ -710,7 +709,7 @@ public class ElasticsearchCustomizationCacheTest {
                         Triple.of(schemaId, schemaVersion2, dnpYearMapping2)));
 
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion1, null, null,
-                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx, null)
                 .map(entry -> {
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
                             .map(mappingFields -> mappingFields.getLeft())
@@ -721,7 +720,7 @@ public class ElasticsearchCustomizationCacheTest {
                 }).blockingGet();
 
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion2, null, null,
-                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx, null)
                 .map(entry -> {
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
                             .map(mappingFields -> mappingFields.getLeft())
@@ -733,7 +732,7 @@ public class ElasticsearchCustomizationCacheTest {
     }
 
     @Test
-    public void testM_testMappingFieldSetForRemovedFieldSameBaseTypeDifferentVersions() {
+    public void testM_testMappingFieldSetForRemovedFieldSameBaseTypeDifferentVersions() throws Exception {
         String schemaId = "tlqe:dnpYear";
         String appName = "tlqe";
         Integer schemaVersion2 = 2;
@@ -753,7 +752,7 @@ public class ElasticsearchCustomizationCacheTest {
                         Triple.of(schemaId, schemaVersion3, dnpYearMapping3)));
 
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion2, null, null,
-                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx, null)
                 .map(entry -> {
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
                             .map(mappingFields -> mappingFields.getLeft())
@@ -764,7 +763,7 @@ public class ElasticsearchCustomizationCacheTest {
                 }).blockingGet();
 
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion3, null, null,
-                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx, null)
                 .map(entry -> {
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
                             .map(mappingFields -> mappingFields.getLeft())
@@ -776,7 +775,7 @@ public class ElasticsearchCustomizationCacheTest {
     }
 
     @Test
-    public void testN_testMappingFieldSetForConflictingFieldSameBaseTypeDifferentVersions() {
+    public void testN_testMappingFieldSetForConflictingFieldSameBaseTypeDifferentVersions() throws Exception {
         String schemaId = "tlqe:dnpYear";
         String appName = "tlqe";
         Integer schemaVersion3 = 3;
@@ -797,7 +796,7 @@ public class ElasticsearchCustomizationCacheTest {
                         Triple.of(schemaId, schemaVersion4, dnpYearMapping4)));
 
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion3, null, null,
-                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx, null)
                 .map(entry -> {
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
                             .map(mappingFields -> mappingFields.getLeft())
@@ -815,7 +814,7 @@ public class ElasticsearchCustomizationCacheTest {
                 }).blockingGet();
 
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion4, null, null,
-                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx, null)
                 .map(entry -> {
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
                             .map(mappingFields -> mappingFields.getLeft())

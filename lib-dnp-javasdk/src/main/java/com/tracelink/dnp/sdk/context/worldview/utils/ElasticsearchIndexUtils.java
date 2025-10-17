@@ -153,6 +153,7 @@ public class ElasticsearchIndexUtils {
                     Settings settings = Settings.builder()
                             .put("index.number_of_shards", 3)
                             .put("index.number_of_replicas", 1)
+                            .put("index.knn", true)
                             .build();
                     indexCreateRequest.settings(settings);
                 }

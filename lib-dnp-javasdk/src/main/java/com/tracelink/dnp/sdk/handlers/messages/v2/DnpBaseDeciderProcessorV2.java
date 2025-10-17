@@ -272,6 +272,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE) {
                 stack.remove(stack.size() - 1);
                 MessageUtils.updateContextualOwnerForResponseMessage(mpfIntermediateMessage);
+                MessageUtils.updateAuthzTokenForResponseMessage(mpfIntermediateMessage);
             }
         }
         Single<TranslateClient> translatedClient = getTranslateClient(mpfIntermediateMessage);
@@ -727,9 +728,11 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         updatedMessage = Single.fromCallable(() ->
                                 updateProcessNetworkId(mpfIntermediateMessage, parentPnwId));
                     }
-                    // stashing original parent's contextual owner for usage later in post-processing
+                    // stashing original parent's contextual owner and authz token for usage later in post-processing
                     mpfIntermediateMessage.setOriginalContextualOwner(
                             originalParentS3.getContext().getHeaders().getContextualOwner());
+                    mpfIntermediateMessage.setOriginalAuthzToken(
+                            originalParentS3.getContext().getHeaders().getContext().getAuthzToken());
                     return updatedMessage;
                 }).doOnError(err -> mpfIntermediateMessage.getContextLogger()
                         .error("Failed to update context variables and process network id for message with id "

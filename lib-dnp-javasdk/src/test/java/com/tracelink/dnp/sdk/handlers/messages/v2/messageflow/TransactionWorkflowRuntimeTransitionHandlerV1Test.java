@@ -497,7 +497,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE);
         when(WorldviewWorkflowHelper.calculateTransactionProcessingTime(any(), any()))
                 .thenReturn(expectedDetails);
-        when(WorldviewWorkflowHelper.removeTransactionProcessingFieldsUpdateIntoS3(any(), any(), any(), anyString()))
+        when(WorldviewWorkflowHelper.removeTransactionProcessingFieldsUpdateIntoS3(any(), any(), any(), anyString(), anyBoolean()))
                 .thenReturn(Single.just(createPutObjectResponse()));
         when(s3ClientRx.updateModeledObject(any(), any(), any(), any()))
                 .thenReturn(Single.error(new SchemaValidationException("validation-failed " + TRANSACTION_START_TIME_VALIDATION)));
@@ -536,7 +536,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(1));
         WorldviewWorkflowHelper.calculateTransactionProcessingTime(any(), any());
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(1));
-        WorldviewWorkflowHelper.removeTransactionProcessingFieldsUpdateIntoS3(any(), any(), any(), anyString());
+        WorldviewWorkflowHelper.removeTransactionProcessingFieldsUpdateIntoS3(any(), any(), any(), anyString(), anyBoolean());
     }
 
 

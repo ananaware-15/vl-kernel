@@ -609,12 +609,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 && !moduleContext.getApplicationName().equalsIgnoreCase(getAppNameFromService());
     }
 
-    /**
-     * Retrieve app name from message service of the incoming message
-     *
-     * @return application name from message service of incoming message
-     */
-    private String getAppNameFromService() {
+    @Override
+    public String getAppNameFromService() {
         return incomingMessage.getMessageService().split(":")[0];
     }
 

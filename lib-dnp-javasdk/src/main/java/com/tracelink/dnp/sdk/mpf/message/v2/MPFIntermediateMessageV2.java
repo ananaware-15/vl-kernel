@@ -43,6 +43,7 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     private PartitionGroupConfiguration parentPartitionGroupConfiguration;
     private Long originalMessageFileSize;
     private String originalContextualOwner;
+    private String originalAuthzToken;
 
     /**
      * Getter for message.
@@ -326,11 +327,29 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     }
 
     /**
-     * Set the original message file size
+     * Set the original contextual owner id.
      *
      * @param originalContextualOwner The original contextual owner id
      */
     public void setOriginalContextualOwner(String originalContextualOwner) {
         this.originalContextualOwner = originalContextualOwner;
+    }
+
+    /**
+     * Get the original Authz token.
+     *
+     * @return The original Authz token
+     */
+    public Optional<String> getOriginalAuthzToken() {
+        return Optional.ofNullable(originalAuthzToken);
+    }
+
+    /**
+     * Set the original Authz token
+     *
+     * @param originalAuthzToken The original Authz token
+     */
+    public void setOriginalAuthzToken(String originalAuthzToken) {
+        this.originalAuthzToken = originalAuthzToken;
     }
 }

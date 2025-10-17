@@ -139,6 +139,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
     public DnpGuestContext initialize(ReferenceCountedEnvelope<? extends PolyglotContext> contextRef) {
         PolyglotContext context = contextRef.contents();
         try {
+            context.setLogger(logger);
             context.enter();
 
             context.getBindings().putMember("log", logger);

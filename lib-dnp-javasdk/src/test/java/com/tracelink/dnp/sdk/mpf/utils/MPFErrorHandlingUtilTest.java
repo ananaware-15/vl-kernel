@@ -611,6 +611,33 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testHandleTwrNonRetryableRequestErrorCalIsResponseSentSet() {
+        intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
+
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
+                        moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
+                .test()
+                .assertNoErrors();
+
+        JsonObject jsonObject = jsonObjectCaptor.getValue();
+        assertEquals(TransactionProcessStatus.ERROR.toString(),
+                jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
+        assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getString(ERROR_MESSAGE),"app.resource.err"));
+        assertTrue(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getLong(JsonAttributes.TRANSACTION_PAUSED_START_TIME) == 200L);
+        assertTrue(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION) == 100L);
+        assertTrue(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME) == 100L);
+        assertTrue(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getLong(JsonAttributes.TRANSACTION_PAUSED_DURATION) == 200L);
+        assertTrue(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getBoolean(JsonAttributes.IS_RESPONSE_SENT).equals(Boolean.TRUE));
+    }
+
+    @Test
     public void testHandleTwrNonRetryableErrorFactPublish() {
         setupContextJs();
         intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());

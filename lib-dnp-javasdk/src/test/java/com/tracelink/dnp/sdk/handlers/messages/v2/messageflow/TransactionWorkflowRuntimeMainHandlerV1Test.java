@@ -1426,7 +1426,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
         existing.put(JsonAttributes.SCHEMA_ID, DEFAULT_OBJECT_TYPE);
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
-                TransactionProcessStatus.DONE.value());
+                TransactionProcessStatus.DONE.value())
+                .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, 1000L)
+                .put(JsonAttributes.IS_RESPONSE_SENT, Boolean.FALSE);
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.DONE.value());
         JsonObject expectedDetails = new TLJsonObject()
@@ -1434,7 +1436,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli())
                 .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 100L);
         when(WorldviewWorkflowHelper.calculateTransactionProcessingTime(any(), any())).thenReturn(expectedDetails);
-        when(s3ClientRx.getModeledObject(any(), anyString())).thenReturn(Maybe.just(existing));
+        when(s3ClientRx.getModeledObject(any(), anyString(), any())).thenReturn(Maybe.just(existing));
         SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
         handler.processMessage(context, payload)
                 .test()
@@ -1453,6 +1455,10 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                     TLJsonObject payloadJson = TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get();
                     return expectedDetails.getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION)
                             == payloadJson.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION);
+                })
+                .assertValue(response -> {
+                    TLJsonObject payloadJson = TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get();
+                    return Boolean.TRUE.equals(payloadJson.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getBoolean(JsonAttributes.IS_RESPONSE_SENT));
                 });
     }
 

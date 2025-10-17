@@ -9,10 +9,12 @@ package com.tracelink.dnp.sdk.mpf.controller;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
@@ -713,7 +715,17 @@ public class MPFController {
                         return messageAdapter.processMessage(processorPair.getValue(), processorPair.getKey())
                                 .doOnError(err -> setMessageServiceIfNeeded(messageAdapter, processorPair.getKey()));
                     } else {
-                        return handlePreOrPostMessageProcessingError(messageAdapter, processorErrorPair.getRight());
+                        Throwable errorToUse;
+                        if (processorErrorPair.getRight() instanceof KeyNotFoundException) {
+                            messageAdapter.getMessageLogger().warn("Detected KeyNotFoundException in pre-processing,"
+                                    + " but the message is intended for this app. RetryableException will be used to "
+                                    + "facilitate retries", processorErrorPair.getRight());
+                            errorToUse = new RetryableException("Retrying due to KeyNotFoundException in "
+                                    + "pre-processing", processorErrorPair.getRight());
+                        } else {
+                            errorToUse = processorErrorPair.getRight();
+                        }
+                        return handlePreOrPostMessageProcessingError(messageAdapter, errorToUse);
                     }
                 })
                 .map(result -> {
@@ -943,7 +955,13 @@ public class MPFController {
                     .debug(() -> "Available activity message services: " + messageHandlerRegistry
                             .getActivityHandlers().getAllMessageServices().stream()
                             .map(Object::toString).collect(Collectors.joining(", ")));
-            messageAdapter.setSkipMessage(true);
+            if (pipelineManager.getModuleContext().getApplicationName()
+                    .equals(messageAdapter.getAppNameFromService())) {
+                messageAdapter.getMessageLogger().error(String.format("No registered message service was found for %s, "
+                        + "but the service belongs to this app", messageService));
+            } else {
+                messageAdapter.setSkipMessage(true);
+            }
         }
         if (MPFMessageClass.FACT.equals(messageClass) && StringUtils.isEmpty(messageService)) {
             Set<String> messageServices = messageHandlerRegistry.getNotificationHandlers()
@@ -1134,7 +1152,7 @@ public class MPFController {
                     }
                     if (messageProcessorOptional.isEmpty()) {
                         String log = "Message handler " + messageHandlerFQN
-                                + " not found, is the message intended for this app?";
+                                + " not found, did the handler register successfully on module startup?";
                         messageAdapter.getMessageLogger().info(log);
                         throw new NotFoundException(log);
                     }

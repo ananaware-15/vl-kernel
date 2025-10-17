@@ -2,11 +2,12 @@ package com.tracelink.dnp.sdk.featureflags;
 
 import com.fasterxml.jackson.annotation.JsonGetter;
 import com.fasterxml.jackson.annotation.JsonSetter;
+import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureFlagClient;
-import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
+import com.tracelink.dnp.utils.exceptions.DecodeException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
@@ -17,12 +18,13 @@ import org.apache.http.impl.client.HttpClients;
 import org.apache.http.util.EntityUtils;
 
 import java.net.URI;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 
 public class AppConfigFeatureFlagClient implements FeatureFlagClient {
     private static final String REQUEST_URI_APPLICATION = "opus";
-    private static final String REQUEST_URI_CONFIGURATION = "opus-profile-feature-flag";
+    private static final String REQUEST_URI_CONFIGURATION = "opus-profile-feature-flag-";
     private static final String REQUEST_SCHEME;
     private static final String REQUEST_HOST;
     private static final String REQUEST_PATH;
@@ -41,8 +43,9 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
         REQUEST_SCHEME = scheme;
         REQUEST_HOST = host;
         REQUEST_PORT = EnvironmentUtils.getValue("APP_CONFIG_AGENT_PORT", 2772);
+        String env = EnvironmentUtils.getNamespace();
         REQUEST_PATH = String.format("/applications/%s/environments/%s/configurations/%s",
-                REQUEST_URI_APPLICATION, EnvironmentUtils.getNamespace(), REQUEST_URI_CONFIGURATION);
+                REQUEST_URI_APPLICATION, env, REQUEST_URI_CONFIGURATION + env);
     }
 
     private final HttpClient httpClient;
@@ -83,7 +86,7 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
     private boolean checkKey(String flag, boolean defaultValue, ContextLogger logger) {
         return requestFlag(flag, logger)
                 .map(resp -> Optional.ofNullable(resp)
-                        .orElse(new AppConfigResponse().withEnabled(defaultValue)))
+                        .orElse(new AppConfigResponse(defaultValue)))
                 .map(AppConfigResponse::isEnabled)
                 .getOrElseGet(ex -> defaultValue);
     }
@@ -100,11 +103,19 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
                         .mapTry(EntityUtils::toString)
                         .orElse(StringUtils.EMPTY);
 
+                logger.debug(() -> String.format("AppConfigFeatureFlagClient REQ %s : (%d) %s",
+                        requestURI, status, entityStr));
                 if (status == 200) {
-                    response = Json.decodeValue(entityStr, AppConfigResponse.class).getOrElseGet(ex -> {
-                        logger.warn("AppConfigFeatureFlagClient failed to decode response [" + entityStr + "]", ex);
-                        return null;
-                    });
+                    response = Json.decodeValueRelaxed(entityStr, AppConfigResponse.class)
+                            .filter(cfgResp -> Objects.nonNull(cfgResp.isEnabled()))
+                            .getOrElseGet(ex -> {
+                                if (ex instanceof NoSuchElementException) {
+                                    ex = new DecodeException("Missing required 'enabled' field", ex);
+                                }
+                                logger.warn("AppConfigFeatureFlagClient failed to decode response ["
+                                        + entityStr + "]", ex);
+                                return null;
+                            });
                 } else if (status > 400) {
                     logger.warn("AppConfigFeatureFlagClient failed to request flag from AppConfig Agent [{} '{}']",
                             status, entityStr);
@@ -114,21 +125,28 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
         });
     }
 
-    @SuppressWarnings("unused")
+    @SuppressWarnings({"unused"})
     static class AppConfigResponse {
-        private boolean enabled;
+        private Boolean enabled;
+
+        public AppConfigResponse() {
+        }
+
+        public AppConfigResponse(Boolean enabled) {
+            this.enabled = enabled;
+        }
 
         @JsonGetter
-        public boolean isEnabled() {
+        public Boolean isEnabled() {
             return enabled;
         }
 
         @JsonSetter
-        public void setEnabled(boolean enabled) {
+        public void setEnabled(Boolean enabled) {
             this.enabled = enabled;
         }
 
-        public AppConfigResponse withEnabled(boolean enabled) {
+        public AppConfigResponse withEnabled(Boolean enabled) {
             this.enabled = enabled;
             return this;
         }

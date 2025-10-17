@@ -3,14 +3,14 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import org.apache.commons.lang3.tuple.Pair;
-import org.elasticsearch.ElasticsearchStatusException;
-import org.elasticsearch.client.IndicesClient;
-import org.elasticsearch.client.RequestOptions;
-import org.elasticsearch.client.RestHighLevelClient;
-import org.elasticsearch.client.indices.CreateIndexRequest;
-import org.elasticsearch.client.indices.CreateIndexResponse;
-import org.elasticsearch.client.indices.GetIndexRequest;
-import org.elasticsearch.rest.RestStatus;
+import org.opensearch.OpenSearchStatusException;
+import org.opensearch.client.IndicesClient;
+import org.opensearch.client.RequestOptions;
+import org.opensearch.client.RestHighLevelClient;
+import org.opensearch.client.indices.CreateIndexRequest;
+import org.opensearch.client.indices.CreateIndexResponse;
+import org.opensearch.client.indices.GetIndexRequest;
+import org.opensearch.core.rest.RestStatus;
 import org.junit.Before;
 import org.junit.Ignore;
 import org.junit.Test;
@@ -103,7 +103,7 @@ public class ElasticsearchIndexUtilsTest {
     public void createIndexAndAliasesTest_WithStatusError() throws IOException {
         PowerMockito.mockStatic(ElasticsearchIndexUtils.class);
         when(restHighLevelClient.indices().create(any(CreateIndexRequest.class), any(RequestOptions.class)))
-                .thenThrow(new ElasticsearchStatusException("resource_already_exists_exception", RestStatus.FOUND));
+                .thenThrow(new OpenSearchStatusException("resource_already_exists_exception", RestStatus.FOUND));
 
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, shouldPushISMPolicyAndUltrawarmEnabled);
         PowerMockito.verifyStatic(ElasticsearchIndexUtils.class);
@@ -123,7 +123,7 @@ public class ElasticsearchIndexUtilsTest {
     @Test(expected = ElasticsearchInitializationException.class)
     public void createIndexAndAliasesTest_WithConflictError() throws IOException {
         when(restHighLevelClient.indices().create(any(CreateIndexRequest.class), any(RequestOptions.class)))
-                .thenThrow(new ElasticsearchStatusException("resource_conflict", RestStatus.CONFLICT));
+                .thenThrow(new OpenSearchStatusException("resource_conflict", RestStatus.CONFLICT));
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, shouldPushISMPolicyAndUltrawarmEnabled);
     }
 

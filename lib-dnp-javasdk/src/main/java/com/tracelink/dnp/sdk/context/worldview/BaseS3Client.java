@@ -97,7 +97,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
-import org.elasticsearch.action.DocWriteRequest;
+import org.opensearch.action.DocWriteRequest;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
@@ -3422,7 +3422,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     }
 
                     if (rotProperties != null && !rotProperties.getAttachmentFields().isEmpty()) {
-                        collectedAttachments.addAll(collectFileAttachmentFields(jsonObject, contextLogger));
+                        collectedAttachments.addAll(collectFileAttachmentFields(jsonObject,
+                                rotProperties.getAttachmentFields(), contextLogger));
                     }
 
                     attachmentsFieldsList.set(collectedAttachments);

@@ -20,22 +20,22 @@ import com.tracelink.redisclient.lock.LockRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
-import org.elasticsearch.ElasticsearchStatusException;
-import org.elasticsearch.action.admin.cluster.health.ClusterHealthRequest;
-import org.elasticsearch.action.admin.indices.alias.Alias;
-import org.elasticsearch.action.admin.indices.alias.IndicesAliasesRequest;
-import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
-import org.elasticsearch.action.admin.indices.delete.DeleteIndexRequest;
-import org.elasticsearch.action.support.master.AcknowledgedResponse;
-import org.elasticsearch.client.RequestOptions;
-import org.elasticsearch.client.RestHighLevelClient;
-import org.elasticsearch.client.indices.CreateIndexRequest;
-import org.elasticsearch.client.indices.GetIndexRequest;
-import org.elasticsearch.client.indices.GetIndexTemplatesRequest;
-import org.elasticsearch.client.indices.GetIndexTemplatesResponse;
-import org.elasticsearch.client.indices.IndexTemplatesExistRequest;
-import org.elasticsearch.client.indices.CreateIndexResponse;
-import org.elasticsearch.common.settings.Settings;
+import org.opensearch.OpenSearchStatusException;
+import org.opensearch.action.admin.cluster.health.ClusterHealthRequest;
+import org.opensearch.action.admin.indices.alias.Alias;
+import org.opensearch.action.admin.indices.alias.IndicesAliasesRequest;
+import org.opensearch.action.admin.indices.alias.get.GetAliasesRequest;
+import org.opensearch.action.admin.indices.delete.DeleteIndexRequest;
+import org.opensearch.action.support.master.AcknowledgedResponse;
+import org.opensearch.client.RequestOptions;
+import org.opensearch.client.RestHighLevelClient;
+import org.opensearch.client.indices.CreateIndexRequest;
+import org.opensearch.client.indices.GetIndexRequest;
+import org.opensearch.client.indices.GetIndexTemplatesRequest;
+import org.opensearch.client.indices.GetIndexTemplatesResponse;
+import org.opensearch.client.indices.IndexTemplatesExistRequest;
+import org.opensearch.client.indices.CreateIndexResponse;
+import org.opensearch.common.settings.Settings;
 import software.amazon.awssdk.services.elasticsearch.ElasticsearchAsyncClient;
 import software.amazon.awssdk.services.elasticsearch.model.DescribeElasticsearchDomainConfigRequest;
 import software.amazon.awssdk.services.elasticsearch.model.ElasticsearchDomainConfig;
@@ -164,7 +164,7 @@ public class ElasticsearchIndexUtils {
                 resetAliasVsIndexMapping(restHighLevelClient, alias, createIndexResponse.index());
             } else {
                 if (shouldPushISMPolicyAndUltrawarmEnabled.getLeft()) {
-                    String deletePolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/remove/" + alias;
+                    String deletePolicyUrl = elasticsearchEndpoint + "/_plugins/_ism/remove/" + alias;
                     var request = HttpRequest.newBuilder()
                             .uri(new URI(deletePolicyUrl))
                             .POST(HttpRequest.BodyPublishers.noBody())
@@ -274,8 +274,8 @@ public class ElasticsearchIndexUtils {
 
     private static void skipWhenExists(Try.CheckedRunnable runnable, String indexName) {
         Try.run(runnable).getOrElseGet(ex -> {
-            if (ex instanceof ElasticsearchStatusException) {
-                var detailedMessage = ((ElasticsearchStatusException) ex).getDetailedMessage();
+            if (ex instanceof OpenSearchStatusException) {
+                var detailedMessage = ((OpenSearchStatusException) ex).getDetailedMessage();
                 if (detailedMessage.contains("resource_already_exists_exception")) {
                     // Just print to the log as a warning
                     staticLogger.warn(detailedMessage, ex);
@@ -388,7 +388,7 @@ public class ElasticsearchIndexUtils {
                 //To delete the ultrawarm policy if exists
                 componentType = "policy";
                 indexPolicy = indexName + "_" + componentType;
-                policyUrl = elasticsearchEndpoint + "/_opendistro/_ism/policies/" + indexPolicy;
+                policyUrl = elasticsearchEndpoint + "/_plugins/_ism/policies/" + indexPolicy;
                 deleteElasticsearchISMComponent(componentType, policyUrl);
 
                 //Set parameter related to no ultrawarm policy to use it in further flow
@@ -398,14 +398,14 @@ public class ElasticsearchIndexUtils {
                 //To delete the no ultrawarm policy if exists
                 componentType = "policy_no_uw";
                 indexPolicy = indexName + "_" + componentType;
-                policyUrl = elasticsearchEndpoint + "/_opendistro/_ism/policies/" + indexPolicy;
+                policyUrl = elasticsearchEndpoint + "/_plugins/_ism/policies/" + indexPolicy;
                 deleteElasticsearchISMComponent(componentType, policyUrl);
 
                 //Set parameter related to regular ultrawarm policy to use it in further flow
                 componentType = "policy";
             }
             indexPolicy = indexName + "_" + componentType; //updated based on uw
-            policyUrl = elasticsearchEndpoint + "/_opendistro/_ism/policies/" + indexPolicy;
+            policyUrl = elasticsearchEndpoint + "/_plugins/_ism/policies/" + indexPolicy;
             String policyUpdateUrl = policyUrl + "?if_seq_no=%s&if_primary_term=%s";
 
             HttpRequest policyGetRequest = HttpRequest.newBuilder()
@@ -709,7 +709,7 @@ public class ElasticsearchIndexUtils {
 
         String policyId = BaseElasticsearchClient.getIndexByType(indexType) + "_" + componentType;
         String writeAlias = BaseElasticsearchClient.getIndexByType(indexType) + "_write";
-        String addPolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/add/" + writeAlias;
+        String addPolicyUrl = elasticsearchEndpoint + "/_plugins/_ism/add/" + writeAlias;
         String addPolicyPayload = "{ \"policy_id\": \"" + policyId + "\"}";
         Try.of(() -> {
             var applyPolicyRequest = HttpRequest.newBuilder()
@@ -939,7 +939,7 @@ public class ElasticsearchIndexUtils {
      * @throws IOException if anything goes wrong
      *
      */
-    public static String getDomainName(org.elasticsearch.client.RestHighLevelClient restHighLevelClient)
+    public static String getDomainName(org.opensearch.client.RestHighLevelClient restHighLevelClient)
             throws IOException {
         var response = restHighLevelClient.cluster()
                 .health(new ClusterHealthRequest(), RequestOptions.DEFAULT);

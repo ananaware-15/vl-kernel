@@ -29,7 +29,7 @@ public class JsBulkItemResponse {
     public static JsBulkItemResponse fromElasticsearchResponse(BulkItemResponse bulkItemResponse) {
         return new JsBulkItemResponse()
                 .withIndex(bulkItemResponse.getIndex())
-                .withType(bulkItemResponse.getType())
+                .withType("_doc")
                 .withId(bulkItemResponse.getId())
                 .withOpType(bulkItemResponse.getOpType())
                 .withResponseResult(bulkItemResponse.getResponse() == null

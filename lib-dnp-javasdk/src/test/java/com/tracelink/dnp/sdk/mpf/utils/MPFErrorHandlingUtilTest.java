@@ -31,6 +31,7 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
@@ -50,6 +51,7 @@ import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.configuration.js.ConfigurationClientJs;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
@@ -73,6 +75,7 @@ import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -193,7 +196,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Utils.class, MPFPayloadScanner.class, SchemasRepo.class})
+@PrepareForTest({Utils.class, MPFPayloadScanner.class, SchemasRepo.class, WorldviewWorkflowHelper.class,})
 public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
     private final DnpContextRx context = mock(DnpContextRx.class);
@@ -245,6 +248,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         when(contextJs.log()).thenReturn(contextLogger);
         when(contextJs.contextRx()).thenReturn(context);
         mockStatic(Utils.class);
+        mockStatic(WorldviewWorkflowHelper.class);
         when(Utils.createStartUpLogger(anyString(), anyString(), any(ModuleContext.class)))
                 .thenReturn(contextLogger);
         when(Utils.createLogger(any(HeadersInternalRequestHeaderV2.class), anyString(), any(ModuleContext.class)))
@@ -320,6 +324,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         when(configurationClient.getValue(anyString(), anyBoolean(), eq(Boolean.class))).thenReturn(false);
         when(configurationClient.getValue(anyString(), anyLong(), eq(Long.class))).thenReturn(DEFAULT_MAX_BACKOFF_IN_SECONDS);
         when(context.configuration()).thenReturn(configurationClient);
+        when(WorldviewWorkflowHelper.calculateTransactionProcessingTime(any(), any()))
+                .thenReturn(expectedDetails(TransactionProcessStatus.ERROR.value()));
+
     }
 
     @Test
@@ -384,6 +391,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     @Test
     public void testHandleTwrRetryableRequestError() {
         intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
+        when(WorldviewWorkflowHelper.calculateTransactionProcessingTime(any(), any()))
+                .thenReturn(expectedDetails(TransactionProcessStatus.RETRYING.value()));
 
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
                         intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
@@ -404,6 +413,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         responseIntermediateMessageV2.getMessage().setRetrialConfiguration(new MessageRetrialConfiguration()
                 .withMaxRetryCount(3)
                 .withParkBackOffInSeconds(10));
+        when(WorldviewWorkflowHelper.calculateTransactionProcessingTime(any(), any()))
+                .thenReturn(expectedDetails(TransactionProcessStatus.RETRYING.value()));
 
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, responseIntermediateMessageV2.getMessage().getStack(),
                         intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
@@ -422,6 +433,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     public void testHandleTwrRetryableRequestErrorNoCaller() {
         intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
         intermediateMessageV2.getMessage().setStack(Collections.emptyList());
+        when(WorldviewWorkflowHelper.calculateTransactionProcessingTime(any(), any()))
+                .thenReturn(expectedDetails(TransactionProcessStatus.RETRYING.value()));
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
                         intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException("app.resource.err"), mpfS3Helper)
@@ -459,6 +472,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withMaxRetryCount(3)
                 .withParkBackOffInSeconds(10));
         responseIntermediateMessageV2.getMessage().setStack(Collections.emptyList());
+        when(WorldviewWorkflowHelper.calculateTransactionProcessingTime(any(), any()))
+                .thenReturn(expectedDetails(TransactionProcessStatus.RETRYING.value()));
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, responseIntermediateMessageV2.getMessage().getStack(),
                         intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new RetryableException("app.resource.err"), mpfS3Helper)
@@ -568,6 +583,58 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
         assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
                 .getString(ERROR_MESSAGE),"app.resource.err"));
+    }
+
+    @Test
+    public void testHandleTwrNonRetryableRequestErrorCalTransactionProcessingTime() {
+        intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
+
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
+                        moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
+                .test()
+                .assertNoErrors();
+
+        JsonObject jsonObject = jsonObjectCaptor.getValue();
+        assertEquals(TransactionProcessStatus.ERROR.toString(),
+                jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
+        assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getString(ERROR_MESSAGE),"app.resource.err"));
+        assertTrue(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getLong(JsonAttributes.TRANSACTION_PAUSED_START_TIME) == 200L);
+        assertTrue(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION) == 100L);
+        assertTrue(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME) == 100L);
+        assertTrue(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getLong(JsonAttributes.TRANSACTION_PAUSED_DURATION) == 200L);
+    }
+
+    @Test
+    public void testHandleTwrNonRetryableRequestErrorCalIsResponseSentSet() {
+        intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
+
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
+                        moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
+                .test()
+                .assertNoErrors();
+
+        JsonObject jsonObject = jsonObjectCaptor.getValue();
+        assertEquals(TransactionProcessStatus.ERROR.toString(),
+                jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
+        assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getString(ERROR_MESSAGE),"app.resource.err"));
+        assertTrue(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getLong(JsonAttributes.TRANSACTION_PAUSED_START_TIME) == 200L);
+        assertTrue(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION) == 100L);
+        assertTrue(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME) == 100L);
+        assertTrue(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getLong(JsonAttributes.TRANSACTION_PAUSED_DURATION) == 200L);
+        assertTrue(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getBoolean(JsonAttributes.IS_RESPONSE_SENT).equals(Boolean.TRUE));
     }
 
     @Test
@@ -2818,6 +2885,38 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testAuthzTokenRestorationOnResponseMessage() {
+        Map<String, String> args = Maps.newHashMap();
+        args.put("key1", "val1");
+        args.put("key2", "val2");
+
+        MPFIntermediateMessageV2 mockResponseIntermediateMessageV2 = new MPFIntermediateMessageV2(responseMessage, contextReqs)
+                .withContextLogger(contextLogger)
+                .withUpdatedHeader(responseMessage.getContext().getHeaders());
+
+        String originalAuthzToken = responseMessage.getContext().getHeaders().getContext().getAuthzToken();
+        String newAuthzToken = "newAuthzToken";
+        mockResponseIntermediateMessageV2.getUpdatedHeader().getContext().setAuthzToken(newAuthzToken);
+        assertFalse(mockResponseIntermediateMessageV2.getOriginalAuthzToken().isPresent());
+
+        TestObserver<List<MPFPayloadBase>> msgList = MPFErrorHandlingUtil.handleMessageError(mockResponseIntermediateMessageV2, mockResponseIntermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(), moduleContext, true,
+                        new RetryableException("app.resource.err", args), mpfS3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        assertTrue(mockResponseIntermediateMessageV2.getOriginalAuthzToken().isPresent());
+        assertEquals(originalAuthzToken, mockResponseIntermediateMessageV2.getOriginalAuthzToken().get());
+        assertEquals(originalAuthzToken, mockResponseIntermediateMessageV2.getUpdatedHeader().getContext().getAuthzToken());
+        assertFalse(msgList.values().isEmpty());
+        List<MPFPayloadBase> values = msgList.values().get(0);
+        assertFalse(values.isEmpty());
+        Message outgoingMsg = (Message) values.get(0);
+        assertEquals(originalAuthzToken, outgoingMsg.getContext().getHeaders().getContext().getAuthzToken());
+    }
+
+    @Test
     public void testContextualOwnerRestorationOnResponseMessage_updatedHeadersMissing() {
         Map<String, String> args = Maps.newHashMap();
         args.put("key1", "val1");
@@ -2846,6 +2945,38 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         assertFalse(values.isEmpty());
         Message outgoingMsg = (Message) values.get(0);
         assertEquals(CONTEXTUAL_OWNER_ID, outgoingMsg.getContext().getHeaders().getContextualOwner());
+    }
+
+    @Test
+    public void testAuthzTokenRestorationOnResponseMessage_updatedHeadersMissing() {
+        Map<String, String> args = Maps.newHashMap();
+        args.put("key1", "val1");
+        args.put("key2", "val2");
+
+        String originalAuthzToken = responseMessage.getContext().getHeaders().getContext().getAuthzToken();
+        String newAuthzToken = "newAuthzToken";
+        MPFIntermediateMessageV2 mockResponseIntermediateMessageV2 = new MPFIntermediateMessageV2(responseMessage, contextReqs)
+                .withContextLogger(contextLogger);
+        mockResponseIntermediateMessageV2.getMessage().getContext().getHeaders().getContext().setAuthzToken(newAuthzToken);
+
+        assertFalse(mockResponseIntermediateMessageV2.getOriginalAuthzToken().isPresent());
+        assertNull(mockResponseIntermediateMessageV2.getUpdatedHeader());
+
+        TestObserver<List<MPFPayloadBase>> msgList = MPFErrorHandlingUtil.handleMessageError(mockResponseIntermediateMessageV2, mockResponseIntermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(), moduleContext, true,
+                        new RetryableException("app.resource.err", args), mpfS3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        assertTrue(mockResponseIntermediateMessageV2.getOriginalAuthzToken().isPresent());
+        assertEquals(originalAuthzToken, mockResponseIntermediateMessageV2.getOriginalAuthzToken().get());
+        assertEquals(originalAuthzToken, mockResponseIntermediateMessageV2.getUpdatedHeader().getContext().getAuthzToken());
+        assertFalse(msgList.values().isEmpty());
+        List<MPFPayloadBase> values = msgList.values().get(0);
+        assertFalse(values.isEmpty());
+        Message outgoingMsg = (Message) values.get(0);
+        assertEquals(originalAuthzToken, outgoingMsg.getContext().getHeaders().getContext().getAuthzToken());
     }
 
     private void setupContextJs() {
@@ -2878,5 +3009,15 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         Map<String, Object> headerStack = Json.decodeValue(timerJsonData.getHeaderStack(), TypeReferences.MAP_STRING_OBJECT)
                 .orElse(new HashMap<>());
         assertEquals(originalCallStack, headerStack);
+    }
+
+    private static JsonObject expectedDetails(String processValue) {
+        return new JsonObject()
+                .put(JsonAttributes.PROCESS_STATUS, processValue)
+                .put(ERROR_MESSAGE, "app.resource.err")
+                .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, 100L)
+                .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, 200L)
+                .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 100L)
+                .put(JsonAttributes.TRANSACTION_PAUSED_DURATION, 200L);
     }
 }

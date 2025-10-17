@@ -175,7 +175,8 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
 
         ElasticsearchUtils
                 .pushESMappingForModuleWithLock(dnpContextRx,
-                        List.of("testMapping1","testMapping2"), null, null, contextLogger);
+                        Pair.of(List.of("vdbTestMapping1","vdbTestMapping2"), List.of("esTestMapping1","esTestMapping2")),
+                        null, null, contextLogger);
 
         // Verify the specific warning message was logged
         verify(contextLogger, times(1)).warn(

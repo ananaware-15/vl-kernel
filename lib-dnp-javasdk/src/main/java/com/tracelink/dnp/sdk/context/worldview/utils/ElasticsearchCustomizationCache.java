@@ -14,9 +14,10 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.metadatamanager.getcustomandbasetypeschemaresponsev6.ActionBatchGetBaseSchemaDetailsTypeDef;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
+import com.tracelink.dnp.sdk.exceptions.InternalException;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
@@ -79,6 +80,9 @@ public class ElasticsearchCustomizationCache {
 
     private final Map<String, Boolean> mapOfSubTypePrimaryKeyBasedOnProviderName;
 
+    private static ContextLogger staticLogger = DnpLoggerFactory
+            .builder().createLogger(ElasticsearchCustomizationCache.class);
+
     /**
      * Private constructor to ensure the singleton pattern for the ElasticsearchMappingCache.
      * Initializes esMappingAndStoredFieldsMap with an empty HashMap.
@@ -94,7 +98,7 @@ public class ElasticsearchCustomizationCache {
 
     private void onCacheRemoval(RemovalNotification<String, ElasticSearchCacheEntry> notification) {
         if (notification.getCause() == RemovalCause.EXPIRED) {
-            System.out.println("Cache entry expired and removed: {}" + notification.getKey());
+            staticLogger.debug("Cache entry expired and removed: {}" + notification.getKey());
         }
     }
 
@@ -342,8 +346,7 @@ public class ElasticsearchCustomizationCache {
                                                                                        RestHighLevelClient esClient,
                                                                                        DnpContextRx dnpContextRx,
                                                                                        ClientSchemaManager
-                                                                                       clientSchemaManager)
-                                                                                       throws Exception {
+                                                                                       clientSchemaManager) {
         boolean enableStripOffNonIndexedFields = FeatureToggleClient.check(TL_23634_STRIP_OFF_NON_INDEXED_FIELDS,
                 false,
                 dnpContextRx) && FeatureToggleClient.check(TL_23634_STRIP_OFF_NON_INDEXED_FIELDS + "_" + appName,
@@ -352,8 +355,7 @@ public class ElasticsearchCustomizationCache {
                 enableStripOffNonIndexedFields);
         if (isABaseTypeRequest(subTypeName)) {
             return getBaseTypeCacheEntry(appName, baseSchemaId,
-                    schemaVersion, indexType, contextLogger, enableStripOffNonIndexedFields, clientSchemaManager,
-                    esClient);
+                    schemaVersion, indexType, contextLogger, enableStripOffNonIndexedFields, clientSchemaManager);
         } else {
             return getSubTypeCacheEntryPushMappingToOSOnDelta(appName, baseSchemaId,
                     subTypeName, solutionId, contextLogger,
@@ -461,7 +463,7 @@ public class ElasticsearchCustomizationCache {
                 } catch (JsonProcessingException e) {
                     contextLogger.error("Error while parsing the ES Mapping. "
                             + "The mapping is fetched from Redis.", e);
-                    throw new RuntimeException("Error while parsing the ES Mapping", e);
+                    throw new InternalException("Error while parsing the ES Mapping", e);
                 }
             }
         } else {
@@ -488,7 +490,7 @@ public class ElasticsearchCustomizationCache {
         //1. Create the cache key to be used to query local cache
         String subTypeCacheKey = getSubTypeCacheKey(indexType, baseSchemaId, subTypeName);
 
-        contextLogger.info("Fetching schema and mapping from redis for schemaId: {} and subtype: {}"
+        contextLogger.debug("Fetching schema and mapping from redis for schemaId: {} and subtype: {}"
                 + baseSchemaId, subTypeName);
         return SubTypeUtils
                 .getSubTypeFromRedisWithSubTypeName(
@@ -526,7 +528,7 @@ public class ElasticsearchCustomizationCache {
                                     .parse(vdbSchema)
                                     .get();
                             vdbSchemaRegistryInfo.setSchemaVersion(schemaVersion);
-                            contextLogger.info("Loading schema into schemaManager for schemaId: {},"
+                            contextLogger.debug("Loading schema into schemaManager for schemaId: {},"
                                     + vdbSchemaRegistryInfo.getSchemaInfoMapKey());
                             clientSchemaManager.loadSchema(List.of(vdbSchemaRegistryInfo));
                         }
@@ -602,30 +604,34 @@ public class ElasticsearchCustomizationCache {
     }
 
     private Maybe<ElasticSearchCacheEntry> getBaseVectorSchemaMappingFromRedis(String baseSchemaId,
-                                                     ContextLogger contextLogger,
-                                                     ClientSchemaManager clientSchemaManager,
-                                                     String baseTypeCacheKey,
-                                                     Boolean enableStripOffNonIndexedFields,
-                                                     Integer schemaVersion) throws Exception {
+                                                                               ContextLogger contextLogger,
+                                                                               ClientSchemaManager clientSchemaManager,
+                                                                               String baseTypeCacheKey,
+                                                                               Boolean enableStripOffNonIndexedFields,
+                                                                               Integer schemaVersion) {
 
 
-        ActionBatchGetBaseSchemaDetailsTypeDef baseSchemaDetailsTypeDef = SchemaUtils
-                .getBaseSchemaFromRedis(baseSchemaId,contextLogger).blockingGet();
-        contextLogger.info("Loading base schema from redis into clientSchemaManager for schemaId: {}", baseSchemaId);
-        var vdbMapping = baseSchemaDetailsTypeDef.getVdbMapping();
-        var vdbSchema = baseSchemaDetailsTypeDef.getVdbSchema();
-        //Default schemaVersion needs to be set when loading into clientSchemaManager
-        SchemaRegistryInfo vdbSchemaRegistryInfo = SchemaRegistryInfo.parse(vdbSchema)
-                .get();
-        vdbSchemaRegistryInfo.setSchemaVersion(schemaVersion);
-        clientSchemaManager.loadSchema(List.of(vdbSchemaRegistryInfo));
+        return SchemaUtils
+                .getBaseSchemaFromRedis(baseSchemaId, contextLogger)
+                .flatMapMaybe(baseSchemaDetailsTypeDef -> {
+                    contextLogger.debug("Loading base schema from redis into clientSchemaManager for schemaId: {}",
+                            baseSchemaId);
+                    var vdbMapping = baseSchemaDetailsTypeDef.getVdbMapping();
+                    var vdbSchema = baseSchemaDetailsTypeDef.getVdbSchema();
+                    //Default schemaVersion needs to be set when loading into clientSchemaManager
+                    SchemaRegistryInfo vdbSchemaRegistryInfo = SchemaRegistryInfo.parse(vdbSchema)
+                            .get();
+                    vdbSchemaRegistryInfo.setSchemaVersion(schemaVersion);
+                    clientSchemaManager.loadSchema(List.of(vdbSchemaRegistryInfo));
 
-        ElasticSearchCacheEntry redisEntry = this.parseESMapping(vdbMapping, contextLogger,
-                enableStripOffNonIndexedFields);
-        redisEntry.setEsSchema(vdbSchema);
+                    ElasticSearchCacheEntry redisEntry = this.parseESMapping(vdbMapping, contextLogger,
+                            enableStripOffNonIndexedFields);
+                    redisEntry.setEsSchema(vdbSchema);
 
-        esBaseCacheMap.put(baseTypeCacheKey, redisEntry);
-        return Maybe.just(esBaseCacheMap.getOrDefault(baseTypeCacheKey, new ElasticSearchCacheEntry()));
+                    esBaseCacheMap.put(baseTypeCacheKey, redisEntry);
+                    return Maybe.just(esBaseCacheMap.getOrDefault(baseTypeCacheKey, new ElasticSearchCacheEntry()));
+                });
+
     }
 
 
@@ -635,27 +641,26 @@ public class ElasticsearchCustomizationCache {
                                                                  ESIndexTypeEnum indexType,
                                                                  ContextLogger contextLogger,
                                                                  Boolean enableStripOffNonIndexedFields,
-                                                                 ClientSchemaManager clientSchemaManager,
-                                                                 RestHighLevelClient esClient) throws Exception {
+                                                                 ClientSchemaManager clientSchemaManager) {
         String baseTypeCacheKey = getBaseTypeCacheKey(indexType, baseSchemaId, schemaVersion);
         contextLogger.debug("OS_SUBTYPE: Querying local cache for key: {} where cache keyset is: {} ",
                 baseTypeCacheKey, this.esBaseCacheMap.keySet());
 
         if (!esBaseCacheMap.isEmpty()
                 && esBaseCacheMap.containsKey(baseTypeCacheKey)) {
-            contextLogger.info("getBaseTypeCacheEntry: Data found in cache for baseSchema: {}",baseTypeCacheKey);
+            contextLogger.debug("getBaseTypeCacheEntry: Data found in cache for baseSchema: {}",baseTypeCacheKey);
             return Maybe.just(esBaseCacheMap.getOrDefault(baseTypeCacheKey,
                     new ElasticSearchCacheEntry()));
         }
 
         if (indexType.equals(ESIndexTypeEnum.VECTOR)) {
-            contextLogger.info("getBaseTypeCacheEntry: fetching vdb schema and mapping from redis for schemaId: "
+            contextLogger.debug("getBaseTypeCacheEntry: fetching vdb schema and mapping from redis for schemaId: "
                     + "{}", baseSchemaId);
             return getBaseVectorSchemaMappingFromRedis(baseSchemaId,
                     contextLogger,
-                     clientSchemaManager,
-                     baseTypeCacheKey,
-                     enableStripOffNonIndexedFields,
+                    clientSchemaManager,
+                    baseTypeCacheKey,
+                    enableStripOffNonIndexedFields,
                     schemaVersion);
         }
 

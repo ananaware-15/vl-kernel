@@ -172,6 +172,12 @@ public class ElasticsearchUtilsTest {
                 .getJsonObject("username").getString("type"));
     }
 
+    /**
+     * Tests the loading of Vector Database mappings into Elasticsearch.
+     *
+     * @throws Exception if any error occurs during mapping loading, Elasticsearch communication,
+     *                   or response validation
+     */
     @Test
     public void testLoadVectorDBMappingsIntoElasticsearch() throws Exception {
 

@@ -5185,6 +5185,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         }
     }
 
+    /**
+     * Tests the indexing of vector base type documents into Elasticsearch.
+     * @throws Exception if any error occurs during test execution
+     */
     @Test
     public void testIndexVectorRequest() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
@@ -5223,6 +5227,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 2, 0);
     }
 
+    /**
+     * Tests the indexing of vector sub type documents into Elasticsearch.
+     * @throws Exception if any error occurs during test execution
+     */
     @Test
     public void testIndexVectorSubTypeRequest() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
@@ -5263,6 +5271,9 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 2, 0);
     }
 
+    /**
+     * Creates a mock Redis schema entry for base object type testing.
+     */
     private SmdmRedisSchemaEntry createMockRedisEntry() {
         SmdmRedisSchemaEntry redisEntry = new SmdmRedisSchemaEntry();
         redisEntry.setModel("{\"id\":\"11263b8a-0f2a-48b6-86e4-444800588daa\",\"schemaId\":\"metadata-manager:objectType\",\"schemaVersion\":13,\"dataVersion\":2,\"objectType\":\"metadata-manager:objectType\",\"createdByUserId\":\"babc2190-5609-11ee-a0e5-0242ac110029\",\"creationDateTime\":1758361509800,\"lastUpdatedByUserId\":\"babc2190-5609-11ee-a0e5-0242ac110029\",\"lastUpdatedDateTime\":1758361573055,\"contextualOwnerId\":\"00000000-0000-0000-0000-000000000000\",\"ownerId\":\"00000000-0000-0000-0000-000000000000\",\"data\":{\"schemaGenSpecs\":{\"schemaGenS3TypeDefinition\":{\"generateS3Schema\":false},\"schemaGenGraphqlTypeDefinition\":{\"generateGraphqlSchema\":true},\"schemaGenRdsTypeDefinition\":{\"generateRdsSchema\":false},\"schemaGenElasticSearchTypeDefinition\":{\"generateElasticSearchSchema\":true},\"schemaGenTldbTypeDefinition\":{\"generateTldbSchema\":true,\"javaInterfaces\":[],\"isETFormat\":false}},\"isTransaction\":true,\"objectTypeVersion\":1,\"customizable\":false,\"objectTypeContainsRelationship\":[],\"objectType\":\"demo-motd:testPersisterEngine20\",\"schemaGen\":{\"javaInterfaces\":[]},\"owningApplicationId\":\"0c6dac05-e828-4a53-ab6e-c82aa50b2647\",\"indexes\":[{\"indexStyle\":\"DNP\",\"indexValues\":[],\"indexCategory\":\"VECTORDB_EMBEDDING\",\"indexDataType\":\"string\",\"indexName\":\"indexExtractedTerms\",\"isEmptyAllowed\":false,\"fields\":[\"/demo-motd:testPersisterEngine20/extractedTerms\"]}],\"isTypedef\":false,\"objectTypeContainsAttribute\":[{\"customizable\":false,\"displayIdentity\":false,\"objectType\":\"extractedTerms\",\"attributeToId\":\"8aec4d1b-639d-4fe2-afa0-c66c94a083f5\",\"enumValues\":[],\"fieldTypeProperties\":{\"isCollection\":false,\"commonProperties\":{\"displayName\":\"Expiry Bucket\",\"name\":\"extractedTerms\",\"isAuthorOrConsumerInputToOperation\":false,\"cloneAction\":\"DO_NOT_CLONE\"},\"fieldType\":\"rftBoolean\",\"typeSpecificPropertiesBoolean\":{\"defaultSelectionState\":\"SELECTED\",\"textWhenNotSelected\":\"Set\",\"isOptionalTextEnabled\":true,\"textWhenSelected\":\"This is text whrn selected\",\"disableClearing\":false,\"textWhenNotSet\":\"This is not set\"}},\"dataVersion\":1,\"dataMesh\":{\"isDataMeshFact\":false,\"isAudited\":false},\"fieldRules\":{\"limitListItem\":[],\"notEditableOnConditionRules\":[],\"requiredOnConditionRules\":[],\"invisibleOnConditionRules\":[],\"limitListItemOnConditionRules\":[]},\"luceneStore\":false,\"isArray\":false}],\"openSearchIndexType\":\"MUTABLE\",\"providerName\":\"PROMETHEUSAPP\",\"objectTypePersisterEngine\":\"OPENSEARCH\",\"owningModule\":\"demo-motd\",\"queryCacheScopeFields\":[],\"display\":{\"name\":\"Test SubType BOT Editor\",\"description\":\"testBLEmptyBaseType\"},\"dataMesh\":{\"isDataMeshFact\":false,\"isAudited\":false},\"includes\":[],\"objectTypeClass\":\"PRIMARY\",\"objectTypeState\":\"RELEASED\",\"isProcessObject\":true,\"isSemanticSearchEnabled\":true,\"objectTypeContainsObjectType\":[]},\"dataSource\":\"dataCache\",\"isFresh\":true}");
@@ -5272,6 +5283,9 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         return redisEntry;
     }
 
+    /**
+     * Creates a mock Redis schema entry for sub type testing.
+     */
     private SmdmRedisSchemaEntry createMockSubTypeRedisEntry() {
         SmdmRedisSchemaEntry redisEntry = new SmdmRedisSchemaEntry();
         redisEntry.setModel("{\"id\":\"11263b8a-0f2a-48b6-86e4-444800588daa\",\"schemaId\":\"metadata-manager:objectType\",\"schemaVersion\":13,\"dataVersion\":2,\"objectType\":\"metadata-manager:objectType\",\"createdByUserId\":\"babc2190-5609-11ee-a0e5-0242ac110029\",\"creationDateTime\":1758361509800,\"lastUpdatedByUserId\":\"babc2190-5609-11ee-a0e5-0242ac110029\",\"lastUpdatedDateTime\":1758361573055,\"contextualOwnerId\":\"00000000-0000-0000-0000-000000000000\",\"ownerId\":\"00000000-0000-0000-0000-000000000000\",\"data\":{\"schemaGenSpecs\":{\"schemaGenS3TypeDefinition\":{\"generateS3Schema\":false},\"schemaGenGraphqlTypeDefinition\":{\"generateGraphqlSchema\":true},\"schemaGenRdsTypeDefinition\":{\"generateRdsSchema\":false},\"schemaGenElasticSearchTypeDefinition\":{\"generateElasticSearchSchema\":true},\"schemaGenTldbTypeDefinition\":{\"generateTldbSchema\":true,\"javaInterfaces\":[],\"isETFormat\":false}},\"isTransaction\":true,\"objectTypeVersion\":1,\"customizable\":false,\"objectTypeContainsRelationship\":[],\"objectType\":\"demo-motd:testPersisterEngine20\",\"schemaGen\":{\"javaInterfaces\":[]},\"owningApplicationId\":\"0c6dac05-e828-4a53-ab6e-c82aa50b2647\",\"indexes\":[{\"indexStyle\":\"DNP\",\"indexValues\":[],\"indexCategory\":\"VECTORDB_EMBEDDING\",\"indexDataType\":\"string\",\"indexName\":\"indexExtractedTerms\",\"isEmptyAllowed\":false,\"fields\":[\"/demo-motd:testPersisterEngine20/extractedTerms\"]}],\"isTypedef\":false,\"objectTypeContainsAttribute\":[{\"customizable\":false,\"displayIdentity\":false,\"objectType\":\"extractedTerms\",\"attributeToId\":\"8aec4d1b-639d-4fe2-afa0-c66c94a083f5\",\"enumValues\":[],\"fieldTypeProperties\":{\"isCollection\":false,\"commonProperties\":{\"displayName\":\"Expiry Bucket\",\"name\":\"extractedTerms\",\"isAuthorOrConsumerInputToOperation\":false,\"cloneAction\":\"DO_NOT_CLONE\"},\"fieldType\":\"rftBoolean\",\"typeSpecificPropertiesBoolean\":{\"defaultSelectionState\":\"SELECTED\",\"textWhenNotSelected\":\"Set\",\"isOptionalTextEnabled\":true,\"textWhenSelected\":\"This is text whrn selected\",\"disableClearing\":false,\"textWhenNotSet\":\"This is not set\"}},\"dataVersion\":1,\"dataMesh\":{\"isDataMeshFact\":false,\"isAudited\":false},\"fieldRules\":{\"limitListItem\":[],\"notEditableOnConditionRules\":[],\"requiredOnConditionRules\":[],\"invisibleOnConditionRules\":[],\"limitListItemOnConditionRules\":[]},\"luceneStore\":false,\"isArray\":false}],\"openSearchIndexType\":\"MUTABLE\",\"providerName\":\"PROMETHEUSAPP\",\"objectTypePersisterEngine\":\"OPENSEARCH\",\"owningModule\":\"demo-motd\",\"queryCacheScopeFields\":[],\"display\":{\"name\":\"Test SubType BOT Editor\",\"description\":\"testBLEmptyBaseType\"},\"dataMesh\":{\"isDataMeshFact\":false,\"isAudited\":false},\"includes\":[],\"objectTypeClass\":\"PRIMARY\",\"objectTypeState\":\"RELEASED\",\"isProcessObject\":true,\"isSemanticSearchEnabled\":true,\"objectTypeContainsObjectType\":[]},\"dataSource\":\"dataCache\",\"isFresh\":true}");

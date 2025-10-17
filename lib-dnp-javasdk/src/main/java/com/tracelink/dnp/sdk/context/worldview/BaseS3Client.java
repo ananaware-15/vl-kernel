@@ -287,7 +287,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                            WvAccessControls wvAccessControls,
                            ModuleContext moduleContext,
                            EventClientRx eventClientRx) {
-        super(contextLogger, dnpHeaderData, clientSchemaManager, null, wvAccessControls,
+        super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls,
                 worldviewMetricRegistry, redisClient, solutionClient, eventClientRx);
         this.vertx = vertx;
         this.s3Configuration = clientConfig.getS3Configuration();
@@ -387,7 +387,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                            S3ClientRxCacheAdapter cacheAdapter,
                            S3ClientOwner s3ClientOwner,
                            DnpContextRx dnpContextRx) {
-        super(contextLogger, dnpHeaderData, clientSchemaManager, null, wvAccessControls,
+        super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls,
                 worldviewMetricRegistry, redisClient, solutionClient, eventClientRx);
         this.vertx = vertx;
         this.s3Configuration = clientConfig.getS3Configuration();

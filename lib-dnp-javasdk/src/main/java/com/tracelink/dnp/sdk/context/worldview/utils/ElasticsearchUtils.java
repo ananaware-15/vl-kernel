@@ -361,8 +361,10 @@ public class ElasticsearchUtils {
         return Single.fromCallable(() -> {
             try {
                 // Load the Elasticsearch mapping
-                loadElasticsearchMapping(restHighLevelClient, contextLogger,
-                        newEsMappings.getLeft(), enableStripOffNonIndexedFields, false);
+                if (!newEsMappings.getLeft().isEmpty()) {
+                    loadElasticsearchMapping(restHighLevelClient, contextLogger,
+                            newEsMappings.getLeft(), enableStripOffNonIndexedFields, false);
+                }
                 if (!newEsMappings.getRight().isEmpty()) {
                     loadElasticsearchMapping(restHighLevelClient, contextLogger,
                             newEsMappings.getRight(), enableStripOffNonIndexedFields, true);

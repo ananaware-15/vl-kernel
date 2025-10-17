@@ -43,7 +43,6 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.common.model.index.IndexMode;
-import com.tracelink.wv.utils.common.schema.BaseSchemaManager;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.IndexDef;
 import com.tracelink.wv.utils.common.schema.Schema;
@@ -59,7 +58,6 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.commons.lang3.tuple.Triple;
 import org.apache.lucene.search.join.ScoreMode;
 import org.opensearch.OpenSearchException;
 import org.opensearch.action.DocWriteRequest;
@@ -137,10 +135,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private org.opensearch.client.RestHighLevelClient restHighLevelClient;
     private final ElasticsearchClientRxFactory factory;
     private final DnpContextRx dnpContextRx;
+    private final ClientSchemaManager vdbClientSchemaManager;
 
     private static final ConcurrentHashMap<String, String> INDEX_CACHE = new ConcurrentHashMap<>();
     private static final ScheduledExecutorService SCHEDULER = Executors.newScheduledThreadPool(1);
-    private static Map<ESIndexTypeEnum, ClientSchemaManager> SCHEMA_MANAGERS = new HashMap<>();
+    private static final Map<ESIndexTypeEnum, ClientSchemaManager> SCHEMA_MANAGERS = new HashMap<>();
 
     /**
      * Constructor
@@ -166,17 +165,16 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                      RedisClient redisClient,
                                      DnpContextRx dnpContextRx,
                                      ElasticsearchClientRxFactory factory
-                                     ) {
-        super(contextLogger, dnpHeaderData, clientSchemaManager, vdbClientSchemaManager, wvAccessControls,
+    ) {
+        super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls,
                 worldviewMetricRegistry, redisClient, dnpContextRx.solution(), dnpContextRx.transport().events());
         this.restHighLevelClient = restHighLevelClient;
         this.factory = factory;
         this.dnpContextRx = dnpContextRx;
-        this.SCHEMA_MANAGERS = Map.of(
-                ESIndexTypeEnum.VECTOR, vdbClientSchemaManager,
-                ESIndexTypeEnum.MUTABLE, clientSchemaManager,
-                ESIndexTypeEnum.WRITE_ONCE, clientSchemaManager// extend for others
-        );
+        this.vdbClientSchemaManager = vdbClientSchemaManager;
+        this.SCHEMA_MANAGERS.put(ESIndexTypeEnum.VECTOR, vdbClientSchemaManager);
+        this.SCHEMA_MANAGERS.put(ESIndexTypeEnum.MUTABLE, clientSchemaManager);
+        this.SCHEMA_MANAGERS.put(ESIndexTypeEnum.WRITE_ONCE, clientSchemaManager);
     }
 
     /**
@@ -1357,14 +1355,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         return Observable.fromIterable(payload)
                 .flatMapSingle(jsonObj -> {
                     JsonObject payloadJson = JsonObject.fromJson(jsonObj).get();
-                    Triple<String, Integer, String> triple = Triple.of(payloadJson.getString(SCHEMA_ID),
-                            payloadJson.getInteger(SCHEMA_VERSION),
-                            payloadJson.getString(SUBTYPE));
                     return ElasticsearchUtils
                             .getElasticsearchCustomizationCacheEntry(
-                                    application, triple.getLeft(),
-                                    triple.getMiddle(),
-                                    triple.getRight(), getSolutionId(),
+                                    application, payloadJson.getString(SCHEMA_ID),
+                                    payloadJson.getInteger(SCHEMA_VERSION),
+                                    payloadJson.getString(SUBTYPE), getSolutionId(),
                                     contextLogger, this.redisClient.init(), indexType, restHighLevelClient,
                                     dnpContextRx, schemaManager)
                             .flatMapSingle(cacheEntry -> {
@@ -1372,16 +1367,16 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 return Single.just(jsonObj);
                             })
                             .toMaybe()
-                            .flatMapSingle(paylaod -> {
+                            .flatMapSingle(currentPayload -> {
                                 if (!indexType.equals(ESIndexTypeEnum.VECTOR)) {
                                     return SubTypeUtils
                                             .validateSubTypeFieldAgainstSchema(null, contextLogger,
-                                                    schemaManager, paylaod)
-                                            .andThen(Single.just(paylaod));
+                                                    schemaManager, currentPayload)
+                                            .andThen(Single.just(currentPayload));
                                 } else {
                                     contextLogger.info("Skipped validateSubTypeFieldAgainstSchema for vector "
                                             + "index request");
-                                    return Single.just(paylaod);
+                                    return Single.just(currentPayload);
                                 }
                             });
                 })

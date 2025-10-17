@@ -79,7 +79,6 @@ public abstract class BaseWorldviewClient {
     protected final String processNetworkId;
     protected final ContextLogger contextLogger;
     protected final ClientSchemaManager clientSchemaManager;
-    protected final ClientSchemaManager vdbClientSchemaManager;
     protected final WvAccessControls wvAccessControls;
     protected final WorldviewMetricRegistry worldviewMetricRegistry;
     protected final SolutionClient solutionClient;
@@ -93,12 +92,11 @@ public abstract class BaseWorldviewClient {
             ContextLogger contextLogger,
             DnpHeaderData dnpHeaderData,
             ClientSchemaManager clientSchemaManager,
-            ClientSchemaManager vdbClientSchemaManager,
             WvAccessControls wvAccessControls,
             WorldviewMetricRegistry worldviewMetricRegistry,
             RedisClient redisClient,
             SolutionClient solutionClient) {
-        this(contextLogger, dnpHeaderData, clientSchemaManager, vdbClientSchemaManager, wvAccessControls,
+        this(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls,
                 worldviewMetricRegistry, redisClient, solutionClient, null);
     }
 
@@ -106,7 +104,6 @@ public abstract class BaseWorldviewClient {
             ContextLogger contextLogger,
             DnpHeaderData dnpHeaderData,
             ClientSchemaManager clientSchemaManager,
-            ClientSchemaManager vdbClientSchemaManager,
             WvAccessControls wvAccessControls,
             WorldviewMetricRegistry worldviewMetricRegistry,
             RedisClient redisClient,
@@ -120,7 +117,6 @@ public abstract class BaseWorldviewClient {
         this.application = dnpHeaderData.getAppName();
         this.contextLogger = contextLogger;
         this.clientSchemaManager = clientSchemaManager;
-        this.vdbClientSchemaManager = vdbClientSchemaManager;
         this.wvAccessControls = wvAccessControls;
         this.worldviewMetricRegistry = worldviewMetricRegistry;
         this.redisClient = redisClient;

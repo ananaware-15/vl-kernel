@@ -354,13 +354,14 @@ public class AwsHub implements SchemaRepoObserver {
 
     /**
      * Loads mappings to Es
-     * @param newEsMappings es mappings
+     * @param newPairOfVDBAndESMapping es mappings
      */
-    private void loadElasticsearchMappings(Pair<List<String>, List<String>> newEsMappings, DnpContextRx dnpContextRx,
-                                           String uuid)
+    private void loadElasticsearchMappings(Pair<List<String>, List<String>> newPairOfVDBAndESMapping,
+                                           DnpContextRx dnpContextRx, String uuid)
             throws InternalServerErrorException, InterruptedException {
 
-        if (newEsMappings.getLeft() != null && !newEsMappings.getLeft().isEmpty()) {
+        if ((newPairOfVDBAndESMapping.getLeft() != null && !newPairOfVDBAndESMapping.getLeft().isEmpty())
+                || (newPairOfVDBAndESMapping.getRight() != null && !newPairOfVDBAndESMapping.getRight().isEmpty())) {
             var client = new InternalElasticsearchClientFactory(logger, vertx,
                     ModuleContext
                             .builder()
@@ -370,7 +371,7 @@ public class AwsHub implements SchemaRepoObserver {
             if (((DnpContextRxImpl) dnpContextRx).getRedisClient() != null) {
                 logger.debug("uuid:{}, calling pushESMappingForModuleWithLock",
                         uuid);
-                ElasticsearchUtils.pushESMappingForModuleWithLock(dnpContextRx, newEsMappings, client,
+                ElasticsearchUtils.pushESMappingForModuleWithLock(dnpContextRx, newPairOfVDBAndESMapping, client,
                         ((DnpContextRxImpl) dnpContextRx).getRedisClient(), logger);
             } else {
                 logger.warn("uuid:{}, ((DnpContextRxImpl)dnpContextRx).getRedisClient() found as null",
@@ -446,8 +447,7 @@ public class AwsHub implements SchemaRepoObserver {
                                         schema.getSchemaId(), schema.getSchemaVersion()))
                                 .collect(Collectors.toList());
                         logger.info("Loaded schemas into ClientSchemaManager: Size {}, Schemas: {}, SchemaType:"
-                                        +
-                                        " {}", schemas.size(), formattedSchemas, clientSchemaManager.schemaType);
+                                + " {}", schemas.size(), formattedSchemas, clientSchemaManager.schemaType);
                     })
                     .onFailure(throwable -> logger.error("Failed to initialize ClientSchemaManager", throwable))
                     .get();

@@ -181,9 +181,9 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
 
         PowerMockito.mockStatic(AwsHub.class);
+        awsHub = Mockito.mock(AwsHub.class);
         BDDMockito.given(AwsHub.getInstance(vertx, moduleContext, contextLogger))
                 .willReturn(awsHub);
-        awsHub = Mockito.mock(AwsHub.class);
         PowerMockito.mockStatic(AwsClientConfigRegistry.class);
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));

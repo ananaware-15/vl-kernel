@@ -101,6 +101,7 @@ public class BaseElasticsearchClientTest {
     private static ContextLogger contextLogger;
     private static final Vertx vertx = Vertx.vertx();
     private static ClientSchemaManager clientSchemaManager;
+    private static ClientSchemaManager vdbClientSchemaManager;
     private static WvAccessControls ownerWvAccessControlsMock;
     private static WvAccessControls partnerWvAccessControlsMock;
     private static WvAccessControls unAuthorizedPartnerWvAccessControlMock;
@@ -157,6 +158,7 @@ public class BaseElasticsearchClientTest {
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
 
         clientSchemaManager = new ClientSchemaManager(SchemaType.ELASTICSEARCH);
+        vdbClientSchemaManager = new ClientSchemaManager(SchemaType.VECTOR);
 
         //create the module context
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
@@ -215,7 +217,7 @@ public class BaseElasticsearchClientTest {
         defaultElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
-                clientSchemaManager,
+                vdbClientSchemaManager,
                 ownerWvAccessControlsMock,
                 restHighLevelClient,
                 worldviewMetricRegistry,
@@ -225,7 +227,7 @@ public class BaseElasticsearchClientTest {
         unAuthorizedPartnerElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
-                clientSchemaManager,
+                vdbClientSchemaManager,
                 unAuthorizedPartnerWvAccessControlMock,
                 restHighLevelClient,
                 worldviewMetricRegistry,

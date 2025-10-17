@@ -100,31 +100,19 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                       WorldviewMetricRegistry worldviewMetricRegistry,
                                       RedisClient redisClient,
                                       SolutionClient solutionClient) {
-        super(contextLogger, dnpHeaderData, clientSchemaManager,null,  wvAccessControls,
+        super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls,
                 worldviewMetricRegistry, redisClient, solutionClient);
     }
+
 
     protected BaseElasticsearchClient(ContextLogger contextLogger,
                                       DnpHeaderData dnpHeaderData,
                                       ClientSchemaManager clientSchemaManager,
-                                      ClientSchemaManager vdbClientSchemaManager,
-                                      WvAccessControls wvAccessControls,
-                                      WorldviewMetricRegistry worldviewMetricRegistry,
-                                      RedisClient redisClient,
-                                      SolutionClient solutionClient) {
-        super(contextLogger, dnpHeaderData, clientSchemaManager,vdbClientSchemaManager,  wvAccessControls,
-                worldviewMetricRegistry, redisClient, solutionClient);
-    }
-
-    protected BaseElasticsearchClient(ContextLogger contextLogger,
-                                      DnpHeaderData dnpHeaderData,
-                                      ClientSchemaManager clientSchemaManager,
-                                      ClientSchemaManager vdbClientSchemaManager,
                                       WvAccessControls wvAccessControls,
                                       WorldviewMetricRegistry worldviewMetricRegistry,
                                       RedisClient redisClient,
                                       SolutionClient solutionClient, EventClientRx eventClientRx) {
-        super(contextLogger, dnpHeaderData, clientSchemaManager, vdbClientSchemaManager,  wvAccessControls,
+        super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls,
                 worldviewMetricRegistry, redisClient, solutionClient, eventClientRx);
     }
 

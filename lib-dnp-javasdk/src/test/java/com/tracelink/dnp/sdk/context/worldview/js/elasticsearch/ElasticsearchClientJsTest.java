@@ -58,6 +58,7 @@ import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentMatchers;
 import org.mockito.BDDMockito;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
@@ -95,7 +96,7 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTes
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
+@PrepareForTest({AwsHub.class, ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
 ElasticsearchUtils.class, ElasticsearchClientRxImpl.class})
 public class ElasticsearchClientJsTest extends JsTestBase {
 
@@ -114,6 +115,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
     private static WorldviewMetricRegistry worldviewMetricRegistry;
     private static ClientSchemaManager clientSchemaManager;
+    private static ClientSchemaManager vdbClientSchemaManager;
     private static DnpContextRx dnpContextRx;
     private static SolutionClient solutionClient;
     private static final String appName = "ESClientAppJs-Tester";
@@ -124,6 +126,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
     private JsTestEntity jsEntity;
     private JsTestEntity jsEntity2;
+    private static AwsHub awsHub;
 
     public ElasticsearchClientJsTest() {
         super(scriptLocation);
@@ -178,8 +181,9 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
 
         PowerMockito.mockStatic(AwsHub.class);
+        awsHub = Mockito.mock(AwsHub.class);
         BDDMockito.given(AwsHub.getInstance(vertx, moduleContext, contextLogger))
-                .willReturn(Mockito.mock(AwsHub.class));
+                .willReturn(awsHub);
         PowerMockito.mockStatic(AwsClientConfigRegistry.class);
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
@@ -194,7 +198,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         PowerMockito.spy(ElasticsearchUtils.class);
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, appName, contextLogger))
                 .willReturn(testMapping);
-        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false);
+        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false, false);
 
         //Sleep for 1 sec to ensure that the indexing is done
         Thread.sleep(1000);
@@ -205,6 +209,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         super.beforeEach();
 
         clientSchemaManager = new ClientSchemaManager(SchemaType.ELASTICSEARCH);
+        vdbClientSchemaManager = new ClientSchemaManager(SchemaType.VECTOR);
 
         //create the module context
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
@@ -246,6 +251,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         ElasticsearchClientRxImpl elasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
+                vdbClientSchemaManager,
                 wvAccessControlsMock,
                 restHighLevelClient,
                 worldviewMetricRegistry,
@@ -254,7 +260,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 null));
 
         ElasticsearchClientRxImplTest.mockCustomizationFromRedis(elasticsearchClientRx, clientSchemaManager);
-        PowerMockito.when(elasticsearchClientRx, "initialize").thenReturn(Completable.complete());
+        PowerMockito.when(elasticsearchClientRx, "initialize", ArgumentMatchers.any()).thenReturn(Completable.complete());
 
         WorldviewClientRx worldviewClientRx = PowerMockito.mock(WorldviewClientRx.class);
         PowerMockito.when(worldviewClientRx.elasticsearch()).thenReturn(elasticsearchClientRx);

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import org.apache.commons.lang3.tuple.Pair;
 import org.opensearch.OpenSearchStatusException;
@@ -12,7 +13,6 @@ import org.opensearch.client.indices.CreateIndexResponse;
 import org.opensearch.client.indices.GetIndexRequest;
 import org.opensearch.core.rest.RestStatus;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -23,6 +23,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.io.IOException;
+import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -31,7 +32,6 @@ import static org.mockito.Mockito.when;
 /**
  * Unit test class for the {@link ElasticsearchIndexUtils} class
  */
-@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
@@ -42,7 +42,7 @@ public class ElasticsearchIndexUtilsTest {
     private final IndicesClient indicesClient = PowerMockito.mock(IndicesClient.class);
     private final CreateIndexResponse createIndexResponse = mock(CreateIndexResponse.class);
 
-    private Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
+    private final Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
 
     /**
      * To prepare mocks / stubs for each UT
@@ -83,7 +83,10 @@ public class ElasticsearchIndexUtilsTest {
      * @throws IOException : IO Exception
      */
     @Test(expected = ElasticsearchInitializationException.class)
-    public void createIndexAndAliasesTest_WithInitializationError() throws IOException {
+    public void createIndexAndAliasesTest_WithInitializationError() throws Exception {
+        PowerMockito.spy(ElasticsearchIndexUtils.class);
+        var writeAlias = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "_write";
+        PowerMockito.doReturn(Optional.of("someOpenIndexName")).when(ElasticsearchIndexUtils.class, "getCurrentWriteIndexName", writeAlias, null);
         when(restHighLevelClient.indices().create(any(CreateIndexRequest.class), any(RequestOptions.class)))
                 .thenThrow(new IOException());
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, shouldPushISMPolicyAndUltrawarmEnabled);
@@ -121,7 +124,10 @@ public class ElasticsearchIndexUtilsTest {
      * @throws IOException : IO Exception
      */
     @Test(expected = ElasticsearchInitializationException.class)
-    public void createIndexAndAliasesTest_WithConflictError() throws IOException {
+    public void createIndexAndAliasesTest_WithConflictError() throws Exception {
+        PowerMockito.spy(ElasticsearchIndexUtils.class);
+        var writeAlias = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "_write";
+        PowerMockito.doReturn(Optional.of("someOpenIndexName")).when(ElasticsearchIndexUtils.class, "getCurrentWriteIndexName", writeAlias, null);
         when(restHighLevelClient.indices().create(any(CreateIndexRequest.class), any(RequestOptions.class)))
                 .thenThrow(new OpenSearchStatusException("resource_conflict", RestStatus.CONFLICT));
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, shouldPushISMPolicyAndUltrawarmEnabled);

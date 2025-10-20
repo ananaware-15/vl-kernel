@@ -187,6 +187,18 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                         transactionObjectId, transaction,
                                         S3Options.builder().withEnableOptimisticLocking(true).build())
                                 .onErrorResumeNext(err -> {
+                                    String errMessage = err.getMessage();
+                                    if (errMessage != null && errMessage.contains(VALIDATION_FAILED)
+                                            && (transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)
+                                            || transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_DURATION)
+                                            || transactionDetails.containsKey(JsonAttributes.TRANSACTION_PAUSED_START_TIME)
+                                            || transactionDetails.containsKey(JsonAttributes.TRANSACTION_PAUSED_DURATION)
+                                            || transactionDetails.containsKey(JsonAttributes.IS_RESPONSE_SENT))) {
+                                        context.log().warn("Schema validation failed for transactionProcessingStartTime "
+                                                + "or isResponseSent, skipping field addition.");
+                                        return WorldviewWorkflowHelper.removeTransactionProcessingFieldsUpdateIntoS3(
+                                                context, transaction, transactionObjectId, errMessage, useBeginState);
+                                    }
                                     if (err instanceof OptimisticLockingException) {
                                         context.log().warn("Found the optimisticLockingException while "
                                                 + "updating transaction object.");

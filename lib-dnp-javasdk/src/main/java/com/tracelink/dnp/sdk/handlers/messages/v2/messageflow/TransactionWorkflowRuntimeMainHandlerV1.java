@@ -48,10 +48,6 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORK
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.END_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.NULL_SUB_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_PAUSED_DURATION;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_PAUSED_START_TIME;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_PROCESSING_DURATION;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_PROCESSING_START_TIME;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.isStatusPaused;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.CURRENT_STATE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_PAUSE_TYPE;
@@ -140,14 +136,15 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         fullObject.put(JsonAttributes.TRANSACTION_DETAILS,
                 TLJsonObject.of(
                         existingObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject()).getMap()));
-        if (reqTransactionDetails.containsKey(TRANSACTION_PAUSED_DURATION)) {
+        if (reqTransactionDetails.containsKey(JsonAttributes.TRANSACTION_PAUSED_DURATION)) {
             fullObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                    .put(TRANSACTION_PAUSED_DURATION, reqTransactionDetails.getLong(TRANSACTION_PAUSED_DURATION));
+                    .put(JsonAttributes.TRANSACTION_PAUSED_DURATION,
+                            reqTransactionDetails.getLong(JsonAttributes.TRANSACTION_PAUSED_DURATION));
         }
-        if (reqTransactionDetails.containsKey(TRANSACTION_PROCESSING_DURATION)) {
+        if (reqTransactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_DURATION)) {
             fullObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                    .put(TRANSACTION_PROCESSING_DURATION,
-                            reqTransactionDetails.getLong(TRANSACTION_PROCESSING_DURATION));
+                    .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION,
+                            reqTransactionDetails.getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION));
         }
         fullObject.put(JsonAttributes.DATA_VERSION, existingObject.getValue(JsonAttributes.DATA_VERSION));
         fullObject.put(JsonAttributes.DATA,
@@ -722,11 +719,16 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             context.log().debug("Writing transaction workflow to "
                     + objectId + " ending with transaction: " + transaction);
             if (transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                    .getLong(TRANSACTION_PROCESSING_START_TIME, 0L) > 0) {
+                    .getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, 0L) > 0) {
                 transaction.put(JsonAttributes.TRANSACTION_DETAILS, WorldviewWorkflowHelper
                         .calculateTransactionProcessingTime(
                                 transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS),
                                 transaction.getLong(JsonAttributes.LAST_UPDATE_DATE)));
+            }
+            if (transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                    .containsKey(JsonAttributes.IS_RESPONSE_SENT)) {
+                transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                        .put(JsonAttributes.IS_RESPONSE_SENT, Boolean.TRUE);
             }
             return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction,
                             S3Options.builder().withEnableOptimisticLocking(true).build())
@@ -820,10 +822,19 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                         || StringUtils.equals(messageType, workflowData.getDoneMessageFlowTypeFqn())) {
                                     response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
 
-                                    transaction.put(JsonAttributes.TRANSACTION_DETAILS,
-                                            WorldviewWorkflowHelper.calculateTransactionProcessingTime(
-                                                    transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS),
-                                                    transaction.getLong(JsonAttributes.LAST_UPDATE_DATE)));
+                                    JsonObject transactionDetails = transaction.getJsonObject(
+                                            JsonAttributes.TRANSACTION_DETAILS);
+                                    if (transactionDetails.containsKey(
+                                            JsonAttributes.TRANSACTION_PROCESSING_START_TIME)) {
+                                        transaction.put(JsonAttributes.TRANSACTION_DETAILS,
+                                                WorldviewWorkflowHelper.calculateTransactionProcessingTime(
+                                                        transactionDetails,
+                                                        transaction.getLong(JsonAttributes.LAST_UPDATE_DATE)));
+                                    }
+                                    if (transactionDetails.containsKey(JsonAttributes.IS_RESPONSE_SENT)) {
+                                        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(
+                                                JsonAttributes.IS_RESPONSE_SENT, Boolean.TRUE);
+                                    }
 
                                 }
                                 context.log().debug("Message Service: {}", messageService);
@@ -911,8 +922,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         context.log().debug("Writing transaction workflow to "
                 + message.getPayloadWrapper().getTransactionObjectId()
                 + " pausing with transaction: " + transaction);
-        if (transactionDetails.containsKey(TRANSACTION_PROCESSING_START_TIME)) {
-            transactionDetails.put(TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli());
+        if (transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)) {
+            transactionDetails.put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli());
             transaction.put(JsonAttributes.TRANSACTION_DETAILS,
                     WorldviewWorkflowHelper.calculateTransactionProcessingTime(
                             transactionDetails, transaction.getLong(JsonAttributes.LAST_UPDATE_DATE)));

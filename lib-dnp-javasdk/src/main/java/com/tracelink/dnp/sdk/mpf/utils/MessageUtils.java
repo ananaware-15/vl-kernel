@@ -1257,4 +1257,32 @@ public class MessageUtils {
             mpfIntermediateMessage.getUpdatedHeader().setContextualOwner(originalContextOwner.get());
         }
     }
+
+    /**
+     * Update the Authz token in updated header for a given response message
+     * to restore the original Authz token when the corresponding request was sent
+     *
+     * @param mpfIntermediateMessage Message with headers to update
+     */
+    public static void updateAuthzTokenForResponseMessage(MPFIntermediateMessageV2 mpfIntermediateMessage) {
+        Optional<String> originalAuthzToken = mpfIntermediateMessage.getOriginalAuthzToken();
+
+        if (originalAuthzToken.isEmpty()) {
+            return;
+        }
+
+        if (Objects.isNull(mpfIntermediateMessage.getUpdatedHeader())) {
+            mpfIntermediateMessage.setUpdatedHeader(InternalHeadersUtils.cloneHeaders(
+                    mpfIntermediateMessage.getMessage().getContext().getHeaders()));
+        }
+
+        String currentAuthzToken = mpfIntermediateMessage.getUpdatedHeader().getContext().getAuthzToken();
+
+        if (!StringUtils.equals(currentAuthzToken, originalAuthzToken.get())) {
+            mpfIntermediateMessage.getContextLogger()
+                    .debug("Updating Authz token from {} to {}",
+                            currentAuthzToken, originalAuthzToken.get());
+            mpfIntermediateMessage.getUpdatedHeader().getContext().setAuthzToken(originalAuthzToken.get());
+        }
+    }
 }

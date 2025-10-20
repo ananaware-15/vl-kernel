@@ -1,0 +1,256 @@
+{
+  "currentBaseState": "active",
+  "dataVersion": 2,
+  "currentSubState": "employed",
+  "schemaId": "s3qa-test:tlqeWVProfilePBO",
+  "subType": "ext_rotSubTypeTest",
+  "schemaVersion": 1,
+  "id": "test-object-id",
+  "objectType": "tlqe-s3testapp",
+  "data": {
+    "profileURL": "http://example.com/profile/johndoe",
+    "highestLevelEducation": "Master's Degree",
+    "ext_department": "test",
+    "resume": "{\"fileName\":\"inboundCanonical.json\",\"fileExtension\":\"json\",\"mimeType\":\"application/json\",\"s3FileReference\":\"smenge\/attachments\/profilePhoto.jpg\",\"fileSize\":0,\"fileStatus\":\"UPLOADED\"}",
+    "salarySlip": "{\"fileName\":\"profilePhoto.jpg\",\"fileExtension\":\"jpg\",\"mimeType\":\"application\/jpg\",\"s3FileReference\":\"smenge\/attachments\/profilePhoto.jpg\",\"fileSize\":113,\"fileStatus\":\"UPLOADED\"}",
+    "ext_alternateAddress": "alt_address",
+    "dateOfBirth": 124141,
+    "emailId": "johndoe@example.com",
+    "salary": 1200,
+    "isDeveloper": true,
+    "ext_role": "STDET",
+    "yearsOfExperience": 11,
+    "testDefaultNumber": 3,
+    "rateYourself": "6",
+    "contactNumber": 12341141,
+    "defaultIntegerCheck": 21,
+    "defaultNumberWithIsDecimalFalse": 11,
+    "name": "jennifer",
+    "isBackendDeveloper": true,
+    "ext_onboardingStatus": "Completed",
+    "salaryHike": 10,
+    "hobbies": [
+      "reading",
+      "swimming",
+      "traveling"
+    ],
+    "ext_workLocation": "Pune",
+    "homeAddress": "aera321pl",
+    "qualification": {
+      "ext_collegeName": "TP Bhatia",
+      "contactEmail": "contact@university.com",
+      "difficultyLevel": "HARD",
+      "isCertified": true,
+      "qualificationDescription": "masters",
+      "CGPA": 4,
+      "ext_certificateCopy": "{\"fileName\":\"certificateCopy\",\"fileExtension\":\"pdf\",\"mimeType\":\"application\/pdf\",\"s3FileReference\":\"smenge\/attachments\/acCheck\",\"fileSize\":181971,\"fileStatus\":\"UPLOADED\"}",
+      "qualificationName": "Master of Business Administration",
+      "institutionWebsite": "http://www.university.com",
+      "completionPercentage": 95,
+      "graduationDate": 1704047401000,
+      "grade": "FAIL",
+      "ext_universityAddress": "Kandivali",
+      "ext_university": "MIT",
+      "ext_unversityrating": 7
+    },
+    "ext_parentContactInfo": {
+      "ext_occupation": "biaubfabivba"//"ext_IdProof": "{\"fileName\":\"IdProof\",\"fileExtension\":\"jpg\",\"mimeType\":\"application\/jpg\",\"s3FileReference\":\"smenge\/attachments\/IdProof.jpg\",\"fileSize\":8771,\"fileStatus\":\"UPLOADED\"}"
+    },
+    "certifications": [
+      {
+        "credentialId": 9,
+        "trainingDetails": {
+          "courseDurationHours": 20,
+          "courseContent": [
+            "Cloud Computing Basics",
+            "Architecting on AWS"
+          ],
+          "instructors": [
+            {
+              "instructorsName": "Jane",
+              "instructorsEmail": "jane.doe@cloudacademy.com",
+              "expertiseAreas": []
+            }
+          ],
+          "feedback": {
+            "rating": 9,
+            "comments": "Excellent course with comprehensive coverage of AWS architecture.",
+            "suggestions": [
+              "Q&A rounds",
+              "Examples"
+            ]
+          }
+        },
+        "projects": [
+          {
+            "projectName": "Cloud Migration",
+            "technologiesUsed": [
+              "AWS EC2",
+              "S3",
+              "RDS",
+              "VPC"
+            ],
+            "teamSize": 5
+          },
+          {
+            "projectName": "DevOps Implementation",
+            "technologiesUsed": [
+              "AWS CodePipeline",
+              "CodeBuild",
+              "CodeDeploy",
+              "CloudFormation"
+            ],
+            "teamSize": 3
+          }
+        ],
+        "ext_certificateCopy": "{\"fileName\":\"certificateCopy\",\"fileExtension\":\"pdf\",\"mimeType\":\"application\/pdf\",\"s3FileReference\":\"smenge\/attachments\/acCheck\",\"fileSize\":181971,\"fileStatus\":\"UPLOADED\"}"
+      },
+      {
+        "certificationName": "AWS Architect",
+        "trainingDetails": {
+          "courseContent": [
+            "Cloud Computing Basics",
+            "Architecting on AWS"
+          ],
+          "instructors": [
+            {
+              "instructorsEmail": "jane.doe@cloudacademy.com",
+              "expertiseAreas": [
+                "Cloud Computing",
+                "AWS",
+                "DevOps",
+                "Cloud Computing",
+                "AWS",
+                "DevOps",
+                "Cloud Computing",
+                "AWS",
+                "DevOps",
+                "Cloud Computing",
+                "AWS",
+                "DevOps"
+              ]
+            },
+            {
+              "instructorsName": "John",
+              "email": "john.smith@cloudacademy.com",
+              "expertiseAreas": [
+                "Security",
+                "Networking"
+              ]
+            }
+          ],
+          "feedback": {
+            "rating": 4,
+            "comments": "Excellent course with comprehensive coverage of AWS architecture.",
+            "suggestions": [
+              "MCQ tests",
+              "Q&A rounds"
+            ]
+          }
+        },
+        "projects": [
+          {
+            "projectName": "Cloud Migration",
+            "technologiesUsed": [
+              "AWS EC2",
+              "S3",
+              "RDS",
+              "VPC",
+              "ES"
+            ]
+          }
+        ],
+        "ext_certificateCopy": "{\"fileName\":\"certificateCopy\",\"fileExtension\":\"pdf\",\"mimeType\":\"application\/pdf\",\"s3FileReference\":\"smenge\/attachments\/acCheck\",\"fileSize\":181971,\"fileStatus\":\"UPLOADED\"}"
+      },
+      {
+        "certificationName": "AWS Architect",
+        "credentialId": 9,
+        "trainingDetails": {
+          "courseDurationHours": 20,
+          "courseContent": [
+            "Cloud Computing Basics",
+            "Architecting on AWS"
+          ],
+          "instructors": [
+            {
+              "instructorsEmail": "jane.doe@cloudacademy.com",
+              "expertiseAreas": [
+                "Cloud Computing",
+                "AWS",
+                "DevOps",
+                "Cloud Computing",
+                "AWS",
+                "DevOps",
+                "Cloud Computing",
+                "AWS",
+                "DevOps",
+                "Cloud Computing",
+                "AWS",
+                "DevOps"
+              ]
+            },
+            {
+              "name": "John",
+              "email": "john.smith@cloudacademy.com",
+              "expertiseAreas": [
+                "Security",
+                "Networking"
+              ]
+            }
+          ],
+          "feedback": {
+            "rating": 4,
+            "suggestions": [
+              "MCQ tests",
+              "Q&A rounds"
+            ]
+          }
+        },
+        "projects": [
+          {
+            "technologiesUsed": [
+              "AWS EC2",
+              "S3",
+              "RDS",
+              "VPC",
+              "ES"
+            ],
+            "teamSize": 5,
+            "ext_projectOutcome": [
+              "Strong team collaboration"
+            ]
+          },
+          {
+            "projectName": "Cloud Migration",
+            "technologiesUsed": [
+              "AWS EC2",
+              "S3",
+              "RDS",
+              "VPC",
+              "ES"
+            ],
+            "teamSize": 5,
+            "ext_projectCertificate": "{\"fileName\":\"projectCertificate\",\"fileExtension\":\"pdf\",\"mimeType\":\"application\/pdf\",\"s3FileReference\":\"smenge\/attachments\/projectCertificate.pdf\",\"fileSize\":3,\"fileStatus\":\"UPLOADED\"}",
+            "ext_projectOutcome": [
+              "Exceeded expectations"
+            ]
+          },
+          {
+            "projectName": "Cloud Migration",
+            "technologiesUsed": [
+              "AWS EC2",
+              "S3",
+              "RDS",
+              "VPC",
+              "ES"
+            ],
+            "teamSize": 5,
+            "ext_projectOutcome": [
+              "Exceeded expectations"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

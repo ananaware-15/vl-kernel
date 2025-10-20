@@ -34,8 +34,8 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
                                   WvAccessControls wvAccessControls,
                                   WorldviewMetricRegistry worldviewMetricRegistry,
                                   SolutionClient solutionClient) {
-        super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, null,
-                solutionClient);
+        super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls,
+                worldviewMetricRegistry, null, solutionClient);
         this.memcachedClientDelegate = delegate;
     }
 

@@ -86,7 +86,7 @@ public class BaseElasticsearchClientTest {
     @Rule
     public final TestName name = new TestName();
 
-    public static final String ELASTICSEARCH_DOCKER_IMAGE = "opensearchproject/opensearch:2.12.0";
+    public static final String ELASTICSEARCH_DOCKER_IMAGE = "opensearchproject/opensearch:2.19.0";
     public static final String ELASTICSEARCH_USERNAME = "elastic";
     public static final String ELASTICSEARCH_PASSWORD = "changeme";
     private static final String defaultSolutionId = "defaultSolutionId";
@@ -101,6 +101,7 @@ public class BaseElasticsearchClientTest {
     private static ContextLogger contextLogger;
     private static final Vertx vertx = Vertx.vertx();
     private static ClientSchemaManager clientSchemaManager;
+    private static ClientSchemaManager vdbClientSchemaManager;
     private static WvAccessControls ownerWvAccessControlsMock;
     private static WvAccessControls partnerWvAccessControlsMock;
     private static WvAccessControls unAuthorizedPartnerWvAccessControlMock;
@@ -157,6 +158,7 @@ public class BaseElasticsearchClientTest {
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
 
         clientSchemaManager = new ClientSchemaManager(SchemaType.ELASTICSEARCH);
+        vdbClientSchemaManager = new ClientSchemaManager(SchemaType.VECTOR);
 
         //create the module context
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
@@ -215,6 +217,7 @@ public class BaseElasticsearchClientTest {
         defaultElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
+                vdbClientSchemaManager,
                 ownerWvAccessControlsMock,
                 restHighLevelClient,
                 worldviewMetricRegistry,
@@ -224,6 +227,7 @@ public class BaseElasticsearchClientTest {
         unAuthorizedPartnerElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
+                vdbClientSchemaManager,
                 unAuthorizedPartnerWvAccessControlMock,
                 restHighLevelClient,
                 worldviewMetricRegistry,
@@ -233,6 +237,7 @@ public class BaseElasticsearchClientTest {
         partnerElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
+                vdbClientSchemaManager,
                 partnerWvAccessControlsMock,
                 restHighLevelClient,
                 worldviewMetricRegistry,
@@ -259,7 +264,7 @@ public class BaseElasticsearchClientTest {
         PowerMockito.spy(ElasticsearchUtils.class);
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, appName, contextLogger))
                 .willReturn(testMapping);
-        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false);
+        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false, false);
     }
 
     @Before
@@ -536,7 +541,7 @@ public class BaseElasticsearchClientTest {
         ElasticsearchValidationResult elasticsearchValidationResult = defaultElasticsearchClientRx.validateContent(
                 JsonObject.fromJson(schemaVersion2Payload).get().getMap(),
                 JsonObject.fromJson(schemaVersion1Payload).get().getMap(),
-                contextLogger).blockingGet();
+                contextLogger, clientSchemaManager, ESIndexTypeEnum.MUTABLE).blockingGet();
 
         try {
             elasticsearchValidationResult.getResult().get();
@@ -554,7 +559,7 @@ public class BaseElasticsearchClientTest {
         ElasticsearchValidationResult elasticsearchValidationResult = defaultElasticsearchClientRx.validateContent(
                 JsonObject.fromJson(indexedPayload).get().getMap(),
                 JsonObject.fromJson(requestPayload).get().getMap(),
-                contextLogger).blockingGet();
+                contextLogger, clientSchemaManager, ESIndexTypeEnum.MUTABLE).blockingGet();
 
         try {
             elasticsearchValidationResult.getResult().get();
@@ -571,7 +576,7 @@ public class BaseElasticsearchClientTest {
         ElasticsearchValidationResult elasticsearchValidationResult = defaultElasticsearchClientRx.validateContent(
                 JsonObject.fromJson(indexedPayload).get().getMap(),
                 JsonObject.fromJson(requestPayload).get().getMap(),
-                contextLogger).blockingGet();
+                contextLogger, clientSchemaManager, ESIndexTypeEnum.MUTABLE).blockingGet();
 
         try {
             elasticsearchValidationResult.getResult().get();
@@ -600,6 +605,23 @@ public class BaseElasticsearchClientTest {
                 });
         esMappings.addAll(mappingsFromFiles);
         return esMappings;
+    }
+
+    public static List<String> getTestVDBMapping(ContextLogger contextLogger) {
+        String filePath = "/elasticsearch/vdbMappings";
+
+        List<String> vdbMappings = new ArrayList<>();
+        var mappingsFromFiles = ElasticsearchUtils.loadFilesInDirectory(filePath, contextLogger)
+                .map(pairList -> pairList
+                        .stream()
+                        .map(Pair::getRight)
+                        .collect(Collectors.toList())
+                ).getOrElseGet(ex -> {
+                    contextLogger.error("Exception thrown when loading Elasticsearch mapping", ex);
+                    throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings");
+                });
+        vdbMappings.addAll(mappingsFromFiles);
+        return vdbMappings;
     }
     @Test
     public void testGetFieldTypeScenario1(){
@@ -1245,6 +1267,7 @@ public class BaseElasticsearchClientTest {
 
         return PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
+                mockClientSchemaManager,
                 mockClientSchemaManager,
                 partnerWvAccessControlsMock,
                 restHighLevelClient,

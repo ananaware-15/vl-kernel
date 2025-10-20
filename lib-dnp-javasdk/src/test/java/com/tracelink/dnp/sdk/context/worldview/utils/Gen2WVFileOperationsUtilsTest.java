@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
+import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.wv.utils.pipeline.rule.validator.FileStatus;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
@@ -23,6 +24,7 @@ import org.mockito.MockitoAnnotations;
 import software.amazon.awssdk.services.s3.model.PutObjectTaggingResponse;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.OBJECT_ID_KEYWORD;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.ID;
@@ -30,6 +32,7 @@ import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperations
 import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.rollBackTags;
 import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.updateTags;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.fail;
 import static org.mockito.Mockito.*;
@@ -186,7 +189,15 @@ public class Gen2WVFileOperationsUtilsTest {
         String userDataStr = ResourceUtils.loadResource("/s3/data/fileAttachmentS3PayloadWithIncorrectStatus.data.json");
         JsonObject jsonObject = JsonObject.fromJson(userDataStr).get();
 
-        collectFileAttachmentFields(jsonObject, contextLogger);
+        Set<String> expectedAttachmentPaths = Set.of(
+                "/data/qualification/ext_certificateCopy",
+                "/data/resume",
+                "/data/certifications[]/ext_certificateCopy",
+                "/data/certifications[]/projects[]/ext_projectCertificate"
+        );
+
+        // Act
+        collectFileAttachmentFields(jsonObject, new ArrayList<>(expectedAttachmentPaths), contextLogger);
     }
 
     private static void replaceFileAttachmentFieldInJsonObject(String path,
@@ -221,24 +232,112 @@ public class Gen2WVFileOperationsUtilsTest {
     }
 
     @Test(expected = IllegalStateException.class)
-    public void test_removeStageTagAndAddObjectIdAsTag_MultipleAttachments_NonUploadedStatus_ThrowsException() {
+    public void test_removeStageTagAndAddObjectIdAsTag_MultipleAttachments_NonUploadedStatus_ThrowsException() throws ValidationException {
         // Arrange
         String objectId = "test-object-id";
         String userDataStr = ResourceUtils.loadResource("/s3/data/fileAttachmentS3PayloadWithIncorrectStatus.data.json");
         JsonObject jsonObject = JsonObject.fromJson(userDataStr).get();
 
-        collectFileAttachmentFields(jsonObject, contextLogger);
+        Set<String> expectedAttachmentPaths = Set.of(
+                "/data/qualification/ext_certificateCopy",
+                "/data/resume",
+                "/data/certifications[]/ext_certificateCopy",
+                "/data/certifications[]/projects[]/ext_projectCertificate"
+        );
+
+        // Act
+        collectFileAttachmentFields(jsonObject, new ArrayList<>(expectedAttachmentPaths), contextLogger);
+    }
+
+    /**
+     * Tests the collectFileAttachmentFields method with multiple file attachments in a JSON object.
+     * Verifies that the method correctly identifies and returns file attachments from various paths
+     * including nested objects and arrays, and filters only UPLOADED status attachments.
+     */
+    @Test
+    public void test_collectFileAttachmentFields_MultipleAttachments_Success() throws ValidationException {
+        // Arrange
+        String userDataStr = ResourceUtils.loadResource("/s3/data/fileAttachmentS3PayloadWithCorrectStatus.data.json");
+        JsonObject jsonObject = JsonObject.fromJson(userDataStr).get();
+
+        Set<String> expectedAttachmentPaths = Set.of(
+                "/data/qualification/ext_certificateCopy",
+                "/data/resume",
+                "/data/certifications[]/ext_certificateCopy",
+                "/data/certifications[]/projects[]/ext_projectCertificate"
+        );
+
+        // Act
+        List<Pair<String, RftFileAttachment>> result = collectFileAttachmentFields(jsonObject,
+                new ArrayList<>(expectedAttachmentPaths), contextLogger);
+
+        // Assert
+        assertEquals(5, result.size());
+
+        // Verify that all returned paths match expected patterns
+        Set<String> actualPaths = result.stream()
+                .map(Pair::getLeft)
+                .collect(Collectors.toSet());
+
+        // Expected actual paths based on the JSON structure:
+        // - /data/qualification/ext_certificateCopy (1 occurrence)
+        // - /data/resume (1 occurrence)
+        // - /data/certifications/0/ext_certificateCopy (1 occurrence from first certification)
+        // - /data/certifications/1/ext_certificateCopy (1 occurrence from second certification)
+        // - /data/certifications/2/ext_certificateCopy (1 occurrence from third certification)
+        // Total: 5 potential matches, but test expects 4
+
+        Set<String> expectedActualPaths = Set.of(
+                "/data/qualification/ext_certificateCopy",
+                "/data/resume",
+                "/data/certifications/0/ext_certificateCopy",
+                "/data/certifications/1/ext_certificateCopy",
+                "/data/certifications/2/projects/1/ext_projectCertificate"
+        );
+
+        // Verify each actual path matches one of our expected patterns
+        for (String actualPath : actualPaths) {
+            boolean matches = expectedActualPaths.contains(actualPath) ||
+                    actualPath.matches("/data/certifications/\\d+/ext_certificateCopy");
+            assertTrue("Path " + actualPath + " should match expected pattern", matches);
+        }
+
+        // Verify we have the expected specific paths
+        assertTrue("Should contain qualification certificate",
+                actualPaths.contains("/data/qualification/ext_certificateCopy"));
+        assertTrue("Should contain resume",
+                actualPaths.contains("/data/resume"));
+
+        // Verify we have at least one certification array entry
+        long certificationCount = actualPaths.stream()
+                .filter(path -> path.matches("/data/certifications/\\d+/ext_certificateCopy"))
+                .count();
+        assertTrue("Should have at least 2 certification entries", certificationCount >= 2);
+
+        // Verify all attachments have UPLOADED status (as per the filter in collectFileAttachmentFieldsNew)
+        result.forEach(pair -> {
+            assertEquals("All attachments should have UPLOADED status",
+                    FileStatus.UPLOADED, pair.getRight().getFileStatus());
+        });
     }
 
 
     @Test
-    public void test_collectFileAttachmentFields_NonExistentInModeledObject() {
+    public void test_collectFileAttachmentFields_NonExistentInModeledObject() throws ValidationException {
         //call collect attachments and check if its working correctly.
         List<String> fileAttachmentPaths = List.of("data/resumeFileAttachment",
                 "data/invoicefil2");
         JsonObject jsonObject = getTestModeledObjectWithArray();
 
-        collectFileAttachmentFields(jsonObject, contextLogger);
+        Set<String> expectedAttachmentPaths = Set.of(
+                "/data/qualification/ext_certificateCopy",
+                "/data/resume",
+                "/data/certifications[]/ext_certificateCopy",
+                "/data/certifications[]/projects[]/ext_projectCertificate"
+        );
+
+        // Act
+        collectFileAttachmentFields(jsonObject, new ArrayList<>(expectedAttachmentPaths), contextLogger);
     }
 
     @Test

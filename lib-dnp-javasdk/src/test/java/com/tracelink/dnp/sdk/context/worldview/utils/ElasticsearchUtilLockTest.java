@@ -45,6 +45,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -129,6 +130,61 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
         List<String> capturedLogInfo = captorInfo.getAllValues();
         capturedLogInfo.stream().forEach(c -> System.out.println(c));
         assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Attempting to push mapping for UUID:")).findAny().isPresent());
+    }
+
+    /**
+     * Tests that when a timeout occurs while acquiring a lock for pushing ES mapping,
+     * a warning message is logged with the appropriate UUID, lock name, and timeout details.
+     */
+    @Test
+    public void testThreadWaitingAfterTimeout() throws Exception {
+        DnpContextRx dnpContextRx = mock(DnpContextRxImpl.class);
+        redisClient = mock(RedisClient.class);
+        contextLogger = PowerMockito.spy(UnitTestUtils.createUnitTestLogger(this.getClass()));
+        PowerMockito.when(contextLogger.createChildLogger()).thenReturn(contextLogger);
+        PowerMockito.when(contextLogger.createChildLogger(anyString())).thenReturn(contextLogger);
+        doReturn(Single.just("nil"))
+                .when(redisClient).rxGetKey(anyString(), any());
+        doReturn(Single.just("OK"))
+                .when(redisClient).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
+
+        mockLockClientRx = Mockito.mock(LockClientRxImpl.class);
+        SynchronizationClientRx mockSynchronizationClientRx = mock(SynchronizationClientRx.class);
+
+        PowerMockito.when(dnpContextRx.synchronization())
+                .thenReturn(mockSynchronizationClientRx);
+
+        PowerMockito.when(mockSynchronizationClientRx
+                        .lock(anyString(), any(EnumSet.class)))
+                .thenReturn(mockLockClientRx);
+        doReturn(Single.error(new TimeoutException()))
+                .when(mockLockClientRx).tryAcquire(anyLong(), anyLong(), any());
+
+        PowerMockito.mockStatic(ElasticsearchUtils.class);
+
+        PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), any())).thenCallRealMethod();
+        PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), anyString(), any())).thenCallRealMethod();
+        PowerMockito.when(ElasticsearchUtils.checkRedisForSuccessEntry(any(), anyString(), any())).thenReturn(Single.just("nil"));
+        PowerMockito.when(ElasticsearchUtils.acquireLock(any(), anyString(), any(), anyString())).thenCallRealMethod();
+
+        PowerMockito.when(ElasticsearchUtils.generateLockName(any(), anyString())).thenReturn("sameLockNameForThisUnitTest");
+        PowerMockito.doCallRealMethod().when(ElasticsearchUtils.class,
+                "generateLockName",
+                any(DnpContextBuilder.class),
+                any());
+
+        ElasticsearchUtils
+                .pushESMappingForModuleWithLock(dnpContextRx,
+                        Pair.of(List.of("vdbTestMapping1","vdbTestMapping2"), List.of("esTestMapping1","esTestMapping2")),
+                        null, null, contextLogger);
+
+        // Verify the specific warning message was logged
+        verify(contextLogger, times(1)).warn(
+                eq("Timeout while acquiring lock with UUID: {}, lockName: {}, Message: {}"),
+                anyString(), // UUID
+                anyString(), // lockName
+                any() // Message
+        );
     }
 
     public void testThreadWaitingAfterTimeoutAsAnotherThreadInProcessOfPushingMapping() throws Exception {

@@ -34,6 +34,7 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.utils.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
+import io.reactivex.Scheduler;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
@@ -50,6 +51,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -58,6 +60,8 @@ import software.amazon.awssdk.services.sqs.model.SqsException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
@@ -116,6 +120,10 @@ public class OffsetTrackerTest {
     public void beforeEach() throws Exception {
         testComputationScheduler = new TestScheduler();
         RxJavaPlugins.setComputationSchedulerHandler(s -> testComputationScheduler);
+
+        ExecutorService ioExec = Executors.newSingleThreadExecutor();
+        Scheduler ioScheduler = Schedulers.from(ioExec);
+        RxJavaPlugins.setIoSchedulerHandler(s -> ioScheduler);
 
         String s3config = ResourceUtils.loadResource("/unittest-s3-config.json");
         JsonObject moduleContextConfig = new JsonObject();
@@ -200,6 +208,8 @@ public class OffsetTrackerTest {
         // Flush any remaining time-based batches to execute
         offsetTracker.disableTimeBasedBatching();
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
+        RxJavaPlugins.reset();
+        Mockito.framework().clearInlineMocks();
     }
 
     @Test

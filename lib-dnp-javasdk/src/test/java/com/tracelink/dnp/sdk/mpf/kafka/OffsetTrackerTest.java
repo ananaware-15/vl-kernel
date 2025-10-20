@@ -106,14 +106,17 @@ public class OffsetTrackerTest {
     private static TestScheduler testComputationScheduler;
     private static final int TIME_TO_SLEEP_MS = 2400;
 
-    @BeforeClass
-    public static void before() {
-        testComputationScheduler = new TestScheduler();
-        RxJavaPlugins.setComputationSchedulerHandler(s -> testComputationScheduler);
-    }
+//    @BeforeClass
+//    public static void before() {
+//        testComputationScheduler = new TestScheduler();
+//        RxJavaPlugins.setComputationSchedulerHandler(s -> testComputationScheduler);
+//    }
 
     @Before
     public void beforeEach() throws Exception {
+        testComputationScheduler = new TestScheduler();
+        RxJavaPlugins.setComputationSchedulerHandler(s -> testComputationScheduler);
+
         String s3config = ResourceUtils.loadResource("/unittest-s3-config.json");
         JsonObject moduleContextConfig = new JsonObject();
         moduleContextConfig.put("aws", s3config);

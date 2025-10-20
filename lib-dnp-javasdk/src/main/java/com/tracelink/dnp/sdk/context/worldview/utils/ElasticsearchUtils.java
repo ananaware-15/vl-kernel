@@ -344,7 +344,13 @@ public class ElasticsearchUtils {
                     }
                 })
                 .onErrorResumeNext(error -> {
-                    contextLogger.error("Error acquiring lock with UUID: {}, : Error: {}", uuid, error.getMessage());
+                    if (error instanceof TimeoutException) {
+                        contextLogger.warn("Timeout while acquiring lock with UUID: {}, lockName: {}, Message: {}",
+                                uuid, actualLockName, error.getMessage());
+                    } else {
+                        contextLogger.error("Error acquiring lock with UUID: {}, : Error: {}", uuid,
+                                error.getMessage());
+                    }
                     return Single.error(error);
                 });
     }

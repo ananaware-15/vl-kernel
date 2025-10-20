@@ -707,6 +707,10 @@ public class ElasticsearchUtilsTest {
         assertTrue("Mapping fields should contain 'parent.child'", result.getRight().contains(Pair.of("parent.child", false)));
     }
 
+    /**
+     * Test applying OpenSearch policy to the latest index which is pointed by the write alias. After applying it, the ISM explain API on the index
+     * should point to the correct policy and the auto_manage should not appear on the index's settings
+     */
     @Test
     public void testApplyPolicy() throws IOException {
         var componentType = "policy_no_uw";

@@ -165,26 +165,30 @@ public class ElasticsearchIndexUtils {
                 resetAliasVsIndexMapping(restHighLevelClient, alias, createIndexResponse.index());
             } else {
                 if (shouldPushISMPolicyAndUltrawarmEnabled.getLeft()) {
-                    String deletePolicyUrl = elasticsearchEndpoint + "/_plugins/_ism/remove/" + alias;
-                    var request = HttpRequest.newBuilder()
-                            .uri(new URI(deletePolicyUrl))
-                            .POST(HttpRequest.BodyPublishers.noBody())
-                            .build();
+                    // This will need to be refactored to use Strategy pattern based on the presence of policy file
+                    // in the jar (instead of checking esIndexType), but for now this should be sufficient.
+                    if (esIndexType == ESIndexTypeEnum.WRITE_ONCE) {
+                        String deletePolicyUrl = elasticsearchEndpoint + "/_plugins/_ism/remove/" + alias;
+                        var request = HttpRequest.newBuilder()
+                                .uri(new URI(deletePolicyUrl))
+                                .POST(HttpRequest.BodyPublishers.noBody())
+                                .build();
 
-                    var httpResponse = HttpClient.newBuilder()
-                            .build()
-                            .send(request, HttpResponse.BodyHandlers.ofString());
+                        var httpResponse = HttpClient.newBuilder()
+                                .build()
+                                .send(request, HttpResponse.BodyHandlers.ofString());
 
-                    if (httpResponse.statusCode() / 100 == 2) {
-                        staticLogger.debug("Successfully deleted the policy from index  {}",
-                                alias);
-                        applyPolicyOnIndex(elasticsearchEndpoint, esIndexType, componentType);
-                    } else {
-                        throw new ElasticsearchInitializationException(String.format(
-                                "Cannot delete Policy from index type %s: Http Code %s: %s",
-                                alias,
-                                httpResponse.statusCode(),
-                                httpResponse.body()));
+                        if (httpResponse.statusCode() / 100 == 2) {
+                            staticLogger.debug("Successfully deleted the policy from index  {}",
+                                    alias);
+                            applyPolicyOnIndex(elasticsearchEndpoint, esIndexType, componentType);
+                        } else {
+                            throw new ElasticsearchInitializationException(String.format(
+                                    "Cannot delete Policy from index type %s: Http Code %s: %s",
+                                    alias,
+                                    httpResponse.statusCode(),
+                                    httpResponse.body()));
+                        }
                     }
                 }
             }

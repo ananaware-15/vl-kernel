@@ -26,6 +26,7 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Single;
+import io.reactivex.disposables.CompositeDisposable;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
 import io.reactivex.schedulers.TestScheduler;
@@ -48,8 +49,10 @@ import org.powermock.reflect.Whitebox;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.sqs.model.SqsException;
 
+import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
@@ -211,7 +214,7 @@ public class ProcessingManagerTest {
     }
 
     @Test
-    public void testCreateProcessors() {
+    public void testCreateProcessors() throws NoSuchFieldException, IllegalAccessException {
         processingManager.startProcessing(Set.of(simpleWorkClassification));
 
         TestUtils.sleep(500);
@@ -235,6 +238,22 @@ public class ProcessingManagerTest {
                 .getInternalState(processingManager, "processors", ProcessingManager.class);
         assertEquals(1, processorMap.size());
         assertNull(processorMap.get(testClassification));
+
+        Field field = CompositeDisposable.class.getDeclaredField("resources");
+        field.setAccessible(true);
+        CompositeDisposable processorsCompositeDisposableInternalState = Whitebox
+                .getInternalState(processingManager, "processorsCompositeDisposable", ProcessingManager.class);
+        Object processorsCompositeDisposable = field.get(processorsCompositeDisposableInternalState);
+
+        int compositeDisposableSize = 0;
+        if (Objects.nonNull(processorsCompositeDisposable)) {
+            Field sizeField = processorsCompositeDisposable.getClass().getDeclaredField("size");
+            sizeField.setAccessible(true);
+            compositeDisposableSize = (int) sizeField.get(processorsCompositeDisposable);
+        }
+
+        assertEquals(simpleProcessors.size(), compositeDisposableSize);
+        assertFalse(processorsCompositeDisposableInternalState.isDisposed());
     }
 
     @Test
@@ -258,6 +277,7 @@ public class ProcessingManagerTest {
 
         // Verify
         assertTrue(((AtomicBoolean) Whitebox.getInternalState(processingManager, "isShuttingDown")).get());
+        assertTrue(((CompositeDisposable) Whitebox.getInternalState(processingManager, "processorsCompositeDisposable")).isDisposed());
         assertTrue(((Map<?, ?>) Whitebox.getInternalState(processingManager, "processors")).isEmpty());
     }
 

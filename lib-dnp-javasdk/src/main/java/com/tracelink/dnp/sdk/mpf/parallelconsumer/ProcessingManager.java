@@ -24,6 +24,7 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Observable;
+import io.reactivex.disposables.CompositeDisposable;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.ConcurrentHashSet;
@@ -83,6 +84,7 @@ public class ProcessingManager {
     private final AtomicReference<Timer.Sample> processorIdleRef = new AtomicReference<>();
     private final String consumerGroupName;
     private final DefaultMetricRegistry metricRegistry;
+    private final CompositeDisposable processorsCompositeDisposable;
     // Allow buffer for 1+3 retries of acquiring the lock to timeout after 10 seconds, plus backoff between retries.
     static final long LOCK_EXPIRY_BUFFER_MS = 45000L;
 
@@ -118,6 +120,7 @@ public class ProcessingManager {
                 MESSAGE_S3_THROTTLING_ERROR_COUNTER);
         this.metricRegistry = metricRegistry;
         this.consumerGroupName = consumerGroupName;
+        this.processorsCompositeDisposable = new CompositeDisposable();
         initializeMetrics();
     }
 
@@ -199,7 +202,11 @@ public class ProcessingManager {
             );
 
             processorFlowables.add(processor);
-            processor.subscribeOn(Schedulers.io()).subscribe();
+            Disposable disposable = processor
+                    .subscribeOn(Schedulers.io())
+                    .unsubscribeOn(Schedulers.io())
+                    .subscribe();
+            processorsCompositeDisposable.add(disposable);
         }
 
         processors.put(workClassification, processorFlowables);
@@ -349,8 +356,7 @@ public class ProcessingManager {
      */
     public void shutdown() {
         isShuttingDown.set(true);
-        processors.values().forEach(processorList -> processorList
-                .forEach(processor -> processor.unsubscribeOn(Schedulers.io())));
+        processorsCompositeDisposable.dispose();
         processors.clear();
     }
 

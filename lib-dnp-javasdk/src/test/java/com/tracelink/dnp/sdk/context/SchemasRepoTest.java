@@ -68,7 +68,7 @@ public class SchemasRepoTest {
         //assert the schemas of an existing app
         Map<String, String> schemasMap = schemasRepo.getSchemasForApp(appName).blockingGet();
         //ensure that only the jar schemas were loaded.
-        assertEquals(7, schemasMap.size());
+        assertEquals(9, schemasMap.size());
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:error-request:v1.json")));
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:npe-request:v1.json")));
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:hello-request:v1.json")));
@@ -76,6 +76,8 @@ public class SchemasRepoTest {
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/foo:bar:v1.json")));
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/foo:bar-response:v1.json")));
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("types/type-event.json")));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("vdbschemas/demo-motd_TestPboTL79913_v1.json")));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("vdbmappings/demo-motd_TestPboTL79913_v1.mapping.json")));
         assertFalse(schemasMap.containsKey("relationships/no-relation.json"));
 
         //assert that there are no schemas of a fake app
@@ -129,7 +131,7 @@ public class SchemasRepoTest {
 
         //assert the schemas of an existing app
         Map<String, String> schemasMap = schemasRepo.getSchemasForApp(appName).blockingGet();
-        assertEquals(10, schemasMap.size());
+        assertEquals(12, schemasMap.size());
 
         //ensure that the JS schemas were loaded.
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:hello-world:v1.json")));
@@ -145,6 +147,8 @@ public class SchemasRepoTest {
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/foo:bar-response:v1.json")));
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("types/type-event.json")));
         assertFalse(schemasMap.containsKey("relationships/no-relation.json"));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("vdbschemas/demo-motd_TestPboTL79913_v1.json")));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("vdbmappings/demo-motd_TestPboTL79913_v1.mapping.json")));
 
         //assert that there are no schemas of a fake app
         assertTrue(schemasRepo.getSchemasForApp("fakeApp").blockingGet().isEmpty());

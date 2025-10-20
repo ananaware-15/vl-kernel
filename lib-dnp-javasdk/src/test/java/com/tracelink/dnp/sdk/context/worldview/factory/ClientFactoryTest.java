@@ -1,17 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
-import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
-import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
-import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
-import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
-import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
-import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.http.HttpHost;
@@ -43,9 +34,16 @@ import static org.junit.Assert.assertEquals;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
-        ElasticsearchUtils.class, RestHighLevelClient.class})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*","com.sun.jna.*",           // JNA support
+        "org.testcontainers.*",    // TestContainers
+        "com.github.dockerjava.*", // Docker Java client
+        "org.apache.http.*",       // HTTP client used by Docker
+        "javax.net.*",             // Network operations
+        "java.net.*",              // Network operations
+        "sun.security.*",          // Security providers
+        "javax.crypto.*"           // Crypto operations
+})
+@PrepareForTest({ClientFactory.class, ElasticsearchIndexUtils.class})
 public class ClientFactoryTest {
 
     private static final Vertx vertx = Vertx.vertx();
@@ -67,12 +65,7 @@ public class ClientFactoryTest {
                 HttpHost.create(container.getHttpHostAddress())));
 
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class);
-        contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
-
-        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
-        WvAccessControls wvAccessControlsMock = Mockito.mock(WvAccessControls.class);
-
-        DnpContextRx dnpContextRx = Mockito.mock(DnpContextRx.class);
+        contextLogger = Utils.createStartUpLogger(ElasticsearchIndexUtils.class, moduleContext);
 
         PowerMockito.when(moduleContext.getModuleName()).thenReturn("mockModuleName");
         PowerMockito.when(moduleContext.getApplicationName()).thenReturn("mockAppName");

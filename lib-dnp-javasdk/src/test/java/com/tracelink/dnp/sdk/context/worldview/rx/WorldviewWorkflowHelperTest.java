@@ -65,6 +65,7 @@ import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -94,12 +95,10 @@ import software.amazon.awssdk.services.s3.model.RequestCharged;
 
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.APP_OWNER_SOLUTION_ASSOCIATION;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.IS_RESPONSE_SENT_VALIDATION;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.RECENTLY_SENT_REBUILD;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.REDIS_REBUILD_FLAG;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.STARTING_DEFAULT_BASE_STATES_DOESNT_HAVE_SUB_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.STARTING_SUB_STATE_NOT_SET;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_START_TIME_VALIDATION;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_WORKFLOW_CREATE_FAILED;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_WORKFLOW_UPDATE_ACTIVE_FAIL;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_WORKFLOW_UPDATE_BTPA_FAILED;
@@ -119,6 +118,7 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.validateTransactionWorkflow;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -298,8 +298,9 @@ public class WorldviewWorkflowHelperTest {
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
-        when(entryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(entryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(EMPTY, PROMETHEUS_OWNER_ID)));
+        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
         WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObject1(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
                 redisClient, subWorkflowId, "mockWorkflowVersionId",
@@ -320,7 +321,8 @@ public class WorldviewWorkflowHelperTest {
                 eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
-        when(entryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just("manifestID"));
+        when(entryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of("manifestID", CONTEXTUAL_OWNER)));
        when(entryManager.getRouteFQNForAppManifest(anyString(), anyString(), anyString()))
                 .thenReturn(Single.just("workflowVersionId"));
         WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObject1(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
@@ -343,8 +345,9 @@ public class WorldviewWorkflowHelperTest {
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
-        when(entryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(entryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(EMPTY, PROMETHEUS_OWNER_ID)));
+        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
         WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObject2(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
                 redisClient, subWorkflowId, "mockWorkflowVersionId",
                 WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()), new WorkflowData())
@@ -365,8 +368,9 @@ public class WorldviewWorkflowHelperTest {
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
-        when(entryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(entryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(EMPTY, PROMETHEUS_OWNER_ID)));
+        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
         WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObject2(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
                 redisClient, subWorkflowId, "mockWorkflowVersionId",
@@ -388,8 +392,8 @@ public class WorldviewWorkflowHelperTest {
                 mockGetConditionSnippetResponse());
         when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
-        when(entryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(entryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(EMPTY, PROMETHEUS_OWNER_ID)));        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
         WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObject1(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
                 redisClient, subWorkflowId, "mockWorkflowVersionId",
                 WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()), new WorkflowData())
@@ -411,8 +415,8 @@ public class WorldviewWorkflowHelperTest {
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
         when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + GlobalConstants.PROMETHEUS_OWNER_ID), eq(REDIS_REBUILD_FLAG)))
                 .thenReturn(Single.just("true"));
-        when(entryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(entryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(EMPTY, PROMETHEUS_OWNER_ID)));        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
         WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObject1(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
                 redisClient, subWorkflowId, "mockWorkflowVersionId",
                 WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()), new WorkflowData())
@@ -435,8 +439,8 @@ public class WorldviewWorkflowHelperTest {
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
         PowerMockito.when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + GlobalConstants.PROMETHEUS_OWNER_ID), eq(REDIS_REBUILD_FLAG)))
             .thenReturn(Single.error(new InternalServerErrorException("error")));
-        when(entryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(entryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(EMPTY, PROMETHEUS_OWNER_ID)));        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
         WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObject1(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
                 redisClient, subWorkflowId, "mockWorkflowVersionId",
                 WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()), new WorkflowData())
@@ -2450,15 +2454,15 @@ public class WorldviewWorkflowHelperTest {
     }
 
     private void setMocksForDefaultManifestRoutingWithNotFoundError(String currentManifestId) {
-        when(entryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(currentManifestId));
+        when(entryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(currentManifestId, CONTEXTUAL_OWNER)));
         when(entryManager.getRouteFQNForAppManifest(anyString(), anyString(), anyString()))
-                .thenReturn(Single.just(StringUtils.EMPTY));
+                .thenReturn(Single.just(EMPTY));
     }
 
     private void setMocksForCurrentManifestRoutingReturnWorkflowVersion(String currentManifestId, String workflowVersionId) {
-        when(entryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(currentManifestId));
+        when(entryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(currentManifestId, CONTEXTUAL_OWNER)));
         when(entryManager.getRouteFQNForAppManifest(anyString(), anyString(), anyString()))
                 .thenReturn(Single.just(workflowVersionId));
     }

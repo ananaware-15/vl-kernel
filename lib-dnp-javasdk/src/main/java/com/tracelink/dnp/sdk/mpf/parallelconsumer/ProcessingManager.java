@@ -40,6 +40,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -85,6 +86,7 @@ public class ProcessingManager {
     private final String consumerGroupName;
     private final DefaultMetricRegistry metricRegistry;
     private final CompositeDisposable processorsCompositeDisposable;
+    private CountDownLatch processorCountdownLatch;
     // Allow buffer for 1+3 retries of acquiring the lock to timeout after 10 seconds, plus backoff between retries.
     static final long LOCK_EXPIRY_BUFFER_MS = 45000L;
 
@@ -151,6 +153,10 @@ public class ProcessingManager {
      */
     public synchronized void startProcessing(Set<? extends WorkClassification> processorClasses) {
         if (isStarted.compareAndSet(false, true)) {
+            int numProcessorsTotal = processorClasses.stream()
+                    .mapToInt(WorkClassification::getNumberOfProcessors)
+                    .sum();
+            this.processorCountdownLatch = new CountDownLatch(numProcessorsTotal);
             processorClasses.forEach(this::createProcessors);
         }
     }
@@ -186,10 +192,16 @@ public class ProcessingManager {
                                             .flatMap(x -> Flowable.empty());
                                 }
                             })
-                            .repeatWhen(completed -> completed.delay(1, TimeUnit.MILLISECONDS))
-                            .doOnComplete(() -> logger.info(
-                                    String.format("Processor for [%s] completed",
-                                            workClassification.getWorkClassification())))
+                            .repeatWhen(completed -> completed.flatMap(c -> {
+                                if (!isShuttingDown.get()) {
+                                    processorCountdownLatch.countDown();
+                                    return Flowable.empty(); // stop repeating
+                                } else {
+                                    return completed.delay(1, TimeUnit.MILLISECONDS); // continue after delay
+                                }
+                            }))
+                            .doOnComplete(() -> logger.info(String.format("Processor for [%s] completed",
+                                    workClassification.getWorkClassification())))
                             .doOnCancel(() -> logger.info(
                                     String.format("Processor for [%s] was cancelled",
                                             workClassification.getWorkClassification())))
@@ -356,6 +368,9 @@ public class ProcessingManager {
      */
     public void shutdown() {
         isShuttingDown.set(true);
+        try {
+            processorCountdownLatch.await();
+        } catch (InterruptedException ignored) {}
         processorsCompositeDisposable.dispose();
         processors.clear();
     }

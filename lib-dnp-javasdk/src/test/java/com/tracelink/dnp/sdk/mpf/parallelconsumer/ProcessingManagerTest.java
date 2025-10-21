@@ -272,6 +272,8 @@ public class ProcessingManagerTest {
     public void testShutdown() {
         processingManager.startProcessing(Set.of(simpleWorkClassification));
 
+        TestUtils.sleep(1000);
+
         // Execute
         processingManager.shutdown();
 

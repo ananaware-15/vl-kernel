@@ -108,6 +108,7 @@ import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.WVCacheManager.getCompartmentPrefix;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static software.amazon.awssdk.core.client.config.SdkAdvancedAsyncClientOption.FUTURE_COMPLETION_EXECUTOR;
 
@@ -1085,12 +1086,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         Completable.defer(() -> {
                             HeaderContextV2 headerContext = new HeaderContextV2()
                                     .withTimestamp(utcNow())
-                                    .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
+                                    .withOwnerId(PROMETHEUS_OWNER_ID)
                                     .withAuthzToken("");
                             HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
                                     .withEventName(StringUtils.EMPTY)
                                     .withLicensePlate(kernelLogger.createChildLogger().getLicensePlate())
                                     .withDataspace("default")
+                                    .withContextualOwner(PROMETHEUS_OWNER_ID)
                                     .withContext(headerContext);
                             messageType.set("environment-manager:msg-runtime-startup-complete:v3");
                             kernelLogger.info("Runtime startup message [{}] : {}", messageType.get(), payload);
@@ -1145,6 +1147,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         EnvironmentManagerRuntimeDeploymentDefinitionV2 runtimeDeploymentDefinition =
                 new EnvironmentManagerRuntimeDeploymentDefinitionV2()
+                        .withOwnerId(PROMETHEUS_OWNER_ID)
+                        .withContextualOwnerId(PROMETHEUS_OWNER_ID)
                         .withData(new Data()
                                 .withDeploymentName(deploymentConfig.getDeploymentName())
                                 .withDeploymentTag(deploymentConfig.getDeploymentTag()));

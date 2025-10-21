@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -9,10 +11,10 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
-import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import io.vertx.reactivex.core.Vertx;
-import org.elasticsearch.client.ClusterClient;
-import org.elasticsearch.client.ResponseException;
+import org.opensearch.client.ClusterClient;
+import org.opensearch.client.ResponseException;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -35,7 +37,7 @@ import static org.powermock.api.mockito.PowerMockito.verifyStatic;
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({AwsHub.class, ElasticsearchCoreClientFactory.class, ResponseException.class, ClusterClient.class, org.elasticsearch.client.RestHighLevelClient.class, ElasticsearchIndexUtils.class, ElasticsearchUtils.class})
+@PrepareForTest({AwsHub.class, ElasticsearchCoreClientFactory.class, ResponseException.class, ClusterClient.class, org.opensearch.client.RestHighLevelClient.class, ElasticsearchIndexUtils.class, ElasticsearchUtils.class})
 public class ElasticsearchClientRxFactoryTest {
 
     @Mock
@@ -62,7 +64,13 @@ public class ElasticsearchClientRxFactoryTest {
     @Mock
     private AwsHub awsHub;
 
+    @Mock
+    private ClientSchemaManager clientSchemaManager;
+
     private ElasticsearchClientRxFactory elasticsearchClientRxFactory;
+
+    private static EventClientRx eventClientRxMock;
+    private static TransportClientRx transportClientRxMock;
 
     @Before
     public void setUp() {
@@ -71,21 +79,20 @@ public class ElasticsearchClientRxFactoryTest {
         PowerMockito.when(AwsHub.getInstance(vertx, moduleContext, contextLogger)).thenReturn(awsHub);
         Mockito.when(moduleContext.getApplicationName()).thenReturn("opensearch-manager");
 
+        transportClientRxMock = Mockito.mock(TransportClientRx.class);
+        Mockito.when(dnpContextRx.transport()).thenReturn(transportClientRxMock);
+        Mockito.when(transportClientRxMock.events()).thenReturn(eventClientRxMock);
         elasticsearchClientRxFactory = new ElasticsearchClientRxFactory(contextLogger, dnpHeaderData,
                 moduleContext, vertx, wvAccessControls, redisClient, dnpContextRx);
     }
 
     @Test
     public void testCreateClient() throws Exception {
-        RestHighLevelClient restHighLevelRxClientMock = PowerMockito.mock(RestHighLevelClient.class);
-        org.elasticsearch.client.RestHighLevelClient restHighLevelClientMock = PowerMockito.mock(org.elasticsearch.client.RestHighLevelClient.class);
-
+        org.opensearch.client.RestHighLevelClient restHighLevelClientMock = PowerMockito.mock(org.opensearch.client.RestHighLevelClient.class);
         Mockito.when(dnpHeaderData.getDataSpace()).thenReturn("default");
-        Mockito.when(awsHub.getClient(any(), any(), eq(io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelRxClientMock);
-        Mockito.when(awsHub.createClient(any(), any(), eq(io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelRxClientMock);
-        Mockito.when(awsHub.getClient(any(), any(), eq(org.elasticsearch.client.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelClientMock);
-        Mockito.when(awsHub.createClient(any(), any(), eq(org.elasticsearch.client.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelClientMock);
-
+        Mockito.when(awsHub.getClient(any(), any(), eq(org.opensearch.client.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelClientMock);
+        Mockito.when(awsHub.createClient(any(), any(), eq(org.opensearch.client.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelClientMock);
+        Mockito.when(awsHub.getSchemaValidator(any())).thenReturn(clientSchemaManager);
         PowerMockito.mockStatic(ElasticsearchCoreClientFactory.class);
         PowerMockito.when(ElasticsearchCoreClientFactory.getElasticsearchEndpoint(any())).thenReturn(CoreClientFactory.DEFAULT_ES_ENDPOINT);
 

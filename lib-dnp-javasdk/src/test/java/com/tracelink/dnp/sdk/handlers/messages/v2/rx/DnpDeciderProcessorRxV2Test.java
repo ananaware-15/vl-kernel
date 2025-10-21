@@ -81,7 +81,7 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.reflect.Whitebox;
-import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
+import org.testcontainers.shaded.org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -128,6 +128,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_NON_RETRYABLE_EXCEPTIONS;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE;
 import static com.tracelink.dnp.sdk.utils.CallStackUtils.MAX_STACK_ENTRIES;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_AUTHZ_TOKEN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_PAUSE_TYPE;
@@ -2315,7 +2316,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    public void deciderResponseMessageContextualOwnerRestoredTest() {
+    public void deciderResponseMessageContextualOwnerAndAuthzTokenRestoredTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
         requestMessage.setMessageType(DECIDER_RESPONSE_MESSAGE_TYPE);
@@ -2328,12 +2329,15 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         MPFIntermediateMessageV2 mockResponseIntermediateMessageV2 = new MPFIntermediateMessageV2(responseMessage, contextReqs)
-
                 .withUpdatedHeader(responseMessage.getContext().getHeaders());
 
+        String originalAuthzToken = responseMessage.getContext().getHeaders().getContext().getAuthzToken();
         String newContextualOwner = "newContextualOwner";
+        String newAuthzToken = "newAuthzToken";
         mockResponseIntermediateMessageV2.getUpdatedHeader().setContextualOwner(newContextualOwner);
+        mockResponseIntermediateMessageV2.getUpdatedHeader().getContext().setAuthzToken(newAuthzToken);
         assertFalse(mockResponseIntermediateMessageV2.getOriginalContextualOwner().isPresent());
+        assertFalse(mockResponseIntermediateMessageV2.getOriginalAuthzToken().isPresent());
 
         TestObserver<List<MPFPayloadBase>> msgList = dnpDeciderProcessorRx
                 .processMessage(mockResponseIntermediateMessageV2,  mpfs3Helper)
@@ -2344,11 +2348,14 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         assertTrue(mockResponseIntermediateMessageV2.getOriginalContextualOwner().isPresent());
         assertEquals(CONTEXTUAL_OWNER_ID, mockResponseIntermediateMessageV2.getOriginalContextualOwner().get());
         assertEquals(CONTEXTUAL_OWNER_ID, mockResponseIntermediateMessageV2.getUpdatedHeader().getContextualOwner());
+        assertEquals(originalAuthzToken, mockResponseIntermediateMessageV2.getOriginalAuthzToken().get());
+        assertEquals(originalAuthzToken, mockResponseIntermediateMessageV2.getUpdatedHeader().getContext().getAuthzToken());
         assertFalse(msgList.values().isEmpty());
         List<MPFPayloadBase> values = msgList.values().get(0);
         assertFalse(values.isEmpty());
         Message outgoingMsg = (Message) values.get(0);
         assertEquals(CONTEXTUAL_OWNER_ID, outgoingMsg.getContext().getHeaders().getContextualOwner());
+        assertEquals(originalAuthzToken, outgoingMsg.getContext().getHeaders().getContext().getAuthzToken());
     }
 
     @TLMessageHandler(

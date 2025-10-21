@@ -102,6 +102,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
 import org.mockito.Spy;
@@ -148,6 +149,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MAX_MESSAGE_PROCESSING_TIME_IN_MINS;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V6;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DEFAULT_DECIDER_NOTATION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
@@ -242,6 +244,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     private MPFRedisClient mpfRedisClient;
     private MPFBatchController batchController;
     private MPFKafkaConfig consumerConfig;
+    private ArgumentCaptor<List<MPFPayloadBase>> s3UploadCaptor;
 
     @TLMessageHandler(
             messageType = "app1:decider-message-type:v1",
@@ -434,6 +437,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         Mockito.doReturn(Single.just("OK")).when(mpfRedisClient).setKeyWithExpiry(anyString(),anyLong(), anyString(), any(ContextLogger.class));
         mockStatic(MPFRedisClient.class);
         when(MPFRedisClient.getInstance()).thenReturn(mpfRedisClient);
+
+        s3UploadCaptor = ArgumentCaptor.forClass(List.class);
 
         offsetTracker = mock(OffsetTracker.class);
         doNothing().when(offsetTracker).updateRecordWithMessageId(any(), any());
@@ -1086,20 +1091,20 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), any(MPFMessageClass.class), anyBoolean())).thenReturn(
                 Single.error(new KeyNotFoundException("Key not found")));
-        doReturn(Single.just(new Message())).when(adapterV2)
-                .updateAndReturnMessageForError(any(KeyNotFoundException.class), any(MPFKafkaConfig.class));
         spiedController.processConsumerRecord(getMockMessageHolderV2(),"consumerClientId", "consumerBatchId")
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
 
         verify(adapterV2).retrievePayload();
-        verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
+        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-        verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).uploadMessagesToS3(s3UploadCaptor.capture());
         verify(adapterV2).setMessageStateInRedis();
         verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
+
+        verifyTimerMessageUpload();
     }
 
     @Test
@@ -1322,8 +1327,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), any(MPFMessageClass.class), anyBoolean())).thenReturn(
                 Single.error(new KeyNotFoundException("Key not found")));
-        doReturn(Single.just(new Message())).when(adapterV2)
-                .updateAndReturnMessageForError(any(KeyNotFoundException.class), any(MPFKafkaConfig.class));
         spiedController.processConsumerRecordWithBatchProcessing(getMockMessageHolderV2(), offsetTracker,
                        "consumerClientId", "consumerBatchId")
                 .test()
@@ -1332,12 +1335,14 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
         verify(offsetTracker).updateRecordWithMessageId(any(KafkaConsumerRecord.class), any(Pair.class));
         verify(adapterV2).retrievePayload();
-        verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
+        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-        verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).uploadMessagesToS3(s3UploadCaptor.capture());
         verify(offsetTracker).setMessageAdapterOnMessageTracker(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
         verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
+
+        verifyTimerMessageUpload();
     }
 
     @Test
@@ -1476,6 +1481,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     @Test
     public void processConsumerRecord_SkipMessage_messageServiceNotExist() {
         doReturn("wrong-message-service").when(adapterV2).getMessageService();
+        doReturn("another-app").when(adapterV2).getAppNameFromService();
         spiedController.processConsumerRecord(getMockMessageHolderRecord(),"consumerClientId", "consumerBatchId")
                 .test()
                 .awaitCount(1)
@@ -1485,6 +1491,22 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
         verify(kafkaProducer, never()).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
+    }
+
+    @Test
+    public void processConsumerRecord_DoNotSkipMessage_messageServiceNotExist() {
+        doReturn("wrong-message-service").when(adapterV2).getMessageService();
+        spiedController.processConsumerRecord(getMockMessageHolderRecord(),"consumerClientId", "consumerBatchId")
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2).uploadMessagesToS3(s3UploadCaptor.capture());
+        verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+
+        verifyTimerMessageUpload();
     }
 
     @Test
@@ -2225,5 +2247,11 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     private MessageHolder getMockMessageHolderTransactionWorkflow() {
         return getMockMessageHolderV2(createMockTransactionWorkflowMessage(contextLogger));
+    }
+
+    private void verifyTimerMessageUpload() {
+        List<MPFPayloadBase> uploadedMessages = s3UploadCaptor.getValue();
+        assertEquals(1, uploadedMessages.size());
+        assertEquals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V6, ((Message) uploadedMessages.get(0)).getMessageType());
     }
 }

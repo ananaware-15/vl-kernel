@@ -3,11 +3,10 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.http.HttpHost;
-import org.elasticsearch.client.RestClient;
+import org.opensearch.client.RestClient;
 import software.amazon.awssdk.auth.signer.Aws4Signer;
 import software.amazon.awssdk.auth.signer.params.Aws4PresignerParams;
 
@@ -54,24 +53,12 @@ public interface ElasticsearchCoreClientFactory extends CoreClientFactory {
      */
     @Override
     default <T> T createCoreClient(Class<T> clientClass, Vertx vertx, AwsClientConfiguration awsClientConfiguration) {
-        if (clientClass == RestHighLevelClient.class) {
+        if (clientClass == org.opensearch.client.RestHighLevelClient.class) {
             AWSRequestSigningInterceptor interceptor = getAwsSigningInterceptor(awsClientConfiguration);
             String esEndpoint = ElasticsearchCoreClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
 
-            return clientClass.cast(RestHighLevelClient.create(vertx,
-                    RestClient.builder(HttpHost.create(esEndpoint))
-                            .setHttpClientConfigCallback(httpAsyncClientBuilder ->
-                                    httpAsyncClientBuilder
-                                            .addInterceptorLast(interceptor)
-                                            .setSSLHostnameVerifier((hostname, sslSession) -> true)
-                            )
-            ));
-        } else if (clientClass == org.elasticsearch.client.RestHighLevelClient.class) {
-            AWSRequestSigningInterceptor interceptor = getAwsSigningInterceptor(awsClientConfiguration);
-            String esEndpoint = ElasticsearchCoreClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
-
-            org.elasticsearch.client.RestHighLevelClient restHighLevelClient =
-                    new org.elasticsearch.client.RestHighLevelClient(
+            org.opensearch.client.RestHighLevelClient restHighLevelClient =
+                    new org.opensearch.client.RestHighLevelClient(
                             RestClient.builder(HttpHost.create(esEndpoint))
                                     .setRequestConfigCallback(requestConfigCallbackBuilder ->
                                             requestConfigCallbackBuilder

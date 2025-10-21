@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -40,11 +42,13 @@ import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.utils.common.model.index.IndexMode;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.IndexDef;
+import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.util.Guid;
 import com.tracelink.wv.utils.util.json.JsonUtils;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
-import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Observable;
@@ -55,41 +59,41 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.lucene.search.join.ScoreMode;
-import org.elasticsearch.ElasticsearchException;
-import org.elasticsearch.action.DocWriteRequest;
-import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
-import org.elasticsearch.action.bulk.BulkItemResponse;
-import org.elasticsearch.action.bulk.BulkRequest;
-import org.elasticsearch.action.bulk.BulkResponse;
-import org.elasticsearch.action.delete.DeleteRequest;
-import org.elasticsearch.action.delete.DeleteResponse;
-import org.elasticsearch.action.get.GetResponse;
-import org.elasticsearch.action.get.MultiGetItemResponse;
-import org.elasticsearch.action.get.MultiGetRequest;
-import org.elasticsearch.action.get.MultiGetResponse;
-import org.elasticsearch.action.index.IndexResponse;
-import org.elasticsearch.action.search.SearchRequest;
-import org.elasticsearch.action.search.SearchResponse;
-import org.elasticsearch.client.GetAliasesResponse;
-import org.elasticsearch.client.RequestOptions;
-import org.elasticsearch.common.bytes.BytesReference;
-import org.elasticsearch.common.xcontent.XContentBuilder;
-import org.elasticsearch.common.xcontent.XContentFactory;
-import org.elasticsearch.index.get.GetResult;
-import org.elasticsearch.index.query.BoolQueryBuilder;
-import org.elasticsearch.index.query.MatchQueryBuilder;
-import org.elasticsearch.index.query.MultiMatchQueryBuilder;
-import org.elasticsearch.index.query.NestedQueryBuilder;
-import org.elasticsearch.index.query.Operator;
-import org.elasticsearch.index.query.QueryBuilder;
-import org.elasticsearch.index.query.QueryBuilders;
-import org.elasticsearch.index.query.QueryStringQueryBuilder;
-import org.elasticsearch.index.query.RangeQueryBuilder;
-import org.elasticsearch.index.reindex.BulkByScrollResponse;
-import org.elasticsearch.index.reindex.DeleteByQueryRequest;
-import org.elasticsearch.index.shard.ShardId;
-import org.elasticsearch.search.builder.SearchSourceBuilder;
-import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
+import org.opensearch.OpenSearchException;
+import org.opensearch.action.DocWriteRequest;
+import org.opensearch.action.admin.indices.alias.get.GetAliasesRequest;
+import org.opensearch.action.bulk.BulkItemResponse;
+import org.opensearch.action.bulk.BulkRequest;
+import org.opensearch.action.bulk.BulkResponse;
+import org.opensearch.action.delete.DeleteRequest;
+import org.opensearch.action.delete.DeleteResponse;
+import org.opensearch.action.get.GetResponse;
+import org.opensearch.action.get.MultiGetItemResponse;
+import org.opensearch.action.get.MultiGetRequest;
+import org.opensearch.action.get.MultiGetResponse;
+import org.opensearch.action.index.IndexResponse;
+import org.opensearch.action.search.SearchRequest;
+import org.opensearch.action.search.SearchResponse;
+import org.opensearch.client.GetAliasesResponse;
+import org.opensearch.client.RequestOptions;
+import org.opensearch.core.common.bytes.BytesReference;
+import org.opensearch.core.xcontent.XContentBuilder;
+import org.opensearch.common.xcontent.XContentFactory;
+import org.opensearch.index.get.GetResult;
+import org.opensearch.index.query.BoolQueryBuilder;
+import org.opensearch.index.query.MatchQueryBuilder;
+import org.opensearch.index.query.MultiMatchQueryBuilder;
+import org.opensearch.index.query.NestedQueryBuilder;
+import org.opensearch.index.query.QueryBuilder;
+import org.opensearch.index.query.QueryBuilders;
+import org.opensearch.index.query.QueryStringQueryBuilder;
+import org.opensearch.index.query.RangeQueryBuilder;
+import org.opensearch.index.reindex.BulkByScrollResponse;
+import org.opensearch.index.reindex.DeleteByQueryRequest;
+import org.opensearch.index.query.Operator;
+import org.opensearch.core.index.shard.ShardId;
+import org.opensearch.search.builder.SearchSourceBuilder;
+import org.opensearch.search.fetch.subphase.FetchSourceContext;
 
 import java.io.IOException;
 import java.time.ZonedDateTime;
@@ -128,13 +132,14 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
  */
 public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implements ElasticsearchClientRx {
 
-    private RestHighLevelClient restHighLevelClientRx;
-    private org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
+    private org.opensearch.client.RestHighLevelClient restHighLevelClient;
     private final ElasticsearchClientRxFactory factory;
     private final DnpContextRx dnpContextRx;
+    private final ClientSchemaManager vdbClientSchemaManager;
 
     private static final ConcurrentHashMap<String, String> INDEX_CACHE = new ConcurrentHashMap<>();
     private static final ScheduledExecutorService SCHEDULER = Executors.newScheduledThreadPool(1);
+    private static final Map<ESIndexTypeEnum, ClientSchemaManager> SCHEMA_MANAGERS = new HashMap<>();
 
     /**
      * Constructor
@@ -142,8 +147,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param contextLogger           the contextLogger
      * @param dnpHeaderData           the dnpHeaderData
      * @param clientSchemaManager         the clientSchemaManager to use
+     * @param vdbClientSchemaManager         the clientSchemaManager for vdb
      * @param wvAccessControls        access control wrapper object
-     * @param restHighLevelClientRx   restHighLevelClientRx used to communicate with ES
      * @param restHighLevelClient     non-rx restHighLevelClient used to communicate with ES
      * @param worldviewMetricRegistry worldviewRegistry
      * @param redisClient             redisClient instance
@@ -153,20 +158,23 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     public ElasticsearchClientRxImpl(ContextLogger contextLogger,
                                      DnpHeaderData dnpHeaderData,
                                      ClientSchemaManager clientSchemaManager,
+                                     ClientSchemaManager vdbClientSchemaManager,
                                      WvAccessControls wvAccessControls,
-                                     RestHighLevelClient restHighLevelClientRx,
-                                     org.elasticsearch.client.RestHighLevelClient restHighLevelClient,
+                                     org.opensearch.client.RestHighLevelClient restHighLevelClient,
                                      WorldviewMetricRegistry worldviewMetricRegistry,
                                      RedisClient redisClient,
                                      DnpContextRx dnpContextRx,
                                      ElasticsearchClientRxFactory factory
-                                     ) {
-        super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, redisClient,
-                dnpContextRx.solution());
-        this.restHighLevelClientRx = restHighLevelClientRx;
+    ) {
+        super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls,
+                worldviewMetricRegistry, redisClient, dnpContextRx.solution(), dnpContextRx.transport().events());
         this.restHighLevelClient = restHighLevelClient;
         this.factory = factory;
         this.dnpContextRx = dnpContextRx;
+        this.vdbClientSchemaManager = vdbClientSchemaManager;
+        this.SCHEMA_MANAGERS.put(ESIndexTypeEnum.VECTOR, vdbClientSchemaManager);
+        this.SCHEMA_MANAGERS.put(ESIndexTypeEnum.MUTABLE, clientSchemaManager);
+        this.SCHEMA_MANAGERS.put(ESIndexTypeEnum.WRITE_ONCE, clientSchemaManager);
     }
 
     /**
@@ -198,7 +206,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return True if the error indicates token expiry and a retry is set to true, otherwise false.
      */
     private boolean isTokenExpiryError(Throwable err, AtomicBoolean isRetryWithNewESClient) {
-        if (!isRetryWithNewESClient.get() && err instanceof org.elasticsearch.ElasticsearchStatusException) {
+        if (!isRetryWithNewESClient.get() && err instanceof org.opensearch.OpenSearchStatusException) {
             // Check if the error is due to an expired security token.
             if (err.getCause() != null && err.getCause().getMessage().contains("The security token included"
                     + " in the request is expired")) {
@@ -236,14 +244,16 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return A Single {@link BulkResponse} object containing the information returned by Amazon elasticsearch for
      *     the index request.
      */
-    public Single<BulkResponse> index(ESIndexTypeEnum indexType, List<String> payload, ESApiVersionEnum apiVersion) {
+    public Single<org.elasticsearch.action.bulk.BulkResponse> index(ESIndexTypeEnum indexType, List<String> payload,
+                                                                    ESApiVersionEnum apiVersion) {
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<BulkResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.bulk.BulkResponse> action = initialize(isRetryWithNewESClient)
                 .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX, apiVersion,
                         false)))
-                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
+                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
+                .map(OS2ESResponseConverter::convertBulkResponse);
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.INDEX);
     }
@@ -273,15 +283,18 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return A Single {@link BulkResponse} object containing the information returned by Amazon elasticsearch for
      *     the index request.
      */
-    public Single<BulkResponse> index(ESIndexTypeEnum indexType, List<String> payload, ESApiVersionEnum apiVersion,
-                                      Boolean isTLS3Request) {
+    public Single<org.elasticsearch.action.bulk.BulkResponse> index(ESIndexTypeEnum indexType,
+                                                                    List<String> payload,
+                                                                    ESApiVersionEnum apiVersion,
+                                                                    Boolean isTLS3Request) {
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<BulkResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.bulk.BulkResponse> action = initialize(isRetryWithNewESClient)
                 .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX, apiVersion,
                         isTLS3Request)))
-                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
+                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
+                .map(OS2ESResponseConverter::convertBulkResponse);
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.INDEX);
     }
@@ -290,14 +303,16 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * {@inheritDoc}
      */
     @Override
-    public Single<BulkResponse> update(ESIndexTypeEnum indexType, List<String> payload, ESApiVersionEnum apiVersion) {
+    public Single<org.elasticsearch.action.bulk.BulkResponse> update(ESIndexTypeEnum indexType, List<String> payload,
+                                                                     ESApiVersionEnum apiVersion) {
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<BulkResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.bulk.BulkResponse> action = initialize(isRetryWithNewESClient)
                 .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE, apiVersion,
                         false)))
-                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
+                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
+                .map(OS2ESResponseConverter::convertBulkResponse);
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.UPDATE);
     }
@@ -308,14 +323,16 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * {@inheritDoc}
      */
     @Override
-    public Single<BulkResponse> create(ESIndexTypeEnum indexType, List<String> payload, ESApiVersionEnum apiVersion) {
+    public Single<org.elasticsearch.action.bulk.BulkResponse> create(ESIndexTypeEnum indexType, List<String> payload,
+                                                                     ESApiVersionEnum apiVersion) {
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<BulkResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.bulk.BulkResponse> action = initialize(isRetryWithNewESClient)
                 .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE, apiVersion,
                                 false)))
-                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
+                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
+                .map(OS2ESResponseConverter::convertBulkResponse);
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.CREATE);
     }
@@ -323,11 +340,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     /**
      * {@inheritDoc}
      */
-    public Single<MultiGetResponse> get(ESIndexTypeEnum indexType, List<String> keys) {
+    public Single<org.elasticsearch.action.get.MultiGetResponse> get(ESIndexTypeEnum indexType, List<String> keys) {
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<MultiGetResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.get.MultiGetResponse> action = initialize(isRetryWithNewESClient)
                 .toSingle(() -> {
                     var idToContentMap = validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
                     // if any of the key is not found, use the first index of the alias as the default value for index
@@ -348,7 +365,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             .forEach(request::add);
                     return request;
                 })
-                .flatMap(request -> restHighLevelClientRx.rxMgetAsync(request, RequestOptions.DEFAULT)
+                .flatMap(request -> Single.fromCallable(() -> restHighLevelClient.mget(request, RequestOptions.DEFAULT))
                         .observeOn(Schedulers.io()))
                 .map(multiGetResponse -> {
                     var filtered = Arrays.stream(multiGetResponse.getResponses())
@@ -363,7 +380,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                         .revertCustomAttributeSubstitution(response.getResponse().getSourceAsString());
                                 XContentBuilder xcontentBuilder = stringToXContentBuilder(newSourceAsString);
                                 GetResult getResult = new GetResult(response.getIndex(),
-                                        response.getType(),
                                         response.getId(),
                                         response.getResponse().getSeqNo(),
                                         response.getResponse().getPrimaryTerm(),
@@ -384,7 +400,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
                     return new MultiGetResponse(getItemResponses);
                 })
-                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
+                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
+                .map(OS2ESResponseConverter::convertMultiGetResponse);
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.GET);
     }
@@ -392,11 +409,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     /**
      * {@inheritDoc}
      */
-    public Single<BulkResponse> delete(ESIndexTypeEnum indexType, List<String> keys) {
+    public Single<org.elasticsearch.action.bulk.BulkResponse> delete(ESIndexTypeEnum indexType, List<String> keys) {
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<BulkResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.bulk.BulkResponse> action = initialize(isRetryWithNewESClient)
                 .toSingle(() -> {
                     var idToContentMap = validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
                     // if any of the key is not found, use the first index of the alias as the default value for index
@@ -427,7 +444,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     return Pair.of(request, opensearchPayloads);
                 })
                 .flatMap(pair -> sendBulkRequests(pair.getLeft(), pair.getRight(), DocWriteRequest.OpType.DELETE))
-                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
+                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
+                .map(OS2ESResponseConverter::convertBulkResponse);
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.DELETE);
     }
@@ -436,7 +454,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * {@inheritDoc}
      */
     @Override
-    public Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject) {
+    public Single<org.elasticsearch.action.search.SearchResponse> search(ESIndexTypeEnum indexType,
+                                                                         QueryObject queryObject) {
         if (indexType == ESIndexTypeEnum.WRITE_ONCE) {
             if (FeatureToggleClient.check(TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE, false, dnpContextRx)) {
                 return Single.error(new BadRequestException("Unbounded search queries "
@@ -472,13 +491,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param toDate      The end date of the date range for the search.
      * @return A {@link Single} emitting the {@link SearchResponse} result of the search operation.
      */
-    protected Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject,
-                                          long fromDate,
-                                          long toDate) {
+    protected Single<org.elasticsearch.action.search.SearchResponse> search(ESIndexTypeEnum indexType,
+                                                                            QueryObject queryObject,
+                                                                            long fromDate,
+                                                                            long toDate) {
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<SearchResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.search.SearchResponse> action = initialize(isRetryWithNewESClient)
                 .andThen(defer(() -> buildSearchSourceBuilder(indexType,
                         queryObject, fromDate, toDate)))
                 .map((searchSourceBuilder) -> {
@@ -486,16 +506,17 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     return buildSearchRequest(indexType, searchSourceBuilder, fromDate, toDate);
                 })
                 .flatMap(searchRequest -> executeSearchRequest(searchRequest))
-                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
+                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
+                .map(OS2ESResponseConverter::convertSearchResponse);
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.SEARCH);
     }
 
     @Override
-    public Single<SearchResponse> searchWithinDateRange(ESIndexTypeEnum indexType,
-                                                        QueryObject queryObject,
-                                                        Long fromDocumentCreationUTCTimestampInMS,
-                                                        Long toDocumentCreationUTCTimestampInMS) {
+    public Single<org.elasticsearch.action.search.SearchResponse> searchWithinDateRange(ESIndexTypeEnum indexType,
+                                                                        QueryObject queryObject,
+                                                                        Long fromDocumentCreationUTCTimestampInMS,
+                                                                        Long toDocumentCreationUTCTimestampInMS) {
         if (indexType != ESIndexTypeEnum.WRITE_ONCE) {
             return Single.error(new BadRequestException("searchWithinDateRange API is only "
                     + "supported for WRITE_ONCE index type."));
@@ -582,7 +603,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 subTypeNameToSubstitute,
                                 getSolutionId(), contextLogger,
                                 this.redisClient.init(),
-                                indexType, restHighLevelClient, dnpContextRx);
+                                indexType, restHighLevelClient, dnpContextRx, clientSchemaManager);
                 contextLogger.debug("OS_SUBTYPE: isProviderNameSet value to be used for the query is: {}",
                         isProviderNameSet);
             } else {
@@ -820,8 +841,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     }
                 }
                 if (null != nestedQueryString && !nestedQueryString.isEmpty()) {
-                    String updatedNestedQuery = ElasticsearchUtils
-                            .performCommonCustomAttributeSubstitution(contextLogger,
+                    String updatedNestedQuery = performCommonCustomAttributeSubstitution(contextLogger,
                                     customAttributeRegex,
                                     getProcessNetworkIdToSubstitute(contextLogger),
                                     subTypeNameToSubstitute,
@@ -857,8 +877,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 if (nestedQueriesPresent) {
                     for (var nestedQuery : nestedQueries.entrySet()) {
                         var nestedQueryBuilder = QueryBuilders.nestedQuery(nestedQuery.getKey(),
-                                QueryBuilders.queryStringQuery(ElasticsearchUtils
-                                        .performCommonCustomAttributeSubstitution(contextLogger,
+                                QueryBuilders.queryStringQuery(performCommonCustomAttributeSubstitution(contextLogger,
                                                 customAttributeRegex,
                                                 getProcessNetworkIdToSubstitute(contextLogger),
                                                 subTypeNameToSubstitute,
@@ -994,7 +1013,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         } catch (IOException e) {
             contextLogger.error("OS_SubType: Error while parsing source returned from opensearch response,",
                     e.getMessage());
-            throw new ElasticsearchException(e);
+            throw new OpenSearchException(e);
         }
     }
 
@@ -1006,7 +1025,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return A Single of SearchResponse representing the results of the search.
      */
     private Single<SearchResponse> executeSearchRequest(SearchRequest searchRequest) {
-        return restHighLevelClientRx.rxSearchAsync(searchRequest, RequestOptions.DEFAULT)
+        return Single.fromCallable(() -> restHighLevelClient.search(searchRequest, RequestOptions.DEFAULT))
                 .observeOn(Schedulers.io())
                 .doOnError(error -> contextLogger.error("Error executing search request: {}",
                         error.getMessage(), error))
@@ -1285,7 +1304,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
         return initialize(isRetryWithNewESClient)
                 .andThen(defer(() ->
-                        restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT)
+                        Single.fromCallable(() -> restHighLevelClient.deleteByQuery(deleteByQueryRequest,
+                                        RequestOptions.DEFAULT))
                         .observeOn(Schedulers.io())))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
     }
@@ -1305,7 +1325,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
         return initialize(isRetryWithNewESClient)
                 .andThen(defer(() ->
-                        restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT)
+                        Single.fromCallable(() -> restHighLevelClient.deleteByQuery(deleteByQueryRequest,
+                                        RequestOptions.DEFAULT))
                         .observeOn(Schedulers.io())))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
     }
@@ -1327,32 +1348,64 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                               Boolean isTLS3Request) {
 
         contextLogger.debug("received index request for {} with payload  {}", indexType, payload);
+        AtomicReference<ElasticsearchCustomizationCache.ElasticsearchCustomizationCacheBundledEntry>
+                elasticsearchCustomizationCacheBundledEntry = new AtomicReference<>();
 
+        ClientSchemaManager schemaManager = SCHEMA_MANAGERS.getOrDefault(indexType, clientSchemaManager);
         return Observable.fromIterable(payload)
                 .flatMapSingle(jsonObj -> {
-                    return SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger,
-                                    clientSchemaManager, jsonObj)
-                            .andThen(Single.just(jsonObj));
+                    JsonObject payloadJson = JsonObject.fromJson(jsonObj).get();
+                    return ElasticsearchUtils
+                            .getElasticsearchCustomizationCacheEntry(
+                                    application, payloadJson.getString(SCHEMA_ID),
+                                    payloadJson.getInteger(SCHEMA_VERSION),
+                                    payloadJson.getString(SUBTYPE), getSolutionId(),
+                                    contextLogger, this.redisClient.init(), indexType, restHighLevelClient,
+                                    dnpContextRx, schemaManager)
+                            .flatMapSingle(cacheEntry -> {
+                                elasticsearchCustomizationCacheBundledEntry.set(cacheEntry);
+                                return Single.just(jsonObj);
+                            })
+                            .toMaybe()
+                            .flatMapSingle(currentPayload -> {
+                                if (!indexType.equals(ESIndexTypeEnum.VECTOR)) {
+                                    return SubTypeUtils
+                                            .validateSubTypeFieldAgainstSchema(null, contextLogger,
+                                                    schemaManager, currentPayload)
+                                            .andThen(Single.just(currentPayload));
+                                } else {
+                                    contextLogger.info("Skipped validateSubTypeFieldAgainstSchema for vector "
+                                            + "index request");
+                                    return Single.just(currentPayload);
+                                }
+                            });
                 })
                 .flatMapSingle(currentPayload -> {
                     JsonNode payloadBeingModified = JsonUtils.fromString(currentPayload);
-                    return validateDoc(payloadBeingModified, opType)
+                    String schemaId = payloadBeingModified.get(SCHEMA_ID).textValue();
+                    int schemaVersion = payloadBeingModified.get(SCHEMA_VERSION).intValue();
+                    return validateDoc(payloadBeingModified, opType, schemaManager, indexType)
                             .flatMap(validationResult -> {
                                 if (validationResult.getResult().isSuccess()) {
                                     contextLogger.debug("payload sent "
                                             + "to validatePayloadAgainstESMapping: {}", payloadBeingModified);
-                                    return validatePayloadAgainstESMapping(Json.IMPL.getMapper()
-                                                    .writerWithDefaultPrettyPrinter()
-                                                    .writeValueAsString(payloadBeingModified),
-                                            indexType, apiVersion,
-                                            this.restHighLevelClient, dnpContextRx)
-                                            .map(mappingResult -> {
-                                                contextLogger.debug("payload after "
-                                                        + " validatePayloadAgainstESMapping: {}", mappingResult);
-                                                validationResult
-                                                        .setResult(JsonObject.fromJson(mappingResult));
-                                                return validationResult;
-                                            });
+                                    return prepareFinalPayload(schemaId, schemaVersion, indexType, payloadBeingModified)
+                                            .andThen(Single.defer(() ->
+                                                    validatePayloadAgainstESMapping(Json.IMPL.getMapper()
+                                                                    .writerWithDefaultPrettyPrinter()
+                                                                    .writeValueAsString(payloadBeingModified),
+                                                            indexType, apiVersion,
+                                                            this.restHighLevelClient, dnpContextRx,
+                                                            elasticsearchCustomizationCacheBundledEntry.get())
+                                                            .map(mappingResult -> {
+                                                                contextLogger.debug("payload after "
+                                                                        + " validatePayloadAgainstESMapping: {}",
+                                                                        mappingResult);
+                                                                validationResult
+                                                                        .setResult(JsonObject.fromJson(mappingResult));
+                                                                return validationResult;
+                                                            })
+                                            ));
                                 } else {
                                     return Single.just(validationResult);
                                 }
@@ -1418,7 +1471,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 }).flatMap(validationLists -> getContentValidationResult(
                                     validationLists.idToContentMap,
                                     getDocMapWithLookupKey(validationLists.updateAccessControlCheckResult.getOrDefault(
-                                                    Boolean.TRUE, Collections.emptyList())), contextLogger)
+                                                    Boolean.TRUE, Collections.emptyList())), contextLogger,
+                        schemaManager, indexType)
                             .map(result -> {
                                 validationLists.contentValidationResult = result;
                                 return validationLists;
@@ -1530,6 +1584,164 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 }).flatMap(pair -> sendBulkRequests(pair.getLeft(), pair.getRight(), opType));
     }
 
+    /**
+     * Prepares the final payload by applying necessary transformations based on index type.
+     * For VECTOR index types, applies vector embedding field transformations.
+     *
+     * @param schemaId the schema identifier
+     * @param schemaVersion the schema version
+     * @param indexType the Elasticsearch index type
+     * @param payloadBeingModified the JSON payload to modify
+     * @return Completable that completes when payload preparation is finished
+     */
+    private Completable prepareFinalPayload(String schemaId, int schemaVersion, ESIndexTypeEnum indexType,
+                                            JsonNode payloadBeingModified) {
+        return Completable.fromAction(() -> {
+            if (indexType != ESIndexTypeEnum.VECTOR) {
+                return;
+            }
+            contextLogger.debug("prepareFinalPayload called with schemaId: {}, schemaVersion: {}, indexType: {}",
+                    schemaId, schemaVersion, indexType);
+            contextLogger.debug("vdbClientSchemaManager instance: {}", vdbClientSchemaManager);
+            Optional<Schema> schemaOptional = vdbClientSchemaManager.getSchema(schemaId, schemaVersion);
+            if (schemaOptional.isEmpty()) {
+                contextLogger.warn("Schema not found for schemaId: {} and version: {}", schemaId, schemaVersion);
+                throw new BadRequestException("Schema not found for schemaId: " + schemaId + " and version:"
+                        + schemaVersion);
+            }
+
+            Schema schema = schemaOptional.get();
+            Map<String, IndexDef> indexMap = schema.getIndexMap();
+
+            // Collect vector embedding fields and process them
+            List<String> vectorEmbeddingFields = indexMap.values().stream()
+                    .filter(indexDef -> (indexDef.getIndexMode() == IndexMode.VECTORDB_EMBEDDING
+                            && !indexDef.getFields().get(0).contains("/*/")))
+                    .map(indexDef -> normalizeFieldPath(indexDef.getFields().get(0)))
+                    .collect(Collectors.toList());
+
+            if (vectorEmbeddingFields.isEmpty()) {
+                contextLogger.debug("No vector embedding fields found for schema: {}", schemaId);
+                return;
+            }
+
+            // Process all vector embedding fields
+            for (String fieldPath : vectorEmbeddingFields) {
+                try {
+                    transformVectorEmbeddedField(payloadBeingModified, fieldPath);
+                } catch (BadRequestException e) {
+                    throw new BadRequestException("Failed to transform vector field: " + fieldPath, e);
+                }
+            }
+
+            contextLogger.debug("Applied vector transformations to {} fields for schema: {}",
+                    vectorEmbeddingFields.size(), schemaId);
+        });
+    }
+
+    /**
+     * Normalizes the field path by removing wildcard patterns.
+     *
+     * @param fieldPath the original field path
+     * @return normalized field path
+     */
+    private String normalizeFieldPath(String fieldPath) {
+//        return fieldPath.replace("/*/", "/");
+        return fieldPath;
+    }
+
+    /**
+     * Transforms a vector field by creating a new structure with _vectors suffix
+     * containing an array of objects, each with a _vector field.
+     *
+     * @param payloadBeingModified the JSON payload to modify
+     * @param fieldPath the path to the field that needs vector transformation
+     * @throws BadRequestException if the vector data format is invalid
+     */
+    private void transformVectorEmbeddedField(JsonNode payloadBeingModified, String fieldPath)
+            throws BadRequestException {
+        if (!(payloadBeingModified instanceof ObjectNode)) {
+            contextLogger.debug("Payload is not an ObjectNode, skipping transformation for path: {}", fieldPath);
+            return;
+        }
+
+        ObjectNode rootNode = (ObjectNode) payloadBeingModified;
+        String[] pathParts = fieldPath.split("/");
+
+        if (pathParts.length < 2) {
+            contextLogger.debug("Invalid field path format: {}", fieldPath);
+            return;
+        }
+
+        // Navigate to the parent node of the target field
+        ObjectNode currentNode = rootNode;
+        for (int i = 1; i < pathParts.length - 1; i++) {
+            JsonNode nextNode = currentNode.get(pathParts[i]);
+            if (!(nextNode instanceof ObjectNode)) {
+                contextLogger.debug("Cannot navigate to field path: {} at segment: {}", fieldPath, pathParts[i]);
+                return;
+            }
+            currentNode = (ObjectNode) nextNode;
+        }
+
+        String fieldName = pathParts[pathParts.length - 1];
+        JsonNode originalValue = currentNode.get(fieldName);
+
+        if (originalValue == null) {
+            contextLogger.debug("Field not found for transformation: {}", fieldPath);
+            return;
+        }
+
+        if (!originalValue.isArray()) {
+            contextLogger.debug("Field is not an array, skipping transformation: {}", fieldPath);
+            return;
+        }
+
+        transformVectorArrayToEmbeddingStructure(currentNode, fieldName, originalValue, fieldPath);
+    }
+
+    /**
+     * Transforms the vector array into the embedding structure format.
+     *
+     * @param parentNode the parent node containing the vector field
+     * @param fieldName the name of the vector field
+     * @param originalValue the original vector array value
+     * @param fieldPath the full field path for error reporting
+     * @throws BadRequestException if the vector data format is invalid
+     */
+    private void transformVectorArrayToEmbeddingStructure(ObjectNode parentNode, String fieldName,
+                                                          JsonNode originalValue, String fieldPath)
+            throws BadRequestException {
+        String vectorsFieldName = fieldName + "_vectors";
+        String vectorFieldName = fieldName + "_vector";
+
+        ArrayNode vectorsArray = parentNode.arrayNode();
+
+        // Process each vector in the original array
+        for (int i = 0; i < originalValue.size(); i++) {
+            JsonNode vectorNode = originalValue.get(i);
+
+            if (!vectorNode.isArray()) {
+                throw new BadRequestException(
+                        String.format("Invalid vector data at path '%s[%d]': expected array but found %s. "
+                                        + "Each vector embedding must be an array of numbers.",
+                                fieldPath, i, vectorNode.getNodeType()));
+            }
+
+            // Create an object for each vector
+            ObjectNode vectorObject = parentNode.objectNode();
+            vectorObject.set(vectorFieldName, vectorNode);
+            vectorsArray.add(vectorObject);
+        }
+
+        // Replace the original field with the new structure
+        parentNode.set(vectorsFieldName, vectorsArray);
+        parentNode.remove(fieldName);
+
+        contextLogger.debug("Transformed vector field: {} -> {} with {} vectors",
+                fieldPath, vectorsFieldName, vectorsArray.size());
+    }
+
     private Map<String, Map<String, Object>> getDocMapWithLookupKey(
             List<ElasticsearchValidationResult> validationResults) {
         return validationResults.stream()
@@ -1553,7 +1765,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     protected Completable initialize(AtomicBoolean createNewClient) {
         return Completable.fromAction(() -> {
                     restHighLevelClient = factory.getElasticsearchClient(createNewClient.get());
-                    restHighLevelClientRx = factory.getElasticsearchRxClient(createNewClient.get());
                 }
         );
     }
@@ -1575,7 +1786,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 IntStream.range(0, opensearchPayloads.size())
                         .forEach(idx -> {
                             var docWriteResponse = new DeleteResponse(new ShardId("noOpsIndex", "noOpsUUID", 0),
-                                    "noOpsType", opensearchPayloads.get(idx).getDocId(), 0, 0, 0, true);
+                                    opensearchPayloads.get(idx).getDocId(), 0, 0, 0, true);
                             bulkItemResponses[idx] = new BulkItemResponse(idx, opType, docWriteResponse);
                         });
             } else {
@@ -1584,7 +1795,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             boolean isCreatedOp = (opType == DocWriteRequest.OpType.CREATE
                                     || opType == DocWriteRequest.OpType.INDEX);
                             var docWriteResponse = new IndexResponse(new ShardId("noOpsIndex", "noOpsUUID", 0),
-                                    "noOpsType", opensearchPayloads.get(idx).getDocId(), 0, 0, 0, isCreatedOp);
+                                    opensearchPayloads.get(idx).getDocId(), 0, 0, 0, isCreatedOp);
                             bulkItemResponses[idx] = new BulkItemResponse(idx, opType, docWriteResponse);
                         });
             }
@@ -1597,7 +1808,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     new PartitionGroupConfiguration().withPartitionKey(doc.getDocId()))))
                     .andThen(Single.just(new BulkResponse(bulkItemResponses, 0)));
         } else {
-            return restHighLevelClientRx.rxBulkAsync(bulkRequest, RequestOptions.DEFAULT)
+            return Single.fromCallable(() -> restHighLevelClient.bulk(bulkRequest, RequestOptions.DEFAULT))
                     .observeOn(Schedulers.io());
         }
     }

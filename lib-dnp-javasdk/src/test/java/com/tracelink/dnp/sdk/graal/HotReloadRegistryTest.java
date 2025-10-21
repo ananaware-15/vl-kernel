@@ -8,7 +8,7 @@ import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
 import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.systemdebug.js.hotreload.HotReloadController;
 import com.tracelink.dnp.testutils.UnitTestUtils;
-import org.elasticsearch.mock.orig.Mockito;
+import org.mockito.Mockito;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;

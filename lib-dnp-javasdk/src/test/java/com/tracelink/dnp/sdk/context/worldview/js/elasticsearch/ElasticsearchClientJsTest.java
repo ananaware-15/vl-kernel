@@ -50,14 +50,15 @@ import org.apache.http.auth.AuthScope;
 import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.client.CredentialsProvider;
 import org.apache.http.impl.client.BasicCredentialsProvider;
-import org.elasticsearch.client.RestClient;
-import org.elasticsearch.common.unit.Fuzziness;
+import org.opensearch.client.RestClient;
+import org.opensearch.common.unit.Fuzziness;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentMatchers;
 import org.mockito.BDDMockito;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
@@ -65,7 +66,8 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import org.testcontainers.elasticsearch.ElasticsearchContainer;
+import org.opensearch.testcontainers.OpensearchContainer;
+import org.testcontainers.utility.DockerImageName;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -94,7 +96,7 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTes
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
+@PrepareForTest({AwsHub.class, ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
 ElasticsearchUtils.class, ElasticsearchClientRxImpl.class})
 public class ElasticsearchClientJsTest extends JsTestBase {
 
@@ -104,16 +106,16 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     private static final String dnpPlayer2Payload = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer2.data.json");
     private static final String dnpUserPayload = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
 
-    private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
-    private static org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
+    private static org.opensearch.client.RestHighLevelClient restHighLevelClient;
     private static final Vertx vertx = Vertx.vertx();
-    private static ElasticsearchContainer container;
+    private static OpensearchContainer container;
     private static String dnpPlayerPayloadKey;
     private static String dnpPlayer2PayloadKey;
     private static String dnpUserPayloadKey;
 
     private static WorldviewMetricRegistry worldviewMetricRegistry;
     private static ClientSchemaManager clientSchemaManager;
+    private static ClientSchemaManager vdbClientSchemaManager;
     private static DnpContextRx dnpContextRx;
     private static SolutionClient solutionClient;
     private static final String appName = "ESClientAppJs-Tester";
@@ -124,6 +126,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
     private JsTestEntity jsEntity;
     private JsTestEntity jsEntity2;
+    private static AwsHub awsHub;
 
     public ElasticsearchClientJsTest() {
         super(scriptLocation);
@@ -151,14 +154,14 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         String dnpUserId = dnpUserInput.getString("id");
         dnpUserPayloadKey = compartmentPrefix + dnpUserSchemaId + BaseElasticsearchClient.DOC_ID_SEPARATOR + dnpUserId;
 
-        container = new ElasticsearchContainer(ELASTICSEARCH_DOCKER_IMAGE);
+        container = new OpensearchContainer(DockerImageName.parse(ELASTICSEARCH_DOCKER_IMAGE));
         container.start();
 
         final CredentialsProvider credentialsProvider = new BasicCredentialsProvider();
         credentialsProvider.setCredentials(AuthScope.ANY,
                 new UsernamePasswordCredentials(ELASTICSEARCH_USERNAME, ELASTICSEARCH_PASSWORD));
 
-        restHighLevelClient = new org.elasticsearch.client.RestHighLevelClient(RestClient.builder(
+        restHighLevelClient = new org.opensearch.client.RestHighLevelClient(RestClient.builder(
                 HttpHost.create(container.getHttpHostAddress())));
 
         Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
@@ -178,8 +181,9 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
 
         PowerMockito.mockStatic(AwsHub.class);
+        awsHub = Mockito.mock(AwsHub.class);
         BDDMockito.given(AwsHub.getInstance(vertx, moduleContext, contextLogger))
-                .willReturn(Mockito.mock(AwsHub.class));
+                .willReturn(awsHub);
         PowerMockito.mockStatic(AwsClientConfigRegistry.class);
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
@@ -194,15 +198,10 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         PowerMockito.spy(ElasticsearchUtils.class);
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, appName, contextLogger))
                 .willReturn(testMapping);
-        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false);
+        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false, false);
 
         //Sleep for 1 sec to ensure that the indexing is done
         Thread.sleep(1000);
-
-        restHighLevelClientRx =
-                io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient
-                        .create(vertx, RestClient.builder(
-                                HttpHost.create(container.getHttpHostAddress())));
     }
 
     @Before
@@ -210,6 +209,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         super.beforeEach();
 
         clientSchemaManager = new ClientSchemaManager(SchemaType.ELASTICSEARCH);
+        vdbClientSchemaManager = new ClientSchemaManager(SchemaType.VECTOR);
 
         //create the module context
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
@@ -251,8 +251,8 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         ElasticsearchClientRxImpl elasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
+                vdbClientSchemaManager,
                 wvAccessControlsMock,
-                restHighLevelClientRx,
                 restHighLevelClient,
                 worldviewMetricRegistry,
                 Mockito.mock(RedisClient.class),
@@ -260,7 +260,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 null));
 
         ElasticsearchClientRxImplTest.mockCustomizationFromRedis(elasticsearchClientRx, clientSchemaManager);
-        PowerMockito.when(elasticsearchClientRx, "initialize").thenReturn(Completable.complete());
+        PowerMockito.when(elasticsearchClientRx, "initialize", ArgumentMatchers.any()).thenReturn(Completable.complete());
 
         WorldviewClientRx worldviewClientRx = PowerMockito.mock(WorldviewClientRx.class);
         PowerMockito.when(worldviewClientRx.elasticsearch()).thenReturn(elasticsearchClientRx);

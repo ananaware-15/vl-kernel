@@ -86,6 +86,7 @@ public abstract class BaseWorldviewClient {
     protected final TLCustomizationCache tlCustomizationCache;
     protected final TLROTSchemaInfoCache tlrotSchemaInfoCache;
     protected final TLAuthzTokenClient tokenClient;
+    protected final EventClientRx eventClientRx;
 
     protected BaseWorldviewClient(
             ContextLogger contextLogger,
@@ -95,8 +96,8 @@ public abstract class BaseWorldviewClient {
             WorldviewMetricRegistry worldviewMetricRegistry,
             RedisClient redisClient,
             SolutionClient solutionClient) {
-        this(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, redisClient,
-                solutionClient, null);
+        this(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls,
+                worldviewMetricRegistry, redisClient, solutionClient, null);
     }
 
     protected BaseWorldviewClient(
@@ -119,6 +120,7 @@ public abstract class BaseWorldviewClient {
         this.wvAccessControls = wvAccessControls;
         this.worldviewMetricRegistry = worldviewMetricRegistry;
         this.redisClient = redisClient;
+        this.eventClientRx = eventClientRx;
         this.tlCustomizationCache = new TLCustomizationCache(eventClientRx, clientSchemaManager);
         this.tlrotSchemaInfoCache = new TLROTSchemaInfoCache(contextLogger);
         this.solutionClient = solutionClient;

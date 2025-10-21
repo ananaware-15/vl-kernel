@@ -974,6 +974,24 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testUpdateAuthzTokenForResponseMessage() {
+        String originalAuthzToken = "authzTokenA";
+        String newAuthzToken = "authzTokenB";
+
+        HeadersInternalRequestHeaderV2 mockMsgHeaders = new HeadersInternalRequestHeaderV2()
+                .withContext(new HeaderContextV2().withAuthzToken(newAuthzToken));
+
+        MPFIntermediateMessageV2 intermediateMsg = new MPFIntermediateMessageV2(new Message())
+                .withContextLogger(contextLogger)
+                .withUpdatedHeader(mockMsgHeaders);
+        intermediateMsg.setOriginalAuthzToken(originalAuthzToken);
+
+        MessageUtils.updateAuthzTokenForResponseMessage(intermediateMsg);
+
+        assertEquals(originalAuthzToken, intermediateMsg.getUpdatedHeader().getContext().getAuthzToken());
+    }
+
+    @Test
     public void testUpdateContextualOwnerForResponseMessage_UpdatedHeadersMissing() {
         String originalContextualOwner = "contextualOwnerA";
         String newContextualOwner = "contextualOwnerB";
@@ -992,6 +1010,27 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
         assertNotNull(intermediateMsg.getUpdatedHeader());
         assertEquals(originalContextualOwner, intermediateMsg.getUpdatedHeader().getContextualOwner());
         assertEquals(intermediateMsg.getUpdatedHeader(), mockMsgHeaders.withContextualOwner(originalContextualOwner));
+    }
+
+    @Test
+    public void testUpdateAuthzTokenForResponseMessage_UpdatedHeadersMissing() {
+        String originalAuthzToken = "authzTokenA";
+        String newAuthzToken = "authzTokenB";
+
+        HeadersInternalRequestHeaderV2 mockMsgHeaders = MPFBaseUtil.createMockHeadersInternalRequestHeader();
+        mockMsgHeaders.setContext(new HeaderContextV2().withAuthzToken(newAuthzToken));
+
+        MPFIntermediateMessageV2 intermediateMsg = new MPFIntermediateMessageV2(
+                new Message()
+                        .withContext(new MessageContext().withHeaders(mockMsgHeaders)))
+                .withContextLogger(contextLogger);
+        intermediateMsg.setOriginalAuthzToken(originalAuthzToken);
+
+        MessageUtils.updateAuthzTokenForResponseMessage(intermediateMsg);
+
+        assertNotNull(intermediateMsg.getUpdatedHeader());
+        assertEquals(originalAuthzToken, intermediateMsg.getUpdatedHeader().getContext().getAuthzToken());
+        assertEquals(intermediateMsg.getUpdatedHeader(), mockMsgHeaders.withContext(new HeaderContextV2().withAuthzToken(originalAuthzToken)));
     }
 
     /**

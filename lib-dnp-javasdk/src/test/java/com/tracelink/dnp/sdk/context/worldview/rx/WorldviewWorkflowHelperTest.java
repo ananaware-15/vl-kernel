@@ -27,6 +27,7 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
@@ -37,6 +38,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.Metadata;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
@@ -76,6 +78,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -87,6 +90,8 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.RequestCharged;
 
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.APP_OWNER_SOLUTION_ASSOCIATION;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
@@ -109,8 +114,11 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_DIRECTORY_KEY_NOT_FOUND;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_ROUTING_HASH;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.isTransactionWorkflow;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.removeTransactionProcessingFieldsUpdateIntoS3;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.validateTransactionWorkflow;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -146,6 +154,7 @@ public class WorldviewWorkflowHelperTest {
     private static WorldviewClientRx worldview;
     private static TLDBClientRxImpl tldb;
     private static S3ClientRxImpl s3Client;
+    private final S3ClientRx s3ClientRx = mock(S3ClientRx.class);
     private static EventClientRx eventClient;
     private static Headers headers;
     private static EventHeaders eventHeaders;
@@ -221,10 +230,17 @@ public class WorldviewWorkflowHelperTest {
         when(context.metric()).thenReturn(dubiousMetrics);
         Timer dubiousTimer = mock(Timer.class);
         when(dubiousMetrics.timer(any(), any())).thenReturn(dubiousTimer);
+        when(context.worldview().s3()).thenReturn(s3ClientRx);
         subWorkflowId = "mockSubWorkflowId";
+        PutObjectResponse putObjectResponse = createPutObjectResponse();
+        PowerMockito.when(s3ClientRx.putModeledObject(any(), anyString(), any(), any()))
+                .thenReturn(Single.just(putObjectResponse));
+        PowerMockito.when(s3ClientRx.updateModeledObject(any(), anyString(), any(), any()))
+                .thenReturn(Single.just(putObjectResponse));
         when(tlRedisClient.rxGetHashFieldValue(eq(String.join("", "default", APP_OWNER_SOLUTION_ASSOCIATION)),
                 eq(String.join("|", APP_NAME, PROMETHEUS_OWNER_ID)), any()))
                 .thenReturn(Single.just("mockSolutionId2"));
+
 
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_WORKFLOW_VERSION"), eq(REDIS_REBUILD_FLAG)))
             .thenReturn(Single.just("false"));
@@ -282,8 +298,9 @@ public class WorldviewWorkflowHelperTest {
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
-        when(entryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(entryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
         WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObject1(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
                 redisClient, subWorkflowId, "mockWorkflowVersionId",
@@ -304,7 +321,8 @@ public class WorldviewWorkflowHelperTest {
                 eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
-        when(entryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just("manifestID"));
+        when(entryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of("manifestID", CONTEXTUAL_OWNER)));
        when(entryManager.getRouteFQNForAppManifest(anyString(), anyString(), anyString()))
                 .thenReturn(Single.just("workflowVersionId"));
         WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObject1(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
@@ -327,8 +345,9 @@ public class WorldviewWorkflowHelperTest {
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
-        when(entryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(entryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
         WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObject2(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
                 redisClient, subWorkflowId, "mockWorkflowVersionId",
                 WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()), new WorkflowData())
@@ -349,8 +368,9 @@ public class WorldviewWorkflowHelperTest {
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
-        when(entryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(entryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
         WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObject2(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
                 redisClient, subWorkflowId, "mockWorkflowVersionId",
@@ -372,8 +392,8 @@ public class WorldviewWorkflowHelperTest {
                 mockGetConditionSnippetResponse());
         when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
-        when(entryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(entryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
         WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObject1(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
                 redisClient, subWorkflowId, "mockWorkflowVersionId",
                 WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()), new WorkflowData())
@@ -395,8 +415,8 @@ public class WorldviewWorkflowHelperTest {
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
         when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + GlobalConstants.PROMETHEUS_OWNER_ID), eq(REDIS_REBUILD_FLAG)))
                 .thenReturn(Single.just("true"));
-        when(entryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(entryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
         WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObject1(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
                 redisClient, subWorkflowId, "mockWorkflowVersionId",
                 WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()), new WorkflowData())
@@ -419,8 +439,8 @@ public class WorldviewWorkflowHelperTest {
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
         PowerMockito.when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + GlobalConstants.PROMETHEUS_OWNER_ID), eq(REDIS_REBUILD_FLAG)))
             .thenReturn(Single.error(new InternalServerErrorException("error")));
-        when(entryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(entryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));        when(entryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
         WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObject1(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
                 redisClient, subWorkflowId, "mockWorkflowVersionId",
                 WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()), new WorkflowData())
@@ -1312,6 +1332,62 @@ public class WorldviewWorkflowHelperTest {
     }
 
     @Test
+    public void testSuccess_validateTransactionWorkflow_notTWR_removeTransactionStartTime() {
+        JsonObject transactionDetailsFromStore = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
+                .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli()-1000)
+                .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 200)
+                .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli()-500);;
+        JsonObject jsonFromStore = mockedTransactionWorkflow().put("transactionDetails", transactionDetailsFromStore);
+
+        JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
+                .putNull(JsonAttributes.TRANSACTION_PROCESSING_START_TIME);
+        JsonObject transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative", contextLogger)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_PAUSED_FAIL));
+
+        transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
+                .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, transactionDetailsFromStore.getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME))
+                .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 1000000L);
+        transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative", contextLogger)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_PAUSED_FAIL));
+
+        transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
+                .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, transactionDetailsFromStore.getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME))
+                .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, transactionDetailsFromStore.getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION))
+                .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, 0L);
+        transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative", contextLogger)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_PAUSED_FAIL));
+
+        transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
+                .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, transactionDetailsFromStore.getLong(JsonAttributes.TRANSACTION_PAUSED_START_TIME))
+                .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, transactionDetailsFromStore.getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME))
+                .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, transactionDetailsFromStore.getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION))
+                .put(JsonAttributes.TRANSACTION_PAUSED_DURATION, 1234L);
+        transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative", contextLogger)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_PAUSED_FAIL));
+    }
+
+    @Test
     public void testSuccess_validateTransactionWorkflow_notTWR_removeCTPA() {
         JsonObject transactionDetailsFromStore = mockedTransactionWorkflow().getJsonObject("transactionDetails")
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value());
@@ -2059,7 +2135,8 @@ public class WorldviewWorkflowHelperTest {
     @Test
     public void testSuccess_unpauseTransactionWorkflow() {
         JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
-                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value());
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value())
+                .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli()-1000L);
         JsonObject transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
 
         JsonObject oldDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
@@ -2084,7 +2161,8 @@ public class WorldviewWorkflowHelperTest {
     @Test
     public void testSuccess_unpauseTransactionWorkflowFromCtpa() {
         JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
-                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value());
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
+                .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli()-1000L);
         JsonObject transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
 
         JsonObject oldDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
@@ -2107,6 +2185,46 @@ public class WorldviewWorkflowHelperTest {
 
         WorldviewWorkflowHelper.processTransition(condition, false, context, adapter, redisClient, "",
                 getSomeWorkflowDataSubStateTransition(), null)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors();
+
+        verify(((MessageClientRxImpl) messages), times(1))
+                .unpauseTransactionWorkflowInternal(any(), any(), any());
+    }
+
+    @Test
+    public void testSuccess_unpauseTransactionWorkflowFromCtpaCalculatePauseTime() {
+        JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
+                .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli()-1000L)
+                .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli()-1004L);
+        JsonObject transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+
+        JsonObject oldDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
+                .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, 2000L)
+                .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, 30000L)
+                .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 2000L);
+        CommonConditionV1 condition = new CommonConditionV1().withAdditionalProperty(JsonAttributes.TRANSACTION_DETAILS, oldDetails)
+                .withId(transactionWorkflow.getString(JsonAttributes.ID)).withData(new com.tracelink.dnp.pojos.common.conditionv1.Data()
+                        .withFromState(new com.tracelink.dnp.pojos.common.conditionv1.WorkflowState()
+                                .withSubState("imma test")
+                                .withBaseState("whatever"))
+                        .withToState(new com.tracelink.dnp.pojos.common.conditionv1.WorkflowState()
+                                .withSubState("beyond")
+                                .withBaseState("whatever")));
+        when(s3Client.createWorkflowWorldviewAdapter(any())).thenCallRealMethod();
+        WorkflowS3Adapter adapter = s3Client.createWorkflowWorldviewAdapter(S3TypeEnum.STATIC);
+        adapter.setData(transactionWorkflow);
+
+        JsonObject ctpaResult = transactionWorkflow.copy();
+        ctpaResult.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value());
+        when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(Single.just(ctpaResult.toString()));
+
+        WorldviewWorkflowHelper.processTransition(condition, false, context, adapter, redisClient, "",
+                        getSomeWorkflowDataSubStateTransition(), null)
                 .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
@@ -2336,15 +2454,15 @@ public class WorldviewWorkflowHelperTest {
     }
 
     private void setMocksForDefaultManifestRoutingWithNotFoundError(String currentManifestId) {
-        when(entryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(currentManifestId));
+        when(entryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(currentManifestId, CONTEXTUAL_OWNER)));
         when(entryManager.getRouteFQNForAppManifest(anyString(), anyString(), anyString()))
-                .thenReturn(Single.just(StringUtils.EMPTY));
+                .thenReturn(Single.just(EMPTY));
     }
 
     private void setMocksForCurrentManifestRoutingReturnWorkflowVersion(String currentManifestId, String workflowVersionId) {
-        when(entryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(currentManifestId));
+        when(entryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(currentManifestId, CONTEXTUAL_OWNER)));
         when(entryManager.getRouteFQNForAppManifest(anyString(), anyString(), anyString()))
                 .thenReturn(Single.just(workflowVersionId));
     }
@@ -2364,6 +2482,94 @@ public class WorldviewWorkflowHelperTest {
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
                 anyList())).thenReturn(Single.just(Map.of(subWorkflowId, subWorkflowBlob,
                 WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+    }
+
+    @Test
+    public void test_calculateTransactionPauseTime() {
+        JsonObject expectedDetails = new TLJsonObject()
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value())
+                .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli()-500);
+        JsonObject response = WorldviewWorkflowHelper.calculateTransactionPauseTime(
+                expectedDetails, Instant.now().toEpochMilli()-5000);
+        assertTrue("Paused duration should be greater than expected",
+                response.getLong(JsonAttributes.TRANSACTION_PAUSED_DURATION) > 200L);
+
+    }
+
+    @Test
+    public void test_calculateTransactionProcessingTime() {
+        JsonObject expectedDetails = new TLJsonObject()
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE.value())
+                .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli()-2000)
+                .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 100L);
+        JsonObject response = WorldviewWorkflowHelper.calculateTransactionProcessingTime(expectedDetails, Instant.now().toEpochMilli()-5000);
+        System.out.println("processingTime " + response.getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION));
+        assertTrue("transaction duration should be greater than expected",
+                response.getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION) > 100L);
+
+    }
+
+    @Test
+    public void test_removeTransactionFieldsAndUpdateS3ForNewTransaction() {
+        JsonObject transactionJson = mockedTransactionWorkflow();
+        TLJsonObject transaction = TLJsonObject.of(transactionJson.getMap());
+        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED_WTH_ERROR.value())
+                .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, 1234L)
+                .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 100L)
+                .put(JsonAttributes.IS_RESPONSE_SENT, false);
+        transaction.getJsonObject(JsonAttributes.DATA).put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                TransitionPostActionStatus.BTPA_COMPLETED.value());
+        removeTransactionProcessingFieldsUpdateIntoS3(context, transaction, "transactionId",
+                "$.transactionDetails.transactionProcessingStartTime: $.transactionDetails.isResponseSent:", true)
+                .test()
+                .assertNoErrors();
+
+        assertTrue(!transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME));
+        assertTrue(!transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).containsKey(JsonAttributes.TRANSACTION_PROCESSING_DURATION));
+        assertTrue(!transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).containsKey(JsonAttributes.IS_RESPONSE_SENT));
+
+        verify(s3ClientRx, times(1)).putModeledObject(any(), any(), any(), any());
+
+    }
+
+    @Test
+    public void test_removeTransactionFieldsAndUpdateS3ForExistingTransaction() {
+        JsonObject transactionJson = mockedTransactionWorkflow();
+        TLJsonObject transaction = TLJsonObject.of(transactionJson.getMap());
+        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED_WTH_ERROR.value())
+                .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, 1234L)
+                .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 100L)
+                .put(JsonAttributes.IS_RESPONSE_SENT, Boolean.TRUE);
+        transaction.getJsonObject(JsonAttributes.DATA).put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                TransitionPostActionStatus.BTPA_COMPLETED.value());
+        removeTransactionProcessingFieldsUpdateIntoS3(context, transaction, "transactionId",
+                "$.transactionDetails.transactionProcessingStartTime:", false)
+                .test()
+                .assertNoErrors();
+
+        assertTrue(!transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME));
+        assertTrue(!transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).containsKey(JsonAttributes.TRANSACTION_PROCESSING_DURATION));
+        assertTrue(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).containsKey(JsonAttributes.IS_RESPONSE_SENT));
+
+        removeTransactionProcessingFieldsUpdateIntoS3(context, transaction, "transactionId",
+                "$.transactionDetails.isResponseSent:", false)
+                .test()
+                .assertNoErrors();
+        assertTrue(!transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).containsKey(JsonAttributes.IS_RESPONSE_SENT));
+
+        verify(s3ClientRx, times(2)).updateModeledObject(any(), any(), any(), any());
+
+    }
+
+    private PutObjectResponse createPutObjectResponse() {
+        return PutObjectResponse.builder()
+                .eTag("my-tag")
+                .expiration(Instant.now().toString())
+                .requestCharged(RequestCharged.REQUESTER)
+                .versionId(uuid())
+                .build();
     }
 
     private WorkflowData getSomeWorkflowData() {

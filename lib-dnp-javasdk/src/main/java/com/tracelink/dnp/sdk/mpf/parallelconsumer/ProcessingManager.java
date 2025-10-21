@@ -78,6 +78,7 @@ public class ProcessingManager {
             new ConcurrentHashMap<>();
     private final long processorPollingDelayMs;
     private final long partitionLockTimeoutMs;
+    private final int maxMessageProcessingTimeInMins;
     private final int partitionLockMaxRefreshCount;
     private Disposable partitionLockRefreshDisposable;
     private final AtomicBoolean isStarted = new AtomicBoolean(false);
@@ -114,8 +115,9 @@ public class ProcessingManager {
         this.offsetManager = offsetManager;
         this.processorPollingDelayMs = parallelConsumerConfig.getProcessorPollingDelayMs();
         this.partitionLockTimeoutMs = parallelConsumerConfig.getRedisPartitionLockTimeoutMs();
+        this.maxMessageProcessingTimeInMins = parallelConsumerConfig.getMaxMessageProcessingTimeInMins();
         this.partitionLockMaxRefreshCount = calculateMaxPartitionLockRefreshCount(
-                parallelConsumerConfig.getMaxMessageProcessingTimeInMins(), partitionLockTimeoutMs);
+                this.maxMessageProcessingTimeInMins, partitionLockTimeoutMs);
         this.backoffFunction = backoffFunction;
         this.logger = logger;
         this.s3ThrottlingExceptionCounter = metricRegistry.counter(this.getClass(),
@@ -369,7 +371,9 @@ public class ProcessingManager {
     public void shutdown() {
         isShuttingDown.set(true);
         try {
-            processorCountdownLatch.await();
+            if (Objects.nonNull(processorCountdownLatch)) {
+                processorCountdownLatch.await(maxMessageProcessingTimeInMins, TimeUnit.MINUTES);
+            }
         } catch (InterruptedException ignored) {}
         processorsCompositeDisposable.dispose();
         processors.clear();

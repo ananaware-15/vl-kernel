@@ -199,9 +199,9 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                                     JsonAttributes.TRANSACTION_PAUSED_DURATION)
                                             || transactionDetails.containsKey(
                                                     JsonAttributes.IS_RESPONSE_SENT))) {
-                                        context.log().warn("Schema validation failed for " +
-                                                "transactionProcessingStartTime or isResponseSent, " +
-                                                "skipping field addition.");
+                                        context.log().warn("Schema validation failed for "
+                                                + "transactionProcessingStartTime or isResponseSent, "
+                                                + "skipping field addition.");
                                         return WorldviewWorkflowHelper.removeTransactionProcessingFieldsUpdateIntoS3(
                                                 context, transaction, transactionObjectId, errMessage, useBeginState);
                                     }

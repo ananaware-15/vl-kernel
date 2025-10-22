@@ -76,22 +76,22 @@ import org.opensearch.action.search.SearchRequest;
 import org.opensearch.action.search.SearchResponse;
 import org.opensearch.client.GetAliasesResponse;
 import org.opensearch.client.RequestOptions;
-import org.opensearch.core.common.bytes.BytesReference;
-import org.opensearch.core.xcontent.XContentBuilder;
 import org.opensearch.common.xcontent.XContentFactory;
+import org.opensearch.core.common.bytes.BytesReference;
+import org.opensearch.core.index.shard.ShardId;
+import org.opensearch.core.xcontent.XContentBuilder;
 import org.opensearch.index.get.GetResult;
 import org.opensearch.index.query.BoolQueryBuilder;
 import org.opensearch.index.query.MatchQueryBuilder;
 import org.opensearch.index.query.MultiMatchQueryBuilder;
 import org.opensearch.index.query.NestedQueryBuilder;
+import org.opensearch.index.query.Operator;
 import org.opensearch.index.query.QueryBuilder;
 import org.opensearch.index.query.QueryBuilders;
 import org.opensearch.index.query.QueryStringQueryBuilder;
 import org.opensearch.index.query.RangeQueryBuilder;
 import org.opensearch.index.reindex.BulkByScrollResponse;
 import org.opensearch.index.reindex.DeleteByQueryRequest;
-import org.opensearch.index.query.Operator;
-import org.opensearch.core.index.shard.ShardId;
 import org.opensearch.search.builder.SearchSourceBuilder;
 import org.opensearch.search.fetch.subphase.FetchSourceContext;
 
@@ -121,10 +121,10 @@ import java.util.stream.Stream;
 
 import static com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils.performCommonCustomAttributeSubstitution;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_4717_OPENSEARCH_BATCH_PROCESSING;
-import static io.reactivex.Single.defer;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_CREATE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_UPDATE;
+import static io.reactivex.Single.defer;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 /**

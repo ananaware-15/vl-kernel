@@ -12,14 +12,14 @@ import java.util.Optional;
  * <p>
  * Usage:
  * {@code @JsonSerialize(using = OptionalObjectSerializer.class)}
- *
  */
 public class OptionalObjectSerializer<T> extends JsonSerializer<Optional<T>> {
     @Override
-    public void serialize(Optional<T> optionalObject,
-                          JsonGenerator jsonGenerator,
-                          SerializerProvider serializerProvider) throws IOException {
-
+    public void serialize(
+            Optional<T> optionalObject,
+            JsonGenerator jsonGenerator,
+            SerializerProvider serializerProvider
+    ) throws IOException {
         if (optionalObject.isPresent()) {
             jsonGenerator.writeObject(optionalObject.get());
         } else {

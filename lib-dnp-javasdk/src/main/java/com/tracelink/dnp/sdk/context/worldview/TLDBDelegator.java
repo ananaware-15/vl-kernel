@@ -1476,7 +1476,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<WriteResult> insertSchema(TLDatabaseRx db, List<SchemaRegistryInfo> schemas, ContextLogger logger) {
         Pair<List<SchemaRegistryInfo>, com.tracelink.wv.utils.common.model.context.WriteContext> params =
                 Pair.of(schemas,
-                    new com.tracelink.wv.utils.common.model.context.WriteContext(logger));
+                        new com.tracelink.wv.utils.common.model.context.WriteContext(logger));
         return insertSchemaWithDb(db, params);
     }
 

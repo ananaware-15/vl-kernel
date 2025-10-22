@@ -55,6 +55,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.mockito.invocation.InvocationOnMock;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.api.support.membermodification.MemberModifier;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -118,7 +119,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
-        mockStatic(RedisClientHolder.class);
+        PowerMockito.mockStatic(RedisClientHolder.class);
         when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
                 .thenReturn(Single.just("[mockedMessageServiceFQN]"));
@@ -143,7 +144,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                     .ifPresentOrElse(log -> System.out.println("onFinish() successful"),
                             () -> fail("Module finish not detected"));
         }
-
+        Mockito.framework().clearInlineMocks();
         super.afterEach();
     }
 

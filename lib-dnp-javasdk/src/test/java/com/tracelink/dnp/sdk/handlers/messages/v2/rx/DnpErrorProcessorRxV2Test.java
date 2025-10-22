@@ -180,7 +180,16 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
+        io.reactivex.schedulers.TestScheduler testScheduler = new io.reactivex.schedulers.TestScheduler();
+        RxJavaPlugins.setInitIoSchedulerHandler(s -> testScheduler);
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
         init();
+    }
+
+    @After
+    public void afterEach() {
+        RxJavaPlugins.reset();
+        Mockito.framework().clearInlineMocks();
     }
 
     public void init() {

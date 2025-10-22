@@ -1,8 +1,12 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
-import com.ibm.icu.impl.Pair;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
+import io.reactivex.Maybe;
+import org.apache.commons.lang3.tuple.Pair;
+import software.amazon.awssdk.services.s3.S3AsyncClient;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.UploadPartResponse;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -10,11 +14,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-
-import io.reactivex.Maybe;
-import software.amazon.awssdk.services.s3.S3AsyncClient;
-import software.amazon.awssdk.services.s3.model.PutObjectResponse;
-import software.amazon.awssdk.services.s3.model.UploadPartResponse;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.SIZE_5_MB;
 

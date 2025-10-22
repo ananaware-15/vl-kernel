@@ -640,7 +640,12 @@ public class OffsetTrackerTest {
         assertEquals(9, deleteCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
 
         verify(kafkaConsumer, timeout(1000).atLeastOnce()).consumerCommit(anyList());
-        assertEquals(8, commitCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
+        int totalCommitted = commitCaptor.getAllValues().stream()
+                .map(List::size)
+                .reduce(0, Integer::sum)
+                .intValue();
+
+        assertEquals(8, totalCommitted);
     }
 
     @Test

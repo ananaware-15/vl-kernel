@@ -195,7 +195,7 @@ public class ProcessingManager {
                                 }
                             })
                             .repeatWhen(completed -> completed.flatMap(c -> {
-                                if (!isShuttingDown.get()) {
+                                if (isShuttingDown.get()) {
                                     processorCountdownLatch.countDown();
                                     return Flowable.empty(); // stop repeating
                                 } else {
@@ -374,7 +374,9 @@ public class ProcessingManager {
             if (Objects.nonNull(processorCountdownLatch)) {
                 processorCountdownLatch.await(maxMessageProcessingTimeInMins, TimeUnit.MINUTES);
             }
-        } catch (InterruptedException ignored) {}
+        } catch (InterruptedException ignored) {
+            // Ignore interruption in processor while shutting down
+        }
         processorsCompositeDisposable.dispose();
         processors.clear();
     }

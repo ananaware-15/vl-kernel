@@ -271,16 +271,19 @@ public class ProcessingManagerTest {
     @Test
     public void testShutdown() {
         processingManager.startProcessing(Set.of(simpleWorkClassification));
-
-        TestUtils.sleep(1000);
+        assertEquals(defaultNumOfProcessors, ((CountDownLatch) Whitebox.getInternalState(processingManager, "processorCountdownLatch")).getCount());
 
         // Execute
         processingManager.shutdown();
 
+        TestUtils.sleep(1000);
+
         // Verify
         assertTrue(((AtomicBoolean) Whitebox.getInternalState(processingManager, "isShuttingDown")).get());
+        assertEquals(0, ((CountDownLatch) Whitebox.getInternalState(processingManager, "processorCountdownLatch")).getCount());
         assertTrue(((CompositeDisposable) Whitebox.getInternalState(processingManager, "processorsCompositeDisposable")).isDisposed());
         assertTrue(((Map<?, ?>) Whitebox.getInternalState(processingManager, "processors")).isEmpty());
+        assertEquals(0, ((CountDownLatch) Whitebox.getInternalState(processingManager, "processorCountdownLatch")).getCount());
     }
 
     @Test

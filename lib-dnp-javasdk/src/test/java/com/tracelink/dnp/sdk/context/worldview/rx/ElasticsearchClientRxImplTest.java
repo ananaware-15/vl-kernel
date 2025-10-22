@@ -8,10 +8,12 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
@@ -61,6 +63,8 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.ode.clients.SmdmRedisClient;
+import com.tracelink.ode.pojos.SmdmRedisSchemaEntry;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
@@ -182,7 +186,15 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*","com.sun.jna.*",           // JNA support
+        "org.testcontainers.*",    // TestContainers
+        "com.github.dockerjava.*", // Docker Java client
+        "org.apache.http.*",       // HTTP client used by Docker
+        "javax.net.*",             // Network operations
+        "java.net.*",              // Network operations
+        "sun.security.*",          // Security providers
+        "javax.crypto.*"           // Crypto operations
+})
 @PrepareForTest({SchemasRepo.class, XContentFactory.class, ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
 ElasticsearchUtils.class, ElasticsearchClientRxImpl.class, FeatureToggleClient.class, TransportClientRxImpl.class, ResponseException.class, SubTypeUtils.class})
 public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
@@ -198,17 +210,21 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     private static final Vertx vertx = Vertx.vertx();
     private static OpensearchContainer container;
     private static ClientSchemaManager clientSchemaManager;
+    private static ClientSchemaManager vdbClientSchemaManager;
     private static SolutionClient solutionClient;
     private static DnpContextRx dnpContextRx;
     private static ElasticsearchClientRxFactory elasticsearchClientRxFactory = mock(ElasticsearchClientRxFactory.class);
+    private static RedisClient redisClientMock;
     private final List<String> defaultData = List.of("/elasticsearch/data/dnpPlayer1.data.json",
             "/elasticsearch/data/dnpPlayer1_withMultiplePartners.data.json",
             "/elasticsearch/data/dnpPlayer2.data.json",
-            "/elasticsearch/data/dnpPlayer3.data.json");
+            "/elasticsearch/data/dnpPlayer3.data.json",
+            "/elasticsearch/data/testPersisterEngine20.json");
 
     public static List<String> defaultDataEsMappings = new ArrayList<>(List.of(
             ResourceUtils.loadResource("/elasticsearch/mappings/dnpPlayer.mapping.json"),
-            ResourceUtils.loadResource("/elasticsearch/mappings/dnpPlayer_withMultiplePartners.mapping.json")
+            ResourceUtils.loadResource("/elasticsearch/mappings/dnpPlayer_withMultiplePartners.mapping.json"),
+            ResourceUtils.loadResource("/elasticsearch/mappings/testPersisterEngine20.mapping.json")
     ));
 
     private final List<String> defaultSubTypeData = List.of("/elasticsearch/data/dnpUserSubType_2.data.json");
@@ -243,7 +259,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
             ResourceUtils.loadResource("/elasticsearch/schemas/dnpNoMapping.schema.json"),
             ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser1.schema.json"),
             ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike_withMultiplePartners.schema.json"),
-            ResourceUtils.loadResource("/elasticsearch/schemas/dnpPlayer_withMultiplePartners.schema.json"));
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpPlayer_withMultiplePartners.schema.json"),
+            ResourceUtils.loadResource("/elasticsearch/schemas/testPersisterEngine20.schema.json"));
 
     @BeforeClass
     public static void before() throws Exception {
@@ -263,7 +280,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 HttpHost.create(container.getHttpHostAddress())));
 
         Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
-        String elasticsearchEndpoint = "http://" + container.getHttpHostAddress();
+        String elasticsearchEndpoint =  container.getHttpHostAddress();
 
         // Create elasticsearch indices
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE,  elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
@@ -294,6 +311,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         assertTrue(restHighLevelClient.indices().exists(writeOnceIndexAltGetRequest, RequestOptions.DEFAULT));
 
         clientSchemaManager = loadClientSchemaManager();
+        vdbClientSchemaManager = loadVdbClientSchemaManager();
 
         //create the module context
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
@@ -330,19 +348,27 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Mockito.when(dnpContextRx.solution()).thenReturn(solutionClient);
         ContextLogger logger = Mockito.mock(ContextLogger.class);
         Mockito.when(dnpContextRx.log()).thenReturn(logger);
+        TransportClientRx transportClientRxMock = mock(TransportClientRx.class);
+        Mockito.when(transportClientRxMock.events()).thenReturn(mock(EventClientRx.class));
+        Mockito.when(dnpContextRx.transport()).thenReturn(transportClientRxMock);
         PowerMockito.mockStatic(FeatureToggleClient.class);
         PowerMockito.when(
                 FeatureToggleClient.check(anyString(), anyBoolean(), (DnpContextRx) anyObject()))
                 .thenReturn(false);
+
+        RedisClient redisClientMock = Mockito.mock(RedisClient.class);
+        Mockito.when(redisClientMock.init()).thenReturn(Single.just(mock(TLRedisClient.class)));
+
         // default client is owner membership with linking enabled
         defaultElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
+                vdbClientSchemaManager,
                 ownerWvAccessControlsMock,
 //                restHighLevelClientRx,
                 restHighLevelClient,
                 worldviewMetricRegistryMock,
-                Mockito.mock(RedisClient.class),
+                redisClientMock,
                 dnpContextRx,
                 elasticsearchClientRxFactory));
 
@@ -357,11 +383,12 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         accessControlDisabledElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
+                vdbClientSchemaManager,
                 disabledWvAccessControlMock,
 //                restHighLevelClientRx,
                 restHighLevelClient,
                 worldviewMetricRegistryMock,
-                Mockito.mock(RedisClient.class),
+                redisClientMock,
                 dnpContextRx,
                 elasticsearchClientRxFactory));
 
@@ -386,7 +413,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         PowerMockito.spy(ElasticsearchUtils.class);
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, defaultAppName, contextLogger))
                 .willReturn(testMapping);
-        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false);
+        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false, false);
     }
 
     @Before
@@ -469,6 +496,23 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         clientSchemaManager.loadSchema(clientSchemaManager.toRegistryInfoList(schemas).get());
         clientSchemaManager.loadSchema(clientSchemaManager.toRegistryInfoList(List.of(playerVersion2SchemaStr)).get());
         return clientSchemaManager;
+    }
+
+    public static ClientSchemaManager loadVdbClientSchemaManager() throws Exception {
+        // initialize the schema validator
+        ClientSchemaManager vdbClientSchemaManager = new ClientSchemaManager(SchemaType.VECTOR);
+        List<String> vdbSchemas = new ArrayList<>();
+
+        // load the schemas for these tests
+        String vdbSchema = ResourceUtils.loadResource(
+                "/elasticsearch/schemas/testPersisterEngine20.schema.json");
+        String vdbSubTypeSchema = ResourceUtils.loadResource(
+                "/elasticsearch/schemas/testPersisterEngineSubType.schema.json");
+        vdbSchemas.add(vdbSchema);
+        vdbSchemas.add(vdbSubTypeSchema);
+
+        vdbClientSchemaManager.loadSchema(vdbClientSchemaManager.toRegistryInfoList(vdbSchemas).get());
+        return vdbClientSchemaManager;
     }
 
     public static void mockCustomizationFromRedis(ElasticsearchClientRxImpl esClient, ClientSchemaManager clientSchemaManager) throws Exception {
@@ -3717,10 +3761,11 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         ElasticsearchClientRxImpl elasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
+                null,
                 wvAccessControls,
                 restHighLevelClient,
                 worldviewMetricRegistryMock,
-                PowerMockito.mock(RedisClient.class),
+                redisClientMock,
                 dnpContextRx,
                 elasticsearchClientRxFactory));
 
@@ -3770,10 +3815,11 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         ElasticsearchClientRxImpl elasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 clientSchemaManager,
+                null,
                 wvAccessControls,
                 restHighLevelClient,
                 worldviewMetricRegistryMock,
-                PowerMockito.mock(RedisClient.class),
+                redisClientMock,
                 dnpContextRx,
                 elasticsearchClientRxFactory));
 
@@ -5137,6 +5183,116 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 fail("All null fields from the payload should be removed and there shouldn't be any duplicates detected");
             }
         }
+    }
+
+    /**
+     * Tests the indexing of vector base type documents into Elasticsearch.
+     * @throws Exception if any error occurs during test execution
+     */
+    @Test
+    public void testIndexVectorRequest() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        SmdmRedisSchemaEntry mockRedisEntry = createMockRedisEntry();
+
+        PowerMockito.when(SmdmRedisClient.getBaseObjectTypeDetails(anyString(), any(ContextLogger.class)))
+                .thenReturn(Single.just(mockRedisEntry));
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.INDEX);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.INDEX);
+
+        int num_to_index = 1;
+        String payload = ResourceUtils.loadResource("elasticsearch/data/testPersisterEngine20.json");
+        List<String> docs = List.of(payload);
+
+        Single<BulkResponse> response = defaultElasticsearchClientRx.index(ESIndexTypeEnum.VECTOR, docs);
+        BulkResponse bulkResponse = response.blockingGet();
+
+        Assert.assertNotNull(bulkResponse);
+        assertFalse(bulkResponse.hasFailures());
+        Assert.assertEquals(bulkResponse.getItems().length, num_to_index);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 1, 0);
+
+        Single<BulkResponse> response1 = defaultElasticsearchClientRx.index(ESIndexTypeEnum.VECTOR, docs);
+        BulkResponse bulkResponse1 = response1.blockingGet();
+
+        Assert.assertNotNull(bulkResponse1);
+        assertFalse(bulkResponse1.hasFailures());
+        Assert.assertEquals(bulkResponse1.getItems().length, num_to_index);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 2, 0);
+    }
+
+    /**
+     * Tests the indexing of vector sub type documents into Elasticsearch.
+     * @throws Exception if any error occurs during test execution
+     */
+    @Test
+    public void testIndexVectorSubTypeRequest() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        PowerMockito.doCallRealMethod().when(SchemasRepo.class, "removeTopLevelFields", anyString());
+
+        SmdmRedisSchemaEntry mockRedisEntry = createMockSubTypeRedisEntry();
+
+        PowerMockito.when(SmdmRedisClient.getSubObjectTypeDetails(anyString(), anyString(), anyString(), any(ContextLogger.class)))
+                .thenReturn(Single.just(mockRedisEntry));
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.INDEX);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.INDEX);
+
+        int num_to_index = 1;
+        String payload = ResourceUtils.loadResource("elasticsearch/data/testPersisterEngineSubType.json");
+        List<String> docs = List.of(payload);
+
+        Single<BulkResponse> response = defaultElasticsearchClientRx.index(ESIndexTypeEnum.VECTOR, docs);
+        BulkResponse bulkResponse = response.blockingGet();
+
+        Assert.assertNotNull(bulkResponse);
+        assertFalse(bulkResponse.hasFailures());
+        Assert.assertEquals(bulkResponse.getItems().length, num_to_index);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 1, 0);
+
+        Single<BulkResponse> response1 = defaultElasticsearchClientRx.index(ESIndexTypeEnum.VECTOR, docs);
+        BulkResponse bulkResponse1 = response1.blockingGet();
+
+        Assert.assertNotNull(bulkResponse1);
+        assertFalse(bulkResponse1.hasFailures());
+        Assert.assertEquals(bulkResponse1.getItems().length, num_to_index);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 2, 0);
+    }
+
+    /**
+     * Creates a mock Redis schema entry for base object type testing.
+     */
+    private SmdmRedisSchemaEntry createMockRedisEntry() {
+        SmdmRedisSchemaEntry redisEntry = new SmdmRedisSchemaEntry();
+        redisEntry.setModel("{\"id\":\"11263b8a-0f2a-48b6-86e4-444800588daa\",\"schemaId\":\"metadata-manager:objectType\",\"schemaVersion\":13,\"dataVersion\":2,\"objectType\":\"metadata-manager:objectType\",\"createdByUserId\":\"babc2190-5609-11ee-a0e5-0242ac110029\",\"creationDateTime\":1758361509800,\"lastUpdatedByUserId\":\"babc2190-5609-11ee-a0e5-0242ac110029\",\"lastUpdatedDateTime\":1758361573055,\"contextualOwnerId\":\"00000000-0000-0000-0000-000000000000\",\"ownerId\":\"00000000-0000-0000-0000-000000000000\",\"data\":{\"schemaGenSpecs\":{\"schemaGenS3TypeDefinition\":{\"generateS3Schema\":false},\"schemaGenGraphqlTypeDefinition\":{\"generateGraphqlSchema\":true},\"schemaGenRdsTypeDefinition\":{\"generateRdsSchema\":false},\"schemaGenElasticSearchTypeDefinition\":{\"generateElasticSearchSchema\":true},\"schemaGenTldbTypeDefinition\":{\"generateTldbSchema\":true,\"javaInterfaces\":[],\"isETFormat\":false}},\"isTransaction\":true,\"objectTypeVersion\":1,\"customizable\":false,\"objectTypeContainsRelationship\":[],\"objectType\":\"demo-motd:testPersisterEngine20\",\"schemaGen\":{\"javaInterfaces\":[]},\"owningApplicationId\":\"0c6dac05-e828-4a53-ab6e-c82aa50b2647\",\"indexes\":[{\"indexStyle\":\"DNP\",\"indexValues\":[],\"indexCategory\":\"VECTORDB_EMBEDDING\",\"indexDataType\":\"string\",\"indexName\":\"indexExtractedTerms\",\"isEmptyAllowed\":false,\"fields\":[\"/demo-motd:testPersisterEngine20/extractedTerms\"]}],\"isTypedef\":false,\"objectTypeContainsAttribute\":[{\"customizable\":false,\"displayIdentity\":false,\"objectType\":\"extractedTerms\",\"attributeToId\":\"8aec4d1b-639d-4fe2-afa0-c66c94a083f5\",\"enumValues\":[],\"fieldTypeProperties\":{\"isCollection\":false,\"commonProperties\":{\"displayName\":\"Expiry Bucket\",\"name\":\"extractedTerms\",\"isAuthorOrConsumerInputToOperation\":false,\"cloneAction\":\"DO_NOT_CLONE\"},\"fieldType\":\"rftBoolean\",\"typeSpecificPropertiesBoolean\":{\"defaultSelectionState\":\"SELECTED\",\"textWhenNotSelected\":\"Set\",\"isOptionalTextEnabled\":true,\"textWhenSelected\":\"This is text whrn selected\",\"disableClearing\":false,\"textWhenNotSet\":\"This is not set\"}},\"dataVersion\":1,\"dataMesh\":{\"isDataMeshFact\":false,\"isAudited\":false},\"fieldRules\":{\"limitListItem\":[],\"notEditableOnConditionRules\":[],\"requiredOnConditionRules\":[],\"invisibleOnConditionRules\":[],\"limitListItemOnConditionRules\":[]},\"luceneStore\":false,\"isArray\":false}],\"openSearchIndexType\":\"MUTABLE\",\"providerName\":\"PROMETHEUSAPP\",\"objectTypePersisterEngine\":\"OPENSEARCH\",\"owningModule\":\"demo-motd\",\"queryCacheScopeFields\":[],\"display\":{\"name\":\"Test SubType BOT Editor\",\"description\":\"testBLEmptyBaseType\"},\"dataMesh\":{\"isDataMeshFact\":false,\"isAudited\":false},\"includes\":[],\"objectTypeClass\":\"PRIMARY\",\"objectTypeState\":\"RELEASED\",\"isProcessObject\":true,\"isSemanticSearchEnabled\":true,\"objectTypeContainsObjectType\":[]},\"dataSource\":\"dataCache\",\"isFresh\":true}");
+        redisEntry.setSchema("test-schema");
+        redisEntry.setVdbSchema("{\n  \"es_type\" : \"object\",\n  \"schemaType\" : \"vectordb\",\n  \"typeOfSchema\" : \"type\",\n  \"schemaId\" : \"masterSchema\",\n  \"schemaVersion\" : 1,\n  \"dataVersion\" : 1,\n  \"objectTypeSchemaVersion\" : 1,\n  \"objectTypeSchemaSubversion\" : 1758361954074,\n  \"isDocument\" : false,\n  \"openSearchIndexType\" : \"MUTABLE\",\n  \"id\" : \"demo-motd:testPersisterEngine20\",\n  \"objectType\" : \"demo-motd:testPersisterEngine20\",\n  \"baseSchema\" : \"demo-motd:testPersisterEngine20:v1\",\n  \"indexToSchema\" : \"demo-motd:testPersisterEngine20:v1\",\n  \"keyToSchema\" : \"demo-motd:testPersisterEngine20:v1\",\n  \"definitions\" : {\n    \"demo-motd:testPersisterEngine20\" : {\n      \"es_type\" : \"object\",\n      \"properties\" : {\n        \"extractedTerms\" : {\n          \"es_type\" : \"boolean\"\n        }\n      }\n    }\n  },\n  \"properties\" : {\n    \"subType\" : {\n      \"es_type\" : \"keyword\"\n    },\n    \"id\" : {\n      \"es_type\" : \"keyword\"\n    },\n    \"schemaId\" : {\n      \"es_type\" : \"keyword\"\n    },\n    \"contextualOwnerId\" : {\n      \"es_type\" : \"keyword\"\n    },\n    \"appName\" : {\n      \"es_type\" : \"keyword\"\n    },\n    \"dataspace\" : {\n      \"es_type\" : \"keyword\"\n    },\n    \"schemaVersion\" : {\n      \"es_type\" : \"integer\"\n    },\n    \"dataVersion\" : {\n      \"es_type\" : \"integer\"\n    },\n    \"objectType\" : {\n      \"es_type\" : \"keyword\",\n      \"description\" : \"name of type definition\"\n    },\n    \"createdByUserId\" : {\n      \"es_type\" : \"keyword\",\n      \"description\" : \"userId who creates the objectType\"\n    },\n    \"creationDateTime\" : {\n      \"es_type\" : \"long\",\n      \"description\" : \"date created in Epoch time format\"\n    },\n    \"lastUpdatedByUserId\" : {\n      \"es_type\" : \"keyword\",\n      \"description\" : \"userId who updates the objectType\"\n    },\n    \"lastUpdatedDateTime\" : {\n      \"es_type\" : \"long\",\n      \"description\" : \"date created in Epoch time format\"\n    },\n    \"currentBaseState\" : {\n      \"es_type\" : \"keyword\",\n      \"description\" : \"Workflow BaseState used by Workflow API\"\n    },\n    \"currentSubState\" : {\n      \"es_type\" : \"keyword\",\n      \"description\" : \"WorkFlow SubState used by Workflow API\"\n    },\n    \"subWorkflowName\" : {\n      \"es_type\" : \"keyword\",\n      \"description\" : \"SubWorkFlow name used by Workflow API\"\n    },\n    \"tiebreakerId\" : {\n      \"es_type\" : \"keyword\"\n    },\n    \"reasoningArtifactId\" : {\n      \"es_type\" : \"text\"\n    },\n    \"ownerId\" : {\n      \"es_type\" : \"keyword\",\n      \"description\" : \"Owning company of application\"\n    },\n    \"demo-motd:testPersisterEngine20\" : {\n      \"$ref\" : \"#/definitions/demo-motd:testPersisterEngine20\"\n    }\n  },\n  \"required\" : [ \"id\", \"schemaId\", \"schemaVersion\", \"objectType\", \"demo-motd:testPersisterEngine20\" ],\n  \"indexes\" : [ {\n    \"indexName\" : \"indexExtractedTerms\",\n    \"unique\" : false,\n    \"asc\" : false,\n    \"fieldSeparator\" : \"\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_EMBEDDING\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/demo-motd:testPersisterEngine20/extractedTerms\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-schemaId\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/schemaId\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-currentBaseState\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/currentBaseState\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-dataspace\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/dataspace\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-ownerId\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/ownerId\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-currentSubState\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/currentSubState\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-lastUpdatedByUserId\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/lastUpdatedByUserId\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-id\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/id\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-createdByUserId\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/createdByUserId\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-objectType\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/objectType\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-appName\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/appName\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-subType\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/subType\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-contextualOwnerId\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/contextualOwnerId\" ]\n  } ]\n}");
+        redisEntry.setVdbMapping("{\n  \"properties\" : {\n    \"subType\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"id\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"schemaId\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"appName\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"dataspace\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"contextualOwnerId\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"schemaVersion\" : {\n      \"type\" : \"integer\",\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"dataVersion\" : {\n      \"type\" : \"integer\",\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"objectType\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"createdByUserId\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"creationDateTime\" : {\n      \"type\" : \"long\",\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"lastUpdatedByUserId\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"lastUpdatedDateTime\" : {\n      \"type\" : \"long\",\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"currentBaseState\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"currentSubState\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"subWorkflowName\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"tiebreakerId\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"ownerId\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"demo-motd:testPersisterEngine20\" : {\n      \"properties\" : {\n        \"extractedTerms\" : {\n          \"type\" : \"text\"        }\n      }\n    }\n  }\n}");
+        return redisEntry;
+    }
+
+    /**
+     * Creates a mock Redis schema entry for sub type testing.
+     */
+    private SmdmRedisSchemaEntry createMockSubTypeRedisEntry() {
+        SmdmRedisSchemaEntry redisEntry = new SmdmRedisSchemaEntry();
+        redisEntry.setModel("{\"id\":\"11263b8a-0f2a-48b6-86e4-444800588daa\",\"schemaId\":\"metadata-manager:objectType\",\"schemaVersion\":13,\"dataVersion\":2,\"objectType\":\"metadata-manager:objectType\",\"createdByUserId\":\"babc2190-5609-11ee-a0e5-0242ac110029\",\"creationDateTime\":1758361509800,\"lastUpdatedByUserId\":\"babc2190-5609-11ee-a0e5-0242ac110029\",\"lastUpdatedDateTime\":1758361573055,\"contextualOwnerId\":\"00000000-0000-0000-0000-000000000000\",\"ownerId\":\"00000000-0000-0000-0000-000000000000\",\"data\":{\"schemaGenSpecs\":{\"schemaGenS3TypeDefinition\":{\"generateS3Schema\":false},\"schemaGenGraphqlTypeDefinition\":{\"generateGraphqlSchema\":true},\"schemaGenRdsTypeDefinition\":{\"generateRdsSchema\":false},\"schemaGenElasticSearchTypeDefinition\":{\"generateElasticSearchSchema\":true},\"schemaGenTldbTypeDefinition\":{\"generateTldbSchema\":true,\"javaInterfaces\":[],\"isETFormat\":false}},\"isTransaction\":true,\"objectTypeVersion\":1,\"customizable\":false,\"objectTypeContainsRelationship\":[],\"objectType\":\"demo-motd:testPersisterEngine20\",\"schemaGen\":{\"javaInterfaces\":[]},\"owningApplicationId\":\"0c6dac05-e828-4a53-ab6e-c82aa50b2647\",\"indexes\":[{\"indexStyle\":\"DNP\",\"indexValues\":[],\"indexCategory\":\"VECTORDB_EMBEDDING\",\"indexDataType\":\"string\",\"indexName\":\"indexExtractedTerms\",\"isEmptyAllowed\":false,\"fields\":[\"/demo-motd:testPersisterEngine20/extractedTerms\"]}],\"isTypedef\":false,\"objectTypeContainsAttribute\":[{\"customizable\":false,\"displayIdentity\":false,\"objectType\":\"extractedTerms\",\"attributeToId\":\"8aec4d1b-639d-4fe2-afa0-c66c94a083f5\",\"enumValues\":[],\"fieldTypeProperties\":{\"isCollection\":false,\"commonProperties\":{\"displayName\":\"Expiry Bucket\",\"name\":\"extractedTerms\",\"isAuthorOrConsumerInputToOperation\":false,\"cloneAction\":\"DO_NOT_CLONE\"},\"fieldType\":\"rftBoolean\",\"typeSpecificPropertiesBoolean\":{\"defaultSelectionState\":\"SELECTED\",\"textWhenNotSelected\":\"Set\",\"isOptionalTextEnabled\":true,\"textWhenSelected\":\"This is text whrn selected\",\"disableClearing\":false,\"textWhenNotSet\":\"This is not set\"}},\"dataVersion\":1,\"dataMesh\":{\"isDataMeshFact\":false,\"isAudited\":false},\"fieldRules\":{\"limitListItem\":[],\"notEditableOnConditionRules\":[],\"requiredOnConditionRules\":[],\"invisibleOnConditionRules\":[],\"limitListItemOnConditionRules\":[]},\"luceneStore\":false,\"isArray\":false}],\"openSearchIndexType\":\"MUTABLE\",\"providerName\":\"PROMETHEUSAPP\",\"objectTypePersisterEngine\":\"OPENSEARCH\",\"owningModule\":\"demo-motd\",\"queryCacheScopeFields\":[],\"display\":{\"name\":\"Test SubType BOT Editor\",\"description\":\"testBLEmptyBaseType\"},\"dataMesh\":{\"isDataMeshFact\":false,\"isAudited\":false},\"includes\":[],\"objectTypeClass\":\"PRIMARY\",\"objectTypeState\":\"RELEASED\",\"isProcessObject\":true,\"isSemanticSearchEnabled\":true,\"objectTypeContainsObjectType\":[]},\"dataSource\":\"dataCache\",\"isFresh\":true}");
+        redisEntry.setSchema("test-schema");
+        redisEntry.setVdbSchema("{\n  \"es_type\" : \"object\",\n  \"schemaType\" : \"vectordb\",\n  \"typeOfSchema\" : \"type\",\n  \"schemaId\" : \"masterSchema\",\n  \"schemaVersion\" : 1,\n  \"dataVersion\" : 1,\n  \"objectTypeSchemaVersion\" : 1,\n  \"objectTypeSchemaSubversion\" : 1758361954074,\n  \"isDocument\" : false,\n  \"openSearchIndexType\" : \"MUTABLE\",\n  \"id\" : \"demo-motd:testPersisterEngine20\",\n  \"objectType\" : \"demo-motd:ext_PROMETHEUSAPP_testWorkingStandardSub1\",\n  \"baseSchema\" : \"demo-motd:testPersisterEngine20:v1\",\n  \"indexToSchema\" : \"demo-motd:testPersisterEngine20:v1\",\n  \"keyToSchema\" : \"demo-motd:testPersisterEngine20:v1\",\n  \"definitions\" : {\n    \"demo-motd:testPersisterEngine20\" : {\n      \"es_type\" : \"object\",\n      \"properties\" : {\n        \"extractedTerms\" : {\n          \"es_type\" : \"boolean\"\n        }\n      }\n    }\n  },\n  \"properties\" : {\n    \"subType\" : {\n      \"es_type\" : \"keyword\"\n    },\n    \"id\" : {\n      \"es_type\" : \"keyword\"\n    },\n    \"schemaId\" : {\n      \"es_type\" : \"keyword\"\n    },\n    \"contextualOwnerId\" : {\n      \"es_type\" : \"keyword\"\n    },\n    \"appName\" : {\n      \"es_type\" : \"keyword\"\n    },\n    \"dataspace\" : {\n      \"es_type\" : \"keyword\"\n    },\n    \"schemaVersion\" : {\n      \"es_type\" : \"integer\"\n    },\n    \"dataVersion\" : {\n      \"es_type\" : \"integer\"\n    },\n    \"objectType\" : {\n      \"es_type\" : \"keyword\",\n      \"description\" : \"name of type definition\"\n    },\n    \"createdByUserId\" : {\n      \"es_type\" : \"keyword\",\n      \"description\" : \"userId who creates the objectType\"\n    },\n    \"creationDateTime\" : {\n      \"es_type\" : \"long\",\n      \"description\" : \"date created in Epoch time format\"\n    },\n    \"lastUpdatedByUserId\" : {\n      \"es_type\" : \"keyword\",\n      \"description\" : \"userId who updates the objectType\"\n    },\n    \"lastUpdatedDateTime\" : {\n      \"es_type\" : \"long\",\n      \"description\" : \"date created in Epoch time format\"\n    },\n    \"currentBaseState\" : {\n      \"es_type\" : \"keyword\",\n      \"description\" : \"Workflow BaseState used by Workflow API\"\n    },\n    \"currentSubState\" : {\n      \"es_type\" : \"keyword\",\n      \"description\" : \"WorkFlow SubState used by Workflow API\"\n    },\n    \"subWorkflowName\" : {\n      \"es_type\" : \"keyword\",\n      \"description\" : \"SubWorkFlow name used by Workflow API\"\n    },\n    \"tiebreakerId\" : {\n      \"es_type\" : \"keyword\"\n    },\n    \"reasoningArtifactId\" : {\n      \"es_type\" : \"text\"\n    },\n    \"ownerId\" : {\n      \"es_type\" : \"keyword\",\n      \"description\" : \"Owning company of application\"\n    },\n    \"demo-motd:testPersisterEngine20\" : {\n      \"$ref\" : \"#/definitions/demo-motd:testPersisterEngine20\"\n    }\n  },\n  \"required\" : [ \"id\", \"schemaId\", \"schemaVersion\", \"objectType\", \"demo-motd:testPersisterEngine20\" ],\n  \"indexes\" : [ {\n    \"indexName\" : \"indexExtractedTerms\",\n    \"unique\" : false,\n    \"asc\" : false,\n    \"fieldSeparator\" : \"\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_EMBEDDING\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/demo-motd:testPersisterEngine20/extractedTerms\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-schemaId\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/schemaId\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-currentBaseState\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/currentBaseState\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-dataspace\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/dataspace\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-ownerId\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/ownerId\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-currentSubState\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/currentSubState\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-lastUpdatedByUserId\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/lastUpdatedByUserId\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-id\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/id\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-createdByUserId\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/createdByUserId\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-objectType\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/objectType\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-appName\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/appName\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-subType\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/subType\" ]\n  }, {\n    \"indexName\" : \"index-vectorkw-contextualOwnerId\",\n    \"unique\" : false,\n    \"asc\" : true,\n    \"fieldSeparator\" : \"_\",\n    \"indexValues\" : [ ],\n    \"dataType\" : \"string\",\n    \"style\" : \"DNP\",\n    \"category\" : \"VECTORDB_KEYWORD\",\n    \"isEmptyAllowed\" : false,\n    \"fields\" : [ \"/contextualOwnerId\" ]\n  } ]\n}");
+        redisEntry.setVdbMapping("{\n  \"properties\" : {\n    \"subType\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"id\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"schemaId\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"appName\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"dataspace\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"contextualOwnerId\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"schemaVersion\" : {\n      \"type\" : \"integer\",\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"dataVersion\" : {\n      \"type\" : \"integer\",\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"objectType\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"createdByUserId\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"creationDateTime\" : {\n      \"type\" : \"long\",\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"lastUpdatedByUserId\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"lastUpdatedDateTime\" : {\n      \"type\" : \"long\",\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"currentBaseState\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"currentSubState\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"subWorkflowName\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"tiebreakerId\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"ownerId\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"demo-motd:testPersisterEngine20\" : {\n      \"properties\" : {\n        \"extractedTerms\" : {\n          \"type\" : \"text\"\n        }\n      }\n    }\n  }\n}");
+        return redisEntry;
     }
 
 

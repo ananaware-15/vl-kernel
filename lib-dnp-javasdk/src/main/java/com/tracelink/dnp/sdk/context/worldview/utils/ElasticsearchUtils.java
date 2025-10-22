@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.exceptions.ElasticsearchMappingParsingException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -118,19 +119,36 @@ public class ElasticsearchUtils {
      * @param contextLogger         contextLogger
      * @param newEsMappings         Esmapping to load
      * @param enableStripOffNonIndexedFields           enableStripOffNonIndexedFields
+     * @param isVDBMapping           isVDBMapping
      * @return Responses for mapping loading operations {@code List<{@link AcknowledgedResponse}>}
      */
     public static List<AcknowledgedResponse> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient,
                                                                       ContextLogger contextLogger,
                                                                       List<String> newEsMappings,
-                                                                      Boolean enableStripOffNonIndexedFields) {
+                                                                      Boolean enableStripOffNonIndexedFields,
+                                                                      Boolean isVDBMapping) {
         return newEsMappings.stream()
                 .flatMap(mapping -> {
                     var parsedESMapping = ElasticsearchUtils
                             .parseESMapping(mapping, contextLogger, enableStripOffNonIndexedFields);
-                    return Arrays.stream(ESIndexTypeEnum.values()).distinct()
-                            .map(type -> makeMappingRequest(type, parsedESMapping.getMiddle(), restHighLevelClient,
-                                    contextLogger));
+
+                    return Arrays.stream(ESIndexTypeEnum.values())
+                            .filter(type -> {
+                                if (isVDBMapping) {
+                                    // Push to vector index only
+                                    return type == ESIndexTypeEnum.VECTOR;
+                                } else {
+                                    // Push to all except vector index
+                                    return type != ESIndexTypeEnum.VECTOR;
+                                }
+                            })
+                            .distinct()
+                            .map(type -> makeMappingRequest(
+                                    type,
+                                    parsedESMapping.getMiddle(),
+                                    restHighLevelClient,
+                                    contextLogger
+                            ));
                 })
                 .collect(Collectors.toList());
     }
@@ -165,7 +183,9 @@ public class ElasticsearchUtils {
      * @param indexType The index type for which this ES request is being processed.
      * @param restHighLevelClient ES client to later push the mapping to opensearch.
      * @param dnpContextRx dnpContextRx
+     * @param clientSchemaManager clientSchemaManager
      * @return a {@code Maybe} object representing the stored field set for the mapping, or an empty
+     * @throws Exception exception
      */
     public static Maybe<Set<Pair<String, Boolean>>> getESMappingFieldSet(String appName, String baseSchemaId,
                                                                 Integer schemaVersion,
@@ -174,10 +194,12 @@ public class ElasticsearchUtils {
                                                                 Single<TLRedisClient> rcl,
                                                                 ESIndexTypeEnum indexType,
                                                                 RestHighLevelClient restHighLevelClient,
-                                                                DnpContextRx dnpContextRx) {
+                                                                DnpContextRx dnpContextRx,
+                                                                ClientSchemaManager clientSchemaManager)
+                                                                throws Exception {
         return ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, baseSchemaId,
                         schemaVersion, subTypeName, solutionId,
-                        contextLogger, rcl, indexType, restHighLevelClient, dnpContextRx)
+                        contextLogger, rcl, indexType, restHighLevelClient, dnpContextRx, clientSchemaManager)
                 .map(localCacheEntry -> localCacheEntry.getMappingFieldsSet());
     }
 
@@ -195,23 +217,31 @@ public class ElasticsearchUtils {
      * @param index The index type for which this ES request is being processed.
      * @param es ES client to later push the mapping to opensearch.
      * @param ctx dnpContextRx
+     * @param clientSchemaManager clientSchemaManager
      * @return a {@code Maybe} object representing the stored field set for the mapping, or an empty
+     * @throws Exception exception
      */
     public static
             Maybe<ElasticsearchCustomizationCache
             .ElasticsearchCustomizationCacheBundledEntry> getElasticsearchCustomizationCacheEntry(String appName,
-                                                                                              String baseSchemaId,
-                                                                                              Integer schemaVersion,
-                                                                                              String subTypeName,
-                                                                                              String solutionId,
-                                                                                              ContextLogger cl,
-                                                                                              Single<TLRedisClient> rl,
-                                                                                              ESIndexTypeEnum index,
-                                                                                              RestHighLevelClient es,
-                                                                                              DnpContextRx ctx) {
+                                                                                                  String baseSchemaId,
+                                                                                                  Integer schemaVersion,
+                                                                                                  String subTypeName,
+                                                                                                  String solutionId,
+                                                                                                  ContextLogger cl,
+                                                                                                  Single<TLRedisClient>
+                                                                                                  rl,
+                                                                                                  ESIndexTypeEnum index,
+                                                                                                  RestHighLevelClient
+                                                                                                  es,
+                                                                                                  DnpContextRx ctx,
+                                                                                                  ClientSchemaManager
+                                                                                                  clientSchemaManager)
+                                                                                                  throws Exception {
+
         return ElasticsearchCustomizationCache
                 .getElasticsearchCustomizationEntry(appName, baseSchemaId, schemaVersion, subTypeName,
-                solutionId, cl, rl, index, es, ctx);
+                solutionId, cl, rl, index, es, ctx, clientSchemaManager);
     }
 
     /**
@@ -229,7 +259,7 @@ public class ElasticsearchUtils {
      */
     public static AcknowledgedResponse pushESMappingForModuleWithLock(
             DnpContextRx dnpContextRx,
-            List<String> newEsMappings,
+            Pair<List<String>, List<String>> newEsMappings,
             RestHighLevelClient restHighLevelClient,
             RedisClient redisClient,
             ContextLogger contextLogger) throws InternalServerErrorException, InterruptedException {
@@ -240,7 +270,7 @@ public class ElasticsearchUtils {
 
     protected static AcknowledgedResponse pushESMappingForModuleWithLock(
             DnpContextRx dnpContextRx,
-            List<String> newEsMappings,
+            Pair<List<String>, List<String>> newEsMappings,
             RestHighLevelClient restHighLevelClient,
             RedisClient redisClient,
             String uuid,
@@ -314,7 +344,13 @@ public class ElasticsearchUtils {
                     }
                 })
                 .onErrorResumeNext(error -> {
-                    contextLogger.error("Error acquiring lock with UUID: {}, : Error: {}", uuid, error.getMessage());
+                    if (error instanceof TimeoutException) {
+                        contextLogger.warn("Timeout while acquiring lock with UUID: {}, lockName: {}, Message: {}",
+                                uuid, actualLockName, error.getMessage());
+                    } else {
+                        contextLogger.error("Error acquiring lock with UUID: {}, : Error: {}", uuid,
+                                error.getMessage());
+                    }
                     return Single.error(error);
                 });
     }
@@ -322,7 +358,7 @@ public class ElasticsearchUtils {
     private static Single<AcknowledgedResponse> performMappingUpdate(
             RestHighLevelClient restHighLevelClient,
             RedisClient redisClient,
-            List<String> newEsMappings,
+            Pair<List<String>, List<String>> newEsMappings,
             String lockKey,
             LockClientRx lockAcquired,
             ContextLogger contextLogger,
@@ -331,8 +367,15 @@ public class ElasticsearchUtils {
         return Single.fromCallable(() -> {
             try {
                 // Load the Elasticsearch mapping
-                loadElasticsearchMapping(restHighLevelClient, contextLogger,
-                        newEsMappings, enableStripOffNonIndexedFields);
+                if (!newEsMappings.getLeft().isEmpty()) {
+                    loadElasticsearchMapping(restHighLevelClient, contextLogger,
+                            newEsMappings.getLeft(), enableStripOffNonIndexedFields, false);
+                }
+                if (!newEsMappings.getRight().isEmpty()) {
+                    loadElasticsearchMapping(restHighLevelClient, contextLogger,
+                            newEsMappings.getRight(), enableStripOffNonIndexedFields, true);
+                }
+
                 contextLogger.info("Mapping successfully pushed for lock: {}, UUID: {}",lockKey,  uuid);
 
                 // Set the Redis key with expiry
@@ -368,7 +411,7 @@ public class ElasticsearchUtils {
     protected static void handleException(
             Exception exception,
             DnpContextRx dnpContextRx,
-            List<String> newEsMappings,
+            Pair<List<String>, List<String>> newEsMappings,
             RestHighLevelClient restHighLevelClient,
             RedisClient redisClient,
             ContextLogger contextLogger,
@@ -399,11 +442,6 @@ public class ElasticsearchUtils {
                                                            String mapping,
                                                            RestHighLevelClient restHighLevelClient,
                                                            ContextLogger contextLogger) {
-        //TODO Will address pushing mapping into vector index as a part of https://tracelink.jira.com/browse/TL-75014
-        if (type.equals(ESIndexTypeEnum.VECTOR)) {
-            contextLogger.debug("skipping makeMappingRequest for index type: {}", type);
-            return new AcknowledgedResponse(true);
-        }
         contextLogger.debug("makeMappingRequest for type: {}, mapping:{}", type, mapping);
         AtomicReference<Map<String, Object>> mappingFromServer = new AtomicReference<>(new HashMap<>());
         return Try.of(() -> {

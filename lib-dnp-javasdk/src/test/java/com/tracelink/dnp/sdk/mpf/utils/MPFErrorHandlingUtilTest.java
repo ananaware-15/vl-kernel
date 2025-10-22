@@ -95,7 +95,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
+import org.testcontainers.shaded.org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
@@ -2885,6 +2885,38 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testAuthzTokenRestorationOnResponseMessage() {
+        Map<String, String> args = Maps.newHashMap();
+        args.put("key1", "val1");
+        args.put("key2", "val2");
+
+        MPFIntermediateMessageV2 mockResponseIntermediateMessageV2 = new MPFIntermediateMessageV2(responseMessage, contextReqs)
+                .withContextLogger(contextLogger)
+                .withUpdatedHeader(responseMessage.getContext().getHeaders());
+
+        String originalAuthzToken = responseMessage.getContext().getHeaders().getContext().getAuthzToken();
+        String newAuthzToken = "newAuthzToken";
+        mockResponseIntermediateMessageV2.getUpdatedHeader().getContext().setAuthzToken(newAuthzToken);
+        assertFalse(mockResponseIntermediateMessageV2.getOriginalAuthzToken().isPresent());
+
+        TestObserver<List<MPFPayloadBase>> msgList = MPFErrorHandlingUtil.handleMessageError(mockResponseIntermediateMessageV2, mockResponseIntermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(), moduleContext, true,
+                        new RetryableException("app.resource.err", args), mpfS3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        assertTrue(mockResponseIntermediateMessageV2.getOriginalAuthzToken().isPresent());
+        assertEquals(originalAuthzToken, mockResponseIntermediateMessageV2.getOriginalAuthzToken().get());
+        assertEquals(originalAuthzToken, mockResponseIntermediateMessageV2.getUpdatedHeader().getContext().getAuthzToken());
+        assertFalse(msgList.values().isEmpty());
+        List<MPFPayloadBase> values = msgList.values().get(0);
+        assertFalse(values.isEmpty());
+        Message outgoingMsg = (Message) values.get(0);
+        assertEquals(originalAuthzToken, outgoingMsg.getContext().getHeaders().getContext().getAuthzToken());
+    }
+
+    @Test
     public void testContextualOwnerRestorationOnResponseMessage_updatedHeadersMissing() {
         Map<String, String> args = Maps.newHashMap();
         args.put("key1", "val1");
@@ -2913,6 +2945,38 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         assertFalse(values.isEmpty());
         Message outgoingMsg = (Message) values.get(0);
         assertEquals(CONTEXTUAL_OWNER_ID, outgoingMsg.getContext().getHeaders().getContextualOwner());
+    }
+
+    @Test
+    public void testAuthzTokenRestorationOnResponseMessage_updatedHeadersMissing() {
+        Map<String, String> args = Maps.newHashMap();
+        args.put("key1", "val1");
+        args.put("key2", "val2");
+
+        String originalAuthzToken = responseMessage.getContext().getHeaders().getContext().getAuthzToken();
+        String newAuthzToken = "newAuthzToken";
+        MPFIntermediateMessageV2 mockResponseIntermediateMessageV2 = new MPFIntermediateMessageV2(responseMessage, contextReqs)
+                .withContextLogger(contextLogger);
+        mockResponseIntermediateMessageV2.getMessage().getContext().getHeaders().getContext().setAuthzToken(newAuthzToken);
+
+        assertFalse(mockResponseIntermediateMessageV2.getOriginalAuthzToken().isPresent());
+        assertNull(mockResponseIntermediateMessageV2.getUpdatedHeader());
+
+        TestObserver<List<MPFPayloadBase>> msgList = MPFErrorHandlingUtil.handleMessageError(mockResponseIntermediateMessageV2, mockResponseIntermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(), moduleContext, true,
+                        new RetryableException("app.resource.err", args), mpfS3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        assertTrue(mockResponseIntermediateMessageV2.getOriginalAuthzToken().isPresent());
+        assertEquals(originalAuthzToken, mockResponseIntermediateMessageV2.getOriginalAuthzToken().get());
+        assertEquals(originalAuthzToken, mockResponseIntermediateMessageV2.getUpdatedHeader().getContext().getAuthzToken());
+        assertFalse(msgList.values().isEmpty());
+        List<MPFPayloadBase> values = msgList.values().get(0);
+        assertFalse(values.isEmpty());
+        Message outgoingMsg = (Message) values.get(0);
+        assertEquals(originalAuthzToken, outgoingMsg.getContext().getHeaders().getContext().getAuthzToken());
     }
 
     private void setupContextJs() {

@@ -1,0 +1,187 @@
+{
+  "properties": {
+    "subType": {
+      "type": "keyword",
+      "fields": {
+        "normalized": {
+          "type": "keyword",
+          "normalizer": "lowercase"
+        }
+      },
+      "index": true,
+      "store": true
+    },
+    "id": {
+      "type": "keyword",
+      "fields": {
+        "normalized": {
+          "type": "keyword",
+          "normalizer": "lowercase"
+        }
+      },
+      "index": true,
+      "store": true
+    },
+    "schemaId": {
+      "type": "keyword",
+      "fields": {
+        "normalized": {
+          "type": "keyword",
+          "normalizer": "lowercase"
+        }
+      },
+      "index": true,
+      "store": true
+    },
+    "appName": {
+      "type": "keyword",
+      "fields": {
+        "normalized": {
+          "type": "keyword",
+          "normalizer": "lowercase"
+        }
+      },
+      "index": true,
+      "store": true
+    },
+    "dataspace": {
+      "type": "keyword",
+      "fields": {
+        "normalized": {
+          "type": "keyword",
+          "normalizer": "lowercase"
+        }
+      },
+      "index": true,
+      "store": true
+    },
+    "contextualOwnerId": {
+      "type": "keyword",
+      "fields": {
+        "normalized": {
+          "type": "keyword",
+          "normalizer": "lowercase"
+        }
+      },
+      "index": true,
+      "store": true
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "index": true,
+      "store": true
+    },
+    "dataVersion": {
+      "type": "integer",
+      "index": true,
+      "store": true
+    },
+    "objectType": {
+      "type": "keyword",
+      "fields": {
+        "normalized": {
+          "type": "keyword",
+          "normalizer": "lowercase"
+        }
+      },
+      "index": true,
+      "store": true
+    },
+    "createdByUserId": {
+      "type": "keyword",
+      "fields": {
+        "normalized": {
+          "type": "keyword",
+          "normalizer": "lowercase"
+        }
+      },
+      "index": true,
+      "store": true
+    },
+    "creationDateTime": {
+      "type": "long",
+      "index": true,
+      "store": true
+    },
+    "lastUpdatedByUserId": {
+      "type": "keyword",
+      "fields": {
+        "normalized": {
+          "type": "keyword",
+          "normalizer": "lowercase"
+        }
+      },
+      "index": true,
+      "store": true
+    },
+    "lastUpdatedDateTime": {
+      "type": "long",
+      "index": true,
+      "store": true
+    },
+    "currentBaseState": {
+      "type": "keyword",
+      "fields": {
+        "normalized": {
+          "type": "keyword",
+          "normalizer": "lowercase"
+        }
+      },
+      "index": true,
+      "store": true
+    },
+    "currentSubState": {
+      "type": "keyword",
+      "fields": {
+        "normalized": {
+          "type": "keyword",
+          "normalizer": "lowercase"
+        }
+      },
+      "index": true,
+      "store": true
+    },
+    "subWorkflowName": {
+      "type": "keyword",
+      "fields": {
+        "normalized": {
+          "type": "keyword",
+          "normalizer": "lowercase"
+        }
+      },
+      "index": true,
+      "store": true
+    },
+    "tiebreakerId": {
+      "type": "keyword",
+      "fields": {
+        "normalized": {
+          "type": "keyword",
+          "normalizer": "lowercase"
+        }
+      },
+      "index": true,
+      "store": true
+    },
+    "ownerId": {
+      "type": "keyword",
+      "fields": {
+        "normalized": {
+          "type": "keyword",
+          "normalizer": "lowercase"
+        }
+      },
+      "index": true,
+      "store": true
+    },
+    "demo-motd:testPersisterEngine20": {
+      "properties": {
+        "extractedTerms": {
+          "type": "text",
+          "index": true,
+          "store": true
+        }
+      }
+    }
+  }
+}

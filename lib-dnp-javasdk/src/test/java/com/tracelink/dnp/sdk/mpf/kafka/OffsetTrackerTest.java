@@ -84,6 +84,7 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -530,7 +531,7 @@ public class OffsetTrackerTest {
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
         assertNull(offsetTracker.getCommitPointer());
         verify(processor1, times(6)).preCommitHook(any(), anyList());
-        verify(adapter, times(18)).setMessageStateInRedis();
+        verify(adapter, timeout(1000).times(18)).setMessageStateInRedis();
         assertEquals(0, offsetTracker.getBatchSizeCounter());
     }
 
@@ -570,7 +571,7 @@ public class OffsetTrackerTest {
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
         assertNull(offsetTracker.getCommitPointer());
         verify(processor1, times(6)).preCommitHook(any(), anyList());
-        verify(kafkaConsumer, times(6)).consumerCommit(commitCaptor.capture());
+        verify(kafkaConsumer, timeout(1000).times(6)).consumerCommit(commitCaptor.capture());
         assertEquals(0, offsetTracker.getBatchSizeCounter());
         assertEquals(16, commitCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
         verify(mpfSqsClient, never()).deleteSqsMessages(anyList());
@@ -635,10 +636,10 @@ public class OffsetTrackerTest {
         verify(processor1, times(6)).preCommitHook(any(), anyList());
         assertEquals(0, offsetTracker.getBatchSizeCounter());
 
-        verify(mpfSqsClient, atLeastOnce()).deleteSqsMessages(anyList());
+        verify(mpfSqsClient, timeout(1000).atLeastOnce()).deleteSqsMessages(anyList());
         assertEquals(9, deleteCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
 
-        verify(kafkaConsumer, atLeastOnce()).consumerCommit(anyList());
+        verify(kafkaConsumer, timeout(1000).atLeastOnce()).consumerCommit(anyList());
         assertEquals(8, commitCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
     }
 
@@ -699,7 +700,7 @@ public class OffsetTrackerTest {
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
 
         // 5 total batches (1 with 2 from batch 1), only 3 call preCommitHook
-        verify(adapter, times(3)).setErrorMessageState();
+        verify(adapter, timeout(1000).times(3)).setErrorMessageState();
         verify(processor1, times(3)).preCommitHook(any(), anyList());
         verify(processor2, times(3)).preCommitHook(any(), anyList());
         // For each processor3 preCommitHook, 1 initial and 3 retries each time. last batch of 2 is time-based
@@ -710,16 +711,16 @@ public class OffsetTrackerTest {
         ArgumentCaptor<List<KafkaConsumerRecord<String, String>>> updateCaptor = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<List<KafkaConsumerRecord<String, String>>> sendCaptor = ArgumentCaptor.forClass(List.class);
 
-        verify(mpfSqsClient, atLeastOnce()).deleteSqsMessages(anyList());
+        verify(mpfSqsClient, timeout(1000).atLeastOnce()).deleteSqsMessages(anyList());
         assertEquals(4, deleteCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
 
-        verify(mpfSqsClient, atLeastOnce()).changeMessageVisibilityBatch(updateCaptor.capture());
+        verify(mpfSqsClient, timeout(1000).atLeastOnce()).changeMessageVisibilityBatch(updateCaptor.capture());
         assertEquals(5, updateCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
 
-        verify(pipelineManager, atLeastOnce()).handleSqsRateLimitError(sendCaptor.capture());
+        verify(pipelineManager, timeout(1000).atLeastOnce()).handleSqsRateLimitError(sendCaptor.capture());
         assertEquals(2, sendCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
 
-        verify(kafkaConsumer, atLeastOnce()).consumerCommit(anyList());
+        verify(kafkaConsumer, timeout(1000).atLeastOnce()).consumerCommit(anyList());
         assertEquals(9, commitCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
     }
 
@@ -778,7 +779,7 @@ public class OffsetTrackerTest {
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
 
         // 2 total batches
-        verify(adapter, times(2)).setErrorMessageState();
+        verify(adapter, timeout(1000).times(2)).setErrorMessageState();
         verify(processor1, times(1)).preCommitHook(any(), anyList());
         verify(processor2, times(2)).preCommitHook(any(), anyList());
         // For each processor3 preCommitHook, 1 initial and 3 retries each time. last batch of 2 is time-based
@@ -788,14 +789,14 @@ public class OffsetTrackerTest {
 
         ArgumentCaptor<List<KafkaConsumerRecord<String, String>>> updateCaptor = ArgumentCaptor.forClass(List.class);
 
-        verify(mpfSqsClient, atLeastOnce()).deleteSqsMessages(anyList());
+        verify(mpfSqsClient, timeout(1000).atLeastOnce()).deleteSqsMessages(anyList());
         assertEquals(1, deleteCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
 
-        verify(mpfSqsClient, atLeastOnce()).changeMessageVisibilityBatch(updateCaptor.capture());
+        verify(mpfSqsClient, timeout(1000).atLeastOnce()).changeMessageVisibilityBatch(updateCaptor.capture());
         assertEquals(1, updateCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
 
         verify(pipelineManager, never()).handleSqsRateLimitError(anyList());
-        verify(kafkaConsumer, atLeastOnce()).consumerCommit(commitCaptor.capture());
+        verify(kafkaConsumer, timeout(1000).atLeastOnce()).consumerCommit(commitCaptor.capture());
         assertEquals(0, commitCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
     }
 
@@ -845,12 +846,12 @@ public class OffsetTrackerTest {
         verify(processor3, atLeastOnce()).preCommitHook(any(), anyList());
         assertEquals(3, offsetTracker.getBatchSizeCounter());
         verify(kafkaConsumer, times(1)).incrementS3ThrottlingExceptionCounter();
-        verify(adapter, times(1)).setErrorMessageState();
+        verify(adapter, timeout(1000).times(1)).setErrorMessageState();
 
-        verify(pipelineManager, atLeastOnce()).handleSqsRateLimitError(anyList());
+        verify(pipelineManager, timeout(1000).atLeastOnce()).handleSqsRateLimitError(anyList());
 
         // only first batch of three was successful to be committed, everything else should be reprocessed.
-        verify(kafkaConsumer, atLeastOnce()).consumerCommit(anyList());
+        verify(kafkaConsumer, timeout(1000).atLeastOnce()).consumerCommit(anyList());
         assertEquals(3, commitCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
     }
 

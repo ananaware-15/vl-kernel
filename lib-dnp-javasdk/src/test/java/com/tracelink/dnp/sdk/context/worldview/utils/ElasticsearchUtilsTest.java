@@ -94,7 +94,15 @@ import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*","com.sun.jna.*",           // JNA support
+        "org.testcontainers.*",    // TestContainers
+        "com.github.dockerjava.*", // Docker Java client
+        "org.apache.http.*",       // HTTP client used by Docker
+        "javax.net.*",             // Network operations
+        "java.net.*",              // Network operations
+        "sun.security.*",          // Security providers
+        "javax.crypto.*"           // Crypto operations
+})
 @PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
         ElasticsearchUtils.class, RestHighLevelClient.class, SubTypeUtils.class, IndicesClient.class})
 public class ElasticsearchUtilsTest {

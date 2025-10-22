@@ -86,7 +86,7 @@ public class ElasticsearchIndexUtilsTest {
     public void createIndexAndAliasesTest_WithInitializationError() throws Exception {
         PowerMockito.spy(ElasticsearchIndexUtils.class);
         var writeAlias = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "_write";
-        PowerMockito.doReturn(Optional.of("someOpenIndexName")).when(ElasticsearchIndexUtils.class, "getCurrentWriteIndexName", writeAlias, null);
+        PowerMockito.doReturn(Optional.of("")).when(ElasticsearchIndexUtils.class, "getCurrentWriteIndexName", writeAlias, null);
         when(restHighLevelClient.indices().create(any(CreateIndexRequest.class), any(RequestOptions.class)))
                 .thenThrow(new IOException());
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, shouldPushISMPolicyAndUltrawarmEnabled);
@@ -127,7 +127,7 @@ public class ElasticsearchIndexUtilsTest {
     public void createIndexAndAliasesTest_WithConflictError() throws Exception {
         PowerMockito.spy(ElasticsearchIndexUtils.class);
         var writeAlias = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "_write";
-        PowerMockito.doReturn(Optional.of("someOpenIndexName")).when(ElasticsearchIndexUtils.class, "getCurrentWriteIndexName", writeAlias, null);
+        PowerMockito.doReturn(Optional.of("")).when(ElasticsearchIndexUtils.class, "getCurrentWriteIndexName", writeAlias, null);
         when(restHighLevelClient.indices().create(any(CreateIndexRequest.class), any(RequestOptions.class)))
                 .thenThrow(new OpenSearchStatusException("resource_conflict", RestStatus.CONFLICT));
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, shouldPushISMPolicyAndUltrawarmEnabled);

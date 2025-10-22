@@ -176,7 +176,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mock;
-import static org.powermock.api.mockito.PowerMockito.doThrow;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
@@ -224,7 +223,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     public static List<String> defaultDataEsMappings = new ArrayList<>(List.of(
             ResourceUtils.loadResource("/elasticsearch/mappings/dnpPlayer.mapping.json"),
             ResourceUtils.loadResource("/elasticsearch/mappings/dnpPlayer_withMultiplePartners.mapping.json"),
-            ResourceUtils.loadResource("/elasticsearch/mappings/testPersisterEngine20.mapping.json")
+            ResourceUtils.loadResource("/elasticsearch/vdbMappings/testPersisterEngine20.mapping.json")
     ));
 
     private final List<String> defaultSubTypeData = List.of("/elasticsearch/data/dnpUserSubType_2.data.json");

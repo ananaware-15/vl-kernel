@@ -618,8 +618,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
             if (StringUtils.isEmpty(topic)) {
                 // Return list of schemas for a specific application
                 SchemasRepo.getInstance(kernelLogger).getSchemasForApp(appName)
-                        .doOnSuccess(map ->
-                                routingContext.response().end(Json.encode(map).toString()))
+                        .map(Map::keySet)
+                        .doOnSuccess(keys ->
+                                routingContext.response().end(Json.encode(keys).toString()))
                         .doOnError(ex -> {
                             kernelLogger.error("Error getting schemas for app: " + appName, ex);
                             routingContext.response().setStatusCode(500)

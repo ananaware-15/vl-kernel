@@ -385,8 +385,7 @@ public class ElasticsearchUtils {
                         .subscribe(
                             result -> contextLogger.debug("Stored success with lockName: {}", lockKey),
                             (Throwable error) -> contextLogger.debug("Failed to store success for "
-                                    + "lockName: {}, Error: {}", lockKey, error.getMessage())
-                    );
+                                    + "lockName: {}, Error: {}", lockKey, error.getMessage()));
 
                 // Return the success response
                 return new AcknowledgedResponse(true);

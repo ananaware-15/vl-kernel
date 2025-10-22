@@ -194,14 +194,15 @@ public class ProcessingManager {
                                             .flatMap(x -> Flowable.empty());
                                 }
                             })
-                            .repeatWhen(completed -> completed.flatMap(c -> {
+                            .repeatWhen(completed -> {
                                 if (isShuttingDown.get()) {
                                     processorCountdownLatch.countDown();
                                     return Flowable.empty(); // stop repeating
                                 } else {
                                     return completed.delay(1, TimeUnit.MILLISECONDS); // continue after delay
                                 }
-                            }))
+                            })
+                            .repeatWhen(completed -> completed.delay(1, TimeUnit.MILLISECONDS))
                             .doOnComplete(() -> logger.info(String.format("Processor for [%s] completed",
                                     workClassification.getWorkClassification())))
                             .doOnCancel(() -> logger.info(
@@ -218,7 +219,7 @@ public class ProcessingManager {
             processorFlowables.add(processor);
             Disposable disposable = processor
                     .subscribeOn(Schedulers.io())
-                    .unsubscribeOn(Schedulers.io())
+//                    .unsubscribeOn(Schedulers.io())
                     .subscribe();
             processorsCompositeDisposable.add(disposable);
         }

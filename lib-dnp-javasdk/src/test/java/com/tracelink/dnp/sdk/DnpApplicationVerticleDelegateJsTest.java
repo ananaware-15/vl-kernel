@@ -119,7 +119,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
-        PowerMockito.mockStatic(RedisClientHolder.class);
+        mockStatic(RedisClientHolder.class);
         when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
                 .thenReturn(Single.just("[mockedMessageServiceFQN]"));
@@ -144,7 +144,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                     .ifPresentOrElse(log -> System.out.println("onFinish() successful"),
                             () -> fail("Module finish not detected"));
         }
-        Mockito.framework().clearInlineMocks();
         super.afterEach();
     }
 

@@ -176,9 +176,9 @@ public class DnpContextRxImpl implements DnpContextRx {
     public Maybe<DnpContextRx> initialize(DnpContextBuilder builder) {
 
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        Timer contextInitializeTimer = metricRegistry.timer(this.getClass(), "initialize");
+        final Timer contextInitializeTimer = metricRegistry.timer(this.getClass(), "initialize");
 
-        var contextInitializeSample = Timer.start();
+        final var contextInitializeSample = Timer.start();
         this.javaScriptClient = new JavaScriptClientRxImpl(builder, this);
         this.timerClient = new TimerClientRxImpl(builder.getVertx(), this);
         ((TransportClientRxImpl) transportClient).initialize(this);

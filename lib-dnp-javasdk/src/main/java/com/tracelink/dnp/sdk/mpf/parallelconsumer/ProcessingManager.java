@@ -219,7 +219,7 @@ public class ProcessingManager {
             processorFlowables.add(processor);
             Disposable disposable = processor
                     .subscribeOn(Schedulers.io())
-//                    .unsubscribeOn(Schedulers.io())
+                    .unsubscribeOn(Schedulers.io())
                     .subscribe();
             processorsCompositeDisposable.add(disposable);
         }

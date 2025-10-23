@@ -612,15 +612,22 @@ public class TLKernelVerticle extends TLBaseVerticle {
         if (StringUtils.isEmpty(appName)) {
             // Return list of applications
             var apps = SchemasRepo.getInstance(kernelLogger).getListOfApps();
-            routingContext.response().end(Json.encode(apps).toString());
+            Json.encode(apps).toSingle()
+                    .doOnSuccess(resp -> routingContext.response().end(resp))
+                    .doOnError(ex -> {
+                        kernelLogger.error("Error getting list of apps", ex);
+                        routingContext.response().setStatusCode(500)
+                               .end("Error getting list of apps, error: " + ex.getMessage());
+                    })
+                    .subscribe();
         } else {
             // Return schemas for a specific application
             if (StringUtils.isEmpty(topic)) {
                 // Return list of schemas for a specific application
                 SchemasRepo.getInstance(kernelLogger).getSchemasForApp(appName)
                         .map(Map::keySet)
-                        .doOnSuccess(keys ->
-                                routingContext.response().end(Json.encode(keys).toString()))
+                        .flatMap(keys -> Json.encode(keys).toMaybe())
+                        .doOnSuccess(resp -> routingContext.response().end(resp))
                         .doOnError(ex -> {
                             kernelLogger.error("Error getting schemas for app: " + appName, ex);
                             routingContext.response().setStatusCode(500)

@@ -26,6 +26,7 @@ import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.disposables.CompositeDisposable;
 import io.reactivex.disposables.Disposable;
+import io.reactivex.rxjava3.subjects.BehaviorSubject;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.common.TopicPartition;
@@ -90,6 +91,7 @@ public class ProcessingManager {
     private CountDownLatch processorCountdownLatch;
     // Allow buffer for 1+3 retries of acquiring the lock to timeout after 10 seconds, plus backoff between retries.
     static final long LOCK_EXPIRY_BUFFER_MS = 45000L;
+    BehaviorSubject<Boolean> stopSignal = BehaviorSubject.createDefault(false);
 
     /**
      * Constructor.
@@ -194,15 +196,16 @@ public class ProcessingManager {
                                             .flatMap(x -> Flowable.empty());
                                 }
                             })
-                            .repeatWhen(completed -> {
-                                if (isShuttingDown.get()) {
-                                    processorCountdownLatch.countDown();
-                                    return Flowable.empty(); // stop repeating
-                                } else {
-                                    return completed.delay(1, TimeUnit.MILLISECONDS); // continue after delay
-                                }
-                            })
-                            .repeatWhen(completed -> completed.delay(1, TimeUnit.MILLISECONDS))
+                            .repeatWhen(completed -> completed
+                                    .flatMap(__ -> {
+                                        if (isShuttingDown.get()) {
+                                            processorCountdownLatch.countDown();
+                                            return Flowable.empty();
+                                        } else {
+                                            return Flowable.just(1L)
+                                                    .delay(1, TimeUnit.MILLISECONDS);
+                                        }
+                                    }))
                             .doOnComplete(() -> logger.info(String.format("Processor for [%s] completed",
                                     workClassification.getWorkClassification())))
                             .doOnCancel(() -> logger.info(
@@ -371,6 +374,7 @@ public class ProcessingManager {
      */
     public void shutdown() {
         isShuttingDown.set(true);
+        stopSignal.onNext(true);
         try {
             if (Objects.nonNull(processorCountdownLatch)) {
                 processorCountdownLatch.await(maxMessageProcessingTimeInMins, TimeUnit.MINUTES);

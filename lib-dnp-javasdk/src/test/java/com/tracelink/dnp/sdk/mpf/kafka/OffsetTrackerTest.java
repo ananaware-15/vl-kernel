@@ -606,11 +606,15 @@ public class OffsetTrackerTest {
         batch2.addAll(getMockKafkaConsumerRecordsV2(9,8));
 
         var subscriber = Observable.fromIterable(batch1)
-                .observeOn(Schedulers.io())
+                .observeOn(testComputationScheduler)
                 .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
                 .toList()
                 .flatMapCompletable(records -> executeBatchInReverse(records, handlerMap))
                 .test();
+
+        testComputationScheduler.triggerActions();
+        testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
+
         subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
         subscriber.assertNoErrors();
@@ -618,11 +622,15 @@ public class OffsetTrackerTest {
         verify(processor1, times(1)).preCommitHook(any(), anyList());
 
         subscriber = Observable.fromIterable(batch2)
-                .observeOn(Schedulers.io())
+                .observeOn(testComputationScheduler)
                 .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
                 .toList()
                 .flatMapCompletable(records -> executeBatchInReverse(records, handlerMap))
                 .test();
+
+        testComputationScheduler.triggerActions();
+        testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
+
         subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
         subscriber.assertNoErrors();
@@ -639,6 +647,8 @@ public class OffsetTrackerTest {
         verify(mpfSqsClient, timeout(1000).atLeastOnce()).deleteSqsMessages(anyList());
         assertEquals(9, deleteCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
 
+        testComputationScheduler.triggerActions();
+        testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
         verify(kafkaConsumer, timeout(1000).atLeastOnce()).consumerCommit(anyList());
         int totalCommitted = commitCaptor.getAllValues().stream()
                 .map(List::size)

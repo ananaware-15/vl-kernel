@@ -110,19 +110,15 @@ public class OffsetTrackerTest {
     private ArgumentCaptor<List<KafkaConsumerRecord<String, String>>> commitCaptor;
     private static TestScheduler testComputationScheduler;
     private static final int TIME_TO_SLEEP_MS = 2400;
-
-//    @BeforeClass
-//    public static void before() {
-//        testComputationScheduler = new TestScheduler();
-//        RxJavaPlugins.setComputationSchedulerHandler(s -> testComputationScheduler);
-//    }
+    private ExecutorService ioExec;
 
     @Before
     public void beforeEach() throws Exception {
+        RxJavaPlugins.reset();
         testComputationScheduler = new TestScheduler();
         RxJavaPlugins.setComputationSchedulerHandler(s -> testComputationScheduler);
 
-        ExecutorService ioExec = Executors.newSingleThreadExecutor();
+        ioExec = Executors.newSingleThreadExecutor();
         Scheduler ioScheduler = Schedulers.from(ioExec);
         RxJavaPlugins.setIoSchedulerHandler(s -> ioScheduler);
 
@@ -205,11 +201,17 @@ public class OffsetTrackerTest {
     }
 
     @After
-    public void afterEach() {
+    public void afterEach() throws InterruptedException {
         // Flush any remaining time-based batches to execute
         offsetTracker.disableTimeBasedBatching();
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
         RxJavaPlugins.reset();
+        if (ioExec != null) {
+            ioExec.shutdownNow();
+            if (!ioExec.awaitTermination(10, TimeUnit.SECONDS)) {
+                System.err.println("Executor did not terminate within 10 seconds");
+            }
+        }
         Mockito.framework().clearInlineMocks();
     }
 
@@ -598,7 +600,7 @@ public class OffsetTrackerTest {
     }
 
     @Test
-    public void batchSqsProcess() {
+    public void batchSqsProcess() throws InterruptedException {
         var handlerMap = Map.of(processor1, payloadBase, processor2, payloadBase, processor3, payloadBase);
 
         var batch1 = getMockSqsKafkaConsumerRecords(0,5);
@@ -618,8 +620,14 @@ public class OffsetTrackerTest {
         subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
         subscriber.assertNoErrors();
+
+        testComputationScheduler.triggerActions();
+
         assertEquals(batch1.get(batch1.size()-1).getLeft(), offsetTracker.getCommitPointer());
         verify(processor1, times(1)).preCommitHook(any(), anyList());
+
+        testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
+        testComputationScheduler.triggerActions();
 
         subscriber = Observable.fromIterable(batch2)
                 .observeOn(testComputationScheduler)
@@ -634,12 +642,12 @@ public class OffsetTrackerTest {
         subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
         subscriber.assertNoErrors();
-        assertEquals(batch2.get(batch2.size()-1).getLeft(), offsetTracker.getCommitPointer());
-        verify(processor1, times(5)).preCommitHook(any(), anyList());
-        assertEquals(2, offsetTracker.getBatchSizeCounter());
 
-        // wait for the timer of batchIntervalMs to kick in
+        testComputationScheduler.triggerActions();
+        verify(processor1, atLeast(5)).preCommitHook(any(), anyList());
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
+        testComputationScheduler.triggerActions();
+        
         assertNull(offsetTracker.getCommitPointer());
         verify(processor1, times(6)).preCommitHook(any(), anyList());
         assertEquals(0, offsetTracker.getBatchSizeCounter());

@@ -190,7 +190,13 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .test()
                 .await();
 
-        TestUtils.sleep(100);
+        // give time for async health‑check initialization
+        for (int i = 0; i < 10 &&
+                (dnpContextJsSpy.get().instanceCache().getCache().get("onHealthCheck") == null ||
+                        dnpContextJsSpy.get().instanceCache().getCache().get("onHealthCheck").asLong() == 0L);
+             i++) {
+            TestUtils.sleep(200);
+        }
         isStarted = true;
 
         ArgumentCaptor<String> warnLog = ArgumentCaptor.forClass(String.class);

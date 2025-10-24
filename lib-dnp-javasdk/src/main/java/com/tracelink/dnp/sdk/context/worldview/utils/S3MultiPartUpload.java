@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
-import com.ibm.icu.impl.Pair;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
@@ -9,6 +8,7 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
@@ -95,10 +95,10 @@ public class S3MultiPartUpload {
     protected Maybe<PutObjectResponse> execute() {
         return this.singleUploadResponses
                 .flatMap(uploadPartResponses -> {
-                    Collections.sort(uploadPartResponses, Comparator.comparingInt(u -> u.first));
+                    Collections.sort(uploadPartResponses, Comparator.comparingInt(Pair::getLeft));
                     for (int i = 0; i < uploadPartResponses.size(); i++) {
-                        UploadPartResponse uploadPartResponse = uploadPartResponses.get(i).second;
-                        var partNumber = uploadPartResponses.get(i).first;
+                        UploadPartResponse uploadPartResponse = uploadPartResponses.get(i).getRight();
+                        var partNumber = uploadPartResponses.get(i).getLeft();
                         var completedPart = CompletedPart.builder()
                                 .partNumber(partNumber)
                                 .eTag(uploadPartResponse.eTag())

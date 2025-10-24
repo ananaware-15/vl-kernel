@@ -17,7 +17,7 @@ import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.wv.utils.common.schema.SchemaType;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.opensearch.action.admin.cluster.health.ClusterHealthRequest;
 import org.opensearch.client.RequestOptions;

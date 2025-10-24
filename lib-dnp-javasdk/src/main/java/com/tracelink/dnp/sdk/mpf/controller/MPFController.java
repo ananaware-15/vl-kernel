@@ -615,7 +615,7 @@ public class MPFController {
             }
             PartitionGroupConfiguration pgConfig = Json.decodeValue(record.key(),
                     PartitionGroupConfiguration.class).orElse(new PartitionGroupConfiguration());
-            String pgName = org.apache.commons.lang.StringUtils.isNotBlank(pgConfig.getPartitionGroupName())
+            String pgName = org.apache.commons.lang3.StringUtils.isNotBlank(pgConfig.getPartitionGroupName())
                     ? pgConfig.getPartitionGroupName()
                     : DEFAULT_PARTITION_GROUP;
             if (optOuts.get().contains(pgName)) {

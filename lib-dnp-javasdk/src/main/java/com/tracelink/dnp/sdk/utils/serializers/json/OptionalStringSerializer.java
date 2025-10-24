@@ -9,10 +9,9 @@ import java.util.Optional;
 
 /**
  * Optional string serializer. Serializes optional of string as string.
- *
+ * <p>
  * Usage:
- * @JsonSerialize(using = OptionalStringSerializer.class)
- *
+ * {@code @JsonSerialize[(using = OptionalStringSerializer.class)}
  */
 public class OptionalStringSerializer extends JsonSerializer<Optional<String>> {
     @Override

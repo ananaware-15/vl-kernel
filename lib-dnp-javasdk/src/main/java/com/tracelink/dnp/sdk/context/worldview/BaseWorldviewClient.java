@@ -96,8 +96,8 @@ public abstract class BaseWorldviewClient {
             WorldviewMetricRegistry worldviewMetricRegistry,
             RedisClient redisClient,
             SolutionClient solutionClient) {
-        this(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, redisClient,
-                solutionClient, null);
+        this(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls,
+                worldviewMetricRegistry, redisClient, solutionClient, null);
     }
 
     protected BaseWorldviewClient(

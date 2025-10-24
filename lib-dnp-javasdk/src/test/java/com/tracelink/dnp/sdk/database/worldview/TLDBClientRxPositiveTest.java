@@ -30,7 +30,7 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.TLDBContext;
-import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv5.DatameshPipelineManagerDataMeshFactV5;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv6.DatameshPipelineManagerDataMeshFactV6;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -47,7 +47,6 @@ import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionRespons
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
-import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv5.DatameshPipelineManagerDataMeshFactV5;
 import com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.WorkflowManagerActionTransitionMessageV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.ActionGetTransitionActionsResponseData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.WorkflowManagerGetTransitionActionsResponseV1;
@@ -146,6 +145,7 @@ import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositive
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKeys;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
+import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
@@ -167,7 +167,6 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.doCallRealMethod;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
 
 /**
@@ -440,8 +439,9 @@ public class TLDBClientRxPositiveTest {
                 eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
 
         WriteResult actualResult = clientRx
@@ -490,8 +490,9 @@ public class TLDBClientRxPositiveTest {
                 eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
 
         WriteResult actualResult = clientRx
@@ -538,8 +539,9 @@ public class TLDBClientRxPositiveTest {
                 eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
         WorldviewClientRx worldviewClient = PowerMockito.mock(WorldviewClientRxImpl.class);
         when(dnpContext.worldview()).thenReturn(worldviewClient);
         when(dnpContext.worldview().s3()).thenReturn(s3ClientRx);
@@ -580,8 +582,9 @@ public class TLDBClientRxPositiveTest {
                 eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
 
         WriteResult actualResult = clientRx
@@ -659,8 +662,9 @@ public class TLDBClientRxPositiveTest {
     @Test
     public void saveOnePositiveTest() {
         doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any(),any());
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
         WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
         WriteResult actualResult = clientRx.saveOne(TLDBTestUtils.getRegularJson(), mockWriteContext()).blockingGet();
         assertEquals(expectedResult, actualResult);
@@ -693,8 +697,9 @@ public class TLDBClientRxPositiveTest {
                 eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
 
         WriteResult actualResult = clientRx.saveOne(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"), mockContext).blockingGet();
@@ -735,8 +740,9 @@ public class TLDBClientRxPositiveTest {
                 eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
 
         WriteResult actualResult = clientRx.saveOne(TLDBTestUtils.jsonWithState3("TestSecondState", ""), mockContext).blockingGet();
@@ -780,8 +786,9 @@ public class TLDBClientRxPositiveTest {
                         "baseDisplayName", "subDisplayName"))));
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
 
         WriteResult actualResult = clientRx.saveOne(TLDBTestUtils.jsonWithSubTypeAndState("TestSecondState", "newSub"), mockContext).blockingGet();
@@ -807,8 +814,9 @@ public class TLDBClientRxPositiveTest {
                         "baseDisplayName", "subDisplayName"))));
 
         doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any(),any());
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
         WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
 
@@ -900,8 +908,9 @@ public class TLDBClientRxPositiveTest {
         when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
                         "baseDisplayName", "subDisplayName"))));
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
         when(dnpContext.transport().events().send(anyString(), anyString(),
                 any(WorkflowManagerGetTransitionActionsV1.class),
@@ -960,8 +969,9 @@ public class TLDBClientRxPositiveTest {
                 .thenReturn(Single.just(new CommonTransitionResponseV1()
                         .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data()
                                 .withIsTransitionSuccess(true))));
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
 
         WriteResult writeResult = clientRx.insertMany(docs, mockWriteContext(), false).blockingGet();
@@ -1009,8 +1019,9 @@ public class TLDBClientRxPositiveTest {
                         Single.just(new CommonTransitionResponseV1()
                         .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data()
                                 .withIsTransitionSuccess(false))));
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
 
         try {
@@ -1061,8 +1072,9 @@ public class TLDBClientRxPositiveTest {
                         Single.just(new CommonTransitionResponseV1()
                                 .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data()
                                         .withIsTransitionSuccess(false))));
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
 
         try {
@@ -1110,8 +1122,9 @@ public class TLDBClientRxPositiveTest {
                 .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":owner:type:v1", "",
                         CONTEXTUAL_OWNER + ":workflow:object:v1", "",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
         WriteResult writeResult = clientRx.saveMany(generateRandomDnpUsers(2), mockWriteContext()).blockingGet();
         assertTargetWriteBatchResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_BATCH_WRITE_RESULT);
     }
@@ -1151,8 +1164,9 @@ public class TLDBClientRxPositiveTest {
             eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
             true));
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
         List<String> jsons = new ArrayList<>();
         jsons.add(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"));
@@ -1204,8 +1218,9 @@ public class TLDBClientRxPositiveTest {
                 eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
 
         List<String> jsons = new ArrayList<>();
@@ -1346,8 +1361,9 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
 
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
         List<String> createJsons = new ArrayList<>();
         createJsons.add(TLDBTestUtils.getRegularJson());
@@ -1419,8 +1435,9 @@ public class TLDBClientRxPositiveTest {
                 eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
         List<String> createJsons = new ArrayList<>();
         createJsons.add(TLDBTestUtils.getRegularJson());
@@ -1496,8 +1513,9 @@ public class TLDBClientRxPositiveTest {
                 eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
         List<String> createJsons = new ArrayList<>();
         createJsons.add(TLDBTestUtils.getRegularJson());
@@ -1563,8 +1581,9 @@ public class TLDBClientRxPositiveTest {
                 eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
 
         List<String> createJsons = new ArrayList<>();
@@ -1755,8 +1774,9 @@ public class TLDBClientRxPositiveTest {
                 Single.just(new CommonTransitionResponseV1()
                     .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data()
                         .withIsTransitionSuccess(false))));
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
         List<String> jsons = new ArrayList<>();
         jsons.add(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"));
@@ -1808,8 +1828,9 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
             true));
         when(dnpContext.transport().events().sendTransition(any())).thenReturn(Single.just(response2));
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
         List<String> jsons = new ArrayList<>();
         jsons.add(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"));
@@ -1847,8 +1868,9 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().events().send(anyString(), anyString(),
                 any(WorkflowManagerGetTransitionActionsV1.class),
                 eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockEmptyTransitionActionSnippet());
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
         WriteResult actualResult = clientRx
                 .insertOne(TLDBTestUtils.jsonWithState("", ""), mockContext).blockingGet();
@@ -1883,8 +1905,9 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().events().send(anyString(), anyString(),
                 any(WorkflowManagerGetTransitionActionsV1.class),
                 eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockEmptyTransitionActionSnippet());
-        when(routeEntryManager.getCurrentManifestForApp(anyString(), anyString(), anyBoolean())).thenReturn(Single.just(StringUtils.EMPTY));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(EMPTY));
 
         WriteResult actualResult = clientRx.saveOne(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"), mockContext).blockingGet();
 
@@ -1994,7 +2017,7 @@ public class TLDBClientRxPositiveTest {
     @Test
     public void publishFactsFailureTest() {
         createMockContextPack();
-        DatameshPipelineManagerDataMeshFactV5 failingFact = new DatameshPipelineManagerDataMeshFactV5().withId(UUID.randomUUID().toString());
+        DatameshPipelineManagerDataMeshFactV6 failingFact = new DatameshPipelineManagerDataMeshFactV6().withId(UUID.randomUUID().toString());
         PipelineRequestContext failingContext = new PipelineRequestContext();
         failingContext.setDataMeshFactMessage(failingFact);
         contextPack.getPipelineRequestContextList().set(5, failingContext);
@@ -2015,7 +2038,7 @@ public class TLDBClientRxPositiveTest {
             return;
         }
         contextPack = new PipelineRequestContextPack();
-        DatameshPipelineManagerDataMeshFactV5 factv4 = new DatameshPipelineManagerDataMeshFactV5()
+        DatameshPipelineManagerDataMeshFactV6 factv4 = new DatameshPipelineManagerDataMeshFactV6()
                 .withId(UUID.randomUUID().toString());
         List<PipelineRequestContext> list = new ArrayList<>();
         PipelineRequestContext context1 = new PipelineRequestContext();

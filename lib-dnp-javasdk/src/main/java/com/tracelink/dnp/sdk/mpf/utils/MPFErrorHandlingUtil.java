@@ -84,8 +84,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_PAUSED_START_TIME;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_PROCESSING_START_TIME;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_MAX_BACKOFF_IN_SECONDS;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_USE_LINEAR_BACKOFF;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.MAX_BACKOFF_IN_SECONDS;
@@ -517,13 +515,18 @@ public class MPFErrorHandlingUtil {
                     }
 
                     if (TransactionProcessStatus.ERROR == status
-                            || transactionDetails.containsKey(TRANSACTION_PROCESSING_START_TIME)) {
-                        transactionDetails.put(TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli());
+                            && transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)) {
+                        transactionDetails.put(
+                                JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli());
                         workflowObject.put(
                                 TRANSACTION_DETAILS, WorldviewWorkflowHelper.calculateTransactionProcessingTime(
                                         transactionDetails, workflowObject.getLong(JsonAttributes.LAST_UPDATE_DATE)));
                     }
-
+                    if (TransactionProcessStatus.ERROR == status
+                            && transactionDetails.containsKey(JsonAttributes.IS_RESPONSE_SENT)) {
+                        workflowObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(
+                                JsonAttributes.IS_RESPONSE_SENT, Boolean.TRUE);
+                    }
                     transactionDetails.put(PROCESS_STATUS, status);
                     return mpfS3Helper.saveTransactionWorkflowObject(
                             messageInError, moduleContext.getApplicationName(), workflowObject)
@@ -860,6 +863,9 @@ public class MPFErrorHandlingUtil {
                                 .flatMap(originalParentMessage -> {
                                     messageV2.setOriginalContextualOwner(
                                             originalParentMessage.getContext().getHeaders().getContextualOwner());
+                                    messageV2.setOriginalAuthzToken(
+                                            originalParentMessage.getContext()
+                                                    .getHeaders().getContext().getAuthzToken());
                                     return createMpfErrorMessageForFailedResponse(messageV2, originalParentMessage,
                                             latestParentMessage, err, disableTranslate, mpfS3Helper, moduleContext,
                                             originalCallStack);
@@ -899,6 +905,7 @@ public class MPFErrorHandlingUtil {
                     + " encountered errors with downstream requests/responses. Notifying parent "
                     + "messageService: " + messageService + ". Errors encountered were:", err);
             MessageUtils.updateContextualOwnerForResponseMessage(messageV2);
+            MessageUtils.updateAuthzTokenForResponseMessage(messageV2);
             return createMpfErrorMessage(messageV2.getContextLogger(), messageService,
                     messageV2.getMessage(), originalRequestMessage, latestRequestMessage, messageV2.getUpdatedHeader(),
                     getTranslateClient(messageV2, disableTranslate),

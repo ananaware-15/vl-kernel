@@ -24,13 +24,15 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.stream.StreamSupport;
 
 public class ProcessChainUtils {
     public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType:v2";
     public static final String DATAMESH_FACT_MESSAGE_TYPE_SOURCE_FACT_PRESIGNED_URL =
             "datamesh-pipeline-manager:datamesh-fact-messageType-sourceFactPresignedUrl:v1";
     public static final String DATAMESH_FACT_MESSAGE_TYPE_SUB_TYPE =
-            "datamesh-pipeline-manager:datamesh-fact-messageType-subType:v2";
+            "datamesh-pipeline-manager:datamesh-fact-messageType-subType:v3";
 
     /**
      * extract schemaId from TLDB request payload
@@ -201,6 +203,36 @@ public class ProcessChainUtils {
             }
         }
         return false;
+    }
+
+    /**
+     * Checks if semantic search is enabled in the given data model.
+     * It evaluates to true if the "isSemanticSearchEnabled" flag is true and
+     * at least one index in "indexes" has an "indexCategory" starting with "VECTORDB".
+     *
+     * @param jsonNode the JSON data model containing the "data" node
+     * @return true if semantic search is enabled based on the flag and index category, false otherwise
+     */
+    public static boolean isSemanticSearchEnabled(JsonNode jsonNode) {
+        if (jsonNode == null) {
+            return false;
+        }
+
+        JsonNode dataNode = jsonNode.get("data");
+        if (dataNode == null) {
+            return false;
+        }
+
+        boolean vectorDbCategoryFound = Optional.ofNullable(dataNode.path("indexes"))
+                .filter(JsonNode::isArray)
+                .map(indexes -> StreamSupport.stream(indexes.spliterator(), false)
+                        .map(indexNode -> indexNode.path("indexCategory").asText(""))
+                        .anyMatch(category -> category.startsWith("VECTORDB")))
+                .orElse(false);
+
+        boolean isSemanticSearchEnabled = dataNode.path("isSemanticSearchEnabled").asBoolean(false);
+
+        return vectorDbCategoryFound && isSemanticSearchEnabled;
     }
 
     /**

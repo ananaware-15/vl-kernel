@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import io.vertx.reactivex.core.Vertx;
 import org.opensearch.client.ClusterClient;
 import org.opensearch.client.ResponseException;
@@ -63,6 +64,9 @@ public class ElasticsearchClientRxFactoryTest {
     @Mock
     private AwsHub awsHub;
 
+    @Mock
+    private ClientSchemaManager clientSchemaManager;
+
     private ElasticsearchClientRxFactory elasticsearchClientRxFactory;
 
     private static EventClientRx eventClientRxMock;
@@ -88,7 +92,7 @@ public class ElasticsearchClientRxFactoryTest {
         Mockito.when(dnpHeaderData.getDataSpace()).thenReturn("default");
         Mockito.when(awsHub.getClient(any(), any(), eq(org.opensearch.client.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelClientMock);
         Mockito.when(awsHub.createClient(any(), any(), eq(org.opensearch.client.RestHighLevelClient.class), any(), any())).thenReturn(restHighLevelClientMock);
-
+        Mockito.when(awsHub.getSchemaValidator(any())).thenReturn(clientSchemaManager);
         PowerMockito.mockStatic(ElasticsearchCoreClientFactory.class);
         PowerMockito.when(ElasticsearchCoreClientFactory.getElasticsearchEndpoint(any())).thenReturn(CoreClientFactory.DEFAULT_ES_ENDPOINT);
 

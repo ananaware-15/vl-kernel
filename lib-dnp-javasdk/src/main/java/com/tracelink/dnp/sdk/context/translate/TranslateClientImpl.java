@@ -33,6 +33,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -43,7 +44,7 @@ public class TranslateClientImpl implements TranslateClient {
     private static final String RESOURCE_REDIS_KEY = "RESOURCE_TABLE:{%s}";
     private static final String SOLUTION_KEY_FORMAT_START = "i18n.solution.";
     private static final String KEY_FORMAT_END = ".i18n";
-    private static final String DEFAULT_LOCALE = "en_US";
+    private static final String DEFAULT_LOCALE = Locale.getDefault().toString();
     private static final String DEFAULT_LANG = "en-US";
     private static final String APP_KEY_FORMAT = "i18n.app.%s.";
     private static final String APP_KEY_FORMAT_START = "i18n.app.";

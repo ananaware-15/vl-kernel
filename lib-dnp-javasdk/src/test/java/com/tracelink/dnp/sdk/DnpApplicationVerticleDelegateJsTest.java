@@ -55,6 +55,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.mockito.invocation.InvocationOnMock;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.api.support.membermodification.MemberModifier;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -143,7 +144,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                     .ifPresentOrElse(log -> System.out.println("onFinish() successful"),
                             () -> fail("Module finish not detected"));
         }
-
         super.afterEach();
     }
 
@@ -190,7 +190,13 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .test()
                 .await();
 
-        TestUtils.sleep(100);
+        // give time for async health‑check initialization
+        for (int i = 0; i < 10 &&
+                (dnpContextJsSpy.get().instanceCache().getCache().get("onHealthCheck") == null ||
+                        dnpContextJsSpy.get().instanceCache().getCache().get("onHealthCheck").asLong() == 0L);
+             i++) {
+            TestUtils.sleep(200);
+        }
         isStarted = true;
 
         ArgumentCaptor<String> warnLog = ArgumentCaptor.forClass(String.class);

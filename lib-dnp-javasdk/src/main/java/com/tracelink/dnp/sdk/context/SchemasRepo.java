@@ -265,6 +265,15 @@ public class SchemasRepo implements TLCache {
     }
 
     /**
+     * Get the list of all applications in the repo.
+     *
+     * @return List of all applications in the repo
+     */
+    public List<String> getListOfApps() {
+        return new ArrayList<>(schemasCache.keySet());
+    }
+
+    /**
      * Method to get list of schemas for types and relationships only
      * <p>
      * We extract schemas for objects which will be saved into worldview.

@@ -25,6 +25,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
+import io.reactivex.Scheduler;
 import io.reactivex.Single;
 import io.reactivex.disposables.CompositeDisposable;
 import io.reactivex.plugins.RxJavaPlugins;
@@ -33,6 +34,7 @@ import io.reactivex.schedulers.TestScheduler;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.tuple.Pair;
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -41,6 +43,7 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -57,6 +60,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -152,6 +157,12 @@ public class ProcessingManagerTest {
     public void beforeEach() throws Exception {
         RxJavaPlugins.reset();
 
+        testScheduler = new TestScheduler();
+
+        ExecutorService ioExec = Executors.newSingleThreadExecutor();
+        Scheduler ioScheduler  = Schedulers.from(ioExec);
+        RxJavaPlugins.setIoSchedulerHandler(s -> ioScheduler);
+
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(ProcessingManagerTest.class));
         controller = mock(MPFController.class);
         when(controller.processConsumerRecord(any(MessageHolder.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID))).thenReturn(Completable.complete());
@@ -200,8 +211,6 @@ public class ProcessingManagerTest {
         when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(true);
         when(mpfConfigRetriever.blockConsumptionOnSqsError()).thenReturn(true);
 
-        testScheduler = new TestScheduler();
-
         // Mock KafkaConsumerRecords
         tp0 = new TopicPartition(TEST_TOPIC, 0);
         tp1 = new TopicPartition(TEST_TOPIC, 1);
@@ -211,6 +220,12 @@ public class ProcessingManagerTest {
         mockRecord2 = MPFBaseUtil.getMessageHolder(TEST_TOPIC, 1);
         mockRecord3 = MPFBaseUtil.getMessageHolder(TEST_TOPIC, 2);
         mockSqsRecord = getMessageHolder(TEST_TOPIC, 3, 1L, true, false);
+    }
+
+    @After
+    public void afterEach() {
+        RxJavaPlugins.reset();
+        Mockito.framework().clearInlineMocks();
     }
 
     @Test

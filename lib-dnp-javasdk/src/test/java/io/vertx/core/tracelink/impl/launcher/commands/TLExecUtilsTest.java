@@ -2,11 +2,12 @@ package io.vertx.core.tracelink.impl.launcher.commands;
 
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.contrib.java.lang.system.ExpectedSystemExit;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
 
-import java.security.Permission;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -19,18 +20,18 @@ import static org.junit.Assert.fail;
 public class TLExecUtilsTest {
 
     private static final String OS_NAME = System.getProperty("os.name");
-    private static final SecurityManager INIT_SECURITY_MANAGER = System.getSecurityManager();
+
+    @Rule
+    public final ExpectedSystemExit exit = ExpectedSystemExit.none();
 
     @BeforeClass
     public static void beforeAll() {
         System.setProperty("os.name", "Linux Mint 19.3");
-        System.setSecurityManager(new NoExitSecurityManager());
     }
 
     @AfterClass
     public static void afterAll() {
         System.setProperty("os.name", OS_NAME);
-        System.setSecurityManager(INIT_SECURITY_MANAGER);
     }
 
     @Test
@@ -89,62 +90,31 @@ public class TLExecUtilsTest {
 
     @Test
     public void testExit() {
-        try {
-            TLExecUtils.exit(0);
-            fail("Expected SecurityException");
-        } catch (SecurityException e) {
-            assertEquals("Exit cannot be tested in this environment", e.getMessage());
-        }
+        exit.expectSystemExitWithStatus(0);
+        TLExecUtils.exit(0);
     }
 
     @Test
     public void testExitBecauseOfVertxInitializationIssue() {
-        try {
-            TLExecUtils.exitBecauseOfVertxInitializationIssue();
-            fail("Expected SecurityException");
-        } catch (SecurityException e) {
-            assertEquals("Exit cannot be tested in this environment", e.getMessage());
-        }
+        exit.expectSystemExitWithStatus(TLExecUtils.VERTX_INITIALIZATION_EXIT_CODE);
+        TLExecUtils.exitBecauseOfVertxInitializationIssue();
     }
 
     @Test
     public void testExitBecauseOfVertxDeploymentIssue() {
-        try {
-            TLExecUtils.exitBecauseOfVertxDeploymentIssue();
-            fail("Expected SecurityException");
-        } catch (SecurityException e) {
-            assertEquals("Exit cannot be tested in this environment", e.getMessage());
-        }
+        exit.expectSystemExitWithStatus(TLExecUtils.VERTX_DEPLOYMENT_EXIT_CODE);
+        TLExecUtils.exitBecauseOfVertxDeploymentIssue();
     }
 
     @Test
     public void testExitBecauseOfProcessIssue() {
-        try {
-            TLExecUtils.exitBecauseOfProcessIssue();
-            fail("Expected SecurityException");
-        } catch (SecurityException e) {
-            assertEquals("Exit cannot be tested in this environment", e.getMessage());
-        }
+        exit.expectSystemExitWithStatus(TLExecUtils.PROCESS_ERROR_EXIT_CODE);
+        TLExecUtils.exitBecauseOfProcessIssue();
     }
 
     @Test
     public void testExitBecauseOfSystemConfigurationIssue() {
-        try {
-            TLExecUtils.exitBecauseOfSystemConfigurationIssue();
-            fail("Expected SecurityException");
-        } catch (SecurityException e) {
-            assertEquals("Exit cannot be tested in this environment", e.getMessage());
-        }
-    }
-
-    private static class NoExitSecurityManager extends SecurityManager {
-        @Override
-        public void checkPermission(Permission perm) {
-        }
-
-        @Override
-        public void checkExit(int status) {
-            throw new SecurityException("Exit cannot be tested in this environment");
-        }
+        exit.expectSystemExitWithStatus(TLExecUtils.SYSTEM_CONFIGURATION_EXIT_CODE);
+        TLExecUtils.exitBecauseOfSystemConfigurationIssue();
     }
 }

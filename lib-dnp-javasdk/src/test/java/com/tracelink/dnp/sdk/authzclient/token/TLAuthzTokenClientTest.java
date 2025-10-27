@@ -341,6 +341,7 @@ public class TLAuthzTokenClientTest {
 
     @Test
     public void testMembership() {
+        TLAuthzTokenClient.getCacheView().clear();
         Map<String, Object> user = generateUser();
         Map<String, Object> company = generateCompany();
         String app1 = uuid();

@@ -89,24 +89,6 @@ import org.elasticsearch.action.DocWriteResponse;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.get.MultiGetResponse;
 import org.elasticsearch.action.search.SearchResponse;
-import org.opensearch.OpenSearchStatusException;
-import org.opensearch.action.DocWriteRequest;
-import org.opensearch.action.bulk.BulkRequest;
-import org.opensearch.action.index.IndexRequest;
-import org.opensearch.client.Request;
-import org.opensearch.client.RequestOptions;
-import org.opensearch.client.Response;
-import org.opensearch.client.RestClient;
-import org.opensearch.client.RestHighLevelClient;
-import org.opensearch.client.ResponseException;
-import org.opensearch.client.indices.GetIndexRequest;
-import org.opensearch.common.xcontent.XContentFactory;
-import org.opensearch.common.xcontent.XContentType;
-import org.opensearch.common.xcontent.json.JsonXContent;
-import org.opensearch.index.reindex.BulkByScrollResponse;
-import org.opensearch.core.rest.RestStatus;
-import org.opensearch.search.aggregations.bucket.terms.Terms;
-import org.opensearch.search.aggregations.metrics.Avg;
 import org.json.JSONException;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -122,12 +104,30 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.BDDMockito;
 import org.mockito.Mockito;
 import org.mockito.invocation.InvocationOnMock;
+import org.opensearch.OpenSearchStatusException;
+import org.opensearch.action.DocWriteRequest;
+import org.opensearch.action.bulk.BulkRequest;
+import org.opensearch.action.index.IndexRequest;
+import org.opensearch.client.Request;
+import org.opensearch.client.RequestOptions;
+import org.opensearch.client.Response;
+import org.opensearch.client.ResponseException;
+import org.opensearch.client.RestClient;
+import org.opensearch.client.RestHighLevelClient;
+import org.opensearch.client.indices.GetIndexRequest;
+import org.opensearch.common.xcontent.XContentFactory;
+import org.opensearch.common.xcontent.XContentType;
+import org.opensearch.common.xcontent.json.JsonXContent;
+import org.opensearch.core.rest.RestStatus;
+import org.opensearch.index.reindex.BulkByScrollResponse;
+import org.opensearch.search.aggregations.bucket.terms.Terms;
+import org.opensearch.search.aggregations.metrics.Avg;
+import org.opensearch.testcontainers.OpensearchContainer;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import org.opensearch.testcontainers.OpensearchContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import java.io.BufferedReader;
@@ -165,18 +165,16 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyObject;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mock;
-import static org.powermock.api.mockito.PowerMockito.doThrow;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
@@ -353,7 +351,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Mockito.when(dnpContextRx.transport()).thenReturn(transportClientRxMock);
         PowerMockito.mockStatic(FeatureToggleClient.class);
         PowerMockito.when(
-                FeatureToggleClient.check(anyString(), anyBoolean(), (DnpContextRx) anyObject()))
+                FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(false);
 
         RedisClient redisClientMock = Mockito.mock(RedisClient.class);
@@ -420,7 +418,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     public void setupFeatureClient(){
         PowerMockito.mockStatic(FeatureToggleClient.class);
         PowerMockito.when(
-                FeatureToggleClient.check(anyString(), anyBoolean(), (DnpContextRx) anyObject()))
+                FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(false);
     }
 
@@ -543,7 +541,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         List<String> payload = List.of(dnpUserData);
         PowerMockito.mockStatic(FeatureToggleClient.class);
         PowerMockito.when(
-                FeatureToggleClient.check(anyString(), anyBoolean(), (DnpContextRx) anyObject()))
+                FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(true);
         Single<BulkResponse> indexResponse = defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
         TransportClientRxImpl transportClientRx = mock(TransportClientRxImpl.class);
@@ -649,7 +647,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         PowerMockito.when(
                         FeatureToggleClient.check(eq(TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE),
                                 anyBoolean(),
-                                (DnpContextRx) anyObject()))
+                                any(DnpContextRx.class)))
                 .thenReturn(true);
         Single<SearchResponse> searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.WRITE_ONCE, queryObject);
         searchResponse.test().assertErrorMessage("Unbounded search queries "
@@ -672,7 +670,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         PowerMockito.when(
                         FeatureToggleClient.check(eq(TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE),
                                 anyBoolean(),
-                                (DnpContextRx) anyObject()))
+                                any(DnpContextRx.class)))
                 .thenReturn(false);
 
 

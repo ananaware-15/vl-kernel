@@ -18,8 +18,6 @@ import java.util.Set;
 
 /**
  * Builder class to be used when building an instance of S3ClientRx
- *
- * @see S3ClientRxImpl::build
  */
 public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
     private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet("policyClientRx");

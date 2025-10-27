@@ -9,6 +9,7 @@ import com.tracelink.dnp.adminutils.mpf.MessageClientRegistry;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.adminutils.sdk.PropertiesUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.kernel.awskafkalistcluster.TLKafkaListClusterSetRedis;
 import com.tracelink.dnp.kernel.configs.DeployConfigUtil;
 import com.tracelink.dnp.kernel.deploy.ArtifactDownloader;
@@ -35,6 +36,7 @@ import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.rx.WVCacheManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
@@ -44,6 +46,7 @@ import com.tracelink.dnp.sdk.models.moduledef.ApplicationStartupPriority;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
@@ -108,6 +111,7 @@ import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.WVCacheManager.getCompartmentPrefix;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static software.amazon.awssdk.core.client.config.SdkAdvancedAsyncClientOption.FUTURE_COMPLETION_EXECUTOR;
 
@@ -246,6 +250,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         router.post("/reload-cache").handler(this::reloadWVcache);
 
         router.get("/get-cache-prefix").handler(this::getWvCachePrefix);
+
+        router.get("/schemas").handler(this::getSchemas);
 
         router.get("/shutdown").handler(this::performShutdown);
 
@@ -596,6 +602,80 @@ public class TLKernelVerticle extends TLBaseVerticle {
                                 .putHeader("Content-Type", "application/json; charset=utf-8")
                                 .end("error during getCachePrefix" + throwable.getMessage());
                     }).subscribe();
+        }
+    }
+
+    private void getSchemas(RoutingContext routingContext) {
+        // /get-schemas[?appname=appName[&topic=topicName]]
+        String appName = routingContext.request().getParam("appname");
+        String topic = routingContext.request().getParam("topic");
+        if (StringUtils.isEmpty(appName)) {
+            // Return list of applications
+            var apps = SchemasRepo.getInstance(kernelLogger).getListOfApps();
+            Json.encode(apps).toSingle()
+                    .doOnSuccess(resp -> routingContext.response().end(resp))
+                    .doOnError(ex -> {
+                        kernelLogger.error("Error getting list of apps", ex);
+                        routingContext.response().setStatusCode(500)
+                               .end("Error getting list of apps, error: " + ex.getMessage());
+                    })
+                    .subscribe();
+        } else {
+            // Return schemas for a specific application
+            if (StringUtils.isEmpty(topic)) {
+                // Return list of schemas for a specific application
+                SchemasRepo.getInstance(kernelLogger).getSchemasForApp(appName)
+                        .map(Map::keySet)
+                        .flatMap(keys -> Json.encode(keys).toMaybe())
+                        .doOnSuccess(resp -> routingContext.response().end(resp))
+                        .doOnError(ex -> {
+                            kernelLogger.error("Error getting schemas for app: " + appName, ex);
+                            routingContext.response().setStatusCode(500)
+                                    .end("Error getting schemas for app: " + appName + ", error: " + ex.getMessage());
+                        })
+                        .subscribe();
+            } else {
+                // Return schemas for a specific application and topic
+                String eventName = String.format("%s/%s.json", JsonSchemaManager.EVENTS_KEY, topic);
+                String typeName = String.format("%s/%s.json", JsonSchemaManager.TYPES_KEY, topic);
+                String relationshipName = String.format("%s/%s.json", JsonSchemaManager.RELATIONSHIPS_KEY, topic);
+                SchemasRepo.getInstance(kernelLogger).getSchemasForApp(appName).map(map -> {
+                    String type;
+                    String schema;
+                    if (map.containsKey(eventName)) {
+                        type = JsonSchemaManager.EVENTS_KEY;
+                        schema = map.get(eventName);
+                    } else if (map.containsKey(typeName)) {
+                        type = JsonSchemaManager.TYPES_KEY;
+                        schema = map.get(typeName);
+                    } else if (map.containsKey(relationshipName)) {
+                        type = JsonSchemaManager.RELATIONSHIPS_KEY;
+                        schema = map.get(relationshipName);
+                    } else {
+                        String errMsg = String.format("Failed to find schema for topic %s and application %s",
+                                topic, appName);
+                        throw new NotFoundException(errMsg);
+                    }
+                    return Pair.of(type, schema);
+                }).doOnSuccess(pair -> {
+                    String resp = String.join(System.lineSeparator(), pair.getLeft().toUpperCase(), pair.getRight());
+                    routingContext.response().end(resp);
+                }).doOnError(ex -> {
+                    kernelLogger.error("Error getting schemas for app: " + appName + ", topic: " + topic, ex);
+                    int statusCode;
+                    String resp;
+                    if (ex instanceof NotFoundException) {
+                        statusCode = 400;
+                        resp = ex.getMessage();
+                    } else {
+                        statusCode = 500;
+                        resp = "Error getting schemas for app: " + appName + ", topic: " + topic
+                                + ", error: " + ex.getMessage();
+                    }
+
+                    routingContext.response().setStatusCode(statusCode).end(resp);
+                }).subscribe();
+            }
         }
     }
 
@@ -1085,12 +1165,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         Completable.defer(() -> {
                             HeaderContextV2 headerContext = new HeaderContextV2()
                                     .withTimestamp(utcNow())
-                                    .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
+                                    .withOwnerId(PROMETHEUS_OWNER_ID)
                                     .withAuthzToken("");
                             HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
                                     .withEventName(StringUtils.EMPTY)
                                     .withLicensePlate(kernelLogger.createChildLogger().getLicensePlate())
                                     .withDataspace("default")
+                                    .withContextualOwner(PROMETHEUS_OWNER_ID)
                                     .withContext(headerContext);
                             messageType.set("environment-manager:msg-runtime-startup-complete:v3");
                             kernelLogger.info("Runtime startup message [{}] : {}", messageType.get(), payload);
@@ -1145,6 +1226,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         EnvironmentManagerRuntimeDeploymentDefinitionV2 runtimeDeploymentDefinition =
                 new EnvironmentManagerRuntimeDeploymentDefinitionV2()
+                        .withOwnerId(PROMETHEUS_OWNER_ID)
+                        .withContextualOwnerId(PROMETHEUS_OWNER_ID)
                         .withData(new Data()
                                 .withDeploymentName(deploymentConfig.getDeploymentName())
                                 .withDeploymentTag(deploymentConfig.getDeploymentTag()));

@@ -373,7 +373,7 @@ public class ProcessingManager {
     public void shutdown() {
         isShuttingDown.set(true);
         try {
-            if (Objects.nonNull(processorCountdownLatch)) {
+            if (!TLMessagePipelineManager.isPodShuttingDown() && Objects.nonNull(processorCountdownLatch)) {
                 processorCountdownLatch.await(maxMessageProcessingTimeInMins, TimeUnit.MINUTES);
             }
         } catch (InterruptedException ignored) {

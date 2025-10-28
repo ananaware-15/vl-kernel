@@ -30,10 +30,12 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
 import org.apache.commons.lang3.StringUtils;
+import org.json.JSONObject;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -49,6 +51,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.Timer;
 import java.util.concurrent.TimeUnit;
@@ -231,9 +234,14 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 .test().assertNoErrors();
 
         Message constructedTimerMessage = timerMessageObserver.values().get(0);
+        JsonObject timerMsgPayload = ((JsonObject) Json.decodeValue(((JsonObject) Json.decodeValue(constructedTimerMessage.getPayload()).get()).getJsonObject("data").getString("jsonBlob")).get());
+
         assertEquals(mockTimerMsg.getRetrialConfiguration().getMaxRetryCount(), constructedTimerMessage.getRetrialConfiguration().getMaxRetryCount());
+        assertEquals(timerMsgPayload.getInteger("maxRetryCount").intValue(), constructedTimerMessage.getRetrialConfiguration().getMaxRetryCount());
         assertNotEquals(mpfIntermediateMessage.getMessage().getRetrialConfiguration().getMaxRetryCount(), constructedTimerMessage.getRetrialConfiguration().getMaxRetryCount());
+
         assertEquals(mockTimerMsg.getRetrialConfiguration().getParkBackOffInSeconds(), constructedTimerMessage.getRetrialConfiguration().getParkBackOffInSeconds());
+        assertEquals(timerMsgPayload.getLong("parkBackOffInSeconds").longValue(), constructedTimerMessage.getRetrialConfiguration().getParkBackOffInSeconds());
         assertNotEquals(mpfIntermediateMessage.getMessage().getRetrialConfiguration().getParkBackOffInSeconds(), constructedTimerMessage.getRetrialConfiguration().getParkBackOffInSeconds());
     }
 

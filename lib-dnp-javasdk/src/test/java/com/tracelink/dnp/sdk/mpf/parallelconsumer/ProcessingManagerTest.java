@@ -312,12 +312,8 @@ public class ProcessingManagerTest {
         processingManager.startProcessing(Set.of(simpleWorkClassification));
         assertEquals(defaultNumOfProcessors, ((CountDownLatch) Whitebox.getInternalState(processingManager, "processorCountdownLatch")).getCount());
 
-        TestUtils.sleep(1000);
-
         // Execute
         processingManager.shutdown();
-
-        TestUtils.sleep(1000);
 
         // Verify
         assertTrue(((AtomicBoolean) Whitebox.getInternalState(processingManager, "isShuttingDown")).get());

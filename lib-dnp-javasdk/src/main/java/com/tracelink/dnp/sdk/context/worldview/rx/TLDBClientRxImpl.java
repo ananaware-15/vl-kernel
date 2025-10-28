@@ -642,9 +642,6 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
                 packContext.getContextLogger());
 
-        TLDBWriteBatchImpl tldbWriteBatchImpl = (TLDBWriteBatchImpl) tldbWriteBatch.toTLDBWriteBatch();
-        TLDBWriteOptions existingWriteOptions = tldbWriteBatchImpl.getTldbWriteOptions();
-        WriteOptions newWriteOptions = toWriteOptions(existingWriteOptions);
         List<String> createJsonsList = new ArrayList<>();
         List<String> updateJsonsList = new ArrayList<>();
         List<String> saveJsonsList = new ArrayList<>();
@@ -731,6 +728,9 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     getContextLogger().debug("batchWrite:updatedCreateJsonsList:" + updatedCreateJsonsList);
                     getContextLogger().debug("batchWrite:updatedUpdateJsonsList:" + updatedUpdateJsonsList);
 
+                    TLDBWriteBatchImpl tldbWriteBatchImpl = (TLDBWriteBatchImpl) tldbWriteBatch.toTLDBWriteBatch();
+                    TLDBWriteOptions existingWriteOptions = tldbWriteBatchImpl.getTldbWriteOptions();
+                    WriteOptions newWriteOptions = toWriteOptions(existingWriteOptions);
                     WriteBatchImpl updatedTldbWriteBatch = new WriteBatchImpl(getContextLogger());
                     if (!updateJsonsList.isEmpty()) {
                         updatedTldbWriteBatch.update(updatedUpdateJsonsList, newWriteOptions);

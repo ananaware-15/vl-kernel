@@ -32,9 +32,9 @@ import static java.lang.String.format;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 public class JsonSchemaManager {
-    private static final String EVENTS_KEY = "events";
-    private static final String TYPES_KEY = "types";
-    private static final String RELATIONSHIPS_KEY = "relationships";
+    public static final String EVENTS_KEY = "events";
+    public static final String TYPES_KEY = "types";
+    public static final String RELATIONSHIPS_KEY = "relationships";
     private static final Map<String, JsonSchemaManager> INSTANCES = Maps.newConcurrentMap();
     private static final String[] TLDB_CONSTRAINT_FIELDS = {"id", "schemaId", "schemaVersion", "objectType"};
     private JsonSchemaFactory jsonSchemaFactoryInternal = null;

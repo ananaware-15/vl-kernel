@@ -114,10 +114,6 @@ public class ElasticsearchIndexUtils {
             indexName = BaseElasticsearchClient.getIndexByType(esIndexType);
         }
 
-        String writeIndexAlias = BaseElasticsearchClient.getIndexAliasByTypeAndAction(esIndexType,
-                ElasticsearchActionType.WRITE);
-        String readIndexAlias = BaseElasticsearchClient.getIndexAliasByTypeAndAction(esIndexType,
-                ElasticsearchActionType.READ);
         String componentType;
         if (!shouldPushISMPolicyAndUltrawarmEnabled.getRight()) {
             componentType = "policy_no_uw";
@@ -195,6 +191,9 @@ public class ElasticsearchIndexUtils {
         }, indexName);
 
         skipWhenExists(() -> {
+            String writeIndexAlias = BaseElasticsearchClient.getIndexAliasByTypeAndAction(esIndexType,
+                    ElasticsearchActionType.WRITE);
+
             IndicesAliasesRequest indicesAliasesRequest = new IndicesAliasesRequest();
 
             GetAliasesRequest getWriteAliasesRequest = new GetAliasesRequest(writeIndexAlias);
@@ -214,6 +213,9 @@ public class ElasticsearchIndexUtils {
         }, indexName);
 
         skipWhenExists(() -> {
+            String readIndexAlias = BaseElasticsearchClient.getIndexAliasByTypeAndAction(esIndexType,
+                    ElasticsearchActionType.READ);
+
             IndicesAliasesRequest indicesAliasesRequest = new IndicesAliasesRequest();
 
             GetAliasesRequest getReadAliasesRequest = new GetAliasesRequest(readIndexAlias);

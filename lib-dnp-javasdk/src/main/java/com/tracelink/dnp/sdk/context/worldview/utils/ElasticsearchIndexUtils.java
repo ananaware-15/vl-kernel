@@ -814,7 +814,7 @@ public class ElasticsearchIndexUtils {
         // Create a global lock-client
         final var esPolicyPushLockClient = LockRegistry.getProvider().getClient(lockName);
 
-        String lockStatus = "push-es-policy-status";
+        String lockStatus = "push-aws-os-policy-status";
         contextLogger.debug("Generated lock status: {} for UUID: {}", lockStatus, uuid);
 
         ElasticsearchUtils.checkRedisForSuccessEntry(redisClient, lockStatus, contextLogger)

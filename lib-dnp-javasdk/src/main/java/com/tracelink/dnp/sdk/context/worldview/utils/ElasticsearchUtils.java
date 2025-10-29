@@ -1033,7 +1033,7 @@ public class ElasticsearchUtils {
                     boolean isIndexed = !fieldProps.has("index") || fieldProps.get("index").asBoolean();
                     boolean isStored = fieldProps.has("store") && fieldProps.get("store").asBoolean();
 
-                    if (isStrpOffNonIndxdFld && (!isIndexed && !isStored)) {
+                    if (isStrpOffNonIndxdFld && !isIndexed) {
                         removedFields.add(fieldName);
                         fieldIterator.remove();
                     }
@@ -1088,7 +1088,7 @@ public class ElasticsearchUtils {
                 boolean isIndexed = !nestedFieldProps.has("index") || nestedFieldProps.get("index").asBoolean();
                 boolean isStored = nestedFieldProps.has("store") && nestedFieldProps.get("store").asBoolean();
 
-                if (enableStripOffNonIndexedFields && (!isIndexed && !isStored)) {
+                if (enableStripOffNonIndexedFields && !isIndexed) {
                     removedFields.add(fullFieldName);
                     nestedFieldIterator.remove();
                 }

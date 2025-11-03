@@ -425,7 +425,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         Whitebox.invokeMethod(spiedBatchMpfKafkaConsumer, "assignPartitions", Set.of(topicPartition));
 
         MPFSqsClient mpfSqsClient = mock(MPFSqsClient.class);
-        when(mpfSqsClient.sendMessageBatchToSqs(any(), eq(spiedPipelineManager), anyBoolean())).thenReturn(Completable.complete());
+        when(mpfSqsClient.sendMessageBatchToSqs(any(), anyBoolean())).thenReturn(Completable.complete());
         when(mpfSqsClient.changeMessageVisibilityBatch(any())).thenReturn(Completable.complete());
         when(spiedPipelineManager.getMpfSqsClient()).thenReturn(mpfSqsClient);
 

@@ -743,7 +743,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 .add(SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER, TRUE.toString()
                                         .getBytes(StandardCharsets.UTF_8)));
                         return messagePipeline.getPipelineManager().getMpfSqsClient()
-                                .sendMessageBatchToSqs(mpfSqsMessages, messagePipeline.getPipelineManager(), true)
+                                .sendMessageBatchToSqs(mpfSqsMessages, true)
                                 .andThen(Single.defer(() -> Single.fromCallable(() ->
                                         // When batch processing is enabled, delete at batch level
                                         config.isBatchProcessingEnabled() ? List.of() : mpfSqsMessages)));

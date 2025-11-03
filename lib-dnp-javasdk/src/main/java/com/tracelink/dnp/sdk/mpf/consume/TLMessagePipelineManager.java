@@ -580,7 +580,7 @@ public class TLMessagePipelineManager {
                             messagesInError.stream().collect(Collectors.partitioningBy(record ->
                                     doesConsumerRecordContainHeader(record, RECEIPT_HANDLE_HEADER)));
                     return Completable.mergeDelayError(List.of(
-                            mpfSqsClient.sendMessageBatchToSqs(isSqsRecordMap.get(false), this, false),
+                            mpfSqsClient.sendMessageBatchToSqs(isSqsRecordMap.get(false), false),
                             mpfSqsClient.changeMessageVisibilityBatch(isSqsRecordMap.get(true))
                                     .onErrorComplete()));
                 }));

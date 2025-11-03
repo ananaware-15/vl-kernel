@@ -1320,7 +1320,7 @@ public class BaseElasticsearchClientTest {
      * Verifies that the missing schema node is automatically added as an empty JsonObject.
      */
     @Test
-    public void testValidatePayloadAgainstESMapping_Success() {
+    public void testValidatePayloadAgainstESMapping_Success() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
 
         // Load test data
@@ -1360,7 +1360,8 @@ public class BaseElasticsearchClientTest {
                         isNull(),
                         any(ESIndexTypeEnum.class),
                         any(RestHighLevelClient.class),
-                        any(DnpContextRx.class)))
+                        any(DnpContextRx.class),
+                        any(ClientSchemaManager.class)))
                 .willReturn(Maybe.just(mockCacheEntry));
 
         // Execute the method under test
@@ -1369,7 +1370,8 @@ public class BaseElasticsearchClientTest {
                 ESIndexTypeEnum.MUTABLE,
                 ESApiVersionEnum.V2,
                 mockRestHighLevelClient,
-                mockDnpContextRx
+                mockDnpContextRx,
+                mockCacheEntry
         );
 
         // Verify the result
@@ -1390,7 +1392,7 @@ public class BaseElasticsearchClientTest {
      * Verifies that pre-existing schema node fields and values remain intact after validation.
      */
     @Test
-    public void testValidatePayloadAgainstESMapping_PreservesExistingSchemaNode() {
+    public void testValidatePayloadAgainstESMapping_PreservesExistingSchemaNode() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
 
         // Load test data with existing schema node
@@ -1431,7 +1433,8 @@ public class BaseElasticsearchClientTest {
                         isNull(),
                         any(ESIndexTypeEnum.class),
                         any(RestHighLevelClient.class),
-                        any(DnpContextRx.class)))
+                        any(DnpContextRx.class),
+                        any(ClientSchemaManager.class)))
                 .willReturn(Maybe.just(mockCacheEntry));
 
         // Execute the method
@@ -1440,7 +1443,8 @@ public class BaseElasticsearchClientTest {
                 ESIndexTypeEnum.MUTABLE,
                 ESApiVersionEnum.V2,
                 mockRestHighLevelClient,
-                mockDnpContextRx
+                mockDnpContextRx,
+                mockCacheEntry
         );
 
         // Verify existing schema node is preserved
@@ -1459,7 +1463,7 @@ public class BaseElasticsearchClientTest {
      * Verifies that SchemaValidationException is thrown when stored mapping fields set is empty.
      */
     @Test
-    public void testValidatePayloadAgainstESMapping_EmptyStoredFieldsSet() {
+    public void testValidatePayloadAgainstESMapping_EmptyStoredFieldsSet() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
 
         String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
@@ -1491,7 +1495,8 @@ public class BaseElasticsearchClientTest {
                         isNull(),
                         any(ESIndexTypeEnum.class),
                         any(RestHighLevelClient.class),
-                        any(DnpContextRx.class)))
+                        any(DnpContextRx.class),
+                        any(ClientSchemaManager.class)))
                 .willReturn(Maybe.just(mockCacheEntry));
 
         // Execute and expect SchemaValidationException
@@ -1500,7 +1505,8 @@ public class BaseElasticsearchClientTest {
                 ESIndexTypeEnum.MUTABLE,
                 ESApiVersionEnum.V2,
                 mockRestHighLevelClient,
-                mockDnpContextRx
+                mockDnpContextRx,
+                mockCacheEntry
         );
 
         // Verify exception is thrown

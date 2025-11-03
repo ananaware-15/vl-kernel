@@ -198,18 +198,22 @@ public class MPFSqsClient {
                         .id(DnpUtils.uuid())
                         .build())
                 .buffer(MAX_SQS_BATCH_REQUEST_SIZE)
-                .flatMapSingle(sendMessageBatchRequestEntries -> {
+                .filter(sendMessageBatchRequestEntries -> {
                     int totalMessageSizeInBatch = sendMessageBatchRequestEntries.stream()
                             .mapToInt(entry -> entry.messageBody().length()).sum();
-                    boolean sendToSqsDlq = totalMessageSizeInBatch > MAX_SQS_MESSAGE_BATCH_SIZE;
-                    if (sendToSqsDlq) {
+                    boolean shouldSkip = totalMessageSizeInBatch > MAX_SQS_MESSAGE_BATCH_SIZE;
+                    if (shouldSkip) {
                         getLogger().error(String.format("The app %s sent messages to SQS DLQ", getAppName()));
                         new MPFBatchMetricRegistry(MPFSqsClient.class, pipelineManager.getModuleContext())
                                 .getCounter("message.process.sqs.totalMessageSizeInBatchTooLarge.counter")
                                 .increment(1);
+                        return false;
                     }
+                    return true;
+                })
+                .flatMapSingle(sendMessageBatchRequestEntries -> {
                     SendMessageBatchRequest sendMessageBatchRequest = SendMessageBatchRequest.builder()
-                            .queueUrl(sendToSqsDlq ? sqsDlqUrl : queueUrl)
+                            .queueUrl(queueUrl)
                             .entries(sendMessageBatchRequestEntries)
                             .build();
                     return RxUtils.fromFuture(sqsClient.sendMessageBatch(sendMessageBatchRequest));
@@ -220,12 +224,13 @@ public class MPFSqsClient {
                             .map(SendMessageBatchResponse::failed)
                             .flatMap(List::stream)
                             .collect(Collectors.toList());
-                    if (failures.isEmpty()) {
+                    int skippedCount = kafkaConsumerRecords.size() - responses.size();
+                    if (failures.isEmpty() && skippedCount == 0) {
                         return Completable.fromAction(() -> getLogger().info("Successfully sent {} messages to SQS",
                                 kafkaConsumerRecords.size()));
                     }
-                    getLogger().error("Failed to send " + failures.size() + " of " + kafkaConsumerRecords.size()
-                            + " messages to SQS. Errors: " + failures);
+                    getLogger().error("Failed to send " + failures.size() + " and skipped " + skippedCount + " of "
+                            + kafkaConsumerRecords.size() + " messages to SQS. Errors: " + failures);
                     return Completable.error(convertErrorEntriesToThrowable(failures));
                 })
                 .doOnError(err -> getLogger().error("Failed to publish messages to SQS", err));

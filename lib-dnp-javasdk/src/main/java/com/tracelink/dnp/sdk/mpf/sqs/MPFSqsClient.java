@@ -13,6 +13,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
@@ -106,6 +107,7 @@ public class MPFSqsClient {
     private static final int MPF_SQS_DELAY_MULTIPLIER = 2;
     public static final int MAX_SQS_BATCH_REQUEST_SIZE = 10;
     public static final int REQUEST_TOO_LARGE_STATUS_CODE = 413;
+    public static final int MAX_SQS_MESSAGE_BATCH_SIZE = 1_000_000;
 
     private static final int LIST_QUEUES_MAX_RESULTS = 1000;
 
@@ -171,11 +173,12 @@ public class MPFSqsClient {
      * Publish the given record to SQS
      *
      * @param kafkaConsumerRecords Record to publish to/update in SQS
+     * @param pipelineManager Message pipeline manager
      * @param forDlq               true if messages are for the sqs dlq, otherwise false
      * @return Completable
      */
     public Completable sendMessageBatchToSqs(List<KafkaConsumerRecord<String, String>> kafkaConsumerRecords,
-                                             boolean forDlq) {
+                                             TLMessagePipelineManager pipelineManager, boolean forDlq) {
         String queueUrl = forDlq ? sqsDlqUrl : sqsQueueUrl;
         if (PropertiesUtils.isLocal() || CollectionUtils.isEmpty(kafkaConsumerRecords)) {
             return Completable.complete();
@@ -196,8 +199,17 @@ public class MPFSqsClient {
                         .build())
                 .buffer(MAX_SQS_BATCH_REQUEST_SIZE)
                 .flatMapSingle(sendMessageBatchRequestEntries -> {
+                    int totalMessageSizeInBatch = sendMessageBatchRequestEntries.stream()
+                            .mapToInt(entry -> entry.messageBody().length()).sum();
+                    boolean sendToSqsDlq = totalMessageSizeInBatch > MAX_SQS_MESSAGE_BATCH_SIZE;
+                    if (sendToSqsDlq) {
+                        getLogger().error(String.format("The app %s sent messages to SQS DLQ", getAppName()));
+                        new MPFBatchMetricRegistry(MPFSqsClient.class, pipelineManager.getModuleContext())
+                                .getCounter("message.process.sqs.totalMessageSizeInBatchTooLarge.counter")
+                                .increment(1);
+                    }
                     SendMessageBatchRequest sendMessageBatchRequest = SendMessageBatchRequest.builder()
-                            .queueUrl(queueUrl)
+                            .queueUrl(sendToSqsDlq ? sqsDlqUrl : queueUrl)
                             .entries(sendMessageBatchRequestEntries)
                             .build();
                     return RxUtils.fromFuture(sqsClient.sendMessageBatch(sendMessageBatchRequest));

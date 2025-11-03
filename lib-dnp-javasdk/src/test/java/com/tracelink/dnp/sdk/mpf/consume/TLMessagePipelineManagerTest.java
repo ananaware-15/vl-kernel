@@ -883,7 +883,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     @Test
     public void resumeKafkaPollingPausedInBetween() {
-        doReturn(Completable.complete()).when(mpfSqsClient).sendMessageBatchToSqs(anyList(), anyBoolean());
+        doReturn(Completable.complete()).when(mpfSqsClient).sendMessageBatchToSqs(anyList(), eq(tlMessagePipelineManager), anyBoolean());
         doReturn(Completable.complete()).when(mpfSqsClient).changeMessageVisibilityBatch(anyList());
         when(mockPipeline.resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL)))
                 .thenAnswer(invocationOnMock -> tlMessagePipelineManager.handleSqsRateLimitError(List.of()));
@@ -969,7 +969,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     @Test
     public void testHandleSqsRateLimitError() {
-        when(mpfSqsClient.sendMessageBatchToSqs(anyList(), anyBoolean())).thenReturn(Completable.complete());
+        when(mpfSqsClient.sendMessageBatchToSqs(anyList(), eq(tlMessagePipelineManager), anyBoolean())).thenReturn(Completable.complete());
         when(mpfSqsClient.changeMessageVisibilityBatch(anyList())).thenReturn(Completable.complete());
 
         tlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName()).test().assertComplete();
@@ -979,7 +979,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         tlMessagePipelineManager.handleSqsRateLimitError(List.of(kafkaRecordForSqs)).test().assertComplete();
         verify(parallelSqsConsumer, times(1)).onMessageSentToSqs();
         verify(mockPipeline, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.SQS_POLL);
-        verify(mpfSqsClient, times(1)).sendMessageBatchToSqs(List.of(kafkaRecordForSqs), false);
+        verify(mpfSqsClient, times(1)).sendMessageBatchToSqs(List.of(kafkaRecordForSqs), tlMessagePipelineManager, false);
         verify(mpfSqsClient, times(1)).changeMessageVisibilityBatch(List.of());
 
         KafkaConsumerRecord<String, String> sqsRecordForSqs = getConsumerRecord(TOPIC, 0, 10L,
@@ -987,28 +987,28 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         tlMessagePipelineManager.handleSqsRateLimitError(List.of(sqsRecordForSqs)).test().assertComplete();
         verify(parallelSqsConsumer, times(2)).onMessageSentToSqs();
         verify(mockPipeline, times(2)).pauseAllConsumers(TLMessagePipeline.PauseType.SQS_POLL);
-        verify(mpfSqsClient, times(1)).sendMessageBatchToSqs(List.of(kafkaRecordForSqs), false);
+        verify(mpfSqsClient, times(1)).sendMessageBatchToSqs(List.of(kafkaRecordForSqs), tlMessagePipelineManager, false);
         verify(mpfSqsClient, times(1)).changeMessageVisibilityBatch(List.of(sqsRecordForSqs));
 
         tlMessagePipelineManager.handleSqsRateLimitError(List.of(kafkaRecordForSqs, sqsRecordForSqs)).test().assertComplete();
         verify(parallelSqsConsumer, times(3)).onMessageSentToSqs();
         verify(mockPipeline, times(3)).pauseAllConsumers(TLMessagePipeline.PauseType.SQS_POLL);
-        verify(mpfSqsClient, times(2)).sendMessageBatchToSqs(List.of(kafkaRecordForSqs), false);
+        verify(mpfSqsClient, times(2)).sendMessageBatchToSqs(List.of(kafkaRecordForSqs), tlMessagePipelineManager, false);
         verify(mpfSqsClient, times(2)).changeMessageVisibilityBatch(List.of(sqsRecordForSqs));
 
         tlMessagePipelineManager.handleSqsRateLimitError(List.of(kafkaRecordForSqs, kafkaRecordForSqs)).test().assertComplete();
         verify(parallelSqsConsumer, times(4)).onMessageSentToSqs();
         verify(mockPipeline, times(4)).pauseAllConsumers(TLMessagePipeline.PauseType.SQS_POLL);
-        verify(mpfSqsClient, times(1)).sendMessageBatchToSqs(List.of(kafkaRecordForSqs, kafkaRecordForSqs), false);
+        verify(mpfSqsClient, times(1)).sendMessageBatchToSqs(List.of(kafkaRecordForSqs, kafkaRecordForSqs), tlMessagePipelineManager, false);
         verify(mpfSqsClient, times(2)).changeMessageVisibilityBatch(List.of(sqsRecordForSqs));
 
-        when(mpfSqsClient.sendMessageBatchToSqs(anyList(), anyBoolean()))
+        when(mpfSqsClient.sendMessageBatchToSqs(anyList(), eq(tlMessagePipelineManager), anyBoolean()))
                 .thenReturn(Completable.error(new RuntimeException("Error connecting to SQS")));
         tlMessagePipelineManager.handleSqsRateLimitError(List.of(kafkaRecordForSqs)).test().assertError(RuntimeException.class);
         verify(parallelSqsConsumer, times(5)).onMessageSentToSqs();
         verify(mockPipeline, times(5)).pauseAllConsumers(TLMessagePipeline.PauseType.SQS_POLL);
 
-        when(mpfSqsClient.sendMessageBatchToSqs(anyList(), anyBoolean()))
+        when(mpfSqsClient.sendMessageBatchToSqs(anyList(), eq(tlMessagePipelineManager), anyBoolean()))
                 .thenReturn(Completable.complete());
         when(mpfSqsClient.changeMessageVisibilityBatch(anyList()))
                 .thenReturn(Completable.error(new RuntimeException("Error connecting to SQS")));

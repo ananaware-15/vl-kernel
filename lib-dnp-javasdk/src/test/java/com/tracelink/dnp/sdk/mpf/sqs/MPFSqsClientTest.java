@@ -650,6 +650,35 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testSendMessagesExceedingBatchSizeLimit_sendIndividually() {
+        when(sqsClient.sendMessageBatch(any(SendMessageBatchRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(SendMessageBatchResponse.builder().build()));
+        mpfSqsClient.defineSqsQueues(List.of(getDefaultMessagePipelineConfig()))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        int numMessages = 5;
+        com.tracelink.dnp.adminutils.mpf.message.Message mockMessage = createMockDeciderMessage(logger);
+        // generate large message size
+        mockMessage.setPayload("a".repeat(900_000));
+
+        Json.encode(mockMessage)
+                .toSingle()
+                .map(encodedMessage -> MPFControllerTest.getMockKafkaConsumerRecordV2(encodedMessage, 1))
+                .toObservable()
+                .repeat(numMessages)
+                .toList()
+                .flatMapCompletable(messages -> mpfSqsClient.sendMessageBatchToSqs(messages, false))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertResult();
+
+        verify(sqsClient, times(numMessages)).sendMessageBatch((SendMessageBatchRequest) any());
+    }
+
+    @Test
     public void testReceiveMessagesFromSqsQueue() {
         long offset = 11;
         String encodedMessage = Json.encode(createMockDeciderMessage(logger)).get();

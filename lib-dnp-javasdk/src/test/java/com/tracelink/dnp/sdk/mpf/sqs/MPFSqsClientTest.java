@@ -241,8 +241,6 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         mockDlqArn = String.format("arn:aws:sqs:us-east-1:858085561676:local-local-%s-mpf-dlq",
                 mockAppId);
 
-        Mockito.reset(sqsClient);
-
         doReturn(CompletableFuture.completedFuture(CreateQueueResponse.builder().queueUrl(mockDlqUrl).build()))
                 .when(sqsClient).createQueue(argThat((ArgumentMatcher<CreateQueueRequest>) argument ->
                         argument.queueName().endsWith(MPFSqsClient.SQS_DLQ_NAME_SUFFIX)));
@@ -678,7 +676,8 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertResult();
 
-        verify(sqsClient, times(numMessages)).sendMessageBatch((SendMessageBatchRequest) any());
+        verify(sqsClient, times(numMessages)).sendMessageBatch(argThat(
+                (ArgumentMatcher<SendMessageBatchRequest>) argument -> argument.queueUrl().equals(mockQueueUrl)));
     }
 
     @Test

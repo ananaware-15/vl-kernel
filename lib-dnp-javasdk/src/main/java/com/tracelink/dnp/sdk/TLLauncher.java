@@ -12,6 +12,9 @@ import com.tracelink.opus.clustermanager.redis.client.RedisClientConfig;
 import com.tracelink.redisclient.impl.TLRedisClientRedissonImpl;
 import com.tracelink.redisclient.metrics.RedissonMetricsProxy;
 import com.uber.rxdogtag.RxDogTag;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.prometheus.PrometheusConfig;
+import io.micrometer.prometheus.PrometheusMeterRegistry;
 import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.http.HttpServerOptions;
@@ -83,19 +86,17 @@ public class TLLauncher extends TLLauncherInternal {
                     .setEmbeddedServerEndpoint("/metrics");
         }
 
-        MicrometerMetricsFactory factory = new MicrometerMetricsFactory();
-        factory.metrics(options);
-
+        MeterRegistry registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
         MicrometerMetricsOptions micrometerMetricsOptions =
                 new MicrometerMetricsOptions()
                         .setPrometheusOptions(vertxPrometheusOptions)
                         .setJvmMetricsEnabled(true)
                         .setEnabled(true)
-                        .setFactory(factory);
+                        .setFactory(new MicrometerMetricsFactory(registry));
 
         // Setup backend registry to use the micrometer metrics options for Vert.x metrics.
         // Needs to be done before creating the Redis client.
-        BackendRegistries.setupBackend(micrometerMetricsOptions, null);
+        BackendRegistries.setupBackend(micrometerMetricsOptions, registry);
 
         RedissonClientRegistry.getProvider().getBlockingClient(new TLRedisClientConfig().withOwner("ocm"))
                 .doOnSuccess(client -> {

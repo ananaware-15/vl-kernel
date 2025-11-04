@@ -135,7 +135,7 @@ public class ElasticsearchUtils {
                         parsedESMapping = ElasticsearchUtils
                                 .parseESMapping(mapping, contextLogger, enableStripOffNonIndexedFields);
                     } else {
-                            parsedESMapping = new ImmutableTriple<>(null, mapping, null);
+                        parsedESMapping = new ImmutableTriple<>(null, mapping, null);
                     }
 
                     return Arrays.stream(ESIndexTypeEnum.values())

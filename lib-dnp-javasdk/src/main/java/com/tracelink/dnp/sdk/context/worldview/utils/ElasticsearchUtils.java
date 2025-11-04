@@ -31,6 +31,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.ImmutableTriple;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import org.opensearch.OpenSearchStatusException;
@@ -129,8 +130,13 @@ public class ElasticsearchUtils {
                                                                       Boolean isVDBMapping) {
         return newEsMappings.stream()
                 .flatMap(mapping -> {
-                    var parsedESMapping = ElasticsearchUtils
-                            .parseESMapping(mapping, contextLogger, enableStripOffNonIndexedFields);
+                    Triple<String, String, Set<Pair<String, Boolean>>> parsedESMapping;
+                    if (!mapping.contains("{\"dynamic\": false}")) {
+                        parsedESMapping = ElasticsearchUtils
+                                .parseESMapping(mapping, contextLogger, enableStripOffNonIndexedFields);
+                    } else {
+                            parsedESMapping = new ImmutableTriple<>(null, mapping, null);
+                    }
 
                     return Arrays.stream(ESIndexTypeEnum.values())
                             .filter(type -> {
@@ -368,10 +374,12 @@ public class ElasticsearchUtils {
             try {
                 // Load the Elasticsearch mapping
                 if (!newEsMappings.getLeft().isEmpty()) {
+                    newEsMappings.getLeft().add("{\"dynamic\": false}");
                     loadElasticsearchMapping(restHighLevelClient, contextLogger,
                             newEsMappings.getLeft(), enableStripOffNonIndexedFields, false);
                 }
                 if (!newEsMappings.getRight().isEmpty()) {
+                    newEsMappings.getRight().add("{\"dynamic\": false}");
                     loadElasticsearchMapping(restHighLevelClient, contextLogger,
                             newEsMappings.getRight(), enableStripOffNonIndexedFields, true);
                 }

@@ -19,10 +19,10 @@ import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.impl.logging.Logger;
 import io.vertx.core.impl.logging.LoggerFactory;
 import io.vertx.core.tracelink.TLLauncherInternal;
+import io.vertx.micrometer.MicrometerMetricsFactory;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
-import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import org.redisson.api.RedissonClient;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -83,16 +83,19 @@ public class TLLauncher extends TLLauncherInternal {
                     .setEmbeddedServerEndpoint("/metrics");
         }
 
+        MicrometerMetricsFactory factory = new MicrometerMetricsFactory();
+        factory.metrics(options);
+
         MicrometerMetricsOptions micrometerMetricsOptions =
                 new MicrometerMetricsOptions()
                         .setPrometheusOptions(vertxPrometheusOptions)
                         .setJvmMetricsEnabled(true)
-                        .setEnabled(true);
-        micrometerMetricsOptions.setFactory(new VertxMetricsFactoryImpl());
+                        .setEnabled(true)
+                        .setFactory(factory);
 
         // Setup backend registry to use the micrometer metrics options for Vert.x metrics.
         // Needs to be done before creating the Redis client.
-        BackendRegistries.setupBackend(micrometerMetricsOptions);
+        BackendRegistries.setupBackend(micrometerMetricsOptions, null);
 
         RedissonClientRegistry.getProvider().getBlockingClient(new TLRedisClientConfig().withOwner("ocm"))
                 .doOnSuccess(client -> {

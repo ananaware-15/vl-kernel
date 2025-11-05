@@ -25,13 +25,16 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
+import io.reactivex.Scheduler;
 import io.reactivex.Single;
+import io.reactivex.disposables.CompositeDisposable;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
 import io.reactivex.schedulers.TestScheduler;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.tuple.Pair;
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -40,6 +43,8 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -48,12 +53,16 @@ import org.powermock.reflect.Whitebox;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.sqs.model.SqsException;
 
+import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -75,6 +84,7 @@ import static junit.framework.TestCase.assertNull;
 import static junit.framework.TestCase.assertTrue;
 import static junit.framework.TestCase.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -97,7 +107,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({MPFRedisClient.class, MPFConfigRetriever.class, TLMessagePipelineManager.class})
+@PrepareForTest({MPFRedisClient.class, MPFConfigRetriever.class, TLMessagePipelineManager.class, CountDownLatch.class})
 public class ProcessingManagerTest {
 
     public static final String TEST_TOPIC = "test-app.testTopic";
@@ -149,6 +159,12 @@ public class ProcessingManagerTest {
     public void beforeEach() throws Exception {
         RxJavaPlugins.reset();
 
+        testScheduler = new TestScheduler();
+
+        ExecutorService ioExec = Executors.newSingleThreadExecutor();
+        Scheduler ioScheduler  = Schedulers.from(ioExec);
+        RxJavaPlugins.setIoSchedulerHandler(s -> ioScheduler);
+
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(ProcessingManagerTest.class));
         controller = mock(MPFController.class);
         when(controller.processConsumerRecord(any(MessageHolder.class), eq(CONSUMER_CLIENT_ID), eq(CONSUMER_BATCH_ID))).thenReturn(Completable.complete());
@@ -197,8 +213,6 @@ public class ProcessingManagerTest {
         when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(true);
         when(mpfConfigRetriever.blockConsumptionOnSqsError()).thenReturn(true);
 
-        testScheduler = new TestScheduler();
-
         // Mock KafkaConsumerRecords
         tp0 = new TopicPartition(TEST_TOPIC, 0);
         tp1 = new TopicPartition(TEST_TOPIC, 1);
@@ -210,8 +224,14 @@ public class ProcessingManagerTest {
         mockSqsRecord = getMessageHolder(TEST_TOPIC, 3, 1L, true, false);
     }
 
+    @After
+    public void afterEach() {
+        RxJavaPlugins.reset();
+        Mockito.framework().clearInlineMocks();
+    }
+
     @Test
-    public void testCreateProcessors() {
+    public void testCreateProcessors() throws NoSuchFieldException, IllegalAccessException {
         processingManager.startProcessing(Set.of(simpleWorkClassification));
 
         TestUtils.sleep(500);
@@ -235,6 +255,22 @@ public class ProcessingManagerTest {
                 .getInternalState(processingManager, "processors", ProcessingManager.class);
         assertEquals(1, processorMap.size());
         assertNull(processorMap.get(testClassification));
+
+        Field field = CompositeDisposable.class.getDeclaredField("resources");
+        field.setAccessible(true);
+        CompositeDisposable processorsCompositeDisposableInternalState = Whitebox
+                .getInternalState(processingManager, "processorsCompositeDisposable", ProcessingManager.class);
+        Object processorsCompositeDisposable = field.get(processorsCompositeDisposableInternalState);
+
+        int compositeDisposableSize = 0;
+        if (Objects.nonNull(processorsCompositeDisposable)) {
+            Field sizeField = processorsCompositeDisposable.getClass().getDeclaredField("size");
+            sizeField.setAccessible(true);
+            compositeDisposableSize = (int) sizeField.get(processorsCompositeDisposable);
+        }
+
+        assertEquals(simpleProcessors.size(), compositeDisposableSize);
+        assertFalse(processorsCompositeDisposableInternalState.isDisposed());
     }
 
     @Test
@@ -252,12 +288,37 @@ public class ProcessingManagerTest {
     @Test
     public void testShutdown() {
         processingManager.startProcessing(Set.of(simpleWorkClassification));
+        assertEquals(defaultNumOfProcessors, ((CountDownLatch) Whitebox.getInternalState(processingManager, "processorCountdownLatch")).getCount());
+
+        TestUtils.sleep(1000);
+
+        // Execute
+        processingManager.shutdown();
+
+        TestUtils.sleep(1000);
+
+        // Verify
+        assertTrue(((AtomicBoolean) Whitebox.getInternalState(processingManager, "isShuttingDown")).get());
+        assertEquals(0, ((CountDownLatch) Whitebox.getInternalState(processingManager, "processorCountdownLatch")).getCount());
+        assertTrue(((CompositeDisposable) Whitebox.getInternalState(processingManager, "processorsCompositeDisposable")).isDisposed());
+        assertTrue(((Map<?, ?>) Whitebox.getInternalState(processingManager, "processors")).isEmpty());
+    }
+
+    @Test
+    public void testShutdown_whilePodShuttingDown() {
+        mockStatic(TLMessagePipelineManager.class);
+        when(TLMessagePipelineManager.isPodShuttingDown()).thenReturn(true);
+
+        processingManager.startProcessing(Set.of(simpleWorkClassification));
+        assertEquals(defaultNumOfProcessors, ((CountDownLatch) Whitebox.getInternalState(processingManager, "processorCountdownLatch")).getCount());
 
         // Execute
         processingManager.shutdown();
 
         // Verify
         assertTrue(((AtomicBoolean) Whitebox.getInternalState(processingManager, "isShuttingDown")).get());
+        assertEquals(defaultNumOfProcessors, ((CountDownLatch) Whitebox.getInternalState(processingManager, "processorCountdownLatch")).getCount());
+        assertTrue(((CompositeDisposable) Whitebox.getInternalState(processingManager, "processorsCompositeDisposable")).isDisposed());
         assertTrue(((Map<?, ?>) Whitebox.getInternalState(processingManager, "processors")).isEmpty());
     }
 

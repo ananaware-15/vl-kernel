@@ -178,12 +178,18 @@ public class MessageTimerUtils extends NotificationMessageUtils {
         HeadersInternalRequestHeaderV2 header = Optional.ofNullable(mpfIntermediateMessage.getUpdatedHeader())
                 .orElse(mpfIntermediateMessage.getMessage().getContext().getHeaders());
         Message message = mpfIntermediateMessage.getMessage();
-        Integer maxRetryCount = message.getRetrialConfiguration() != null
-                ? message.getRetrialConfiguration().getMaxRetryCount()
-                : EnvironmentUtils.getDefaultParkMessageMaxRetryCount();
-        Long parkBackOffInSeconds = message.getRetrialConfiguration() != null
-                ? message.getRetrialConfiguration().getParkBackOffInSeconds()
-                : EnvironmentUtils.getDefaultParkMessageBackoffSeconds();
+
+        Integer maxRetryCount = timerMessage.getRetrialConfiguration() != null
+                ? timerMessage.getRetrialConfiguration().getMaxRetryCount()
+                : message.getRetrialConfiguration() != null
+                    ? message.getRetrialConfiguration().getMaxRetryCount()
+                    : EnvironmentUtils.getDefaultParkMessageMaxRetryCount();
+
+        Long parkBackOffInSeconds = timerMessage.getRetrialConfiguration() != null
+                ? timerMessage.getRetrialConfiguration().getParkBackOffInSeconds()
+                : message.getRetrialConfiguration() != null
+                    ? message.getRetrialConfiguration().getParkBackOffInSeconds()
+                    : EnvironmentUtils.getDefaultParkMessageBackoffSeconds();
 
         String processNetworkId = header.getProcessNetworkId();
 
@@ -357,11 +363,11 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                 useLatestTimerMessageType
                                         ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE
                                         : MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE,
-                        timerMessagePayload,
-                        header,
-                        disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient),
-                        new MessageRetrialConfiguration().withMaxRetryCount(maxRetryCount)
-                                .withParkBackOffInSeconds(parkBackOffInSeconds), parentProcessingID));
+                                timerMessagePayload,
+                                header,
+                                disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient),
+                                new MessageRetrialConfiguration().withMaxRetryCount(maxRetryCount)
+                                        .withParkBackOffInSeconds(parkBackOffInSeconds), parentProcessingID));
 
     }
 

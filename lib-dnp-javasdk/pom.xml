@@ -6,7 +6,7 @@
     <parent>
         <groupId>com.tracelink</groupId>
         <artifactId>vl-kernel-sdk</artifactId>
-        <version>4.54.0-SNAPSHOT</version>
+        <version>4.55.0-SNAPSHOT</version>
     </parent>
 
     <modelVersion>4.0.0</modelVersion>
@@ -26,7 +26,7 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
-        <lib.dnp.polyglot.version>1.20.0</lib.dnp.polyglot.version>
+        <lib.dnp.polyglot.version>1.21.0</lib.dnp.polyglot.version>
     </properties>
 
     <reporting>
@@ -121,7 +121,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-utils</artifactId>
-            <version>1.33.0</version>
+            <version>1.34.0</version>
         </dependency>
 
         <dependency>
@@ -201,12 +201,6 @@
             </exclusions>
         </dependency>
         <dependency>
-            <groupId>org.slf4j</groupId>
-            <artifactId>slf4j-api</artifactId>
-            <version>1.7.32</version>
-            <scope>compile</scope>
-        </dependency>
-        <dependency>
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>sts</artifactId>
             <version>${awssdk.version}</version>
@@ -263,7 +257,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-redis</artifactId>
-            <version>2.76.0</version>
+            <version>2.78.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>ch.qos.logback</groupId>
@@ -281,7 +275,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>2.103.0</version>
+            <version>2.104.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -297,7 +291,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.43.0</version>
+            <version>1.45.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -335,7 +329,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-logging</artifactId>
-            <version>1.18.0</version>
+            <version>1.19.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -470,7 +464,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.84.0</version>
+            <version>5.85.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -559,6 +553,12 @@
         </dependency>
 
         <!-- Test dependencies -->
+        <dependency>
+            <groupId>org.javassist</groupId>
+            <artifactId>javassist</artifactId>
+            <version>3.30.2-GA</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>io.vertx</groupId>
             <artifactId>vertx-unit</artifactId>
@@ -1023,7 +1023,7 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
-                    <version>2.22.2</version>
+                    <version>3.2.5</version>
                     <executions>
                         <execution>
                             <id>default-test</id>
@@ -1032,11 +1032,16 @@
                                 <goal>test</goal>
                             </goals>
                             <configuration>
+                                <parallel>classes</parallel>
+                                <threadCount>8</threadCount>
+
+                                <forkCount>2</forkCount>
+                                <reuseForks>false</reuseForks>
+
                                 <systemPropertyVariables>
                                     <vertx.disableDnsResolver>true</vertx.disableDnsResolver>
+                                    <jacoco-agent.destfile>${jacoco.unit.exec.file}</jacoco-agent.destfile>
                                 </systemPropertyVariables>
-                                <forkCount>1</forkCount>
-                                <reuseForks>false</reuseForks>
                                 <excludes>
                                     <exclude>${exclude.service.tests}</exclude>
                                     <exclude>${exclude.resources.tests}</exclude>
@@ -1044,11 +1049,6 @@
                             </configuration>
                         </execution>
                     </executions>
-                    <configuration>
-                        <systemPropertyVariables>
-                            <jacoco-agent.destfile>${jacoco.unit.exec.file}</jacoco-agent.destfile>
-                        </systemPropertyVariables>
-                    </configuration>
                 </plugin>
             </plugins>
         </pluginManagement>

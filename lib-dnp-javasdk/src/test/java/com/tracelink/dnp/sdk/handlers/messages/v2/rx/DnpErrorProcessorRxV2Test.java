@@ -147,7 +147,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     private Message parentMessage;
     private Message grandParentMessage;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
-    private static MPFS3Helper mpfs3Helper;
+    private MPFS3Helper mpfs3Helper;
     private ArgumentCaptor<Message> messageCaptor;
     private static TestScheduler testScheduler;
     public static final String CUSTOM_TIMER_NAME = "CUSTOM_TIMER_NAME";
@@ -287,8 +287,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                         .withScanRecord(createScanRecord(errorMessageHandlerRx))
                         .withApplicationCoordinator(applicationCoordinator)
                         .withPipelineManager(pipelineManager);
-        dnpDeciderErrorMessageProcessorRxV2 = new DnpDeciderErrorMessageProcessorRxV2(messageProcessorBuilder);
-        dnpDeciderErrorMessageProcessorRxV2 = spy(dnpDeciderErrorMessageProcessorRxV2);
+        dnpDeciderErrorMessageProcessorRxV2 = spy(new DnpDeciderErrorMessageProcessorRxV2(messageProcessorBuilder));
 
         handlerPayloadMessageHandlerRx = spy(HandlerPayloadNotification.class);
         DnpMessageProcessorV2Builder messageProcessorBuilderHandlerPayload =
@@ -300,9 +299,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                         .withLicensePlate("lp")
                         .withScanRecord(createScanRecord(handlerPayloadMessageHandlerRx))
                         .withPipelineManager(pipelineManager);
-        handlerPayloadMessageProcessorRx = new DnpDeciderErrorMessageProcessorRxV2(
-                messageProcessorBuilderHandlerPayload);
-        handlerPayloadMessageProcessorRx = spy(handlerPayloadMessageProcessorRx);
+        handlerPayloadMessageProcessorRx = spy(new DnpDeciderErrorMessageProcessorRxV2(messageProcessorBuilderHandlerPayload));
 
         customErrorDecider = spy(new CustomErrorDecider());
         DnpMessageProcessorV2Builder customMessageProcessorBuilder =

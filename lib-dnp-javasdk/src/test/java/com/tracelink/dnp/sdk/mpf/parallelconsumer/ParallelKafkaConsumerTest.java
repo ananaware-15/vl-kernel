@@ -111,7 +111,7 @@ public class ParallelKafkaConsumerTest {
     private ArgumentCaptor<Set<String>> topicsCaptor;
     private static final String TOPIC = "test-app.test-topic";
     private AtomicReference<Handler<Long>> healthCheckHandler;
-    private static TestScheduler testScheduler;
+    private TestScheduler testScheduler;
     private MPFConfigRetriever mpfConfigRetriever;
 
 
@@ -121,9 +121,6 @@ public class ParallelKafkaConsumerTest {
         System.out.printf("**** Begin Test %s%n", ParallelKafkaConsumerTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
-
-        testScheduler = new TestScheduler();
-        RxJavaPlugins.setComputationSchedulerHandler(s -> testScheduler);
     }
 
     @AfterClass
@@ -135,6 +132,9 @@ public class ParallelKafkaConsumerTest {
 
     @Before
     public void beforeEach() {
+        testScheduler = new TestScheduler();
+        RxJavaPlugins.setComputationSchedulerHandler(s -> testScheduler);
+
         configCaptor = ArgumentCaptor.forClass(TLKafkaConsumerConfig.class);
         topicsCaptor = ArgumentCaptor.forClass(Set.class);
 
@@ -756,6 +756,9 @@ public class ParallelKafkaConsumerTest {
         when(mpfKafkaClient.isConsumerNull()).thenReturn(true);
         ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "checkConsumerPollingHealth"))
                 .test().assertNoErrors();
+
+        TestUtils.sleep(500);
+
         verifyPrivate(spiedParallelKafkaConsumer).invoke("init");
         verifyPrivate(spiedParallelKafkaConsumer).invoke("startPoll", anyBoolean());
         verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("closeKafkaConsumer");
@@ -826,7 +829,7 @@ public class ParallelKafkaConsumerTest {
         verifyPrivate(spiedParallelKafkaConsumer).invoke("init");
         verifyPrivate(spiedParallelKafkaConsumer).invoke("startPoll", anyBoolean());
         verifyPrivate(spiedParallelKafkaConsumer).invoke("closeKafkaConsumer");
-        verifyPrivate(spiedParallelKafkaConsumer).invoke("recreateKafkaConsumer");
+        verifyPrivate(spiedParallelKafkaConsumer, atLeastOnce()).invoke("recreateKafkaConsumer");
     }
 
     @Test

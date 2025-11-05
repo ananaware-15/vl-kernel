@@ -204,8 +204,8 @@ public class MPFSqsClient {
                             .mapToInt(entry -> entry.messageBody().length()).sum();
                     boolean shouldBreakIntoIndividualRequests = totalMessageSizeInBatch > MAX_SQS_MESSAGE_BATCH_SIZE;
                     if (shouldBreakIntoIndividualRequests) {
-                        getLogger().info("The total size of the messages in this batch exceeded the " +
-                                "maximum SQS message batch size. Sending messages to SQS individually");
+                        getLogger().info("The total size of the messages in this batch exceeded the "
+                                + "maximum SQS message batch size. Sending messages to SQS individually");
                         return Observable.fromIterable(sendMessageBatchRequestEntries).map(Collections::singletonList);
                     }
                     return Observable.just(sendMessageBatchRequestEntries);

@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.SimpleS3MultiPartUpload;
+import com.tracelink.dnp.sdk.exceptions.MPFIllegalArgumentException;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
@@ -612,7 +613,7 @@ public class MPFS3Client {
                                                                         ContextLogger logger) {
         // handle empty fullS3Key
         if (isEmpty(fullS3Key)) {
-            return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
+            return Single.error(new MPFIllegalArgumentException("fullS3Key cannot be empty"));
         }
         logger.debug(() -> "Reading key " + fullS3Key + " from bucket: " + staticBucketName);
         GetObjectRequest.Builder builder = GetObjectRequest.builder()
@@ -640,7 +641,7 @@ public class MPFS3Client {
         logger.debug(() -> "readV2MessageFromS3Transfer() key: " + fullS3Key);
         // handle empty fullS3Key
         if (isEmpty(fullS3Key)) {
-            return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
+            return Single.error(new MPFIllegalArgumentException("fullS3Key cannot be empty"));
         }
         return Single.fromCallable(Timer::start)
                 .flatMap(sample -> {

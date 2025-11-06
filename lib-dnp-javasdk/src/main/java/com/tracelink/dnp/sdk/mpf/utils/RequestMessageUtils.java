@@ -32,6 +32,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.Ac
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.exceptions.MPFIllegalArgumentException;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.wv.utils.common.util.Guid;
@@ -145,9 +146,9 @@ public class RequestMessageUtils {
                                                                   String stackEntryMessageService) {
         return Completable.fromCallable(() -> {
             if (StringUtils.isBlank(requestMessageV2.getMessageType())) {
-                throw new IllegalArgumentException("messageType on outgoing response is empty");
+                throw new MPFIllegalArgumentException("messageType on outgoing response is empty");
             } else if (requestMessageV2.getPayload() == null) {
-                throw new IllegalArgumentException("payload on outgoing response is empty");
+                throw new MPFIllegalArgumentException("payload on outgoing response is empty");
             } else if (StringUtils.isNotBlank(requestMessageV2.getMessageService())
                     && !requestMessageV2.getMessageService().equals(stackEntryMessageService)) {
                 contextLogger.warn("Message service {} was specified on the response payload. This value will "
@@ -207,11 +208,11 @@ public class RequestMessageUtils {
      */
     public static Completable validateEmptyRequestFields(String messageType, String messageService, TLObject payload) {
         if (StringUtils.isEmpty(messageType)) {
-            return Completable.error(new IllegalArgumentException("messageType on outgoing request is empty"));
+            return Completable.error(new MPFIllegalArgumentException("messageType on outgoing request is empty"));
         } else if (StringUtils.isEmpty(messageService)) {
-            return Completable.error(new IllegalArgumentException("messageService on outgoing request is empty"));
+            return Completable.error(new MPFIllegalArgumentException("messageService on outgoing request is empty"));
         } else if (payload == null) {
-            return Completable.error(new IllegalArgumentException("payload on outgoing request is empty"));
+            return Completable.error(new MPFIllegalArgumentException("payload on outgoing request is empty"));
         }
         return Completable.complete();
     }
@@ -744,13 +745,14 @@ public class RequestMessageUtils {
                                                           MPFS3Helper s3helper,
                                                           Optional<TranslateClient> translateClient) {
         if (StringUtils.isBlank(timerHolder.getMessageKey())) {
-            return Single.error(new IllegalArgumentException("messageKey cannot be null"));
+            return Single.error(new MPFIllegalArgumentException("messageKey cannot be null"));
         }
 
         ArrayList<MessageStackEntry> stack = new Gson().fromJson(timerHolder.getStack(),
                 new TypeToken<ArrayList<MessageStackEntry>>() {}.getType());
         if (stack.isEmpty()) {
-            return Single.error(new IllegalArgumentException("stack cannot be empty for response created from timer."));
+            return Single.error(new MPFIllegalArgumentException("stack cannot be empty for response created from "
+                    + "timer."));
         }
 
         MessageRetrialConfiguration retrialConfig = new MessageRetrialConfiguration()

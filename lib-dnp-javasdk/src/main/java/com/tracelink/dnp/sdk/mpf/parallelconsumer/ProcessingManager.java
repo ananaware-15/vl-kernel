@@ -24,6 +24,7 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Observable;
+import io.reactivex.disposables.CompositeDisposable;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.ConcurrentHashSet;
@@ -39,6 +40,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -76,6 +78,7 @@ public class ProcessingManager {
             new ConcurrentHashMap<>();
     private final long processorPollingDelayMs;
     private final long partitionLockTimeoutMs;
+    private final int maxMessageProcessingTimeInMins;
     private final int partitionLockMaxRefreshCount;
     private Disposable partitionLockRefreshDisposable;
     private final AtomicBoolean isStarted = new AtomicBoolean(false);
@@ -83,6 +86,8 @@ public class ProcessingManager {
     private final AtomicReference<Timer.Sample> processorIdleRef = new AtomicReference<>();
     private final String consumerGroupName;
     private final DefaultMetricRegistry metricRegistry;
+    private final CompositeDisposable processorsCompositeDisposable;
+    private CountDownLatch processorCountdownLatch;
     // Allow buffer for 1+3 retries of acquiring the lock to timeout after 10 seconds, plus backoff between retries.
     static final long LOCK_EXPIRY_BUFFER_MS = 45000L;
 
@@ -110,14 +115,16 @@ public class ProcessingManager {
         this.offsetManager = offsetManager;
         this.processorPollingDelayMs = parallelConsumerConfig.getProcessorPollingDelayMs();
         this.partitionLockTimeoutMs = parallelConsumerConfig.getRedisPartitionLockTimeoutMs();
+        this.maxMessageProcessingTimeInMins = parallelConsumerConfig.getMaxMessageProcessingTimeInMins();
         this.partitionLockMaxRefreshCount = calculateMaxPartitionLockRefreshCount(
-                parallelConsumerConfig.getMaxMessageProcessingTimeInMins(), partitionLockTimeoutMs);
+                this.maxMessageProcessingTimeInMins, partitionLockTimeoutMs);
         this.backoffFunction = backoffFunction;
         this.logger = logger;
         this.s3ThrottlingExceptionCounter = metricRegistry.counter(this.getClass(),
                 MESSAGE_S3_THROTTLING_ERROR_COUNTER);
         this.metricRegistry = metricRegistry;
         this.consumerGroupName = consumerGroupName;
+        this.processorsCompositeDisposable = new CompositeDisposable();
         initializeMetrics();
     }
 
@@ -148,6 +155,10 @@ public class ProcessingManager {
      */
     public synchronized void startProcessing(Set<? extends WorkClassification> processorClasses) {
         if (isStarted.compareAndSet(false, true)) {
+            int numProcessorsTotal = processorClasses.stream()
+                    .mapToInt(WorkClassification::getNumberOfProcessors)
+                    .sum();
+            this.processorCountdownLatch = new CountDownLatch(numProcessorsTotal);
             processorClasses.forEach(this::createProcessors);
         }
     }
@@ -183,10 +194,18 @@ public class ProcessingManager {
                                             .flatMap(x -> Flowable.empty());
                                 }
                             })
-                            .repeatWhen(completed -> completed.delay(1, TimeUnit.MILLISECONDS))
-                            .doOnComplete(() -> logger.info(
-                                    String.format("Processor for [%s] completed",
-                                            workClassification.getWorkClassification())))
+                            .repeatWhen(completed -> completed
+                                    .flatMap(__ -> {
+                                        if (isShuttingDown.get()) {
+                                            processorCountdownLatch.countDown();
+                                            return Flowable.empty();
+                                        } else {
+                                            return Flowable.just(1L)
+                                                    .delay(1, TimeUnit.MILLISECONDS);
+                                        }
+                                    }))
+                            .doOnComplete(() -> logger.info(String.format("Processor for [%s] completed",
+                                    workClassification.getWorkClassification())))
                             .doOnCancel(() -> logger.info(
                                     String.format("Processor for [%s] was cancelled",
                                             workClassification.getWorkClassification())))
@@ -199,7 +218,11 @@ public class ProcessingManager {
             );
 
             processorFlowables.add(processor);
-            processor.subscribeOn(Schedulers.io()).subscribe();
+            Disposable disposable = processor
+                    .subscribeOn(Schedulers.io())
+                    .unsubscribeOn(Schedulers.io())
+                    .subscribe();
+            processorsCompositeDisposable.add(disposable);
         }
 
         processors.put(workClassification, processorFlowables);
@@ -349,8 +372,14 @@ public class ProcessingManager {
      */
     public void shutdown() {
         isShuttingDown.set(true);
-        processors.values().forEach(processorList -> processorList
-                .forEach(processor -> processor.unsubscribeOn(Schedulers.io())));
+        try {
+            if (!TLMessagePipelineManager.isPodShuttingDown() && Objects.nonNull(processorCountdownLatch)) {
+                processorCountdownLatch.await(maxMessageProcessingTimeInMins, TimeUnit.MINUTES);
+            }
+        } catch (InterruptedException ignored) {
+            // Ignore interruption in processor while shutting down
+        }
+        processorsCompositeDisposable.dispose();
         processors.clear();
     }
 

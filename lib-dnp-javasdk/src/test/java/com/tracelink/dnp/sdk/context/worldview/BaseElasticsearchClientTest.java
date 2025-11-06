@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -14,6 +16,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
@@ -30,6 +33,7 @@ import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.testutils.reflect.Whitebox;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -66,6 +70,7 @@ import java.util.Collections;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -1307,4 +1312,157 @@ public class BaseElasticsearchClientTest {
         assertTrue(acl.contains(" AND subType:\"ext_subType\""));
     }
 
+    @Test
+    public void testInjectPartnerNetworkNodeId_EmptyPartnerNetworkNodeIdFromHeaders() {
+        String schemaId = "test:schema";
+        JsonNode propertiesNode = createPropertiesNodeWithBothFields();
+
+        DnpHeaderData mockDnpHeaderData = Mockito.mock(DnpHeaderData.class);
+        Mockito.when(mockDnpHeaderData.getPartnerNetworkNodeId()).thenReturn("");
+        Whitebox.setInternalState(defaultElasticsearchClientRx, "dnpHeaderData", mockDnpHeaderData);
+        String result = Whitebox.invokeMethod(defaultElasticsearchClientRx, "injectPartnerNetworkNodeId",
+                schemaId, Optional.of(propertiesNode));
+        assertEquals("", result);
+    }
+
+    @Test
+    public void testInjectPartnerNetworkNodeId_NullPartnerNetworkNodeIdFromHeaders() {
+        String schemaId = "test:schema";
+        JsonNode propertiesNode = createPropertiesNodeWithBothFields();
+
+        DnpHeaderData mockDnpHeaderData = Mockito.mock(DnpHeaderData.class);
+        Mockito.when(mockDnpHeaderData.getPartnerNetworkNodeId()).thenReturn(null);
+
+        Whitebox.setInternalState(defaultElasticsearchClientRx, "dnpHeaderData", mockDnpHeaderData);
+        String result = Whitebox.invokeMethod(defaultElasticsearchClientRx, "injectPartnerNetworkNodeId",
+                schemaId, Optional.of(propertiesNode));
+        assertEquals("", result);
+    }
+
+    @Test
+    public void testInjectPartnerNetworkNodeId_EmptyPropertiesNodeFromHeaders() {
+        String schemaId = "test:schema";
+        DnpHeaderData mockDnpHeaderData = Mockito.mock(DnpHeaderData.class);
+        Mockito.when(mockDnpHeaderData.getPartnerNetworkNodeId()).thenReturn("partner123");
+
+        Whitebox.setInternalState(defaultElasticsearchClientRx, "dnpHeaderData", mockDnpHeaderData);
+        String result = Whitebox.invokeMethod(defaultElasticsearchClientRx, "injectPartnerNetworkNodeId",
+                schemaId, Optional.empty());
+
+        assertEquals("", result);
+    }
+
+    @Test
+    public void testInjectPartnerNetworkNodeId_OnlyPartnerNetworkNodeIdFromHeadersField() {
+        String schemaId = "test:schema";
+        JsonNode propertiesNode = createPropertiesNodeWithPartnerNetworkNodeIdOnly();
+        DnpHeaderData mockDnpHeaderData = Mockito.mock(DnpHeaderData.class);
+        Mockito.when(mockDnpHeaderData.getPartnerNetworkNodeId()).thenReturn("partner123");
+        Whitebox.setInternalState(defaultElasticsearchClientRx, "dnpHeaderData", mockDnpHeaderData);
+
+        String result = Whitebox.invokeMethod(defaultElasticsearchClientRx, "injectPartnerNetworkNodeId",
+                schemaId, Optional.of(propertiesNode));
+        String expected = " AND test\\:schema.partnerNetworkNodeId:\"partner123\" ";
+        assertEquals(expected, result);
+    }
+
+    @Test
+    public void testInjectPartnerNetworkNodeId_OnlyPartnerNetworkNodeIdsFieldFromHeaders() {
+        String schemaId = "test:schema";
+        JsonNode propertiesNode = createPropertiesNodeWithPartnerNetworkNodeIdsOnly();
+        DnpHeaderData mockDnpHeaderData = Mockito.mock(DnpHeaderData.class);
+        Mockito.when(mockDnpHeaderData.getPartnerNetworkNodeId()).thenReturn("partner123");
+
+        Whitebox.setInternalState(defaultElasticsearchClientRx, "dnpHeaderData", mockDnpHeaderData);
+        String result = Whitebox.invokeMethod(defaultElasticsearchClientRx, "injectPartnerNetworkNodeId",
+                schemaId, Optional.of(propertiesNode));
+        String expected = " AND test\\:schema.partnerNetworkNodeIds:\"partner123\" ";
+        assertEquals(expected, result);
+    }
+
+    @Test
+    public void testInjectPartnerNetworkNodeId_FromHeaders_BothFields() {
+        String schemaId = "test:schema";
+        JsonNode propertiesNode = createPropertiesNodeWithBothFields();
+        DnpHeaderData mockDnpHeaderData = Mockito.mock(DnpHeaderData.class);
+        Mockito.when(mockDnpHeaderData.getPartnerNetworkNodeId()).thenReturn("partner123");
+        Whitebox.setInternalState(defaultElasticsearchClientRx, "dnpHeaderData", mockDnpHeaderData);
+
+        String result = Whitebox.invokeMethod(defaultElasticsearchClientRx, "injectPartnerNetworkNodeId",
+                schemaId, Optional.of(propertiesNode));
+
+        String expected = " AND ( test\\:schema.partnerNetworkNodeId:\"partner123\" OR test\\:schema.partnerNetworkNodeIds:\"partner123\" ) ";
+        assertEquals(expected, result);
+    }
+
+    @Test
+    public void testInjectPartnerNetworkNodeId_FromHeaders_NoRelevantFields() {
+        String schemaId = "test:schema";
+        JsonNode propertiesNode = createPropertiesNodeWithNoRelevantFields();
+        DnpHeaderData mockDnpHeaderData = Mockito.mock(DnpHeaderData.class);
+        Mockito.when(mockDnpHeaderData.getPartnerNetworkNodeId()).thenReturn("partner123");
+
+        Whitebox.setInternalState(defaultElasticsearchClientRx, "dnpHeaderData", mockDnpHeaderData);
+        String result = Whitebox.invokeMethod(defaultElasticsearchClientRx, "injectPartnerNetworkNodeId",
+                schemaId, Optional.of(propertiesNode));
+
+        assertEquals("", result);
+    }
+
+    /**
+     * Helper method to create a mock JsonNode with only partnerNetworkNodeId field
+     */
+    private JsonNode createPropertiesNodeWithPartnerNetworkNodeIdOnly() {
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode propertiesNode = mapper.createObjectNode();
+
+        ObjectNode partnerNodeIdField = mapper.createObjectNode();
+        partnerNodeIdField.put("type", "string");
+        propertiesNode.set("partnerNetworkNodeId", partnerNodeIdField);
+
+        return propertiesNode;
+    }
+
+    /**
+     * Helper method to create a mock JsonNode with only partnerNetworkNodeIds field
+     */
+    private JsonNode createPropertiesNodeWithPartnerNetworkNodeIdsOnly() {
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode propertiesNode = mapper.createObjectNode();
+
+        ObjectNode partnerNodeIdsField = mapper.createObjectNode();
+        partnerNodeIdsField.put("type", "array");
+        propertiesNode.set("partnerNetworkNodeIds", partnerNodeIdsField);
+
+        return propertiesNode;
+    }
+
+    /**
+     * Helper method to create a mock JsonNode with no relevant fields
+     */
+    private JsonNode createPropertiesNodeWithNoRelevantFields() {
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode propertiesNode = mapper.createObjectNode();
+
+        ObjectNode someOtherField = mapper.createObjectNode();
+        someOtherField.put("type", "string");
+        propertiesNode.set("someOtherField", someOtherField);
+
+        return propertiesNode;
+    }
+
+    private JsonNode createPropertiesNodeWithBothFields() {
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode propertiesNode = mapper.createObjectNode();
+
+        ObjectNode partnerNodeIdField = mapper.createObjectNode();
+        partnerNodeIdField.put("type", "string");
+        propertiesNode.set("partnerNetworkNodeId", partnerNodeIdField);
+
+        ObjectNode partnerNodeIdsField = mapper.createObjectNode();
+        partnerNodeIdsField.put("type", "array");
+        propertiesNode.set("partnerNetworkNodeIds", partnerNodeIdsField);
+
+        return propertiesNode;
+    }
 }

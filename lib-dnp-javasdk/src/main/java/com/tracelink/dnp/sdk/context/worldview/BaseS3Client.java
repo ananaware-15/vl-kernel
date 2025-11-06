@@ -3737,7 +3737,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         if (httpClient == null) {
             synchronized (this) {
                 if (httpClient == null) {
-                    contextLogger.debug("BaseS3Client: Creating new httpClient");
+                    contextLogger.info("BaseS3Client: Creating new httpClient");
                     httpClient = HttpClient.newBuilder().build();
                 }
             }

@@ -772,29 +772,26 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                                             ContextLogger logger,
                                                             com.tracelink.wv.utils.common.model.context
                                                                     .WriteContext ctx) {
-        if (cacheAdapter.isQueryCacheEnabled()) {
-            logger.debug("loadDocumentsForDelete: start");
-            if (dataWrapper.type == BATCH) {
-                TLDBWriteBatch tldbWriteBatch = ((WriteBatchImpl) dataWrapper.batchForUpdate).toTLDBWriteBatch();
-                Map<String, DataWrapper> dataWrapperMap = ((TLDBWriteBatchImpl)tldbWriteBatch).getBatch();
-                List<String> deletes = dataWrapperMap.values().stream().filter(
-                        DataWrapper::isDeleted).map(DataWrapper::getKey).collect(Collectors.toList());
-                logger.debug("loadDocumentsForDelete: batch: {} docs for delete", deletes.size());
-                return getDocumentsAsStrings(db,
-                        deletes,
-                        defaultLogger,
-                        ctx)
-                        .flatMap(ls -> Single.just(dataWrapper.addObjectsForUpdate(ls)));
-            } else {
-                logger.debug("loadDocumentsForDelete: {} docs for delete", dataWrapper.getKeysForUpdate().size());
-                return getDocumentsAsStrings(db,
-                        List.copyOf(dataWrapper.getKeysForUpdate()),
-                        defaultLogger,
-                        ctx)
-                        .flatMap(ls -> Single.just(dataWrapper.setObjectsForUpdate(ls)));
-            }
+        logger.debug("loadDocumentsForDelete: start");
+        if (dataWrapper.type == BATCH) {
+            TLDBWriteBatch tldbWriteBatch = ((WriteBatchImpl) dataWrapper.batchForUpdate).toTLDBWriteBatch();
+            Map<String, DataWrapper> dataWrapperMap = ((TLDBWriteBatchImpl) tldbWriteBatch).getBatch();
+            List<String> deletes = dataWrapperMap.values().stream().filter(
+                    DataWrapper::isDeleted).map(DataWrapper::getKey).collect(Collectors.toList());
+            logger.debug("loadDocumentsForDelete: batch: {} docs for delete", deletes.size());
+            return getDocumentsAsStrings(db,
+                    deletes,
+                    defaultLogger,
+                    ctx)
+                    .flatMap(ls -> Single.just(dataWrapper.addObjectsForUpdate(ls)));
+        } else {
+            logger.debug("loadDocumentsForDelete: {} docs for delete", dataWrapper.getKeysForUpdate().size());
+            return getDocumentsAsStrings(db,
+                    List.copyOf(dataWrapper.getKeysForUpdate()),
+                    defaultLogger,
+                    ctx)
+                    .flatMap(ls -> Single.just(dataWrapper.setObjectsForUpdate(ls)));
         }
-        return Single.just(dataWrapper);
     }
 
     private Single<DeleteResult> deleteManyWithDb(

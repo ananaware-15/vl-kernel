@@ -174,7 +174,7 @@ public class TLDBClientNegativeTest {
             client.deleteOne(randomDnpUser(), mockWriteContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_MANY_ERROR_MSG));
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.GET_MANY_ERROR_MSG));
         }
     }
 
@@ -245,7 +245,7 @@ public class TLDBClientNegativeTest {
             client.deleteMany(generateRandomDnpUsers(3), mockWriteContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_MANY_ERROR_MSG));
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.GET_MANY_ERROR_MSG));
         }
     }
 

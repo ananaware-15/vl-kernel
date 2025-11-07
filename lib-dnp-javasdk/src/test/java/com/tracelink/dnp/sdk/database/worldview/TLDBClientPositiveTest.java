@@ -232,6 +232,7 @@ public class TLDBClientPositiveTest {
 
     @Test
     public void deleteOnePositiveTest() {
+        doReturn(Single.just(com.tracelink.wv.client.result.ReadResult.builder().build())).when(internalTLDB).getMany(any(),any());
         doReturn(Single.just(MOCKING_SINGLE_BATCH_DELETE_RESULT)).when(internalTLDB).saveMany(any(),any());
         DeleteResult expectedResult = new WorldviewDeleteResultImpl(MOCKING_SINGLE_BATCH_DELETE_RESULT);
         String deleteKey = MOCKING_SINGLE_BATCH_DELETE_RESULT.getDeletedKeys().get(0);
@@ -333,6 +334,7 @@ public class TLDBClientPositiveTest {
 
     @Test
     public void deleteManyPositiveTest() {
+        doReturn(Single.just(com.tracelink.wv.client.result.ReadResult.builder().build())).when(internalTLDB).getMany(any(),any());
         DeleteResult deleteResult = client.deleteMany(randomKeys(2), mockWriteContext()).get();
         assertTargetDeleteBatchResult(deleteResult, TLDatabaseRxPositiveTestImp.MOCKING_BATCH_WRITE_RESULT);
     }

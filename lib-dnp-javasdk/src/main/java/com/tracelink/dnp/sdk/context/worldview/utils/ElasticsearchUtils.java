@@ -300,7 +300,9 @@ public class ElasticsearchUtils {
                                     + "for lock:{} & UUID: {}", lockKey, uuid);
                             return Single.just(new AcknowledgedResponse(true));
                         }
-                        return acquireLock(esMappingPushLockClient, lockKey, contextLogger, uuid)
+                        // Set lock TTL to 30 mins since mapping and template pushes are separate calls, each with an
+                        // 8-min timeout.
+                        return acquireLock(esMappingPushLockClient, lockKey, contextLogger, uuid, 1800000)
                                 .flatMap(lockAcquired -> {
                                     if (lockAcquired == null) {
                                         throw new InternalServerErrorException("lockAcquired is null for lock:"
@@ -336,8 +338,8 @@ public class ElasticsearchUtils {
     }
 
     protected static Single<LockClientRx> acquireLock(LockClientRx esMappingPushLockClient, String actualLockName,
-                                                    ContextLogger contextLogger, String uuid) {
-        return esMappingPushLockClient.tryAcquire(0, 300000, TimeUnit.MILLISECONDS)
+                                                    ContextLogger contextLogger, String uuid, long leaseTime) {
+        return esMappingPushLockClient.tryAcquire(0, leaseTime, TimeUnit.MILLISECONDS)
                 .doOnSuccess(lock -> {
                     if (lock != null) {
                         contextLogger.debug("Lock acquired with lockName: {}, UUID: {}", actualLockName, uuid);
@@ -381,7 +383,9 @@ public class ElasticsearchUtils {
                 // Set the Redis key with expiry
                 // If pod crashed at this point, it's okay to not have redis entry and another instance will push
                 // mapping again by acquiring the same lock.
-                redisClient.setKeyWithExpiry(lockKey, 900, "success", contextLogger)
+                // Set Redis entry TTL to 30 mins since mapping and template pushes are separate calls per ES Mapping,
+                // each with an 8-min timeout.
+                redisClient.setKeyWithExpiry(lockKey, 1800, "success", contextLogger)
                         .subscribe(
                             result -> contextLogger.debug("Stored success with lockName: {}", lockKey),
                             (Throwable error) -> contextLogger.debug("Failed to store success for "
@@ -447,8 +451,10 @@ public class ElasticsearchUtils {
             PutMappingRequest request = new PutMappingRequest(BaseElasticsearchClient
                     .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
             request.source(mapping, XContentType.JSON);
-            request.setTimeout(TimeValue.timeValueSeconds(300));
-            request.setMasterTimeout(TimeValue.timeValueSeconds(300));
+            // Timeout & MasterTimeout are set to 8 mins by considering 5 mins is not enough in case of mapping is
+            // too large.
+            request.setTimeout(TimeValue.timeValueSeconds(480));
+            request.setMasterTimeout(TimeValue.timeValueSeconds(480));
             var response = restHighLevelClient.indices().putMapping(request, RequestOptions.DEFAULT);
 
             GetMappingsRequest getMappingsRequest = new GetMappingsRequest()
@@ -500,7 +506,9 @@ public class ElasticsearchUtils {
             if (getTemplatesResponse.getIndexTemplates().size() == 1) {
                 var templateFromServer = getTemplatesResponse.getIndexTemplates().get(0);
                 PutIndexTemplateRequest putIndexTemplateRequest = new PutIndexTemplateRequest(indexTemplateName);
-                putIndexTemplateRequest.masterNodeTimeout(TimeValue.timeValueSeconds(300));
+                // MasterTimeout is set to 8 mins by considering 5 mins is not enough in case of mapping is
+                // too large.
+                putIndexTemplateRequest.masterNodeTimeout(TimeValue.timeValueSeconds(480));
 
                 //A. Settings
                 Settings.Builder settingsBuilder = Settings.builder();

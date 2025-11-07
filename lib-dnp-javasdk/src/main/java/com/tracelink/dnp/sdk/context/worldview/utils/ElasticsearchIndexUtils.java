@@ -857,7 +857,8 @@ public class ElasticsearchIndexUtils {
                                 + "for lock:{} & UUID: {}", lockName, uuid);
                         return Completable.complete();
                     }
-                    return ElasticsearchUtils.acquireLock(esPolicyPushLockClient, lockName, contextLogger, uuid)
+                    return ElasticsearchUtils.acquireLock(esPolicyPushLockClient, lockName, contextLogger, uuid,
+                                    300000)
                             .flatMapCompletable(lockAcquired -> {
                                 if (lockAcquired == null) {
                                     throw new InternalServerErrorException("lockAcquired is null for lock:"

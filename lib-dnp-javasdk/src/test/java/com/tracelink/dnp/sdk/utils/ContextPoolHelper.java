@@ -78,7 +78,7 @@ public class ContextPoolHelper {
                 .withMetricRegistry(metricRegistry)
                 .withObjectFactory(engine::newContext)
                 .withMaxTotal(1000)
-                .withFactoryType(FactoryType.POOLED)
+                .withFactoryType(FactoryType.SEMAPHORE)
                 .build();
     }
 

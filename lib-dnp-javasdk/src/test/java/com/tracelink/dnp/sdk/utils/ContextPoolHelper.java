@@ -5,9 +5,9 @@ import com.tracelink.dnp.polyglot.Language;
 import com.tracelink.dnp.polyglot.PolyglotContext;
 import com.tracelink.dnp.polyglot.PolyglotEngine;
 import com.tracelink.dnp.polyglot.RestrictedFileSystem;
+import com.tracelink.dnp.refcount.FactoryType;
 import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 import com.tracelink.dnp.refcount.ReferenceCountedObjectFactory;
-import com.tracelink.dnp.refcount.pooled.PooledReferenceCountedObjectFactoryBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -72,12 +72,13 @@ public class ContextPoolHelper {
                 .withVertx(vertx)
                 .build();
 
-        referencedObjectFactory = PooledReferenceCountedObjectFactoryBuilder.<PolyglotContext>builder()
+        referencedObjectFactory = ReferenceCountedObjectFactory.<PolyglotContext>builder()
                 .withName("unit-test")
                 .withLogger(logger)
                 .withMetricRegistry(metricRegistry)
                 .withObjectFactory(engine::newContext)
                 .withMaxTotal(1000)
+                .withFactoryType(FactoryType.POOLED)
                 .build();
     }
 

@@ -543,6 +543,7 @@ public class TLDBClientRxNegativeTest {
     @Test
     public void deleteOneNegativeTest() {
         try {
+            doReturn(Single.just(com.tracelink.wv.client.result.ReadResult.builder().build())).when(internalTLDB).getMany(any(),any());
             clientRx.deleteOne(randomDnpUser(), mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
@@ -1004,6 +1005,7 @@ public class TLDBClientRxNegativeTest {
     @Test
     public void deleteManyNegativeTest() {
         try {
+            doReturn(Single.just(com.tracelink.wv.client.result.ReadResult.builder().build())).when(internalTLDB).getMany(any(),any());
             clientRx.deleteMany(generateRandomDnpUsers(3), mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {

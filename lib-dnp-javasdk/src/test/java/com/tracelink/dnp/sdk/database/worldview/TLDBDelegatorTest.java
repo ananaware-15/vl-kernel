@@ -993,6 +993,7 @@ public class TLDBDelegatorTest {
 
     @Test
     public void deleteManyTest() throws Exception {
+        doReturn(Single.just(com.tracelink.wv.client.result.ReadResult.builder().build())).when(internalTLDB).getMany(any(),any());
         TLDBDelegator.WriteContextPack contextPack = new TLDBDelegator.WriteContextPack();
         // create context pack
         WriteContext writeContext = WriteContext.builder().setSkipVerChk(true).build();
@@ -1052,6 +1053,7 @@ public class TLDBDelegatorTest {
 
     @Test
     public void deleteOneTest() throws Exception {
+        doReturn(Single.just(com.tracelink.wv.client.result.ReadResult.builder().build())).when(internalTLDB).getMany(any(),any());
         TLDBDelegator.WriteContextPack contextPack = new TLDBDelegator.WriteContextPack();
         // create context pack
         WriteContext writeContext = WriteContext.builder().setSkipVerChk(true).build();

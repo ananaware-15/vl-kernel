@@ -300,8 +300,8 @@ public class ElasticsearchUtils {
                                     + "for lock:{} & UUID: {}", lockKey, uuid);
                             return Single.just(new AcknowledgedResponse(true));
                         }
-                        // Set lock TTL to 30 mins since mapping and template pushes are separate calls, each with an
-                        // 8-min timeout.
+                        // Set lock TTL to 30 mins since mapping and template pushes are separate calls per ES Mapping,
+                        // each with an 8-min timeout.
                         return acquireLock(esMappingPushLockClient, lockKey, contextLogger, uuid, 1800000)
                                 .flatMap(lockAcquired -> {
                                     if (lockAcquired == null) {

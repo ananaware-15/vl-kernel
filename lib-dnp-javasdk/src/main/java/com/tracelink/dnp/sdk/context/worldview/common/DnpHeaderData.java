@@ -23,4 +23,6 @@ public interface DnpHeaderData {
     String getBusinessObject();
 
     String getBaseObjectType();
+
+    String getPartnerNetworkNodeId();
 }

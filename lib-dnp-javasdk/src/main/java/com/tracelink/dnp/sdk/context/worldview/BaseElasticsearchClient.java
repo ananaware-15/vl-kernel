@@ -44,7 +44,6 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.commons.lang3.tuple.Triple;
 import org.opensearch.action.DocWriteRequest;
 import org.opensearch.action.admin.indices.alias.get.GetAliasesRequest;
 import org.opensearch.action.get.MultiGetRequest;
@@ -55,7 +54,6 @@ import org.opensearch.client.RequestOptions;
 import org.opensearch.client.RestHighLevelClient;
 import org.opensearch.common.settings.Settings;
 import org.opensearch.core.xcontent.NamedXContentRegistry;
-import org.opensearch.common.xcontent.XContentFactory;
 import org.opensearch.core.xcontent.XContentParser;
 import org.opensearch.common.xcontent.XContentType;
 import org.opensearch.index.query.Operator;
@@ -686,19 +684,25 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         if (propertiesNode.map(node -> node.get(PROCESS_NETWORK_ID))
                 .map(node -> isLinkingEnabled)
                 .orElse(false)) {
-            return injectProcessNetworkMembership(schemaId);
+            return injectProcessNetworkMembership(schemaId, propertiesNode);
         } else if (propertiesNode.map(node ->
                         Optional.ofNullable(node.get(PARTNER_NETWORK_NODE_ID))
                                 .orElse(node.get(PARTNER_NETWORK_NODE_IDS)))
                 .map(node -> isLinkingEnabled)
                 .orElse(false)) {
-            return injectApplicationMembership(schemaId);
+            return injectApplicationMembership(schemaId, propertiesNode);
         } else {
-            return injectSubTypeAccessControl(schemaId) + injectOwnerAccessControl();
+            StringBuilder combinedQuery = new StringBuilder();
+            combinedQuery.append(injectPartnerNetworkNodeIdFromHeaders(schemaId, propertiesNode))
+                    .append(injectSubTypeAccessControl(schemaId))
+                    .append(injectOwnerAccessControl());
+            return combinedQuery.toString();
         }
     }
 
-    private String injectProcessNetworkMembership(String schemaId) throws AccessDeniedException {
+    private String injectProcessNetworkMembership(String schemaId,
+                                                  Optional<JsonNode> propertiesNode)
+            throws AccessDeniedException {
 
         StringBuilder queryStringSB = new StringBuilder();
 
@@ -720,12 +724,14 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         if (AccessControlHelper.isOwner(ownerId, processNetworkMembershipNetworkNodeIds)) {
             Set<String> processTeamMemberships =
                     WvUtils.getProcessTeamMembershipsForPN(processNetworkId, wvAccessControls.getTokenClient());
-            queryStringSB.append(injectProcessNetworkAccessControl(schemaId))
+            queryStringSB.append(injectPartnerNetworkNodeIdFromHeaders(schemaId, propertiesNode))
+                    .append(injectProcessNetworkAccessControl(schemaId))
                     .append(injectSubTypeAccessControl(schemaId))
                     .append(injectOwnerAccessControl())
                     .append(injectProcessTeamAccessControl(schemaId, processTeamMemberships));
         } else {
-            queryStringSB.append(injectProcessNetworkAccessControl(schemaId))
+            queryStringSB.append(injectPartnerNetworkNodeIdFromHeaders(schemaId, propertiesNode))
+                    .append(injectProcessNetworkAccessControl(schemaId))
                     .append(injectSubTypeAccessControl(schemaId))
                     .append(injectOwnerAccessControl())
                     .append(injectPartnerAccessControl(schemaId, processNetworkMembershipNetworkNodeIds));
@@ -735,8 +741,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     }
 
-    private String injectApplicationMembership(String schemaId) throws AccessDeniedException {
-
+    private String injectApplicationMembership(String schemaId,
+                                               Optional<JsonNode> propertiesNode)
+            throws AccessDeniedException {
         StringBuilder queryStringSB = new StringBuilder();
 
         var appMembershipNetworkNodeIds = wvAccessControls.getTokenClient()
@@ -746,7 +753,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             throw new AccessDeniedException(String.format("Invalid request - membership "
                     + "is missing to query the object type %s", schemaId));
         }
-        queryStringSB.append(injectSubTypeAccessControl(schemaId));
+
+        queryStringSB.append(injectPartnerNetworkNodeIdFromHeaders(schemaId, propertiesNode))
+                .append(injectSubTypeAccessControl(schemaId));
         if (AccessControlHelper.isOwner(ownerId, appMembershipNetworkNodeIds)) {
             queryStringSB.append(injectOwnerAccessControl());
         } else {
@@ -781,6 +790,50 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             return "";
         }
         return " AND " + SUBTYPE + ":\"" + getSubTypeFromBusinessObject(dnpHeaderData.getBusinessObject()) + "\"";
+    }
+
+    /**
+     * Injects partner network node ID access control query fragment based on DNP header data.
+     * This method constructs an Elasticsearch query string that filters documents by partner network node ID
+     * from the request headers. It handles both single partner network node ID and multiple partner network
+     * node IDs fields in the schema properties.
+     *
+     * @param schemaId the schema identifier used to construct the field path in the query, will be escaped
+     *                 to handle special characters like colons
+     * @param propertiesNode an Optional containing the JSON node with schema properties that may include
+     *                      PARTNER_NETWORK_NODE_ID and/or PARTNER_NETWORK_NODE_IDS fields
+     * @return a query string fragment for partner network node ID filtering
+     */
+    private String injectPartnerNetworkNodeIdFromHeaders(String schemaId, Optional<JsonNode> propertiesNode) {
+        String partnerNetworkNodeId = dnpHeaderData.getPartnerNetworkNodeId();
+        if (StringUtils.isEmpty(partnerNetworkNodeId) || propertiesNode.isEmpty()) {
+            return "";
+        }
+
+        JsonNode properties = propertiesNode.get();
+        StringBuilder query = new StringBuilder();
+        String escapedSchemaId = schemaId.replace(":", "\\:");
+        if (properties.get(PARTNER_NETWORK_NODE_ID) != null && properties.get(PARTNER_NETWORK_NODE_IDS) != null) {
+            query.append(" AND ").append(" ( "
+                    + escapedSchemaId + "."
+                    + PARTNER_NETWORK_NODE_ID + partnerNetworkNodeId
+                    + " OR "
+                    + escapedSchemaId + "."
+                    + PARTNER_NETWORK_NODE_IDS + partnerNetworkNodeId
+                    + " ) ");
+        } else if (properties.get(PARTNER_NETWORK_NODE_ID) != null) {
+            query.append(" AND ").append(escapedSchemaId)
+                    .append(".")
+                    .append(PARTNER_NETWORK_NODE_ID)
+                    .append(":\"").append(partnerNetworkNodeId).append("\"");
+        } else if (properties.get(PARTNER_NETWORK_NODE_IDS) != null) {
+            query.append(" AND ").append(escapedSchemaId)
+                    .append(".").append(PARTNER_NETWORK_NODE_IDS)
+                    .append(":\"").append(partnerNetworkNodeId)
+                    .append("\"");
+        }
+
+        return query.length() > 0 ? query.toString() : "";
     }
 
     private String getSubTypeFromBusinessObject(String businessObject) {
@@ -1300,11 +1353,21 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             }
             contextLogger.debug("storedFields: " + storedFields);
             JsonObject payloadJson = JsonObject.fromJson(payload).get();
-            return stripOffAttributesFromPayload(payloadJson,
+            String schemaId = payloadJson.getString(SCHEMA_ID);
+            JsonObject finalPayloadJson =  stripOffAttributesFromPayload(payloadJson,
                     storedFields, null,
-                    payloadJson.getString(SCHEMA_ID),
+                    schemaId,
                     payloadJson.getString(SUBTYPE),
                     elasticsearchCustomizationCacheBundledEntry.isProviderNameSetForSubtype(), contextLogger);
+
+            // If it does not contain schema node then add it.
+            if (!finalPayloadJson.containsKey(schemaId)) {
+                finalPayloadJson.put(schemaId, new JsonObject());
+                contextLogger.debug("finalPayloadJson does not contain schema section. "
+                        + "It's added by WV layer.");
+            }
+
+            return finalPayloadJson;
         }).map(JsonObject::toString);
     }
 

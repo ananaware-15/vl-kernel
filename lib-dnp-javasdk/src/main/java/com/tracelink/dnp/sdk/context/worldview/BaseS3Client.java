@@ -230,6 +230,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected S3ClientRxCacheAdapter cacheAdapter;
     protected S3ClientOwner s3ClientOwner;
     protected DnpContextRx dnpContextRx;
+    private static volatile HttpClient httpClient;
 
     // It acts as local cache to keep track of, whether s3 files should be checked on old path or not
     // while processing the request.
@@ -754,7 +755,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .toSingle()
                 .onErrorResumeNext((error) -> {
                     inputStream.close();
-                    httpClient[0] = null;
                     contextLogger
                             .debug("CopyPresignedUrl: fetching inputstream from S3 to insert as unmodeled object");
                     return copyPresignedUrlObjectInternal(sourcePresignedUrl,
@@ -971,8 +971,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             String destinationKeyRelative,
             boolean isObjectModeled,
             String processNetworkId) {
-        final HttpClient[] httpClient = {HttpClient.newBuilder().build()};
-        return readPresignedUrl(sourcePresignedUrl).flatMap(httpResponse -> {
+        HttpClient httpClient = getHttpClient();
+        return readPresignedUrl(sourcePresignedUrl, httpClient).flatMap(httpResponse -> {
             int statusCode = httpResponse.statusCode();
             if (statusCode != 200) {
                 String message =
@@ -1000,9 +1000,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     isObjectModeled, sourcePresignedUrl, destinationS3Type,
                     destinationKeyRelative,
                     processNetworkId,
-                    httpClient).doFinally(() -> inputStream.close())
+                    new HttpClient[]{httpClient}).doFinally(() -> inputStream.close())
                     .toSingle();
-        }).doFinally(() -> httpClient[0] = null);
+        });
     }
 
     /**
@@ -1010,13 +1010,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * Only visible for unit testing.
      *
      * @param sourcePresignedUrl The pre-signed URL to read from.
+     * @param httpClient httpClient
      * @return A Single containing the HTTP response as an input stream.
      */
-    public Single<HttpResponse<InputStream>> readPresignedUrl(String sourcePresignedUrl) {
+    public Single<HttpResponse<InputStream>> readPresignedUrl(String sourcePresignedUrl, HttpClient httpClient) {
         return Single.fromCallable(() -> {
             contextLogger.debug(() -> "Copying src pre-signed URL: " + sourcePresignedUrl);
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
-            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
+            CompletableFuture<HttpResponse<InputStream>> response = httpClient
                     .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
             return response.get();
         });
@@ -3727,5 +3728,21 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .onErrorResumeNext(ex -> {
                     return handleExceptionMaybe(ex, s3TypeEnum, keyRelative);
                 });
+    }
+
+    /**
+     * Returns (and initializes if needed) the HTTP Client used in this class
+     */
+    HttpClient getHttpClient() {
+        if (httpClient == null) {
+            synchronized (this) {
+                if (httpClient == null) {
+                    contextLogger.info("BaseS3Client: Creating new httpClient");
+                    httpClient = HttpClient.newBuilder().build();
+                }
+            }
+        }
+        contextLogger.debug("BaseS3Client: Returning existing httpClient");
+        return httpClient;
     }
 }

@@ -651,6 +651,7 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void deleteOnePositiveTest() {
+        doReturn(Single.just(com.tracelink.wv.client.result.ReadResult.builder().build())).when(internalTLDB).getMany(any(),any());
         doReturn(Single.just(MOCKING_SINGLE_BATCH_DELETE_RESULT)).when(internalTLDB).saveMany(any(),any());
         DeleteResult expectedResult = new WorldviewDeleteResultImpl(MOCKING_SINGLE_BATCH_DELETE_RESULT);
         String deleteKey = MOCKING_SINGLE_BATCH_DELETE_RESULT.getDeletedKeys().get(0);
@@ -1242,6 +1243,7 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void deleteManyPositiveTest() {
+        doReturn(Single.just(com.tracelink.wv.client.result.ReadResult.builder().build())).when(internalTLDB).getMany(any(),any());
         DeleteResult deleteResult = clientRx.deleteMany(randomKeys(2), mockWriteContext()).blockingGet();
         assertTargetDeleteBatchResult(deleteResult, TLDatabaseRxPositiveTestImp.MOCKING_BATCH_WRITE_RESULT);
     }
@@ -1318,6 +1320,7 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void batchWriteWorkflowProcessingPositiveTest() {
+        doReturn(Single.just(com.tracelink.wv.client.result.ReadResult.builder().build())).when(internalTLDB).getMany(any(),any());
         doReturn(Single.just(TLDBTestUtils.getBatchWriteResultWorkflowProcessing())).when(internalTLDB).saveMany(any(),any());
         com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
                 .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState1", "originalSub1"));
@@ -1397,6 +1400,7 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void batchWriteSubStateToBaseNoSubStateTest() {
+        doReturn(Single.just(com.tracelink.wv.client.result.ReadResult.builder().build())).when(internalTLDB).getMany(any(),any());
         doReturn(Single.just(TLDBTestUtils.getBatchWriteResultWorkflowProcessing())).when(internalTLDB).saveMany(any(),any());
         com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
                 .getMockInternalReadResult(TLDBTestUtils.jsonWithState4("TestInitialState1"));
@@ -1539,6 +1543,7 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void batchWriteWorkflowProcessingSuccessfullyUpdateTLDBButPostTransitionFailed() {
+        doReturn(Single.just(com.tracelink.wv.client.result.ReadResult.builder().build())).when(internalTLDB).getMany(any(),any());
         doReturn(Single.just(TLDBTestUtils.getBatchWriteResultWorkflowProcessing())).when(internalTLDB).saveMany(any(),any());
         com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
                 .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState1", "originalSub1"));

@@ -4527,7 +4527,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                 + "<Error><Code>SlowDown</Code></Error>";
         HttpResponse<InputStream> response = new MockHttpResponseImpl<>(503, new ByteArrayInputStream(body.getBytes()));
-        when(s3ClientRxUnderTest.readPresignedUrl(anyString())).thenReturn(Single.just(response));
+        when(s3ClientRxUnderTest.readPresignedUrl(anyString(), any())).thenReturn(Single.just(response));
         s3ClientRxUnderTest.copyPresignedURLObject(sourcePresignedUrl, S3TypeEnum.STATIC, ownerId)
                 .test()
                 .assertError(S3Exception.class)
@@ -4541,7 +4541,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                 + "<Error><Code>InternalServerError</Code></Error>";
         HttpResponse<InputStream> response = new MockHttpResponseImpl<>(500, new ByteArrayInputStream(body.getBytes()));
-        when(s3ClientRxUnderTest.readPresignedUrl(anyString())).thenReturn(Single.just(response));
+        when(s3ClientRxUnderTest.readPresignedUrl(anyString(), any())).thenReturn(Single.just(response));
         s3ClientRxUnderTest.copyPresignedURLObject(sourcePresignedUrl, S3TypeEnum.STATIC, ownerId)
                 .test()
                 .assertError(S3Exception.class)
@@ -4555,7 +4555,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                 + "<Error><Code>NotImplemented</Code></Error>";
         HttpResponse<InputStream> response = new MockHttpResponseImpl<>(501, new ByteArrayInputStream(body.getBytes()));
-        when(s3ClientRxUnderTest.readPresignedUrl(anyString())).thenReturn(Single.just(response));
+        when(s3ClientRxUnderTest.readPresignedUrl(anyString(), any())).thenReturn(Single.just(response));
         s3ClientRxUnderTest.copyPresignedURLObject(sourcePresignedUrl, S3TypeEnum.STATIC, ownerId)
                 .test()
                 .assertError(S3Exception.class)
@@ -4569,7 +4569,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                 + "<Error><Code>BadGateway</Code></Error>";
         HttpResponse<InputStream> response = new MockHttpResponseImpl<>(502, new ByteArrayInputStream(body.getBytes()));
-        when(s3ClientRxUnderTest.readPresignedUrl(anyString())).thenReturn(Single.just(response));
+        when(s3ClientRxUnderTest.readPresignedUrl(anyString(), any())).thenReturn(Single.just(response));
         s3ClientRxUnderTest.copyPresignedURLObject(sourcePresignedUrl, S3TypeEnum.STATIC, ownerId)
                 .test()
                 .assertError(S3Exception.class)
@@ -4583,7 +4583,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                 + "<Error><Code>GatewayTimeout</Code></Error>";
         HttpResponse<InputStream> response = new MockHttpResponseImpl<>(504, new ByteArrayInputStream(body.getBytes()));
-        when(s3ClientRxUnderTest.readPresignedUrl(anyString())).thenReturn(Single.just(response));
+        when(s3ClientRxUnderTest.readPresignedUrl(anyString(), any())).thenReturn(Single.just(response));
         s3ClientRxUnderTest.copyPresignedURLObject(sourcePresignedUrl, S3TypeEnum.STATIC, ownerId)
                 .test()
                 .assertError(S3Exception.class)
@@ -4597,7 +4597,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                 + "<Error><Code>HTTPVersionNotSupported</Code></Error>";
         HttpResponse<InputStream> response = new MockHttpResponseImpl<>(505, new ByteArrayInputStream(body.getBytes()));
-        when(s3ClientRxUnderTest.readPresignedUrl(anyString())).thenReturn(Single.just(response));
+        when(s3ClientRxUnderTest.readPresignedUrl(anyString(), any())).thenReturn(Single.just(response));
         s3ClientRxUnderTest.copyPresignedURLObject(sourcePresignedUrl, S3TypeEnum.STATIC, ownerId)
                 .test()
                 .assertError(S3Exception.class)
@@ -4611,7 +4611,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                 + "<Error><Code></Code></Error>";
         HttpResponse<InputStream> response = new MockHttpResponseImpl<>(400, new ByteArrayInputStream(body.getBytes()));
-        when(s3ClientRxUnderTest.readPresignedUrl(anyString())).thenReturn(Single.just(response));
+        when(s3ClientRxUnderTest.readPresignedUrl(anyString(), any())).thenReturn(Single.just(response));
         s3ClientRxUnderTest.copyPresignedURLObject(sourcePresignedUrl, S3TypeEnum.STATIC, ownerId)
                 .test()
                 .assertError(BadRequestException.class)

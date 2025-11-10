@@ -155,7 +155,8 @@ public abstract class TLDBClientBase {
                 .setLinking(isLinking())
                 .setLinkingOff(getLinkingOff())
                 .setBusinessObject(getBusinessObject(readContext.getDnpContextRx()))
-                .setBaseObjectType(getBaseObjectType(readContext.getDnpContextRx()));
+                .setBaseObjectType(getBaseObjectType(readContext.getDnpContextRx()))
+                .setPartnerNetworkNodeId(getPartnerNetworkNodeId(readContext.getDnpContextRx()));
     }
 
     protected String getBusinessObject(Optional<DnpContextRx> dnpContextRx) {
@@ -169,6 +170,23 @@ public abstract class TLDBClientBase {
         return dnpContextRx.map(DnpContextRx::headers)
                 .map(Headers::event)
                 .map(EventHeaders::baseObjectType)
+                .orElse(null);
+    }
+
+    /**
+     * Extracts the partner network node ID from the DNP context.
+     *
+     * This method navigates through the optional DNP context hierarchy to retrieve
+     * the partner network node ID from the event headers. If any part of the chain
+     * is null or empty, it returns null.
+     *
+     * @param dnpContextRx the optional DNP context containing headers and event information
+     * @return the partner network node ID if present in the context hierarchy, null otherwise
+     */
+    private String getPartnerNetworkNodeId(Optional<DnpContextRx> dnpContextRx) {
+        return dnpContextRx.map(DnpContextRx::headers)
+                .map(Headers::event)
+                .map(EventHeaders::partnerNetworkNodeId)
                 .orElse(null);
     }
 

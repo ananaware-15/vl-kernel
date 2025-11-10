@@ -240,6 +240,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
                 mockAppId);
         mockDlqArn = String.format("arn:aws:sqs:us-east-1:858085561676:local-local-%s-mpf-dlq",
                 mockAppId);
+
         doReturn(CompletableFuture.completedFuture(CreateQueueResponse.builder().queueUrl(mockDlqUrl).build()))
                 .when(sqsClient).createQueue(argThat((ArgumentMatcher<CreateQueueRequest>) argument ->
                         argument.queueName().endsWith(MPFSqsClient.SQS_DLQ_NAME_SUFFIX)));
@@ -647,6 +648,36 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         assertFalse(isSqsSendErrorRetryable(new CompletionException(new SdkInterruptedException())));
         assertFalse(isSqsSendErrorRetryable(new CompletionException(SqsException.builder()
                 .statusCode(REQUEST_TOO_LARGE_STATUS_CODE).build())));
+    }
+
+    @Test
+    public void testSendMessagesExceedingBatchSizeLimit_sendIndividually() {
+        when(sqsClient.sendMessageBatch(any(SendMessageBatchRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(SendMessageBatchResponse.builder().build()));
+        mpfSqsClient.defineSqsQueues(List.of(getDefaultMessagePipelineConfig()))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        int numMessages = 5;
+        com.tracelink.dnp.adminutils.mpf.message.Message mockMessage = createMockDeciderMessage(logger);
+        // generate large message size
+        mockMessage.setPayload("a".repeat(900_000));
+
+        Json.encode(mockMessage)
+                .toSingle()
+                .map(encodedMessage -> MPFControllerTest.getMockKafkaConsumerRecordV2(encodedMessage, 1))
+                .toObservable()
+                .repeat(numMessages)
+                .toList()
+                .flatMapCompletable(messages -> mpfSqsClient.sendMessageBatchToSqs(messages, false))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertResult();
+
+        verify(sqsClient, times(numMessages)).sendMessageBatch(argThat(
+                (ArgumentMatcher<SendMessageBatchRequest>) argument -> argument.queueUrl().equals(mockQueueUrl)));
     }
 
     @Test

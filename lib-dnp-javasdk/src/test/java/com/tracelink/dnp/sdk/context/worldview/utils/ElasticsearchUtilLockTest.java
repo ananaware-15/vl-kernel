@@ -222,7 +222,7 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
         PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), any())).thenCallRealMethod();
         PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), anyString(), any())).thenCallRealMethod();
         PowerMockito.when(ElasticsearchUtils.checkRedisForSuccessEntry(any(), anyString(), any())).thenReturn(Single.just("nil"));
-        PowerMockito.when(ElasticsearchUtils.acquireLock(any(), anyString(), any(), anyString())).thenCallRealMethod();
+        PowerMockito.when(ElasticsearchUtils.acquireLock(any(), anyString(), any(), anyString(), anyLong())).thenCallRealMethod();
         PowerMockito.doCallRealMethod().when(ElasticsearchUtils.class,
                 "performMappingUpdate",
                 any(), any(), any(), anyString(), any(), any(), anyString(), anyBoolean());

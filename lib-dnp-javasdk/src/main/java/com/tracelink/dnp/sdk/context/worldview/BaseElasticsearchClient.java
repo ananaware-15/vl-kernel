@@ -1353,11 +1353,21 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             }
             contextLogger.debug("storedFields: " + storedFields);
             JsonObject payloadJson = JsonObject.fromJson(payload).get();
-            return stripOffAttributesFromPayload(payloadJson,
+            String schemaId = payloadJson.getString(SCHEMA_ID);
+            JsonObject finalPayloadJson =  stripOffAttributesFromPayload(payloadJson,
                     storedFields, null,
-                    payloadJson.getString(SCHEMA_ID),
+                    schemaId,
                     payloadJson.getString(SUBTYPE),
                     elasticsearchCustomizationCacheBundledEntry.isProviderNameSetForSubtype(), contextLogger);
+
+            // If it does not contain schema node then add it.
+            if (!finalPayloadJson.containsKey(schemaId)) {
+                finalPayloadJson.put(schemaId, new JsonObject());
+                contextLogger.debug("finalPayloadJson does not contain schema section. "
+                        + "It's added by WV layer.");
+            }
+
+            return finalPayloadJson;
         }).map(JsonObject::toString);
     }
 

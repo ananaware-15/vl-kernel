@@ -31,6 +31,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.ImmutableTriple;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import org.opensearch.OpenSearchStatusException;
@@ -129,8 +130,13 @@ public class ElasticsearchUtils {
                                                                       Boolean isVDBMapping) {
         return newEsMappings.stream()
                 .flatMap(mapping -> {
-                    var parsedESMapping = ElasticsearchUtils
-                            .parseESMapping(mapping, contextLogger, enableStripOffNonIndexedFields);
+                    Triple<String, String, Set<Pair<String, Boolean>>> parsedESMapping;
+                    if (!mapping.contains("{\"dynamic\": false}")) {
+                        parsedESMapping = ElasticsearchUtils
+                                .parseESMapping(mapping, contextLogger, enableStripOffNonIndexedFields);
+                    } else {
+                        parsedESMapping = new ImmutableTriple<>(null, mapping, null);
+                    }
 
                     return Arrays.stream(ESIndexTypeEnum.values())
                             .filter(type -> {
@@ -368,10 +374,12 @@ public class ElasticsearchUtils {
             try {
                 // Load the Elasticsearch mapping
                 if (!newEsMappings.getLeft().isEmpty()) {
+                    newEsMappings.getLeft().add("{\"dynamic\": false}");
                     loadElasticsearchMapping(restHighLevelClient, contextLogger,
                             newEsMappings.getLeft(), enableStripOffNonIndexedFields, false);
                 }
                 if (!newEsMappings.getRight().isEmpty()) {
+                    newEsMappings.getRight().add("{\"dynamic\": false}");
                     loadElasticsearchMapping(restHighLevelClient, contextLogger,
                             newEsMappings.getRight(), enableStripOffNonIndexedFields, true);
                 }
@@ -1007,7 +1015,6 @@ public class ElasticsearchUtils {
             JsonNode root = mapper.readTree(esMapping);
 
             if (root == null || !root.has("properties") || !(root.get("properties") instanceof ObjectNode)) {
-                System.out.println(root);
                 throw new ElasticsearchMappingParsingException("Invalid ES Mapping: Missing 'properties' field");
             }
 
@@ -1033,7 +1040,7 @@ public class ElasticsearchUtils {
                     boolean isIndexed = !fieldProps.has("index") || fieldProps.get("index").asBoolean();
                     boolean isStored = fieldProps.has("store") && fieldProps.get("store").asBoolean();
 
-                    if (isStrpOffNonIndxdFld && (!isIndexed && !isStored)) {
+                    if (isStrpOffNonIndxdFld && !isIndexed) {
                         removedFields.add(fieldName);
                         fieldIterator.remove();
                     }
@@ -1088,7 +1095,7 @@ public class ElasticsearchUtils {
                 boolean isIndexed = !nestedFieldProps.has("index") || nestedFieldProps.get("index").asBoolean();
                 boolean isStored = nestedFieldProps.has("store") && nestedFieldProps.get("store").asBoolean();
 
-                if (enableStripOffNonIndexedFields && (!isIndexed && !isStored)) {
+                if (enableStripOffNonIndexedFields && !isIndexed) {
                     removedFields.add(fullFieldName);
                     nestedFieldIterator.remove();
                 }

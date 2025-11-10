@@ -44,6 +44,7 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
+import com.tracelink.dnp.sdk.exceptions.MPFIllegalArgumentException;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
@@ -120,7 +121,9 @@ import static com.tracelink.dnp.sdk.utils.CallStackUtils.MAX_STACK_ENTRIES;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V6;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
@@ -1004,10 +1007,9 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
-                .doOnSuccess(this::validateRetryTimer)
                 .test()
                 .awaitCount(1)
-                .assertNoErrors();
+                        .assertFailureAndMessage(MPFIllegalArgumentException.class, String.format(INVALID_DESTINATION_REGION, "us-east-1"));
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
                 anyString());
         verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
@@ -1167,10 +1169,9 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
-                .doOnSuccess(this::validateRetryTimer)
                 .test()
                 .awaitCount(1)
-                .assertNoErrors();
+                .assertFailureAndMessage(MPFIllegalArgumentException.class, MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY);
     }
 
     @Test
@@ -1229,10 +1230,9 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
-                .doOnSuccess(this::validateRetryTimer)
                 .test()
                 .awaitCount(1)
-                .assertNoErrors();
+                .assertFailureAndMessage(MPFIllegalArgumentException.class, "messageType on outgoing request is empty");
     }
 
     @Test

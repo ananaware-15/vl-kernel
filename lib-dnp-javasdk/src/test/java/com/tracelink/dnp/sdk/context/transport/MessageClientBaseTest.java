@@ -35,6 +35,7 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
+import com.tracelink.dnp.sdk.exceptions.MPFIllegalArgumentException;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
@@ -1059,7 +1060,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         spiedMessageClientBase.timerPublishRequestOrResponseBase(timerRequestHolder)
                 .test()
                 .awaitCount(1)
-                .assertError(IllegalArgumentException.class)
+                .assertError(MPFIllegalArgumentException.class)
                 .assertErrorMessage("messageKey cannot be null");
     }
 
@@ -1208,7 +1209,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                         .withDestinationRegion(OTHER_REGION), eventClientRx)
                 .test()
                 .awaitCount(1)
-                .assertFailureAndMessage(IllegalArgumentException.class, "messageType or payload is empty");
+                .assertFailureAndMessage(MPFIllegalArgumentException.class, "messageType or payload is empty");
         verify(mpfKafkaProducer, never()).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
     }
@@ -1280,7 +1281,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         spiedMessageClientBase.publishFactAdminBase(FACT_MESSAGE_TYPE, new HelloRequest(), null, eventClientRx)
                 .test()
                 .awaitCount(1)
-                .assertFailureAndMessage(IllegalArgumentException.class, "messageOptions cannot be null");
+                .assertFailureAndMessage(MPFIllegalArgumentException.class, "messageOptions cannot be null");
         verify(mpfKafkaProducer, never()).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
     }
@@ -1355,7 +1356,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                         new AdminMessageOptions().withDestinationRegion(OTHER_REGION), eventClientRx)
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
-                .assertFailureAndMessage(IllegalArgumentException.class, "payload on outgoing request is empty");
+                .assertFailureAndMessage(MPFIllegalArgumentException.class, "payload on outgoing request is empty");
         verify(mpfKafkaProducer, never()).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
     }
@@ -1394,7 +1395,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                         null, eventClientRx)
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
-                .assertFailureAndMessage(IllegalArgumentException.class, "messageOptions cannot be null");
+                .assertFailureAndMessage(MPFIllegalArgumentException.class, "messageOptions cannot be null");
         verify(mpfKafkaProducer, never()).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
     }

@@ -646,6 +646,28 @@ public class ElasticsearchUtilsTest {
     }
 
     /**
+     * Tests ES mapping parsing with stripOffOnlyStoredFields enabled.
+     * Verifies that stored-only fields are stripped off from the ES mapping but included in stored fields set.
+     */
+    @Test
+    public void testParseESMapping_stripOffOnlyStoredFields() throws InternalServerErrorException {
+        String esMapping = "{ \"properties\": { \"title\": { \"type\": \"text\", \"index\": true }, " +
+                "\"description\": { \"type\": \"text\", \"index\": false, \"store\": true } } }";
+
+        Triple<String, String, Set<Pair<String, Boolean>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, true);
+
+        assertNull("Schema name should be null", result.getLeft());
+        assertTrue("StoredFieldsSet should contain 'title'", result.getRight().contains(Pair.of("title", true)));
+        assertTrue("StoredFieldsSet should contain 'description'", result.getRight().contains(Pair.of("description", true)));
+
+        // Check the middle section (mapping string) contains description field
+        String mappingString = result.getMiddle();
+        assertNotNull("Mapping string should not be null", mappingString);
+        assertTrue("ES Mapping string should contain 'title' field", mappingString.contains("title"));
+        assertFalse("ES Mapping string should not contain 'description' field", mappingString.contains("description"));
+    }
+
+    /**
      * Tests that passing a null ES mapping throws a InternalServerErrorException.
      */
     @Test

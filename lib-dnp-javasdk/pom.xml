@@ -1031,7 +1031,6 @@
                                 <goal>test</goal>
                             </goals>
                             <configuration>
-
                                 <parallel>classes</parallel>
                                 <threadCount>8</threadCount>
 

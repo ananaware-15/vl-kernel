@@ -816,10 +816,10 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         if (properties.get(PARTNER_NETWORK_NODE_ID) != null && properties.get(PARTNER_NETWORK_NODE_IDS) != null) {
             query.append(" AND ").append(" ( "
                     + escapedSchemaId + "."
-                    + PARTNER_NETWORK_NODE_ID + partnerNetworkNodeId
+                    + PARTNER_NETWORK_NODE_ID + ":\"" + partnerNetworkNodeId + "\""
                     + " OR "
                     + escapedSchemaId + "."
-                    + PARTNER_NETWORK_NODE_IDS + partnerNetworkNodeId
+                    + PARTNER_NETWORK_NODE_IDS + ":\"" + partnerNetworkNodeId + "\""
                     + " ) ");
         } else if (properties.get(PARTNER_NETWORK_NODE_ID) != null) {
             query.append(" AND ").append(escapedSchemaId)
@@ -832,7 +832,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     .append(":\"").append(partnerNetworkNodeId)
                     .append("\"");
         }
-
         return query.length() > 0 ? query.toString() : "";
     }
 

@@ -895,6 +895,9 @@ public class ProcessingManagerTest {
         when(mpfConfigRetriever.blockConsumptionOnSqsError()).thenReturn(false);
         MessageHolder record = getMessageHolder(TEST_TOPIC, 0);
         mockProcessingErrorBackoffFunctionError(record);
+
+        TestUtils.sleep(500);
+
         verifyMessageSkippedAfterBackoffError(record);
         verifyNoActivePartitionsAfterBackoffError();
     }
@@ -905,6 +908,9 @@ public class ProcessingManagerTest {
         MessageHolder record = getMessageHolder(TEST_TOPIC, 0);
         mockProcessingErrorBackoffFunctionError(record,
                 SqsException.builder().statusCode(REQUEST_TOO_LARGE_STATUS_CODE).build());
+
+        TestUtils.sleep(500);
+
         verifyMessageSkippedAfterBackoffError(record);
         verifyNoActivePartitionsAfterBackoffError();
     }

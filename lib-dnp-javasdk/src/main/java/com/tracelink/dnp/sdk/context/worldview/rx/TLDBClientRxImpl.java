@@ -990,6 +990,57 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .orElse(null);
     }
 
+    /**
+     * Extracts the partner network node ID from the DNP context.
+     * This method navigates through the optional DnpContextRx hierarchy to retrieve
+     * the partner network node ID from the event headers. If any part of the chain
+     * is null or empty, it returns null.
+     *
+     * @return the partner network node ID if present in the context hierarchy, null otherwise
+     */
+    @Override
+    protected String getPartnerNetworkNodeId() {
+        return Optional.ofNullable(dnpContext)
+                .map(DnpContextRx::headers)
+                .map(Headers::event)
+                .map(EventHeaders::partnerNetworkNodeId)
+                .orElse(null);
+    }
+
+    /**
+     * Extracts the businessObject from the DNP context.
+     * This method navigates through the optional DnpContextRx hierarchy to retrieve
+     * the businessObject from the event headers. If any part of the chain
+     * is null or empty, it returns null.
+     *
+     * @return businessObject if present in the context hierarchy, null otherwise
+     */
+    @Override
+    protected String getBusinessObject() {
+        return Optional.ofNullable(dnpContext)
+                .map(DnpContextRx::headers)
+                .map(Headers::event)
+                .map(EventHeaders::businessObject)
+                .orElse(null);
+    }
+
+    /**
+     * Extracts the baseObjectType from the DNP context.
+     * This method navigates through the optional DnpContextRx hierarchy to retrieve
+     * the baseObjectType from the event headers. If any part of the chain
+     * is null or empty, it returns null.
+     *
+     * @return baseObjectType if present in the context hierarchy, null otherwise
+     */
+    @Override
+    protected String getBaseObjectType() {
+        return Optional.ofNullable(dnpContext)
+                .map(DnpContextRx::headers)
+                .map(Headers::event)
+                .map(EventHeaders::baseObjectType)
+                .orElse(null);
+    }
+
     @Override
     protected Set<String> getRequesterMemberships() {
         return Try.ofNullable(tokenClient)

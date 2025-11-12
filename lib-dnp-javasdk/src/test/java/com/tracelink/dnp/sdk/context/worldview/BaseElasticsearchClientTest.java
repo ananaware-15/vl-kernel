@@ -1566,12 +1566,12 @@ public class BaseElasticsearchClientTest {
         String schemaId = "test:schema";
         JsonNode propertiesNode = createPropertiesNodeWithPartnerNetworkNodeIdOnly();
         DnpHeaderData mockDnpHeaderData = Mockito.mock(DnpHeaderData.class);
-        Mockito.when(mockDnpHeaderData.getPartnerNetworkNodeId()).thenReturn("partner123");
+        Mockito.when(mockDnpHeaderData.getPartnerNetworkNodeId()).thenReturn("partner123-partner12");
         Whitebox.setInternalState(defaultElasticsearchClientRx, "dnpHeaderData", mockDnpHeaderData);
 
         String result = Whitebox.invokeMethod(defaultElasticsearchClientRx, "injectPartnerNetworkNodeId",
                 schemaId, Optional.of(propertiesNode));
-        String expected = " AND test\\:schema.partnerNetworkNodeId:\"partner123\" ";
+        String expected = " AND test\\:schema.partnerNetworkNodeId:\"partner123-partner12\" ";
         assertEquals(expected, result);
     }
 
@@ -1580,12 +1580,12 @@ public class BaseElasticsearchClientTest {
         String schemaId = "test:schema";
         JsonNode propertiesNode = createPropertiesNodeWithPartnerNetworkNodeIdsOnly();
         DnpHeaderData mockDnpHeaderData = Mockito.mock(DnpHeaderData.class);
-        Mockito.when(mockDnpHeaderData.getPartnerNetworkNodeId()).thenReturn("partner123");
+        Mockito.when(mockDnpHeaderData.getPartnerNetworkNodeId()).thenReturn("partner123-partner12");
 
         Whitebox.setInternalState(defaultElasticsearchClientRx, "dnpHeaderData", mockDnpHeaderData);
         String result = Whitebox.invokeMethod(defaultElasticsearchClientRx, "injectPartnerNetworkNodeId",
                 schemaId, Optional.of(propertiesNode));
-        String expected = " AND test\\:schema.partnerNetworkNodeIds:\"partner123\" ";
+        String expected = " AND test\\:schema.partnerNetworkNodeIds:\"partner123-partner12\" ";
         assertEquals(expected, result);
     }
 
@@ -1594,13 +1594,13 @@ public class BaseElasticsearchClientTest {
         String schemaId = "test:schema";
         JsonNode propertiesNode = createPropertiesNodeWithBothFields();
         DnpHeaderData mockDnpHeaderData = Mockito.mock(DnpHeaderData.class);
-        Mockito.when(mockDnpHeaderData.getPartnerNetworkNodeId()).thenReturn("partner123");
+        Mockito.when(mockDnpHeaderData.getPartnerNetworkNodeId()).thenReturn("partner123-partner12");
         Whitebox.setInternalState(defaultElasticsearchClientRx, "dnpHeaderData", mockDnpHeaderData);
 
         String result = Whitebox.invokeMethod(defaultElasticsearchClientRx, "injectPartnerNetworkNodeId",
                 schemaId, Optional.of(propertiesNode));
 
-        String expected = " AND ( test\\:schema.partnerNetworkNodeId:\"partner123\" OR test\\:schema.partnerNetworkNodeIds:\"partner123\" ) ";
+        String expected = " AND ( test\\:schema.partnerNetworkNodeId:\"partner123-partner12\" OR test\\:schema.partnerNetworkNodeIds:\"partner123-partner12\" ) ";
         assertEquals(expected, result);
     }
 

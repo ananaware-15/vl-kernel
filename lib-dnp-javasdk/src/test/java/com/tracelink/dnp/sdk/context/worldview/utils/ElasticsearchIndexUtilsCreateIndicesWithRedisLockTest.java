@@ -22,7 +22,6 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -48,10 +47,8 @@ import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 @PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
         ElasticsearchIndexUtils.class, RestHighLevelClient.class, SubTypeUtils.class, SynchronizationClientRx.class,
         LockClientRx.class, ElasticsearchUtils.class})
-public class ElasticsearchIndexUtilsCreateIndicesTest extends ContextTestHelper {
+public class ElasticsearchIndexUtilsCreateIndicesWithRedisLockTest extends ContextTestHelper {
 
-    @Mock
-    LockClientRx mockLockClientRx;
     private final RedisClient redisClient = mock(RedisClient.class);
     private final RestHighLevelClient restHighLevelClient = mock(RestHighLevelClient.class);
 

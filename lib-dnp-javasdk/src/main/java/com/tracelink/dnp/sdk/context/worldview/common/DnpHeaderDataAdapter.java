@@ -79,4 +79,9 @@ public class DnpHeaderDataAdapter implements DnpHeaderData {
     public String getBaseObjectType() {
         return eventHeaders.baseObjectType();
     }
+
+    @Override
+    public String getPartnerNetworkNodeId() {
+        return eventHeaders.partnerNetworkNodeId();
+    }
 }

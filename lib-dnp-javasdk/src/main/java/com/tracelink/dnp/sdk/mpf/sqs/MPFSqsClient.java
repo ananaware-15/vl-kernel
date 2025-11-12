@@ -13,6 +13,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
@@ -63,6 +64,7 @@ import software.amazon.awssdk.services.sqs.model.SqsException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -84,6 +86,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlateIfNee
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_RETRY_COUNT_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_SUCCESS_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER;
 
 /**
  * Class to interact with MPF SQS queues. Disabled when running locally.
@@ -106,6 +109,7 @@ public class MPFSqsClient {
     private static final int MPF_SQS_DELAY_MULTIPLIER = 2;
     public static final int MAX_SQS_BATCH_REQUEST_SIZE = 10;
     public static final int REQUEST_TOO_LARGE_STATUS_CODE = 413;
+    public static final int MAX_SQS_MESSAGE_BATCH_SIZE = 1_000_000;
 
     private static final int LIST_QUEUES_MAX_RESULTS = 1000;
 
@@ -195,6 +199,17 @@ public class MPFSqsClient {
                         .id(DnpUtils.uuid())
                         .build())
                 .buffer(MAX_SQS_BATCH_REQUEST_SIZE)
+                .flatMap(sendMessageBatchRequestEntries -> {
+                    int totalMessageSizeInBatch = sendMessageBatchRequestEntries.stream()
+                            .mapToInt(entry -> entry.messageBody().length()).sum();
+                    boolean shouldBreakIntoIndividualRequests = totalMessageSizeInBatch > MAX_SQS_MESSAGE_BATCH_SIZE;
+                    if (shouldBreakIntoIndividualRequests) {
+                        getLogger().info("The total size of the messages in this batch exceeded the "
+                                + "maximum SQS message batch size. Sending messages to SQS individually");
+                        return Observable.fromIterable(sendMessageBatchRequestEntries).map(Collections::singletonList);
+                    }
+                    return Observable.just(sendMessageBatchRequestEntries);
+                })
                 .flatMapSingle(sendMessageBatchRequestEntries -> {
                     SendMessageBatchRequest sendMessageBatchRequest = SendMessageBatchRequest.builder()
                             .queueUrl(queueUrl)
@@ -212,8 +227,8 @@ public class MPFSqsClient {
                         return Completable.fromAction(() -> getLogger().info("Successfully sent {} messages to SQS",
                                 kafkaConsumerRecords.size()));
                     }
-                    getLogger().error("Failed to send " + failures.size() + " of " + kafkaConsumerRecords.size()
-                            + " messages to SQS. Errors: " + failures);
+                    getLogger().error("Failed to send " + failures.size() + " of "
+                            + kafkaConsumerRecords.size() + " messages to SQS. Errors: " + failures);
                     return Completable.error(convertErrorEntriesToThrowable(failures));
                 })
                 .doOnError(err -> getLogger().error("Failed to publish messages to SQS", err));

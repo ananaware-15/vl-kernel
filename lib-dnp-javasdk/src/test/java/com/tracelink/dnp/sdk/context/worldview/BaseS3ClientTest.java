@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
@@ -45,16 +46,28 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 
-import java.util.HashMap;
-import java.util.HashSet;
+import java.net.http.HttpClient;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Collections;
+import java.util.ArrayList;
+import java.util.concurrent.Future;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static org.junit.Assert.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.times;
+import static org.powermock.api.mockito.PowerMockito.doAnswer;
 
 /**
  * Tests for the BaseS3Client
@@ -66,6 +79,7 @@ import static org.mockito.Mockito.when;
 public class BaseS3ClientTest {
 
     static BaseS3Client baseS3ClientUnderTest ;
+    static BaseS3Client baseS3ClientUnderTest1 ;
     static String appName = "s3ClientAppRx-Tester";
     static String dataspace = "default";
     static String ownerId = "tracelink";
@@ -267,6 +281,45 @@ public class BaseS3ClientTest {
                     contextLogger, clientSchemaManager, worldviewMetricRegistry,
                     messageClient, messageClientRx, redisClient, solutionClient,
                     wvFactGenerationConfig, wvAccessControls, moduleContext, null);
+        }
+    }
+
+    @Test
+    public void testHttpClientReuse() throws ExecutionException, InterruptedException, TimeoutException {
+        baseS3ClientUnderTest1 = Mockito.spy(baseS3ClientUnderTest);
+        int repetitions = 5;
+        String mockSourcePresignedUrl = "https://tracelink.com";
+        List<HttpClient> capturedClients = Collections.synchronizedList(new ArrayList<>());
+
+        doAnswer(invocation -> {
+            HttpClient realClient = (HttpClient) invocation.callRealMethod();
+            capturedClients.add(realClient);
+            return realClient;
+        }).when(baseS3ClientUnderTest1).getHttpClient();
+
+        ExecutorService executor = Executors.newFixedThreadPool(8);
+        List<Future<?>> futures = new ArrayList<>();
+
+        for (int i = 0; i < repetitions; i++) {
+
+            futures.add(executor.submit(() -> {
+                baseS3ClientUnderTest1.readPresignedUrl(mockSourcePresignedUrl, baseS3ClientUnderTest1.getHttpClient())
+                        .test()
+                        .assertNoErrors();
+            }));
+        }
+
+        for (Future<?> f : futures) {
+            f.get(5, TimeUnit.SECONDS);
+        }
+
+        executor.shutdown();
+
+        verify(baseS3ClientUnderTest1, times(repetitions)).getHttpClient();
+
+        HttpClient first = capturedClients.get(0);
+        for (HttpClient client : capturedClients) {
+            assertSame("Expected the same HttpClient reused on every call", first, client);
         }
     }
 

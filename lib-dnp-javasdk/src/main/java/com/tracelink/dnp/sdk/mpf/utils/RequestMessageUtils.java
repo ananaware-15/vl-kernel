@@ -21,7 +21,6 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -674,7 +673,7 @@ public class RequestMessageUtils {
                 && StringUtils.isBlank(MessageUtils.getLatestMessageStackEntry(requestMessage)
                 .getOriginatingTLRegion())) {
             validationCompletable =
-                    Completable.error(new RetryableException(INVALID_ORIGINATING_REGION_FOR_REQUEST));
+                    Completable.error(new MPFBadRequestException(INVALID_ORIGINATING_REGION_FOR_REQUEST));
         }
         return validationCompletable;
     }

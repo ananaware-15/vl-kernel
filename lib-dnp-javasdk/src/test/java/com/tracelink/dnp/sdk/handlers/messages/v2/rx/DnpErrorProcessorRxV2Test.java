@@ -149,7 +149,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private MPFS3Helper mpfs3Helper;
     private ArgumentCaptor<Message> messageCaptor;
-    private static TestScheduler testScheduler;
+    private TestScheduler testScheduler;
     public static final String CUSTOM_TIMER_NAME = "CUSTOM_TIMER_NAME";
     public static final long CUSTOM_WAIT_INTERVAL = 150;
     private ContextLogger logger;
@@ -162,7 +162,6 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
-        testScheduler = new TestScheduler();
     }
 
     @AfterClass
@@ -174,6 +173,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Before
     public void beforeEach() throws Exception {
+        testScheduler = new TestScheduler();
         ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = EnvironmentManagerMpfErrorPayloadV2.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);

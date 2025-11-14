@@ -40,6 +40,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -78,6 +79,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecords;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getPayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.API_TOKEN_KEY_CENSOR;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.API_TOKEN_SECRET_CENSOR;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.AUTHZ_TOKEN_CENSOR;
@@ -383,8 +385,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
         String k2 = "i18n.solution.incident.farewellMessage.i18n";
         HelloRequest helloRequest = new HelloRequest();
         helloRequest.setMessage(StringUtils.joinWith(" ", k1, k2));
-        String result = MessageUtils.getPayload(contextLogger, helloRequest,"" ,
-                java.util.Optional.ofNullable(context.translate()));
+        String result = getPayload(contextLogger, helloRequest,"" , context.translate());
         String message = Json.decodeValue(result, HelloRequest.class).getMessage();
         assertThat(message, is(StringUtils.joinWith(" ", v1, v2)));
     }
@@ -462,8 +463,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
         String k2 = "i18n.solution.incident.farewellMessage.i18n";
         HelloRequest helloRequest = new HelloRequest();
         helloRequest.setMessage(StringUtils.joinWith(" ", k1, k2));
-        String result = MessageUtils.getPayload(contextLogger, helloRequest,"" ,
-                java.util.Optional.ofNullable(context.translate()));
+        String result = getPayload(contextLogger, helloRequest,"" , context.translate());
         String message = Json.decodeValue(result, HelloRequest.class).getMessage();
         assertThat(message, is(StringUtils.joinWith(" ", v1, v2)));
     }
@@ -1045,13 +1045,14 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
 
         String messageProcessingId = ACTIVITY_MESSAGE_SERVICE + "-PROCESS-id";
         Message baseResponseMessage = MPFBaseUtil.createMockActivityResponseMessage(contextLogger, messageProcessingId);
-        return MessageUtils.createResponseMessage(contextLogger, baseResponseMessage.getMessageType(),
+        return Try.of(() -> MessageUtils.createResponseMessage(contextLogger, baseResponseMessage.getMessageType(),
                 baseResponseMessage.getMessageService(), new MPFBaseUtil.MessagePayload(),
                 baseResponseMessage.getContext().getHeaders(), MPFBaseUtil.getActivityResponseMessageType(),
                 messageProcessingId, baseResponseMessage.getMessageProcessingStartedTime(),
                 baseResponseMessage.getS3MessageKey(), baseResponseMessage.getDestinationTLRegion(),
                 baseResponseMessage.getOriginatingTLRegion(), handlerPartitionGroupConfiguration, Optional.empty(),
                 baseResponseMessage.getStack(), messageRequestDetail, baseResponseMessage.getTransactionObjectId(),
-                baseResponseMessage.getRetrialConfiguration(), baseResponseMessage.getParentProcessingId());
+                baseResponseMessage.getRetrialConfiguration(), baseResponseMessage.getParentProcessingId()))
+                .orElseThrow(err -> new RuntimeException("Error creating response message", err));
     }
 }

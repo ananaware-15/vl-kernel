@@ -354,7 +354,7 @@ public class MPFController {
             messageAdapter.setErrorMessageState();
             messageAdapter.getMessageLogger().error("Error occurred while processing message with key "
                     + messageAdapter.getS3ObjectId() + ". Sending message to SQS to retry.", err);
-            return messageAdapter.setMessageStateInRedis()
+            return messageAdapter.setMessageStateInMemcached()
                     .andThen(Completable.defer(() -> Completable.error(err)));
         })
         .observeOn(Schedulers.io());
@@ -498,7 +498,7 @@ public class MPFController {
      * @return Completable
      */
     protected Completable setMessageStateInRedis(MessageHolder messageHolder) {
-        return messageHolder.getMessageAdapter().setMessageStateInRedis();
+        return messageHolder.getMessageAdapter().setMessageStateInMemcached();
     }
 
     /**
@@ -532,7 +532,7 @@ public class MPFController {
                     return updateAndReturnMessageForError(messageAdapter, record, throttlingError, sample)
                             .flatMapCompletable(messages -> uploadAndPublishMessages(messageAdapter, messages, record,
                                     true, sample))
-                            .andThen(Completable.defer(messageAdapter::setMessageStateInRedis));
+                            .andThen(Completable.defer(messageAdapter::setMessageStateInMemcached));
                 });
     }
 

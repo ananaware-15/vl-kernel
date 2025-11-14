@@ -288,7 +288,7 @@ public class BatchOffsetManagerTest {
         Map<TopicPartition, Long> offsetTracker = Whitebox.getInternalState(batchOffsetManager, "offsetTracker", OffsetManager.class);
         assertEquals(BATCH_MAX_SIZE, offsetTracker.values().size());
         assertEquals(BATCH_MAX_SIZE, adapters.size());
-        adapters.forEach(adapter -> verify(adapter).setMessageStateInRedis());
+        adapters.forEach(adapter -> verify(adapter).setMessageStateInMemcached());
     }
 
     @Test
@@ -298,7 +298,7 @@ public class BatchOffsetManagerTest {
         for (int i = 0; i < BATCH_MAX_SIZE; i++) {
             String mpId = "mpId-" + i;
             MessageAdapter messageAdapter = mockAdapter(mpId);
-            when(messageAdapter.setMessageStateInRedis())
+            when(messageAdapter.setMessageStateInMemcached())
                     .thenReturn(Completable.error(new ServiceTemporaryUnavailableException("Redis is not available")));
             adapters.add(messageAdapter);
             mpIdMsgTypePairs.add(Pair.of(mpId, MESSAGE_TYPE));
@@ -317,7 +317,7 @@ public class BatchOffsetManagerTest {
         Map<TopicPartition, Long> offsetTracker = Whitebox.getInternalState(batchOffsetManager, "offsetTracker", OffsetManager.class);
         assertEquals(BATCH_MAX_SIZE, offsetTracker.values().size());
         assertEquals(BATCH_MAX_SIZE, adapters.size());
-        adapters.forEach(adapter -> verify(adapter).setMessageStateInRedis());
+        adapters.forEach(adapter -> verify(adapter).setMessageStateInMemcached());
     }
 
     @Test

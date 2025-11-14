@@ -206,7 +206,7 @@ public class BatchOffsetManager extends OffsetManager {
         .flatMapCompletable(messageHolders -> Observable.fromIterable(messageHolders)
                 // Set message state in redis and mark as ready to commit
                 .flatMapCompletable(messageHolder -> Optional.ofNullable(messageHolder.getMessageAdapter())
-                        .map(MessageAdapter::setMessageStateInRedis).orElse(Completable.complete())
+                        .map(MessageAdapter::setMessageStateInMemcached).orElse(Completable.complete())
                         .onErrorComplete()
                         .doOnComplete(() -> markMessageAsReadyToCommit(messageHolder))));
     }

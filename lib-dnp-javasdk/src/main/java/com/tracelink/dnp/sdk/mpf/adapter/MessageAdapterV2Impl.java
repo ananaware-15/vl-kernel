@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
@@ -30,9 +31,9 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.client.MemcachedClientHolder;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
@@ -42,7 +43,6 @@ import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MetricUtils;
@@ -56,6 +56,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
@@ -563,14 +564,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         }
         boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
                 incomingMessage.getMessageClass());
-        return Single.defer(() -> getMessageStateFromRedis(determineMessageProcessingIdToUpdate()))
+        return Maybe.defer(() -> getMessageStateFromMemcached(determineMessageProcessingIdToUpdate()))
                     .map(messageState -> {
-                        if (messageState.isEmpty()) {
-                            return skipMessage;
-                        }
-                        String msgState = messageState.get();
                         String messageProcessingIdToCheck = determineMessageProcessingIdToUpdate();
-                        if (msgState.contains(MPFMessageState.POISON.toString())) {
+                        if (messageState.contains(MPFMessageState.POISON.toString())) {
                             messageLogger.info("Message with id {} has POISON message state, "
                                     + "throwing a non-retryable exception.", messageProcessingIdToCheck);
                             throw new MPFPoisonMessageException(String.format(
@@ -580,23 +577,23 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                         if (checkForPoisonMessageOnly) {
                             return skipMessage;
                         }
-                        if (msgState.equals(MPFMessageState.COMPLETED.toString())) {
+                        if (messageState.equals(MPFMessageState.COMPLETED.toString())) {
                             messageLogger.info("Message with id {} has COMPLETED message state, skipping message.",
                                     messageProcessingIdToCheck);
                             setSkipMessage(true);
-                        } else if (msgState.contains(MPFMessageState.AWAITING_RESPONSE.toString())) {
-                            if (!isResponse || !msgState.substring(msgState.indexOf(":") + 1).equals(
+                        } else if (messageState.contains(MPFMessageState.AWAITING_RESPONSE.toString())) {
+                            if (!isResponse || !messageState.substring(messageState.indexOf(":") + 1).equals(
                                     incomingMessage.getMessageProcessingId())) {
                                 messageLogger.info("Message with id {} has {} message state, while incoming"
                                                 + " message has id {} and class {}, skipping message.",
-                                        messageProcessingIdToCheck, msgState,
+                                        messageProcessingIdToCheck, messageState,
                                         incomingMessage.getMessageProcessingId(),
                                         incomingMessage.getMessageClass());
                                 setSkipMessage(true);
                             }
                         }
                         return skipMessage;
-                    });
+                    }).toSingle(skipMessage);
     }
 
     /**
@@ -834,30 +831,32 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     /**
-     * Retrieve the message state from REDIS
+     * Retrieve the message state from memcached
      *
      * @param messageProcessingId message processing id to get message state
-     * @return Single of optional string state if present
+     * @return Maybe of string message state
      */
-    private Single<Optional<String>> getMessageStateFromRedis(String messageProcessingId) {
-        return MPFRedisClient.getInstance().rxGetKey(MESSAGE_STATE_PREFIX + messageProcessingId, messageLogger)
-                .map(Optional::ofNullable)
-                .onErrorReturn(err -> Optional.empty());
+    private Maybe<String> getMessageStateFromMemcached(String messageProcessingId) {
+        String key = MESSAGE_STATE_PREFIX + messageProcessingId;
+        return new MemcachedClientHolder(tlContext).get(key)
+                .onErrorResumeNext(err -> {
+                    messageLogger.error("Failed to get message state from Memcached with key '" + key, err);
+                    return Maybe.empty();
+                });
     }
 
     @Override
-    public Completable setMessageStateInRedis() {
+    public Completable setMessageStateInMemcached() {
         if (Objects.isNull(messageStateToUpdate) || Objects.isNull(messageStateToUpdate.getMessageState())
                 || incomingMessage.getMessageClass().equals(MPFMessageClass.FACT)
                 || !MPFConfigRetriever.getInstance().useMessageStateInRedis()) {
             return Completable.complete();
         }
-        long messageStateExpiryInSec = EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L;
+        int messageStateExpiryInSec = EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60;
         messageStateToUpdate.setMessageProcessingIdKey(determineMessageProcessingIdToUpdate());
-        return MPFRedisClient.getInstance()
-                .setKeyWithExpiry(messageStateToUpdate.getMessageStateKeyForRedis(), messageStateExpiryInSec,
-                        messageStateToUpdate.getMessageStateValueForRedis(), messageLogger)
-                .doOnError(err -> messageLogger.error("Failed to update message state in Redis with key '"
+        return new MemcachedClientHolder(tlContext).set(messageStateToUpdate.getMessageStateKeyForRedis(),
+                        messageStateExpiryInSec, messageStateToUpdate.getMessageStateValueForRedis())
+                .doOnError(err -> messageLogger.error("Failed to update message state in Memcached with key '"
                         + messageStateToUpdate.getMessageStateKeyForRedis() + "' and value '"
                         + messageStateToUpdate.getMessageStateValueForRedis() + "'", err))
                 .ignoreElement();

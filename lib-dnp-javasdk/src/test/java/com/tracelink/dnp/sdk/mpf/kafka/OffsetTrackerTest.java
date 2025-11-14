@@ -47,7 +47,6 @@ import org.apache.commons.lang3.tuple.Triple;
 import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.junit.After;
 import org.junit.Before;
-import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
@@ -165,7 +164,7 @@ public class OffsetTrackerTest {
         verify(messagePipeline, atLeastOnce()).getConfig();
 
         adapter = mock(MessageAdapter.class);
-        when((adapter.setMessageStateInRedis())).thenReturn(Completable.complete());
+        when((adapter.setMessageStateInMemcached())).thenReturn(Completable.complete());
         MPFMessageStateHolder mpfMessageStateHolder = new MPFMessageStateHolder();
         mpfMessageStateHolder.setMessageState(MPFMessageState.AWAITING_RESPONSE);
         when((adapter.getMessageStateToUpdate())).thenReturn(mpfMessageStateHolder);
@@ -513,7 +512,7 @@ public class OffsetTrackerTest {
         subscriber.assertNoErrors();
         assertEquals(batch1.get(batch1.size()-1).getLeft(), offsetTracker.getCommitPointer());
         verify(processor1, times(1)).preCommitHook(any(), anyList());
-        verify(adapter, times(3)).setMessageStateInRedis();
+        verify(adapter, times(3)).setMessageStateInMemcached();
 
         subscriber = Observable.fromIterable(batch2)
                 .observeOn(Schedulers.io())
@@ -526,14 +525,14 @@ public class OffsetTrackerTest {
         subscriber.assertNoErrors();
         assertEquals(batch2.get(batch2.size()-1).getLeft(), offsetTracker.getCommitPointer());
         verify(processor1, times(5)).preCommitHook(any(), anyList());
-        verify(adapter, times(15)).setMessageStateInRedis();
+        verify(adapter, times(15)).setMessageStateInMemcached();
         assertEquals(2, offsetTracker.getBatchSizeCounter());
 
         // wait for the timer of batchIntervalMs to kick in
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
         assertNull(offsetTracker.getCommitPointer());
         verify(processor1, times(6)).preCommitHook(any(), anyList());
-        verify(adapter, timeout(1000).times(18)).setMessageStateInRedis();
+        verify(adapter, timeout(1000).times(18)).setMessageStateInMemcached();
         assertEquals(0, offsetTracker.getBatchSizeCounter());
     }
 
@@ -671,7 +670,7 @@ public class OffsetTrackerTest {
         var oneHandlerMap = Map.of(processor1, payloadBase);
         var twoHandlerMap = Map.of(processor2, payloadBase, processor3, payloadBase);
 
-        when(adapter.setMessageStateInRedis())
+        when(adapter.setMessageStateInMemcached())
                 .thenReturn(Completable.error(new RedisTimeoutException("Timed out connecting to redis")))
                 .thenReturn(Completable.complete());
 

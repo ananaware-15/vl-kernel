@@ -28,6 +28,7 @@ import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.impl.DefaultClaims;
 import io.jsonwebtoken.security.SignatureException;
 import io.reactivex.Single;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -72,14 +73,16 @@ public class TLAuthzTokenClient {
 
     private final ContextLogger defaultLogger;
     private String userId = StringUtils.EMPTY;
+    private String agentId = StringUtils.EMPTY;
     private String locale = "en-US";
     private String language = "en-US";
     private String timeZone = "UTC";
     private String userEmail = StringUtils.EMPTY;
+    private String onBehalfOfUserEmail = StringUtils.EMPTY;
     private String networkNodeId = StringUtils.EMPTY;
     // map for app owner and app name to network node id set
-    private Map<Pair<String, String>, Set<String>> appOwnerAppNameNetworkNodeIdsMap = new ConcurrentHashMap<>();
-    private Map<String, Set<String>> processNetworkIdNetworkNodeIdsMap = new ConcurrentHashMap<>();
+    private final Map<Pair<String, String>, Set<String>> appOwnerAppNameNetworkNodeIdsMap = new ConcurrentHashMap<>();
+    private final Map<String, Set<String>> processNetworkIdNetworkNodeIdsMap = new ConcurrentHashMap<>();
     private Claims authzClaims = new DefaultClaims();
     private List<CompanyMembership> companyMemberships = new ArrayList<>();
     private List<ApplicationMembership> applicationMemberships = new ArrayList<>();
@@ -176,6 +179,24 @@ public class TLAuthzTokenClient {
     }
 
     /**
+     * Return the agentId
+     *
+     * @return the agentId
+     */
+    public String getAgentId() {
+        return agentId;
+    }
+
+    /**
+     * Return the onBehalfOfUserEmail
+     *
+     * @return the onBehalfOfUserEmail
+     */
+    public String getOnBehalfOfUserEmail() {
+        return onBehalfOfUserEmail;
+    }
+
+    /**
      * Get network node id set by app owner from the Authz token claims.
      *
      * @param appOwnerId application owner id
@@ -259,9 +280,9 @@ public class TLAuthzTokenClient {
                     if (StringUtils.isNotEmpty(hashAndToken.getLeft())) {
                         var claimsFromCache = TOKEN_CLAIMS_CACHE.getIfPresent(hashAndToken.getLeft());
                         return MapUtils.isNotEmpty(claimsFromCache)
-                               ? Single.just(claimsFromCache)
-                               : parseToken(hashAndToken.getRight())
-                                       .doOnSuccess(claims -> updateTokenClaimsCache(hashAndToken.getLeft(), claims));
+                                ? Single.just(claimsFromCache)
+                                : parseToken(hashAndToken.getRight())
+                                .doOnSuccess(claims -> updateTokenClaimsCache(hashAndToken.getLeft(), claims));
                     } else {
                         return parseToken(jwtAuthzToken);
                     }
@@ -335,6 +356,9 @@ public class TLAuthzTokenClient {
                         // NOTE: USER_ID claim is optional
                         userId = StringUtils.defaultString(user.getId());
 
+                        // NOTE: agent_ID claim is optional
+                        agentId = StringUtils.defaultString(user.getAgentId());
+
                         // NOTE: Locale claim is optional
                         locale = StringUtils.defaultString(user.getLocale());
 
@@ -346,6 +370,9 @@ public class TLAuthzTokenClient {
 
                         // NOTE: USER_EMAIL claim is optional
                         userEmail = StringUtils.defaultString(user.getEmail());
+
+                        // NOTE: USER_EMAIL claim is optional
+                        onBehalfOfUserEmail = StringUtils.defaultString(user.getOnBehalfOfUserEmail());
 
                         // NOTE: A User may not be associated with any COMPANIES. The claim is optional
                         if (authzToken.containsKey(COMPANY_MEMBERSHIPS)) {
@@ -368,11 +395,9 @@ public class TLAuthzTokenClient {
                             }
 
                             // NOTE: If a user has no companies, it does not have a networkNodeId
-                            if (companyMemberships.size() == 0) {
-                                networkNodeId = StringUtils.EMPTY;
-                            } else {
-                                networkNodeId = StringUtils.defaultString(companyMemberships.get(0).networkNodeId());
-                            }
+                            networkNodeId = CollectionUtils.isEmpty(companyMemberships)
+                                    ? StringUtils.EMPTY
+                                    : StringUtils.defaultString(companyMemberships.get(0).networkNodeId());
                         }
                     }
                     return token;

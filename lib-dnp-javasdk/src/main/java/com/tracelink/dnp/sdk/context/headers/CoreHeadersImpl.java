@@ -163,6 +163,24 @@ public class CoreHeadersImpl implements CoreHeaders {
         return eventHeaders.getServiceId();
     }
 
+    @JsFunction(description = "The Agent ID",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Agent ID"))
+    @Override
+    @HostAccess.Export
+    public String agentId() {
+        return tokenClient.getAgentId();
+    }
+
+    @JsFunction(description = "The OnBehalfOfUser Email",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "OnBehalfOfUser Email"))
+    @Override
+    @HostAccess.Export
+    public String onBehalfOfUserEmail() {
+        return tokenClient.getOnBehalfOfUserEmail();
+    }
+
     @JsFunction(description = "The partner network node ID",
             parameters = {},
             returnType = @JsReturnType(type = String.class, description = "Partner network node ID"))

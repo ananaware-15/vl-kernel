@@ -38,6 +38,8 @@ function getEventHeader(context, event) {
         'ownerId': eventHeaders.ownerId(),
         'userId': eventHeaders.userId(),
         'userEmail': eventHeaders.userEmail(),
+        'agentId': eventHeaders.agentId(),
+        'onBehalfOfUserEmail': eventHeaders.onBehalfOfUserEmail(),
         'networkNodeId': eventHeaders.networkNodeId(),
         'appName': eventHeaders.appName(),
         'dataSpace': eventHeaders.dataSpace(),
@@ -66,14 +68,9 @@ function getCompanyMemberships(context, event) {
     const networkNodeId1 = membership1.networkNodeId();
     console.log('Company Membership 1 Network Node ID: ' + networkNodeId1);
 
-    const membership2 = companyMemberships.get(1);
-    const networkNodeId2 = membership2.networkNodeId();
-    console.log('Company Membership 2 Network Node ID: ' + networkNodeId2);
-
     return {
         'size': size,
-        'networkNodeId1': networkNodeId1,
-        'networkNodeId2': networkNodeId2
+        'networkNodeId1': networkNodeId1
     };
 }
 
@@ -98,11 +95,11 @@ function getApplicationMemberships(context, event) {
     const role1 = roles.get(0);
     const role2 = roles.get(1);
     const rolesSize = roles.size();
-    const roleNodeId1 = role1.networkNodeId();
-    const roleNodeId2 = role2.networkNodeId();
+    const roleId1 = role1.id();
+    const roleId2 = role2.id();
     console.log('Roles Length: ' + rolesSize);
-    console.log('App Membership 1 Role 1 Node ID: ' + roleNodeId1);
-    console.log('App Membership 1 Role 2 Node ID: ' + roleNodeId2);
+    console.log('App Membership 1 Role 1 ID: ' + roleId1);
+    console.log('App Membership 1 Role 2 ID: ' + roleId2);
 
     const permissions = role1.permissions();
     const permission1 = permissions.get(0);
@@ -114,11 +111,13 @@ function getApplicationMemberships(context, event) {
     return {
         'size': size,
         'name': appName1,
+        'membership1NetworkNodeId': membership1.networkNodeId(),
         'rolesSize': rolesSize,
-        'roleNodeId1': roleNodeId1,
-        'roleNodeId2': roleNodeId2,
+        'roleId1': roleId1,
+        'roleId2': roleId2,
         'permissionsSize': permissionsSize,
-        'permissionName': permissionName1
+        'permissionName': permissionName1,
+        'membership1PartnerNetworkNodeId1': membership1.partnerNetworkNodeIds().get(0)
     };
 }
 
@@ -143,11 +142,11 @@ function getProcessNetworkMemberships(context, event) {
     const role1 = roles.get(0);
     const role2 = roles.get(1);
     const rolesSize = roles.size();
-    const roleNodeId1 = role1.networkNodeId();
-    const roleNodeId2 = role2.networkNodeId();
+    const roleId1 = role1.id();
+    const roleId2 = role2.id();
     console.log('Roles Length: ' + rolesSize);
-    console.log('PN Membership 1 Role 1 Node ID: ' + roleNodeId1);
-    console.log('PN Membership 1 Role 2 Node ID: ' + roleNodeId2);
+    console.log('PN Membership 1 Role 1 ID: ' + roleId1);
+    console.log('PN Membership 1 Role 2 ID: ' + roleId2);
 
     const permissions = role1.permissions();
     const permission1 = permissions.get(0);
@@ -159,11 +158,13 @@ function getProcessNetworkMemberships(context, event) {
     return {
         'size': size,
         'name': processNetworkName1,
+        'membership1NetworkNodeId': membership1.networkNodeId(),
         'rolesSize': rolesSize,
-        'roleNodeId1': roleNodeId1,
-        'roleNodeId2': roleNodeId2,
+        'roleId1': roleId1,
+        'roleId2': roleId2,
         'permissionsSize': permissionsSize,
-        'permissionName': permissionName1
+        'permissionName': permissionName1,
+        'membership1PartnerNetworkNodeId1': membership1.partnerNetworkNodeIds().get(0)
     };
 }
 

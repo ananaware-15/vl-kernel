@@ -6,6 +6,7 @@ import com.tracelink.dnp.polyglot.DnpGuestContext;
 import com.tracelink.dnp.polyglot.PolyglotContext;
 import com.tracelink.dnp.polyglot.annotations.PolyglotHostObject;
 import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
+import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;
 
 @PolyglotHostObject
@@ -17,8 +18,9 @@ public class GuestContext implements DnpGuestContext {
     }
 
     @Override
-    public DnpGuestContext initialize(ReferenceCountedEnvelope<? extends PolyglotContext> contextRef) {
-        return this;
+    public Single<ReferenceCountedEnvelope<? extends PolyglotContext>> initialize(
+            ReferenceCountedEnvelope<? extends PolyglotContext> contextRef) {
+        return Single.just(contextRef);
     }
 
     @Override

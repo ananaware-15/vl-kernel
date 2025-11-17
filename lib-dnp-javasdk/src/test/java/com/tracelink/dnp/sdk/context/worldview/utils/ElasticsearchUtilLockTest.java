@@ -42,9 +42,11 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
@@ -52,6 +54,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
@@ -165,7 +168,7 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
         PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), any())).thenCallRealMethod();
         PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), anyString(), any())).thenCallRealMethod();
         PowerMockito.when(ElasticsearchUtils.checkRedisForSuccessEntry(any(), anyString(), any())).thenReturn(Single.just("nil"));
-        PowerMockito.when(ElasticsearchUtils.acquireLock(any(), anyString(), any(), anyString())).thenCallRealMethod();
+        PowerMockito.when(ElasticsearchUtils.acquireLock(any(), anyString(), any(), anyString(),anyLong())).thenCallRealMethod();
 
         PowerMockito.when(ElasticsearchUtils.generateLockName(any(), anyString())).thenReturn("sameLockNameForThisUnitTest");
         PowerMockito.doCallRealMethod().when(ElasticsearchUtils.class,
@@ -185,6 +188,80 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
                 anyString(), // lockName
                 any() // Message
         );
+    }
+
+    /**
+     * Tests that dynamic false is getting added in the mappings
+     */
+    @Test
+    public void testPerformMappingUpdateAddsDynamicFalseToMappings() throws Exception {
+        DnpContextRx dnpContextRx = mock(DnpContextRxImpl.class);
+        redisClient = mock(RedisClient.class);
+        contextLogger = PowerMockito.spy(UnitTestUtils.createUnitTestLogger(this.getClass()));
+        PowerMockito.when(contextLogger.createChildLogger()).thenReturn(contextLogger);
+        PowerMockito.when(contextLogger.createChildLogger(anyString())).thenReturn(contextLogger);
+        doReturn(Single.just("nil"))
+                .when(redisClient).rxGetKey(anyString(), any());
+        doReturn(Single.just("OK"))
+                .when(redisClient).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
+
+        mockLockClientRx = Mockito.mock(LockClientRxImpl.class);
+        SynchronizationClientRx mockSynchronizationClientRx = mock(SynchronizationClientRx.class);
+
+        PowerMockito.when(dnpContextRx.synchronization())
+                .thenReturn(mockSynchronizationClientRx);
+
+        PowerMockito.when(mockSynchronizationClientRx
+                        .lock(anyString(), any(EnumSet.class)))
+                .thenReturn(mockLockClientRx);
+        doReturn(Single.just(mockLockClientRx))
+                .when(mockLockClientRx).tryAcquire(anyLong(), anyLong(), any());
+
+        PowerMockito.mockStatic(ElasticsearchUtils.class);
+
+        PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), any())).thenCallRealMethod();
+        PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), anyString(), any())).thenCallRealMethod();
+        PowerMockito.when(ElasticsearchUtils.checkRedisForSuccessEntry(any(), anyString(), any())).thenReturn(Single.just("nil"));
+        PowerMockito.when(ElasticsearchUtils.acquireLock(any(), anyString(), any(), anyString(), anyLong())).thenCallRealMethod();
+        PowerMockito.doCallRealMethod().when(ElasticsearchUtils.class,
+                "performMappingUpdate",
+                any(), any(), any(), anyString(), any(), any(), anyString(), anyBoolean());
+
+        PowerMockito.when(ElasticsearchUtils.generateLockName(any(), anyString())).thenReturn("sameLockNameForThisUnitTest");
+        PowerMockito.doCallRealMethod().when(ElasticsearchUtils.class,
+                "generateLockName",
+                any(DnpContextBuilder.class),
+                any());
+
+        // Mock the loadElasticsearchMapping method to capture the arguments
+        PowerMockito.when(ElasticsearchUtils.loadElasticsearchMapping(any(), any(), any(), anyBoolean(), anyBoolean()))
+                .thenReturn(new ArrayList<>());
+
+        List<String> esMapping = new ArrayList<>();
+        esMapping.add("esTestMapping1");
+        esMapping.add("esTestMapping2");
+
+        List<String> vdbMapping = new ArrayList<>();
+        vdbMapping.add("vdbTestMapping1");
+        vdbMapping.add("vdbTestMapping2");
+
+        // Create the pair with the original lists
+        Pair<List<String>, List<String>> mappingPair = Pair.of(esMapping, vdbMapping);
+
+        ElasticsearchUtils
+                .pushESMappingForModuleWithLock(dnpContextRx,
+                        mappingPair,
+                        null, redisClient, contextLogger);
+
+        // Verify that "{\"dynamic\": false}" was added to both lists
+        assertTrue("ES mapping should contain dynamic false",
+                esMapping.contains("{\"dynamic\": false}"));
+        assertTrue("VDB mapping should contain dynamic false",
+                vdbMapping.contains("{\"dynamic\": false}"));
+
+        // Verify the expected size (original + 1 for dynamic false)
+        assertEquals("ES mapping should have 3 elements", 3, esMapping.size());
+        assertEquals("VDB mapping should have 3 elements", 3, vdbMapping.size());
     }
 
     public void testThreadWaitingAfterTimeoutAsAnotherThreadInProcessOfPushingMapping() throws Exception {
@@ -217,7 +294,7 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
         PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), any())).thenCallRealMethod();
         PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), anyString(), any())).thenCallRealMethod();
         PowerMockito.when(ElasticsearchUtils.checkRedisForSuccessEntry(any(), anyString(), any())).thenReturn(Single.just("nil"));
-        PowerMockito.when(ElasticsearchUtils.acquireLock(any(), anyString(), any(), anyString())).thenReturn(Single.error(new TimeoutException()));
+        PowerMockito.when(ElasticsearchUtils.acquireLock(any(), anyString(), any(), anyString(), anyLong())).thenReturn(Single.error(new TimeoutException()));
 
         PowerMockito.when(ElasticsearchUtils.generateLockName(any(), anyString())).thenReturn("sameLockNameForThisUnitTest");
         PowerMockito.doCallRealMethod().when(ElasticsearchUtils.class,

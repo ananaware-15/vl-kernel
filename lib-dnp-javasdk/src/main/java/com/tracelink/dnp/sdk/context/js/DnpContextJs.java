@@ -31,6 +31,7 @@ import com.tracelink.dnp.sdk.context.timer.js.TimerClientJs;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.WorldviewClientJs;
+import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.Arrays;
@@ -136,27 +137,31 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
     }
 
     @Override
-    public DnpGuestContext initialize(ReferenceCountedEnvelope<? extends PolyglotContext> contextRef) {
-        PolyglotContext context = contextRef.contents();
-        try {
-            context.setLogger(logger);
-            context.enter();
+    public Single<ReferenceCountedEnvelope<? extends PolyglotContext>> initialize(
+            ReferenceCountedEnvelope<? extends PolyglotContext> contextRef) {
 
-            context.getBindings().putMember("log", logger);
-            context.getBindings().putMember("timer", timerClient);
+        return Single.fromCallable(() -> {
+            PolyglotContext context = contextRef.contents();
+            try {
+                context.setLogger(logger);
+                context.enter();
 
-            SOURCES_FOR_INITIALIZE.forEach(context::eval);
+                context.getBindings().putMember("log", logger);
+                context.getBindings().putMember("timer", timerClient);
 
-            this.polyglotContext = context;
-            this.jsInteropDelegate.initialize(context.getInterop());
-            this.timerClient.init(this, contextRef);
-            this.instanceCacheClient.init(contextRef);
-            this.transportClient.init(contextRef);
-            this.synchronizationClient.init(contextRef);
-            return this;
-        } finally {
-            context.leave();
-        }
+                SOURCES_FOR_INITIALIZE.forEach(context::eval);
+
+                this.polyglotContext = context;
+                this.jsInteropDelegate.initialize(context.getInterop());
+                this.timerClient.init(this, contextRef);
+                this.instanceCacheClient.init(contextRef);
+                this.transportClient.init(contextRef);
+                this.synchronizationClient.init(contextRef);
+                return contextRef;
+            } finally {
+                context.leave();
+            }
+        });
     }
 
     @Override

@@ -30,9 +30,7 @@ public class PolyglotMessageListener implements MemoDispatchListenerRx<TLJsonObj
 
     @FunctionalInterface
     interface DnpContextJsFactory {
-        DnpContextJs create(DnpContextRx context,
-                            ModuleContext moduleContext,
-                            ReferenceCountedEnvelope<? extends PolyglotContext> contextRef);
+        DnpContextJs create(DnpContextRx context, ModuleContext moduleContext);
     }
 
     /**
@@ -79,11 +77,10 @@ public class PolyglotMessageListener implements MemoDispatchListenerRx<TLJsonObj
                     .withMetricRegistry(metricRegistry)
                     .build();
 
-            DnpContextJs contextJs = contextJsFactory.create(context, moduleContext, contextRef);
-            contextJs.initialize(contextRef);
-
-            var polyglotContext = contextRef.contents();
-            return executor.execute(polyglotContext, EXEC_TIMEOUT_MS, toExecute, contextJs, memo)
+            DnpContextJs contextJs = contextJsFactory.create(context, moduleContext);
+            return contextJs.initialize(contextRef)
+                    .flatMap(ctxRef ->
+                            executor.execute(ctxRef.contents(), EXEC_TIMEOUT_MS, toExecute, contextJs, memo))
                     .ignoreElement();
         } else {
             String err = String.format("Unable to process memo on [%s], context is closed",
@@ -97,11 +94,7 @@ public class PolyglotMessageListener implements MemoDispatchListenerRx<TLJsonObj
         contextRef.release();
     }
 
-    private static DnpContextJs createDnpContextJs(DnpContextRx context,
-                                                   ModuleContext moduleContext,
-                                                   ReferenceCountedEnvelope<? extends PolyglotContext> contextRef) {
-        DnpContextJs contextJs = new DnpContextJs(context, moduleContext);
-        contextJs.initialize(contextRef);
-        return contextJs;
+    private static DnpContextJs createDnpContextJs(DnpContextRx context, ModuleContext moduleContext) {
+        return new DnpContextJs(context, moduleContext);
     }
 }

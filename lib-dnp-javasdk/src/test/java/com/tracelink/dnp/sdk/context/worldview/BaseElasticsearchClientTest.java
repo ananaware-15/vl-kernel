@@ -7,11 +7,14 @@ import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
@@ -29,6 +32,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchCustomizationCache;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -44,6 +48,7 @@ import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.common.schema.Schema;
 import io.reactivex.Single;
+import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.HttpHost;
@@ -53,6 +58,7 @@ import org.apache.http.client.CredentialsProvider;
 import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.opensearch.action.DocWriteRequest;
 import org.opensearch.client.RestClient;
+import org.opensearch.client.RestHighLevelClient;
 import org.junit.*;
 import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
@@ -72,6 +78,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.HashSet;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
@@ -1312,6 +1319,208 @@ public class BaseElasticsearchClientTest {
         assertTrue(acl.contains(" AND subType:\"ext_subType\""));
     }
 
+
+    /**
+     * Tests successful validation of payload against ES mapping when schema node is missing.
+     * Verifies that the missing schema node is automatically added as an empty JsonObject.
+     */
+    @Test
+    public void testValidatePayloadAgainstESMapping_Success() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        // Load test data
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
+        JsonObject userData = JsonObject.fromJson(userDataStr).get();
+        String schemaId = userData.getString("schemaId");
+
+        // Remove schema node to test the addition logic
+        userData.remove(schemaId);
+        assertFalse("Schema node should be removed for testing", userData.containsKey(schemaId));
+
+        RestHighLevelClient mockRestHighLevelClient = Mockito.mock(RestHighLevelClient.class);
+        DnpContextRx mockDnpContextRx = Mockito.mock(DnpContextRx.class);
+
+        // Mock ElasticsearchUtils.getElasticsearchCustomizationCacheEntry
+        ElasticsearchCustomizationCache.ElasticsearchCustomizationCacheBundledEntry mockCacheEntry =
+                Mockito.mock(ElasticsearchCustomizationCache.ElasticsearchCustomizationCacheBundledEntry.class);
+        ElasticsearchCustomizationCache.ElasticSearchCacheEntry mockMappingCacheEntry =
+                Mockito.mock(ElasticsearchCustomizationCache.ElasticSearchCacheEntry.class);
+
+        // Create mock stored fields set
+        Set<Pair<String, Boolean>> mockMappingFieldsSet = new HashSet<>();
+        mockMappingFieldsSet.add(Pair.of(schemaId + ".testField", true));
+
+        Mockito.when(mockMappingCacheEntry.getMappingFieldsSet()).thenReturn(mockMappingFieldsSet);
+        Mockito.when(mockCacheEntry.getCacheEntry()).thenReturn(mockMappingCacheEntry);
+        Mockito.when(mockCacheEntry.isProviderNameSetForSubtype()).thenReturn(false);
+
+        PowerMockito.mockStatic(ElasticsearchUtils.class);
+        BDDMockito.given(ElasticsearchUtils.getElasticsearchCustomizationCacheEntry(
+                        anyString(), // application
+                        anyString(), // baseSchemaId
+                        anyInt(),    // schemaVersion
+                        isNull(),    // subTypeName
+                        anyString(), // solutionId
+                        any(ContextLogger.class),
+                        isNull(),
+                        any(ESIndexTypeEnum.class),
+                        any(RestHighLevelClient.class),
+                        any(DnpContextRx.class),
+                        any(ClientSchemaManager.class)))
+                .willReturn(Maybe.just(mockCacheEntry));
+
+        // Execute the method under test
+        Single<String> result = defaultElasticsearchClientRx.validatePayloadAgainstESMapping(
+                userData.toString(),
+                ESIndexTypeEnum.MUTABLE,
+                ESApiVersionEnum.V2,
+                mockRestHighLevelClient,
+                mockDnpContextRx,
+                mockCacheEntry
+        );
+
+        // Verify the result
+        String validatedPayload = result.blockingGet();
+        assertNotNull("Validated payload should not be null", validatedPayload);
+
+        JsonObject resultJson = JsonObject.fromJson(validatedPayload).get();
+        assertTrue("Schema node should be added", resultJson.containsKey(schemaId));
+        assertNotNull("Schema node should not be null", resultJson.getJsonObject(schemaId));
+
+        // Verify that the schema node is an empty JsonObject as expected
+        assertTrue("Schema node should be empty JsonObject",
+                resultJson.getJsonObject(schemaId).isEmpty());
+    }
+
+    /**
+     * Tests that existing schema node data is preserved during ES mapping validation.
+     * Verifies that pre-existing schema node fields and values remain intact after validation.
+     */
+    @Test
+    public void testValidatePayloadAgainstESMapping_PreservesExistingSchemaNode() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        // Load test data with existing schema node
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
+        JsonObject userData = JsonObject.fromJson(userDataStr).get();
+        String schemaId = userData.getString("schemaId");
+
+        // Add existing schema node with data
+        JsonObject existingSchemaNode = new JsonObject().put("existingField", "existingValue");
+        userData.put(schemaId, existingSchemaNode);
+        assertTrue("Schema node should exist", userData.containsKey(schemaId));
+
+        // Mock dependencies
+        RestHighLevelClient mockRestHighLevelClient = Mockito.mock(RestHighLevelClient.class);
+        DnpContextRx mockDnpContextRx = Mockito.mock(DnpContextRx.class);
+
+        // Mock ElasticsearchUtils.getElasticsearchCustomizationCacheEntry
+        ElasticsearchCustomizationCache.ElasticsearchCustomizationCacheBundledEntry mockCacheEntry =
+                Mockito.mock(ElasticsearchCustomizationCache.ElasticsearchCustomizationCacheBundledEntry.class);
+        ElasticsearchCustomizationCache.ElasticSearchCacheEntry mockMappingCacheEntry =
+                Mockito.mock(ElasticsearchCustomizationCache.ElasticSearchCacheEntry.class);
+
+        Set<Pair<String, Boolean>> mockMappingFieldsSet = new HashSet<>();
+        mockMappingFieldsSet.add(Pair.of(schemaId + ".existingField", true));
+
+        Mockito.when(mockMappingCacheEntry.getMappingFieldsSet()).thenReturn(mockMappingFieldsSet);
+        Mockito.when(mockCacheEntry.getCacheEntry()).thenReturn(mockMappingCacheEntry);
+        Mockito.when(mockCacheEntry.isProviderNameSetForSubtype()).thenReturn(false);
+
+        PowerMockito.mockStatic(ElasticsearchUtils.class);
+        BDDMockito.given(ElasticsearchUtils.getElasticsearchCustomizationCacheEntry(
+                        anyString(), // application
+                        anyString(), // baseSchemaId
+                        anyInt(),    // schemaVersion
+                        isNull(),    // subTypeName
+                        anyString(), // solutionId
+                        any(ContextLogger.class),
+                        isNull(),
+                        any(ESIndexTypeEnum.class),
+                        any(RestHighLevelClient.class),
+                        any(DnpContextRx.class),
+                        any(ClientSchemaManager.class)))
+                .willReturn(Maybe.just(mockCacheEntry));
+
+        // Execute the method
+        Single<String> result = defaultElasticsearchClientRx.validatePayloadAgainstESMapping(
+                userData.toString(),
+                ESIndexTypeEnum.MUTABLE,
+                ESApiVersionEnum.V2,
+                mockRestHighLevelClient,
+                mockDnpContextRx,
+                mockCacheEntry
+        );
+
+        // Verify existing schema node is preserved
+        String validatedPayload = result.blockingGet();
+        JsonObject resultJson = JsonObject.fromJson(validatedPayload).get();
+        assertTrue("Schema node should still exist", resultJson.containsKey(schemaId));
+        JsonObject resultSchemaNode = resultJson.getJsonObject(schemaId);
+        assertNotNull("Schema node should not be null", resultSchemaNode);
+        assertEquals("Existing field should be preserved", "existingValue",
+                resultSchemaNode.getString("existingField"));
+    }
+
+
+    /**
+     * Tests validation failure when ES mapping has no stored fields configured.
+     * Verifies that SchemaValidationException is thrown when stored mapping fields set is empty.
+     */
+    @Test
+    public void testValidatePayloadAgainstESMapping_EmptyStoredFieldsSet() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
+        JsonObject userData = JsonObject.fromJson(userDataStr).get();
+
+        // Mock dependencies
+        RestHighLevelClient mockRestHighLevelClient = Mockito.mock(RestHighLevelClient.class);
+        DnpContextRx mockDnpContextRx = Mockito.mock(DnpContextRx.class);
+
+        // Mock cache entry with empty stored fields
+        ElasticsearchCustomizationCache.ElasticsearchCustomizationCacheBundledEntry mockCacheEntry =
+                Mockito.mock(ElasticsearchCustomizationCache.ElasticsearchCustomizationCacheBundledEntry.class);
+        ElasticsearchCustomizationCache.ElasticSearchCacheEntry mockMappingCacheEntry =
+                Mockito.mock(ElasticsearchCustomizationCache.ElasticSearchCacheEntry.class);
+
+        // Empty stored fields set
+        Set<Pair<String, Boolean>> emptyMappingFieldsSet = new HashSet<>();
+        Mockito.when(mockMappingCacheEntry.getMappingFieldsSet()).thenReturn(emptyMappingFieldsSet);
+        Mockito.when(mockCacheEntry.getCacheEntry()).thenReturn(mockMappingCacheEntry);
+
+        PowerMockito.mockStatic(ElasticsearchUtils.class);
+        BDDMockito.given(ElasticsearchUtils.getElasticsearchCustomizationCacheEntry(
+                        anyString(), // application
+                        anyString(), // baseSchemaId
+                        anyInt(),    // schemaVersion
+                        isNull(),    // subTypeName
+                        anyString(), // solutionId
+                        any(ContextLogger.class),
+                        isNull(),
+                        any(ESIndexTypeEnum.class),
+                        any(RestHighLevelClient.class),
+                        any(DnpContextRx.class),
+                        any(ClientSchemaManager.class)))
+                .willReturn(Maybe.just(mockCacheEntry));
+
+        // Execute and expect SchemaValidationException
+        Single<String> result = defaultElasticsearchClientRx.validatePayloadAgainstESMapping(
+                userData.toString(),
+                ESIndexTypeEnum.MUTABLE,
+                ESApiVersionEnum.V2,
+                mockRestHighLevelClient,
+                mockDnpContextRx,
+                mockCacheEntry
+        );
+
+        // Verify exception is thrown
+        result.test()
+                .assertError(SchemaValidationException.class)
+                .assertError(throwable -> throwable.getMessage()
+                        .contains("The ES Mapping for the object you are attempting to index is incorrectly set or "
+                                + "none of store attributes are set to true. No data in the payload will be stored."));
+    }
     @Test
     public void testInjectPartnerNetworkNodeId_EmptyPartnerNetworkNodeIdFromHeaders() {
         String schemaId = "test:schema";
@@ -1357,12 +1566,12 @@ public class BaseElasticsearchClientTest {
         String schemaId = "test:schema";
         JsonNode propertiesNode = createPropertiesNodeWithPartnerNetworkNodeIdOnly();
         DnpHeaderData mockDnpHeaderData = Mockito.mock(DnpHeaderData.class);
-        Mockito.when(mockDnpHeaderData.getPartnerNetworkNodeId()).thenReturn("partner123");
+        Mockito.when(mockDnpHeaderData.getPartnerNetworkNodeId()).thenReturn("partner123-partner12");
         Whitebox.setInternalState(defaultElasticsearchClientRx, "dnpHeaderData", mockDnpHeaderData);
 
         String result = Whitebox.invokeMethod(defaultElasticsearchClientRx, "injectPartnerNetworkNodeId",
                 schemaId, Optional.of(propertiesNode));
-        String expected = " AND test\\:schema.partnerNetworkNodeId:\"partner123\" ";
+        String expected = " AND test\\:schema.partnerNetworkNodeId:\"partner123-partner12\" ";
         assertEquals(expected, result);
     }
 
@@ -1371,12 +1580,12 @@ public class BaseElasticsearchClientTest {
         String schemaId = "test:schema";
         JsonNode propertiesNode = createPropertiesNodeWithPartnerNetworkNodeIdsOnly();
         DnpHeaderData mockDnpHeaderData = Mockito.mock(DnpHeaderData.class);
-        Mockito.when(mockDnpHeaderData.getPartnerNetworkNodeId()).thenReturn("partner123");
+        Mockito.when(mockDnpHeaderData.getPartnerNetworkNodeId()).thenReturn("partner123-partner12");
 
         Whitebox.setInternalState(defaultElasticsearchClientRx, "dnpHeaderData", mockDnpHeaderData);
         String result = Whitebox.invokeMethod(defaultElasticsearchClientRx, "injectPartnerNetworkNodeId",
                 schemaId, Optional.of(propertiesNode));
-        String expected = " AND test\\:schema.partnerNetworkNodeIds:\"partner123\" ";
+        String expected = " AND test\\:schema.partnerNetworkNodeIds:\"partner123-partner12\" ";
         assertEquals(expected, result);
     }
 
@@ -1385,13 +1594,13 @@ public class BaseElasticsearchClientTest {
         String schemaId = "test:schema";
         JsonNode propertiesNode = createPropertiesNodeWithBothFields();
         DnpHeaderData mockDnpHeaderData = Mockito.mock(DnpHeaderData.class);
-        Mockito.when(mockDnpHeaderData.getPartnerNetworkNodeId()).thenReturn("partner123");
+        Mockito.when(mockDnpHeaderData.getPartnerNetworkNodeId()).thenReturn("partner123-partner12");
         Whitebox.setInternalState(defaultElasticsearchClientRx, "dnpHeaderData", mockDnpHeaderData);
 
         String result = Whitebox.invokeMethod(defaultElasticsearchClientRx, "injectPartnerNetworkNodeId",
                 schemaId, Optional.of(propertiesNode));
 
-        String expected = " AND ( test\\:schema.partnerNetworkNodeId:\"partner123\" OR test\\:schema.partnerNetworkNodeIds:\"partner123\" ) ";
+        String expected = " AND ( test\\:schema.partnerNetworkNodeId:\"partner123-partner12\" OR test\\:schema.partnerNetworkNodeIds:\"partner123-partner12\" ) ";
         assertEquals(expected, result);
     }
 

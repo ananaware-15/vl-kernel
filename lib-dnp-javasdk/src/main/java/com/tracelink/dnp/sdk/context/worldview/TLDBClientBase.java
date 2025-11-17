@@ -162,6 +162,13 @@ public abstract class TLDBClientBase {
                 .setPartnerNetworkNodeId(getPartnerNetworkNodeId());
     }
 
+    protected String getAgentID(Optional<DnpContextRx> dnpContextRx) {
+        return dnpContextRx.map(DnpContextRx::headers)
+                .map(Headers::event)
+                .map(EventHeaders::agentID)
+                .orElse(null);
+    }
+
 
     protected Single<Map<FactGenerator.Action, List<String>>> getDataMapWithActonType(FactGenerator.Action type,
                                                                                       List<String> jsons) {

@@ -192,6 +192,16 @@ public class CoreHeadersImpl implements CoreHeaders {
         return eventHeaders.getBaseObjectType();
     }
 
+    @JsFunction(description = "The agentId field set by the EG based on the UI request",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class,
+                    description = "The agentId field set by the EG based on the UI request"))
+    @Override
+    @HostAccess.Export
+    public String agentId() {
+        //return eventHeaders.getAgentId();
+    }
+
     @JsFunction(description = "The type of operation done on the Business Object by the request",
             parameters = {},
             returnType = @JsReturnType(type = String.class,

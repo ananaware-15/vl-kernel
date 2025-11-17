@@ -31,6 +31,7 @@ import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.Messa
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.exceptions.MPFIllegalArgumentException;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
@@ -429,7 +430,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
                     new AdminMessageOptions().withDestinationRegion(CURRENT_AWS_REGION))
                     .orElseThrow(e -> e);
             fail("Error scenario did not produce an error");
-        } catch (IllegalArgumentException exception) {
+        } catch (MPFIllegalArgumentException exception) {
             assertEquals(String.format(INVALID_DESTINATION_REGION, CURRENT_AWS_REGION), exception.getMessage());
         } catch (Throwable throwable) {
             fail("Error scenario produced different error than expected. Error has message " + throwable.getMessage());
@@ -595,7 +596,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
                             new AdminMessageOptions().withDestinationRegion(CURRENT_AWS_REGION))
                     .orElseThrow(e -> e);
             fail("Error scenario did not produce an error");
-        } catch (IllegalArgumentException exception) {
+        } catch (MPFIllegalArgumentException exception) {
             assertEquals(String.format(INVALID_DESTINATION_REGION, CURRENT_AWS_REGION), exception.getMessage());
         } catch (Throwable throwable) {
             fail("Error scenario produced different error than expected. Error has message " + throwable.getMessage());
@@ -644,7 +645,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         AdminMessageOptions messageOptions = new AdminMessageOptions().withDestinationRegion(destinationRegion);
         spiedMessageClient.submitMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000, messageOptions)
                         .toSingle().test()
-                .assertError(IllegalArgumentException.class);
+                .assertError(MPFIllegalArgumentException.class);
 
         verify(mpfKafkaProducer, never()).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
         verify(adapter, never()).uploadMessageToS3(
@@ -758,7 +759,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         spiedMessageClient.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
                 3, TimeUnit.DAYS, messageOptions)
                 .toSingle().test()
-                .assertError(IllegalArgumentException.class);
+                .assertError(MPFIllegalArgumentException.class);
 
         verify(mpfKafkaProducer, never()).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
         verify(adapter, never()).uploadMessageToS3(

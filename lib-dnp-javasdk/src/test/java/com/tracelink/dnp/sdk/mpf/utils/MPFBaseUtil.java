@@ -555,9 +555,7 @@ public class MPFBaseUtil {
         Message message = new Message();
         MessageS3Detail s3Detail = new MessageS3Detail();
         MessageChildListEntry childListEntry = new MessageChildListEntry().withS3MessageKey("s3Key");
-        childListEntry.withPayload(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
-                "Decider createStartMessageInternal",
-                Optional.empty()));
+        childListEntry.withPayload(getPayload(contextLogger, "Decider createStartMessageInternal"));
         s3Detail.withChildListEntry(childListEntry)
                 .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME));
         message.withMessageProcessingId(messageProcessingId);
@@ -567,9 +565,7 @@ public class MPFBaseUtil {
         message.withOwnerId(OWNER_ID);
         message.withPayloadSchemaName(
                         MessageUtils.getPayloadSchemaNameForMessageType(DECIDER_MESSAGE_TYPE).blockingGet())
-                .withPayload(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
-                        "Decider createStartMessageInternal",
-                        Optional.empty()));
+                .withPayload(getPayload(contextLogger, "Decider createStartMessageInternal"));
         message.withS3MessageFile(message.getMessageProcessingId())
                 .withS3Details(s3Detail)
                 .withMessageClass(MPFMessageClass.DECIDER_REQUEST)
@@ -597,9 +593,7 @@ public class MPFBaseUtil {
         Message message = new Message();
         MessageS3Detail s3Detail = new MessageS3Detail();
         MessageChildListEntry childListEntry = new MessageChildListEntry().withS3MessageKey("s3Key");
-        childListEntry.withPayload(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
-                "Decider createStartMessageInternal",
-                Optional.empty()));
+        childListEntry.withPayload(getPayload(contextLogger, "Decider createStartMessageInternal"));
         s3Detail.withChildListEntry(childListEntry)
                 .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME))
                 .withHistory(new ArrayList<>());
@@ -666,9 +660,7 @@ public class MPFBaseUtil {
         Message message = new Message();
         MessageS3Detail s3Detail = new MessageS3Detail();
         MessageChildListEntry childListEntry = new MessageChildListEntry().withS3MessageKey("s3Key");
-        childListEntry.withPayload(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
-                "Decider createStartMessageInternal",
-                Optional.empty()));
+        childListEntry.withPayload(getPayload(contextLogger, "Decider createStartMessageInternal"));
         s3Detail.withChildListEntry(childListEntry)
                 .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME));
         message.withMessageProcessingId(messageProcessingId);
@@ -683,6 +675,16 @@ public class MPFBaseUtil {
                 .withMessageService(TRANSACTION_WORKFLOW_MESSAGE_SERVICE)
                 .withMessageType(MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE);
         return message;
+    }
+
+    private static String getPayload(ContextLogger logger, String method) {
+        return getPayload(logger, null, method, null);
+    }
+
+    public static String getPayload(ContextLogger logger, TLObject tlObject, String method, TranslateClient translateClient) {
+        TLObject payload = Optional.ofNullable(tlObject).orElse(new MPFBaseUtil.MessagePayload());
+        return Try.of(() -> MessageUtils.getPayload(logger, payload, method, Optional.ofNullable(translateClient)))
+                .orElseThrow(err -> new RuntimeException("Error getting payload", err));
     }
 
     /**

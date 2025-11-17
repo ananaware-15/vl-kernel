@@ -17,6 +17,7 @@ import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreev3.MetadataMana
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.exceptions.MPFIllegalArgumentException;
 import com.tracelink.dnp.sdk.metrics.ContainerMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.utils.parser.Json;
@@ -295,7 +296,7 @@ public class MPFPayloadScanner implements TLCache {
                 .flatMap(clientExists -> {
                     contextLogger.debug(() -> "Calling SMDM for schema " + request.getSchemaId());
                     if (!clientExists) {
-                        return Single.error(new IllegalArgumentException("EventClientHolder does not contain an "
+                        return Single.error(new MPFIllegalArgumentException("EventClientHolder does not contain an "
                                 + "instantiated event client"));
                     } else if (eventClient.rxClientExists()) {
                         return eventClient.getEventClientRx().get().send(GET_MODEL_OBJECT_TREE_EVENT, SMDM_APP_NAME,

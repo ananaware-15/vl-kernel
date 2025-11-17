@@ -40,6 +40,7 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
+import com.tracelink.dnp.sdk.exceptions.MPFIllegalArgumentException;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
@@ -814,7 +815,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(val -> "app-name:decider-service:v1".equals(((Message) val.get(0)).getMessageService()))
                 .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
                         .getMessageType()))
-                .assertValue(val -> IllegalArgumentException.class.getCanonicalName()
+                .assertValue(val -> MPFIllegalArgumentException.class.getCanonicalName()
                         .equals(((Message) val.get(0)).getMessageError().getExceptionClass()));
     }
 
@@ -1253,11 +1254,11 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                         EnvironmentManagerMpfErrorPayloadV2 payload = Json.decodeValue(((Message) val.get(0)).getPayload(),
                                 EnvironmentManagerMpfErrorPayloadV2.class);
                         return "messageType on outgoing response is empty".equals(payload.getData().getErrorMessage())
-                                && IllegalArgumentException.class.getCanonicalName().equals(payload.getData()
+                                && MPFIllegalArgumentException.class.getCanonicalName().equals(payload.getData()
                                 .getExceptionClass());
                     });
 
-            Mockito.verify(errorMessageHandlerRx, times(4))
+            Mockito.verify(errorMessageHandlerRx)
                     .processMessage(any(), any());
         }
 

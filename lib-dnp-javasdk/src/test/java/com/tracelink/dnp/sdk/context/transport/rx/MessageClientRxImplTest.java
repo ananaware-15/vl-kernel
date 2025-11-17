@@ -37,6 +37,7 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
+import com.tracelink.dnp.sdk.exceptions.MPFIllegalArgumentException;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
@@ -488,7 +489,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                         new AdminMessageOptions().withDestinationRegion(CURRENT_AWS_REGION))
                 .test()
                 .awaitCount(1)
-                .assertFailureAndMessage(IllegalArgumentException.class,
+                .assertFailureAndMessage(MPFIllegalArgumentException.class,
                         String.format(INVALID_DESTINATION_REGION, CURRENT_AWS_REGION));
         Mockito.verify(adapter, never()).uploadMessageToS3(s3MessageCaptor.capture());
     }
@@ -574,7 +575,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertFailure(err -> err.getMessage().equals("messageOptions cannot be null"))
-                .assertFailure(IllegalArgumentException.class);
+                .assertFailure(MPFIllegalArgumentException.class);
 
         verify(adapter, times(0)).uploadMessageToS3(any(Message.class));
         verify(mpfKafkaProducer, times(0)).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
@@ -742,7 +743,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                         new AdminMessageOptions().withDestinationRegion(CURRENT_AWS_REGION))
                 .test()
                 .awaitCount(1)
-                .assertFailureAndMessage(IllegalArgumentException.class,
+                .assertFailureAndMessage(MPFIllegalArgumentException.class,
                         String.format(INVALID_DESTINATION_REGION, CURRENT_AWS_REGION));
         Mockito.verify(adapter, never()).uploadMessageToS3(s3MessageCaptor.capture());
     }
@@ -803,7 +804,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
-                .assertError(IllegalArgumentException.class);
+                .assertError(MPFIllegalArgumentException.class);
         verify(mpfKafkaProducer, never()).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
         verifyNoInteractions(adapter);
     }
@@ -958,7 +959,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
-                .assertError(IllegalArgumentException.class);
+                .assertError(MPFIllegalArgumentException.class);
         verify(mpfKafkaProducer, never()).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
         verify(adapter, never()).uploadMessageToS3(
                 s3MessageCaptor.capture());

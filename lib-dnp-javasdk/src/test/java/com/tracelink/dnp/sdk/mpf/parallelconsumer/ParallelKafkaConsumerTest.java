@@ -821,15 +821,14 @@ public class ParallelKafkaConsumerTest {
 
     @Test
     public void testHealthCheckFailureThresholdNotMet() throws Exception {
+        UnitTestUtils.sleep(1000);
         ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "checkConsumerPollingHealth"))
                 .test().assertNoErrors();
-
-        UnitTestUtils.sleep(500);
 
         verifyPrivate(spiedParallelKafkaConsumer).invoke("init");
         verifyPrivate(spiedParallelKafkaConsumer).invoke("startPoll", anyBoolean());
         verifyPrivate(spiedParallelKafkaConsumer).invoke("closeKafkaConsumer");
-        verifyPrivate(spiedParallelKafkaConsumer, atLeastOnce()).invoke("recreateKafkaConsumer");
+        verifyPrivate(spiedParallelKafkaConsumer).invoke("recreateKafkaConsumer");
     }
 
     @Test

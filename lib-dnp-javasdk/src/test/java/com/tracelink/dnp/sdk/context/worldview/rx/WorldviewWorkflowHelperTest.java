@@ -84,6 +84,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.HashMap;
 import java.util.stream.Collectors;
 
 import io.micrometer.core.instrument.Counter;
@@ -931,6 +932,57 @@ public class WorldviewWorkflowHelperTest {
     }
 
     @Test
+    public void testTimeoutDoesNotTriggerRebuild() {
+
+        when(redisClient.rxGetMultiHashFieldValue(
+                eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH), anyList()))
+                .thenReturn(Single.error(new com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException(
+                        "Timeout performing Redis operation")));
+
+        when(context.transport().messages().publishFact(anyString(), any()))
+                .thenReturn(Completable.complete());
+
+        WorldviewWorkflowHelper.getWorkflowData(
+                        context, "", "mockWorkflowVersionId", redisClient)
+                .test().
+                assertError(com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException.class);
+
+        verify(redisClient, times(1)).rxGetMultiHashFieldValue(
+                eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH), anyList());
+
+        verify(context.transport().events(), times(0))
+                .send(anyString(), anyString(), any(), any(Class.class));
+        verify(context.transport().messages(), times(0)).publishFact(anyString(), any());
+
+        verify(redisClient, times(0)).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
+    }
+
+    @Test
+    public void testMissingRebuildFlagTriggersFullRebuild_forBaseWorkflow() {
+
+        String workflowVersionId = "mockWorkflowVersionId";
+        String rebuildFlag = WorldviewWorkflowHelper.REDIS_REBUILD_FLAG;
+        String redisHash = WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH;
+
+        String exceptionMsg = "Failed to get table key value [" + redisHash + ":" + rebuildFlag + "]";
+
+        when(redisClient.rxGetMultiHashFieldValue(eq(redisHash), anyList()))
+                .thenReturn(Single.error(new KeyNotFoundException(exceptionMsg)));
+
+        when(context.transport().messages().publishFact(anyString(), any()))
+                .thenReturn(Completable.complete());
+
+        WorldviewWorkflowHelper.getWorkflowData(context, "", workflowVersionId, redisClient)
+                .test()
+                .assertError(com.tracelink.dnp.api.exceptions.WorkflowProcessingException.class);
+
+
+        verify(redisClient, times(1)).rxGetMultiHashFieldValue(eq(redisHash), anyList());
+        verify(context.transport().messages(), times(1)).publishFact(anyString(), any());
+        verify(context.transport().events(), never()).send(anyString(), anyString(), any(), any(Class.class));
+    }
+
+    @Test
     public void testBaseWorkflowReloadDone() {
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
                 anyList())).thenReturn(Single.just(Map.of("mockWorkflowVersionId", "",
@@ -1103,6 +1155,57 @@ public class WorldviewWorkflowHelperTest {
                 anyList());
         verify(redisClient, times(2)).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
         verify(redisClient, times(1)).rxGetKey(anyString(), any());
+    }
+
+    @Test
+    public void testTimeoutDoesNotTriggerRebuild_forSubWorkflow() {
+        when(redisClient.rxGetMultiHashFieldValue(
+                eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH), anyList()))
+                .thenReturn(Single.error(new com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException(
+                        "Timeout performing Redis operation")));
+
+        when(context.transport().messages().publishFact(anyString(), any()))
+                .thenReturn(Completable.complete());
+
+        WorldviewWorkflowHelper.getWorkflowData(
+                        context, "mockSubWorkflowId", "mockWorkflowVersionId", redisClient)
+                .test()
+                .assertError(com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException.class);
+
+        verify(redisClient, times(1)).rxGetMultiHashFieldValue(
+                eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH), anyList());
+
+        verify(context.transport().events(), never())
+                .send(anyString(), anyString(), any(), any(Class.class));
+        verify(context.transport().messages(), never()).publishFact(anyString(), any());
+        verify(redisClient, never()).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
+    }
+
+    @Test
+    public void testNotFoundWithRebuildFlag_InException_TriggersRebuildForSubWorkflow() {
+        String subWorkflowId = "mockSubWorkflowId";
+        String rebuildFlagName = WorldviewWorkflowHelper.REDIS_REBUILD_FLAG;
+
+        String exceptionMsg = "Failed to get table key value [GLOBAL_SUB_WORKFLOW:" + rebuildFlagName + "]";
+
+        when(redisClient.rxGetMultiHashFieldValue(
+                eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH), anyList()))
+                .thenReturn(Single.error(new KeyNotFoundException(exceptionMsg)));
+
+        when(context.transport().messages().publishFact(anyString(), any()))
+                .thenReturn(Completable.complete());
+
+        WorldviewWorkflowHelper.getWorkflowData(
+                        context, subWorkflowId, "mockWorkflowVersionId", redisClient)
+                .test()
+                .assertError(com.tracelink.dnp.api.exceptions.WorkflowProcessingException.class);
+
+        verify(redisClient, times(1)).rxGetMultiHashFieldValue(
+                eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH), anyList());
+
+        verify(context.transport().messages(), times(1)).publishFact(anyString(), any());
+
+        verify(context.transport().events(), never()).send(anyString(), anyString(), any(), any(Class.class));
     }
 
     @Test

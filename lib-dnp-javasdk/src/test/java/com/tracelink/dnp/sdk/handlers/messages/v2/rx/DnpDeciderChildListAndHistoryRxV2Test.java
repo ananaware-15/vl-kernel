@@ -26,8 +26,8 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
-import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
@@ -43,6 +43,7 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
+import com.tracelink.dnp.sdk.exceptions.MPFIllegalArgumentException;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
@@ -1345,7 +1346,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
-                .assertError(IllegalArgumentException.class)
+                .assertError(MPFIllegalArgumentException.class)
                 .assertErrorMessage(String.format(INVALID_DESTINATION_REGION, CURRENT_AWS_REGION));
         verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
@@ -1362,7 +1363,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
-                .assertError(RetryableException.class)
+                .assertError(MPFBadRequestException.class)
                 .assertErrorMessage(INVALID_ORIGINATING_REGION_FOR_REQUEST);
         verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
@@ -1380,10 +1381,10 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
-                .assertError(RetryableException.class)
+                .assertError(MPFBadRequestException.class)
                 .assertErrorMessage(INVALID_ORIGINATING_REGION_FOR_REQUEST);
         verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
-        verify(mpfs3Helper, times(4)).saveMPFMessageToS3(eq(parentDeciderMessage), anyString());
+        verify(mpfs3Helper).saveMPFMessageToS3(eq(parentDeciderMessage), anyString());
         verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
     }
 

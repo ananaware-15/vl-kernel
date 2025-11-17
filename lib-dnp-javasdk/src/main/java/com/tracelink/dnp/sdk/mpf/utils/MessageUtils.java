@@ -39,6 +39,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.exceptions.MPFIllegalArgumentException;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
@@ -203,16 +204,18 @@ public class MessageUtils {
      * @param method          caller method
      * @param translateClient solutionId associated with the request.
      * @return the translated payload or the same payload if there is an error.
+     * @throws MPFIllegalArgumentException exception thrown if unable to get the payload
      */
     public static String getPayload(ContextLogger logger, TLObject payloadObject, String method,
-                                    Optional<TranslateClient> translateClient) {
+                                    Optional<TranslateClient> translateClient) throws MPFIllegalArgumentException {
         Try<String> payloadTry = payloadObject instanceof TLJsonObject
                 ? ((TLJsonObject) payloadObject).encode()
                 : Json.encode(payloadObject);
 
+        String errMsg = "Error occurred during " + method + " encoding of translated payload:";
         String payload = payloadTry.onFailure(error ->
-                        logger.error("Error occurred during " + method + " encoding of translated payload:", error))
-                .orElseThrow(IllegalArgumentException::new);
+                        logger.error(errMsg, error))
+                .orElseThrow(err -> new MPFIllegalArgumentException(errMsg, err));
         return translateClient.isPresent() ? translatePayloadAct(payload, translateClient.get()) : payload;
     }
 
@@ -359,6 +362,7 @@ public class MessageUtils {
      * @param transactionObjectId         - transactionObjectId information
      * @param parentProcessingID          - the parent processingId
      * @return Message object for sending an MPF request
+     * @throws MPFIllegalArgumentException Exception thrown if there is an issue getting the payload
      */
     public static Message createMessage(ContextLogger logger, String messageType, String messageService,
                                         TLObject payload, HeadersInternalRequestHeaderV2 header,
@@ -368,7 +372,7 @@ public class MessageUtils {
                                         PartitionGroupConfiguration partitionGroupConfiguration,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack,
                                         String transactionObjectId,
-                                        String parentProcessingID) {
+                                        String parentProcessingID) throws MPFIllegalArgumentException {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -478,6 +482,7 @@ public class MessageUtils {
      * @param retryConfig                  - retry config on message
      * @param parentProcessingId           - parent processing ID
      * @return Message object for sending an MPF response
+     * @throws MPFIllegalArgumentException Exception thrown if there is an issue retrieving the payload
      */
     public static Message createResponseMessage(ContextLogger logger, String messageType, String messageService,
                                                 TLObject payload, HeadersInternalRequestHeaderV2 header,
@@ -490,7 +495,8 @@ public class MessageUtils {
                                                 List<MessageStackEntry> stack,
                                                 MessageRequestDetail messageRequestDetail,
                                                 String transactionObjectId,
-                                                MessageRetrialConfiguration retryConfig, String parentProcessingId) {
+                                                MessageRetrialConfiguration retryConfig, String parentProcessingId)
+            throws MPFIllegalArgumentException {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -792,18 +798,20 @@ public class MessageUtils {
      * @param messageOptions     MessageOptions to validate.
      * @param availableTlRegions Available TL regions to validate specified destination region
      * @param logger             Context logger
+     * @throws MPFIllegalArgumentException Exception thrown if the message options is not as expected
      */
     public static void validateMessageOptions(MessageOptions messageOptions, List<String> availableTlRegions,
-                                              ContextLogger logger) {
+                                              ContextLogger logger) throws MPFIllegalArgumentException {
         if (null == messageOptions) {
-            throw new IllegalArgumentException("messageOptions cannot be null");
+            throw new MPFIllegalArgumentException("messageOptions cannot be null");
         }
         Optional<String> destinationRegion = MultiRegionMessageUtils.getDestinationTLRegion(messageOptions);
         if (destinationRegion.isPresent() && !availableTlRegions.contains(destinationRegion.get())) {
             if (CollectionUtils.isEmpty(availableTlRegions)) {
                 logger.warn("No available TL regions were found, bypassing destination region validation.");
             } else {
-                throw new IllegalArgumentException(String.format(INVALID_DESTINATION_REGION, destinationRegion.get()));
+                throw new MPFIllegalArgumentException(String.format(INVALID_DESTINATION_REGION,
+                        destinationRegion.get()));
             }
         }
     }

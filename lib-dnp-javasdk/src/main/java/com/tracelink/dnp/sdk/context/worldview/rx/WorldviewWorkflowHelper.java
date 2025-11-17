@@ -2187,19 +2187,22 @@ public class WorldviewWorkflowHelper {
                             workflowVersionId);
                 })
                 .onErrorResumeNext(e -> {
-                    if (e instanceof WorkflowProcessingException) {
-                        return Single.error(e);
-                    } else if (e instanceof KeyNotFoundException) {
+                    if (e instanceof KeyNotFoundException && e.getMessage().contains(REDIS_REBUILD_FLAG)) {
+                        context.log().warn("Rebuild flag {} missing in redis for workflow version : {}; "
+                                        + "triggering full rebuild",
+                                REDIS_REBUILD_FLAG, workflowVersionId);
+                        return sendCacheRebuildMessage(context, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2);
+                    }
+                    if (e instanceof KeyNotFoundException) {
                         WorkflowManagerRepopulateWorkflowRequestDataV1 request =
                                 new WorkflowManagerRepopulateWorkflowRequestDataV1().withData(
                                         new com.tracelink.dnp.pojos.workflowmanager.repopulateworkflowrequestdatav1
                                                 .Data().withWorkflowVersionId(workflowVersionId));
                         return processWorkflowWithCacheCheck(context, redisClient, request);
-                    } else {
-                        context.log().error("Error Accessing Base Workflow Data for workflow version: {}",
-                                workflowVersionId, e);
-                        return sendCacheRebuildMessage(context, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2);
                     }
+                    context.log().error("Error Accessing Base Workflow Data for workflow version: {}",
+                            workflowVersionId, e);
+                    return Single.error(e);
                 });
     }
 
@@ -2253,18 +2256,21 @@ public class WorldviewWorkflowHelper {
                             WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2, subWorkflowId);
                 })
                 .onErrorResumeNext(e -> {
-                    if (e instanceof WorkflowProcessingException) {
-                        return Single.error(e);
-                    } else if (e instanceof KeyNotFoundException) {
+                    if (e instanceof KeyNotFoundException && e.getMessage().contains(REDIS_REBUILD_FLAG)) {
+                        context.log().warn("Rebuild flag {} missing in redis for Sub Workflow Id : {}; "
+                                        + "triggering full rebuild",
+                                REDIS_REBUILD_FLAG, subWorkflowId);
+                        return sendCacheRebuildMessage(context, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2);
+                    }
+                    if (e instanceof KeyNotFoundException) {
                         WorkflowManagerRepopulateWorkflowRequestDataV1 request =
                                 new WorkflowManagerRepopulateWorkflowRequestDataV1().withData(
                                         new com.tracelink.dnp.pojos.workflowmanager.repopulateworkflowrequestdatav1
                                                 .Data().withSubWorkflowId(subWorkflowId));
                         return processWorkflowWithCacheCheck(context, redisClient, request);
-                    } else {
-                        context.log().error("Error Accessing Sub Workflow Data for id: {}", subWorkflowId, e);
-                        return sendCacheRebuildMessage(context, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2);
                     }
+                    context.log().error("Error Accessing Sub Workflow Data for id: {}", subWorkflowId, e);
+                    return Single.error(e);
                 });
     }
 

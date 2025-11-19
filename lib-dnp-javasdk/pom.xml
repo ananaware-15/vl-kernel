@@ -14,7 +14,7 @@
 
     <properties>
         <moduleType>library</moduleType>
-        <checkstyle.maven.version>3.6.0</checkstyle.maven.version>
+        <checkstyle.maven.version>3.2.2</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
 
         <vertx.version>4.5.22</vertx.version>

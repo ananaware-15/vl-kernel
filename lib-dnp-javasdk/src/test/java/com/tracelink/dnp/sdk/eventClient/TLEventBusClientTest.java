@@ -169,7 +169,7 @@ public class TLEventBusClientTest extends RedisServerForTest {
         MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
                 .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
                 .setEnabled(true);
-        BackendRegistries.setupBackend(micrometerMetricsOptions);
+        BackendRegistries.setupBackend(micrometerMetricsOptions, null);
 
         VertxOptions vertxOptions =
                 new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);

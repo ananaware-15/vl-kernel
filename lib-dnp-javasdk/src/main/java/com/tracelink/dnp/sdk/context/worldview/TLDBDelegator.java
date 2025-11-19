@@ -2443,7 +2443,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return toChild();
         }
 
-        public String getAgentId() { return agentId; }
+        public String getAgentId() {
+            return agentId;
+        }
 
         public String getBusinessObject() {
             return businessObject;

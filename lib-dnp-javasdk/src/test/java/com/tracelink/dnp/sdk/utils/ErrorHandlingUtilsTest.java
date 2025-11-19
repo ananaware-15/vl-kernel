@@ -27,6 +27,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
+import org.redisson.client.RedisTimeoutException;
 
 import java.util.HashMap;
 import java.util.List;
@@ -118,6 +119,44 @@ public class ErrorHandlingUtilsTest {
         // TODO uncomment this once gateway is ready to consume the new error handling
         //assertThat(headers.getErrCode(), is(BadRequestException.class.getSimpleName()));
         assertThat(headers.getErrMsg(), is(requestException.getResourceKey()));
+    }
+
+    @Test
+    public void testCreateErrorMessageDnpExceptionWithoutHandlerException() {
+        String respTopic = "bar";
+        Pair<DeliveryOptions, String> result =
+                errorHandlingUtils.createErrorMessage(new BadRequestException("TestErr1"), "foo", respTopic, logger);
+
+        var optHeaders = Optional.ofNullable(result.getLeft().getHeaders().get("headerJson"));
+        assertThat(optHeaders.isPresent(), is(true));
+
+        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
+        assertThat(tryResponseHdrs.isSuccess(), is(true));
+
+        var headers = tryResponseHdrs.get();
+        assertThat(headers.getEventName(), is(respTopic));
+        assertThat(headers.getIsErr(), is(true));
+        assertThat(headers.getExceptionName(), is(BadRequestException.class.getSimpleName()));
+        assertThat(headers.getErrMsg(), is("TestErr1"));
+    }
+
+    @Test
+    public void testCreateErrorMessageNonDnpExceptionWithoutHandlerException() {
+        String respTopic = "bar";
+        Pair<DeliveryOptions, String> result =
+                errorHandlingUtils.createErrorMessage(new RedisTimeoutException("TestErr1"), "foo", respTopic, logger);
+
+        var optHeaders = Optional.ofNullable(result.getLeft().getHeaders().get("headerJson"));
+        assertThat(optHeaders.isPresent(), is(true));
+
+        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
+        assertThat(tryResponseHdrs.isSuccess(), is(true));
+
+        var headers = tryResponseHdrs.get();
+        assertThat(headers.getEventName(), is(respTopic));
+        assertThat(headers.getIsErr(), is(true));
+        assertThat(headers.getExceptionName(), is(ServiceTemporaryUnavailableException.class.getSimpleName()));
+        assertThat(headers.getErrMsg(), is("TestErr1"));
     }
 
     @Test

@@ -6,6 +6,7 @@ import com.google.common.cache.CacheBuilder;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -97,6 +98,8 @@ public abstract class TLDBClientBase {
 
     protected abstract String getBaseObjectType();
 
+    protected abstract String getAgentId();
+
     protected abstract Single<Map<Triple<String, String, String>, TLCustomizationCache.Customization>>
                                 getCustomization(String solutionId, List<Pair<String, String>> schemaIdsAndSubTypes,
                                                  ContextLogger contextLogger);
@@ -141,7 +144,8 @@ public abstract class TLDBClientBase {
                 .setLinkingOff(getLinkingOff())
                 .setBaseObjectType(getBaseObjectType())
                 .setBusinessObject(getBusinessObject())
-                .setTlId(getTLIDForContextualOwnerID(getContextualOwnerId()));
+                .setTlId(getTLIDForContextualOwnerID(getContextualOwnerId()))
+                .setAgentID(getAgentId());
     }
 
     protected TLDBDelegator.ReadContextPack packContext(ReadContext readContext) {
@@ -161,14 +165,6 @@ public abstract class TLDBClientBase {
                 .setBaseObjectType(getBaseObjectType())
                 .setPartnerNetworkNodeId(getPartnerNetworkNodeId());
     }
-
-    protected String getAgentID(Optional<DnpContextRx> dnpContextRx) {
-        return dnpContextRx.map(DnpContextRx::headers)
-                .map(Headers::event)
-                .map(EventHeaders::agentID)
-                .orElse(null);
-    }
-
 
     protected Single<Map<FactGenerator.Action, List<String>>> getDataMapWithActonType(FactGenerator.Action type,
                                                                                       List<String> jsons) {

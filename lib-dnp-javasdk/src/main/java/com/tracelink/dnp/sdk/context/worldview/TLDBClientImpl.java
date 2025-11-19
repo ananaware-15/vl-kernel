@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
@@ -435,6 +436,24 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                 .map(DnpContext::headers)
                 .map(Headers::event)
                 .map(EventHeaders::baseObjectType)
+                .orElse(null);
+    }
+
+
+    /**
+     * Extracts the agendId from the DNP context.
+     * This method navigates through the optional DNP context hierarchy to retrieve
+     * the agendId from the event headers. If any part of the chain
+     * is null or empty, it returns null.
+     *
+     * @return the agentId if present in the context hierarchy, null otherwise
+     */
+    @Override
+    protected String getAgentId() {
+        return Optional.ofNullable(dnpContext)
+                .map(DnpContext::headers)
+                .map(Headers::event)
+                .map(EventHeaders::agentId)
                 .orElse(null);
     }
 

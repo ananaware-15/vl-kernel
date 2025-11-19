@@ -2136,6 +2136,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         writeContext.setTlId(contextPack.getTlId());
         writeContext.setBusinessObject(contextPack.getBusinessObject());
         writeContext.setBaseObjectType(contextPack.getBaseObjectType());
+        writeContext.setAgentId(contextPack.getAgentId());
         return writeContext;
     }
 

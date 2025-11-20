@@ -827,8 +827,8 @@ public class ParallelKafkaConsumerTest {
 
         verifyPrivate(spiedParallelKafkaConsumer).invoke("init");
         verifyPrivate(spiedParallelKafkaConsumer).invoke("startPoll", anyBoolean());
-        verifyPrivate(spiedParallelKafkaConsumer).invoke("closeKafkaConsumer");
-        verifyPrivate(spiedParallelKafkaConsumer).invoke("recreateKafkaConsumer");
+        verify(mpfKafkaClient).closeKafkaConsumer();
+        verify(mpfKafkaClient, times(2)).init(any(TLKafkaConsumerConfig.class), anySet());
     }
 
     @Test

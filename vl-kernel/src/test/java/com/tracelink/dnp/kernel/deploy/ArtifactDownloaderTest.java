@@ -7,7 +7,6 @@ import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
-import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,10 +44,9 @@ public class ArtifactDownloaderTest {
         MicrometerMetricsOptions options = new MicrometerMetricsOptions()
                 .setPrometheusOptions(vertxPrometheusOptions)
                 .setJvmMetricsEnabled(true)
-                .setEnabled(true)
-                .setFactory(new VertxMetricsFactoryImpl());
+                .setEnabled(true);
 
-        BackendRegistries.setupBackend(options);
+        BackendRegistries.setupBackend(options, null);
     }
 
     @BeforeEach

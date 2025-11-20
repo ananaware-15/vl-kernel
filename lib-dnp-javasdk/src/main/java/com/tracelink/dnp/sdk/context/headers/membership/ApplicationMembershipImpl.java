@@ -22,6 +22,7 @@ public class ApplicationMembershipImpl implements ApplicationMembership {
     private String networkNodeId;
     private String applicationName;
     private String applicationOwnerNetworkNodeId;
+    private TLCollection<String> partnerNetworkNodeIds = new TLCollectionImpl<>(new ArrayList<>());
     private TLCollection<AccessRole> roles = new TLCollectionImpl<>(new ArrayList<>());
 
     /**
@@ -40,6 +41,7 @@ public class ApplicationMembershipImpl implements ApplicationMembership {
                 .withNetworkNodeId(authzAppMembership.getNetworkNodeId())
                 .withApplicationName(authzAppMembership.getApplicationName())
                 .withApplicationOwnerNetworkNodeId(authzAppMembership.getApplicationOwnerNetworkNodeId())
+                .withPartnerNetworkNodeIds(authzAppMembership.getPartnerNetworkNodeIds())
                 .withRoles(authzAppMembership.getRoles()
                         .stream()
                         .map(roleId -> roles.get(roleId).withId(roleId))
@@ -112,6 +114,27 @@ public class ApplicationMembershipImpl implements ApplicationMembership {
     @HostAccess.Export
     public String applicationOwnerNetworkNodeId() {
         return applicationOwnerNetworkNodeId;
+    }
+
+    @Override
+    @JsFunction(description = "Get the Process Teams Partner Network Node IDs",
+            parameters = {},
+            returnType = @JsReturnType(type = TLCollectionImpl.class,
+                    genericType = String.class,
+                    description = "The Partner Network Node IDs"))
+    @HostAccess.Export
+    public TLCollection<String> partnerNetworkNodeIds() {
+        return partnerNetworkNodeIds;
+    }
+
+    public ApplicationMembershipImpl withPartnerNetworkNodeIds(List<String> partnerNetworkNodeIds) {
+        this.partnerNetworkNodeIds = new TLCollectionImpl<>(partnerNetworkNodeIds);
+        return this;
+    }
+
+    public ApplicationMembershipImpl withPartnerNetworkNodeIds(TLCollection<String> partnerNetworkNodeIds) {
+        this.partnerNetworkNodeIds = partnerNetworkNodeIds;
+        return this;
     }
 
     public ApplicationMembershipImpl withApplicationOwnerNetworkNodeId(String applicationOwnerNetworkNodeId) {

@@ -23,7 +23,6 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
-import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.AfterEach;
@@ -72,10 +71,9 @@ public class TLKernelVerticleTest {
         MicrometerMetricsOptions options = new MicrometerMetricsOptions()
                 .setPrometheusOptions(vertxPrometheusOptions)
                 .setJvmMetricsEnabled(true)
-                .setEnabled(true)
-                .setFactory(new VertxMetricsFactoryImpl());
+                .setEnabled(true);
 
-        BackendRegistries.setupBackend(options);
+        BackendRegistries.setupBackend(options, null);
     }
 
     @BeforeEach

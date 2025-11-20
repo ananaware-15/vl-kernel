@@ -98,7 +98,8 @@ public class ErrorHandlingUtils {
                         return (HandlerException) obj.getCause();
                     }
                 })
-                .onFailure(() -> log.error("Unknown event handling failure for topic [" + topic + "]", exception));
+                .onFailure(() -> log.error("Unknown event handling failure for topic [" + topic + "]", exception))
+                .recover(ex -> new HandlerException(exception));
 
         HeaderContextV2 contextV1 = new HeaderContextV2()
                 .withEventId(UUID.randomUUID().toString())

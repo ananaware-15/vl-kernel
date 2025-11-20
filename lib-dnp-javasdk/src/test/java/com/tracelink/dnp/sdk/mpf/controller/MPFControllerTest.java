@@ -70,7 +70,6 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
-import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -166,6 +165,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2MessageJso
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMessageHolder;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingException;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getPayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MPF_TARGET_APP_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
@@ -1976,9 +1976,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     public void processConsumerRecord_ErrorTypeOutgoingMessage() {
         List<KafkaOutboundMessageWrapper> retVal = List.of(KafkaOutboundMessageWrapper.builder()
                 .withTopicName("")
-                .withKafkaMessageJson(Json.encode(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
-                        "Decider createStartMessageInternal",
-                        Optional.empty())))
+                .withKafkaMessageJson(Json.encode(getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
+                        "Decider createStartMessageInternal", null)))
                 .withMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE)
                 .withPauseDuration(0)
                 .withCallingAppName("anApp")
@@ -2005,9 +2004,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .thenReturn(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         List<KafkaOutboundMessageWrapper> retVal = List.of(KafkaOutboundMessageWrapper.builder()
                 .withTopicName("")
-                .withKafkaMessageJson(Json.encode(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
-                        "Decider createStartMessageInternal",
-                        Optional.empty())))
+                .withKafkaMessageJson(Json.encode(getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
+                        "Decider createStartMessageInternal", null)))
                 .withMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE)
                 .withPauseDuration(0)
                 .withCallingAppName("anApp")

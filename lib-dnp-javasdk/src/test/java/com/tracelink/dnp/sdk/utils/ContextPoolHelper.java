@@ -5,9 +5,9 @@ import com.tracelink.dnp.polyglot.Language;
 import com.tracelink.dnp.polyglot.PolyglotContext;
 import com.tracelink.dnp.polyglot.PolyglotEngine;
 import com.tracelink.dnp.polyglot.RestrictedFileSystem;
+import com.tracelink.dnp.refcount.FactoryType;
 import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 import com.tracelink.dnp.refcount.ReferenceCountedObjectFactory;
-import com.tracelink.dnp.refcount.pooled.PooledReferenceCountedObjectFactoryBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 public class ContextPoolHelper {
 
     private static final Path BASE_ROOT_DIRECTORY = Path.of("target/test-classes").toAbsolutePath();
+    private static final int MAX_TOTAL = 1000;
 
     private static final Vertx vertx;
     private static final ContextLogger contextLogger;
@@ -72,12 +73,13 @@ public class ContextPoolHelper {
                 .withVertx(vertx)
                 .build();
 
-        referencedObjectFactory = PooledReferenceCountedObjectFactoryBuilder.<PolyglotContext>builder()
+        referencedObjectFactory = ReferenceCountedObjectFactory.<PolyglotContext>builder()
                 .withName("unit-test")
                 .withLogger(logger)
                 .withMetricRegistry(metricRegistry)
                 .withObjectFactory(engine::newContext)
-                .withMaxTotal(1000)
+                .withMaxTotal(MAX_TOTAL)
+                .withFactoryType(FactoryType.SEMAPHORE)
                 .build();
     }
 
@@ -97,10 +99,9 @@ public class ContextPoolHelper {
         if (referencedObjectFactory != null) {
             var stats = referencedObjectFactory.getStats();
             contextLogger.info("Test complete, Graal context pool stats: " + Json.encode(stats));
-            assertThat(stats.get("numActive"), is(0));
-            assertThat(stats.get("numIdle"), is(0));
+            assertThat(stats.get("numActive"), is(0L));
+            assertThat(stats.get("numIdle"), is(MAX_TOTAL));
             assertThat(stats.get("createdCount"), is(stats.get("destroyedCount")));
-            assertThat(stats.get("borrowedCount"), is(stats.get("returnedCount")));
         }
     }
 }

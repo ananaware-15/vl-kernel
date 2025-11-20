@@ -11,8 +11,6 @@ import com.tracelink.dnp.pojos.authorization.tokenv4.Roles;
 import com.tracelink.dnp.pojos.authorization.tokenv4.User;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.eventClient.testClasses.TestEventHandler;
-import com.tracelink.dnp.sdk.handlers.events.generic.GenericBrowseEventHandlerRx;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.DnpFileUtils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -136,7 +134,7 @@ public class DnpOpaInputTest {
                     "    \"timezone\": \"PST\"\n" +
                     "  }\n" +
                     "}";
-    private final String operationAuthzToken = DnpFileUtils.readFile("/objectOperation-authzToken.json")
+    private final String operationAuthzToken = DnpFileUtils.readFile("/objectOperation-authzToken.json", DnpOpaInputTest.class)
             .orElse(authzToken);
     ContextLogger logger = UnitTestUtils.createUnitTestLogger(this.getClass());
 

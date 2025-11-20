@@ -38,7 +38,7 @@ public class PolyglotMessageListenerTest extends JsTestBase {
         doReleaseContextRef = true;
 
         messageListener = new PolyglotMessageListener(moduleContext, listener, contextRef,
-                (ctx, moduleCtx, ref) -> dnpContextJs);
+                (ctx, moduleCtx) -> dnpContextJs);
     }
 
     @After

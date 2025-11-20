@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.cache.ContextCacheRepo;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import io.reactivex.Single;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -116,8 +117,9 @@ public class ModuleCollectionTest {
         }
 
         @Override
-        public DnpGuestContext initialize(ReferenceCountedEnvelope<? extends PolyglotContext> contextRef) {
-            return this;
+        public Single<ReferenceCountedEnvelope<? extends PolyglotContext>> initialize(
+                ReferenceCountedEnvelope<? extends PolyglotContext> contextRef) {
+            return Single.just(contextRef);
         }
 
         @Override

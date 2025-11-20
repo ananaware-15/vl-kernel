@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.exceptions.MPFIllegalArgumentException;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -67,7 +68,6 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.net.URL;
 import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
@@ -106,7 +106,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.doAnswer;
-import static org.powermock.api.mockito.PowerMockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 /**
@@ -238,7 +237,7 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         mpfs3Client.readV2MessageFromS3("", "s3VersionId", logger)
                 .test()
                 .awaitCount(1)
-                .assertError(IllegalArgumentException.class)
+                .assertError(MPFIllegalArgumentException.class)
                 .assertErrorMessage("fullS3Key cannot be empty");
         verify(s3AsyncClient, never()).getObject(any(GetObjectRequest.class),
                 any(AsyncResponseTransformer.class));
@@ -290,7 +289,7 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         mpfs3Client.readV2MessageFromS3Transfer("", logger)
                 .test()
                 .awaitCount(1)
-                .assertError(IllegalArgumentException.class)
+                .assertError(MPFIllegalArgumentException.class)
                 .assertErrorMessage("fullS3Key cannot be empty");
         verify(s3AsyncClient, never()).getObject(any(GetObjectRequest.class),
                 any(AsyncResponseTransformer.class));

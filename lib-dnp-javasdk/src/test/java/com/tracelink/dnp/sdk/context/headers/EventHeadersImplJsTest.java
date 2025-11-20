@@ -1,21 +1,12 @@
 package com.tracelink.dnp.sdk.context.headers;
 
 import com.tracelink.dnp.api.context.headers.CallStackEntry;
-import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
-import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
-import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
-import com.tracelink.dnp.api.context.headers.membership.accessrole.AccessRole;
-import com.tracelink.dnp.api.context.headers.membership.accessrole.Permission;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.util.TLCollection;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClientTest;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
-import com.tracelink.dnp.sdk.context.headers.membership.ApplicationMembershipImpl;
-import com.tracelink.dnp.sdk.context.headers.membership.CompanyMembershipImpl;
-import com.tracelink.dnp.sdk.context.headers.membership.ProcessNetworkMembershipImpl;
-import com.tracelink.dnp.sdk.context.headers.membership.accessrole.AccessRoleImpl;
-import com.tracelink.dnp.sdk.context.headers.membership.accessrole.PermissionImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.TLCollectionImpl;
@@ -47,22 +38,26 @@ import static org.junit.Assert.assertThat;
 public class EventHeadersImplJsTest extends JsTestBase {
 
     private static final String SCRIPT_LOCATION = "src/test/resources/js/context/headers/headersImplTest.js";
-    private static final String CM_1_NODE_ID = uuid();
-    private static final String CM_2_NODE_ID = uuid();
     private static final String AM_APP_NAME = "pim";
     private static final String PN_NAME = "pn";
-    private static final String AM_ROLE_1_NODE_ID = uuid();
-    private static final String AM_ROLE_2_NODE_ID = uuid();
+    private static final String ROLE_1_ID = uuid();
+    private static final String ROLE_2_ID = uuid();
+    private static final String AM_NODE_1_ID = uuid();
+    private static final String AM_PARTNER_1_ID = uuid();
+    private static final String PM_NODE_1_ID = uuid();
+    private static final String PM_PARTNER_1_ID = uuid();
     private static final String PERM_NAME = "permission";
     private static final String STACK_APP_NAME = "pie";
     private static final String STACK_EVENT_TOPIC = "pie:verify:v1";
     private static final String USER_ID = uuid();
     private static final String USER_EMAIL = "user@company.co";
+    private static final String AGENT_ID = "uuid()";
+    private static final String ON_BEHALF_OF_USER_EMAIL = "someone@tracelink.com";
     private static final String NETWORK_NODE_ID = uuid();
 
     private static final CallStackEntry.CallStackEntryType STACK_ENTRY_TYPE = CallStackEntry.CallStackEntryType.EVENT;
 
-    private static final int CM_SIZE = 2;
+    private static final int CM_SIZE = 1;
     private static final int AM_SIZE = 1;
     private static final int PNM_SIZE = 1;
     private static final int ROLE_SIZE = 2;
@@ -73,6 +68,50 @@ public class EventHeadersImplJsTest extends JsTestBase {
     private DnpContextRx contextSpy;
 
     private JsTestEntity jsEntity;
+    private static final String defaultToken = "{\n"
+            + "  \"User\" : {\n"
+            + "    \"id\" : \"" + USER_ID + "\",\n"
+            + "    \"email\" : \"" + USER_EMAIL + "\",\n"
+            + "    \"agentId\" : \"" + AGENT_ID + "\",\n"
+            + "    \"onBehalfOfUserEmail\" : \"" + ON_BEHALF_OF_USER_EMAIL + "\"\n"
+            + "  },\n"
+            + "  \"CompanyMemberships\" : [ {\n"
+            + "    \"networkNodeId\" : \"" + NETWORK_NODE_ID + "\"\n"
+            + "  } ],\n"
+            + "  \"ApplicationMemberships\" : [ {\n"
+            + "    \"applicationName\" : \"pim\",\n"
+            + "    \"partnerNetworkNodeIds\" :[\"" + AM_PARTNER_1_ID + "\"],\n"
+            + "    \"networkNodeId\" :\"" + AM_NODE_1_ID + "\",\n"
+            + "    \"roles\" : [ \"" + ROLE_1_ID + "\", \"" + ROLE_2_ID + "\" ]\n"
+            + "  } ],\n"
+            + "  \"ProcessNetworkMemberships\" : [ {\n"
+            + "    \"processNetworkName\" : \"pn\",\n"
+            + "    \"partnerNetworkNodeIds\" :[\"" + PM_PARTNER_1_ID + "\"],\n"
+            + "    \"networkNodeId\" :\"" + PM_NODE_1_ID + "\",\n"
+            + "    \"roles\" : [ \"" + ROLE_1_ID + "\", \"" + ROLE_2_ID + "\" ]\n"
+            + "  } ],\n"
+            + "  \"Roles\" : {\n"
+            + "    \"" + ROLE_1_ID + "\" : {\n"
+            + "      \"name\" : \"role1\",\n"
+            + "      \"applicationActions\" : [\"" + PERM_NAME + "\"],\n"
+            + "      \"experienceTasks\" : [ ],\n"
+            + "      \"custom\" : [ ],\n"
+            + "      \"objectOperations\" : [ ],\n"
+            + "      \"menus\" : [ ],\n"
+            + "      \"menuItems\" : [ ]\n"
+            + "    },\n"
+            + "    \"" + ROLE_2_ID + "\" : {\n"
+            + "      \"name\" : \"role2\",\n"
+            + "      \"applicationActions\" : [\"" + PERM_NAME + "\"],\n"
+            + "      \"experienceTasks\" : [ ],\n"
+            + "      \"custom\" : [ ],\n"
+            + "      \"objectOperations\" : [ ],\n"
+            + "      \"menus\" : [ ],\n"
+            + "      \"menuItems\" : [ ]\n"
+            + "    }\n"
+            + "  }\n"
+            + "}";
+
 
     public EventHeadersImplJsTest() {
         super(SCRIPT_LOCATION);
@@ -81,36 +120,6 @@ public class EventHeadersImplJsTest extends JsTestBase {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
-
-        // Mock company memberships
-        List<CompanyMembership> companyMemberships = new ArrayList<>();
-        companyMemberships.add(new CompanyMembershipImpl().withNetworkNodeId(CM_1_NODE_ID));
-        companyMemberships.add(new CompanyMembershipImpl().withNetworkNodeId(CM_2_NODE_ID));
-        TLCollection<CompanyMembership> companyMembershipCollection = new TLCollectionImpl<>(companyMemberships);
-
-        // Mock permissions
-        List<Permission> permissions = new ArrayList<>();
-        permissions.add(new PermissionImpl().withPermissionName(PERM_NAME));
-
-        // Mock roles
-        List<AccessRole> appRoles = new ArrayList<>();
-        appRoles.add(new AccessRoleImpl().withNetworkNodeId(AM_ROLE_1_NODE_ID).withPermissions(permissions));
-        appRoles.add(new AccessRoleImpl().withNetworkNodeId(AM_ROLE_2_NODE_ID).withPermissions(permissions));
-
-        // Mock application memberships
-        List<ApplicationMembership> applicationMemberships = new ArrayList<>();
-        applicationMemberships.add(new ApplicationMembershipImpl()
-                .withApplicationName(AM_APP_NAME).withRoles(appRoles));
-        TLCollection<ApplicationMembership> applicationMembershipCollection =
-                new TLCollectionImpl<>(applicationMemberships);
-
-        // Mock process network memberships
-        List<ProcessNetworkMembership> processNetworkMemberships = new ArrayList<>();
-        processNetworkMemberships.add(new ProcessNetworkMembershipImpl().withProcessNetworkName(PN_NAME)
-                .withRoles(appRoles));
-        TLCollection<ProcessNetworkMembership> processNetworkMembershipCollection =
-                new TLCollectionImpl<>(processNetworkMemberships);
-
         // Mock call stack
         List<CallStackEntry> callStack = new ArrayList<>();
         callStack.add(new CallStackEntryImpl()
@@ -119,19 +128,13 @@ public class EventHeadersImplJsTest extends JsTestBase {
                 .withType(STACK_ENTRY_TYPE));
         TLCollection<CallStackEntry> callStackCollection = new TLCollectionImpl<>(callStack);
 
-        // Mock headers
-        TLAuthzTokenClient tokenClient = PowerMockito.mock(TLAuthzTokenClient.class);
-        PowerMockito.when(tokenClient.getUserId()).thenReturn(USER_ID);
-        PowerMockito.when(tokenClient.getUserEmail()).thenReturn(USER_EMAIL);
-        PowerMockito.when(tokenClient.getNetworkNodeId()).thenReturn(NETWORK_NODE_ID);
+        TLAuthzTokenClient tokenClient = TLAuthzTokenClientTest.signEncodeAndGetToken(defaultToken);
 
         EventHeadersImpl eventHeaders = new EventHeadersImpl(moduleContext,
                 createRequestHeader(), tokenClient, contextLogger);
 
         var eventHeadersSpy = PowerMockito.spy(eventHeaders);
-        PowerMockito.doReturn(companyMembershipCollection).when(eventHeadersSpy).companyMemberships();
-        PowerMockito.doReturn(applicationMembershipCollection).when(eventHeadersSpy).applicationMemberships();
-        PowerMockito.doReturn(processNetworkMembershipCollection).when(eventHeadersSpy).processNetworkMemberships();
+
         PowerMockito.doReturn(callStackCollection).when(eventHeadersSpy).stack();
 
         var headers = PowerMockito.mock(HeadersImpl.class);
@@ -141,6 +144,19 @@ public class EventHeadersImplJsTest extends JsTestBase {
         PowerMockito.doReturn(headers).when(contextSpy).headers();
 
         jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext));
+    }
+
+    @Test
+    public void testHeadersInfoFromRxContext() {
+        var eventHeaders = contextSpy.headers().event();
+        assertThat(eventHeaders.userId(), is(USER_ID));
+        assertThat(eventHeaders.userEmail(), is(USER_EMAIL));
+        assertThat(eventHeaders.agentId(), is(AGENT_ID));
+        assertThat(eventHeaders.onBehalfOfUserEmail(), is(ON_BEHALF_OF_USER_EMAIL));
+        assertThat(eventHeaders.applicationMemberships().get(0).partnerNetworkNodeIds().size(), is(1));
+        assertThat(eventHeaders.applicationMemberships().get(0).partnerNetworkNodeIds().get(0), is(AM_PARTNER_1_ID));
+        assertThat(eventHeaders.processNetworkMemberships().get(0).partnerNetworkNodeIds().size(), is(1));
+        assertThat(eventHeaders.processNetworkMemberships().get(0).partnerNetworkNodeIds().get(0), is(PM_PARTNER_1_ID));
     }
 
     @Test
@@ -158,6 +174,8 @@ public class EventHeadersImplJsTest extends JsTestBase {
                             assertThat(json.getString("ownerId"), is(not(emptyString())));
                             assertThat(json.getString("userId"), is(USER_ID));
                             assertThat(json.getString("userEmail"), is(USER_EMAIL));
+                            assertThat(json.getString("agentId"), is(AGENT_ID));
+                            assertThat(json.getString("onBehalfOfUserEmail"), is(ON_BEHALF_OF_USER_EMAIL));
                             assertThat(json.getString("networkNodeId"), is(NETWORK_NODE_ID));
                             assertThat(json.getString("appName"), is("foo"));
                             assertThat(json.getString("dataSpace"), is("default"));
@@ -181,8 +199,7 @@ public class EventHeadersImplJsTest extends JsTestBase {
                 .doOnSuccess(resp -> JsonObject.fromJson(resp)
                         .onSuccess(json -> {
                             assertThat(json.getInteger("size"), is(CM_SIZE));
-                            assertThat(json.getString("networkNodeId1"), is(CM_1_NODE_ID));
-                            assertThat(json.getString("networkNodeId2"), is(CM_2_NODE_ID));
+                            assertThat(json.getString("networkNodeId1"), is(NETWORK_NODE_ID));
                         }))
                 .test()
                 .awaitCount(1)
@@ -199,12 +216,15 @@ public class EventHeadersImplJsTest extends JsTestBase {
                         .onSuccess(json -> {
                             assertThat(json.getInteger("size"), is(AM_SIZE));
                             assertThat(json.getString("name"), is(AM_APP_NAME));
+                            assertThat(json.getString("membership1NetworkNodeId"), is(AM_NODE_1_ID));
                             assertThat(json.getInteger("rolesSize"), is(ROLE_SIZE));
-                            assertThat(json.getString("roleNodeId1"), is(AM_ROLE_1_NODE_ID));
-                            assertThat(json.getString("roleNodeId2"), is(AM_ROLE_2_NODE_ID));
+                            assertThat(json.getString("roleId1"), is(ROLE_1_ID));
+                            assertThat(json.getString("roleId2"), is(ROLE_2_ID));
                             assertThat(json.getInteger("permissionsSize"), is(PERM_SIZE));
                             assertThat(json.getString("permissionName"), is(PERM_NAME));
+                            assertThat(json.getString("membership1PartnerNetworkNodeId1"), is(AM_PARTNER_1_ID));
                         }))
+                .doOnError(Throwable::printStackTrace)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
@@ -220,11 +240,13 @@ public class EventHeadersImplJsTest extends JsTestBase {
                         .onSuccess(json -> {
                             assertThat(json.getInteger("size"), is(PNM_SIZE));
                             assertThat(json.getString("name"), is(PN_NAME));
+                            assertThat(json.getString("membership1NetworkNodeId"), is(PM_NODE_1_ID));
                             assertThat(json.getInteger("rolesSize"), is(ROLE_SIZE));
-                            assertThat(json.getString("roleNodeId1"), is(AM_ROLE_1_NODE_ID));
-                            assertThat(json.getString("roleNodeId2"), is(AM_ROLE_2_NODE_ID));
+                            assertThat(json.getString("roleId1"), is(ROLE_1_ID));
+                            assertThat(json.getString("roleId2"), is(ROLE_2_ID));
                             assertThat(json.getInteger("permissionsSize"), is(PERM_SIZE));
                             assertThat(json.getString("permissionName"), is(PERM_NAME));
+                            assertThat(json.getString("membership1PartnerNetworkNodeId1"), is(PM_PARTNER_1_ID));
                         }))
                 .test()
                 .awaitCount(1)

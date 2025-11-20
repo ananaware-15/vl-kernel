@@ -30,7 +30,7 @@ public class MetricTestUtils {
         MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
                 .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
                 .setEnabled(true);
-        BackendRegistries.setupBackend(micrometerMetricsOptions);
+        BackendRegistries.setupBackend(micrometerMetricsOptions, null);
 
         PowerMockito.mockStatic(DefaultMetricRegistry.class);
         PowerMockito.when(DefaultMetricRegistry.instance(any(ModuleContext.class))).thenAnswer(inv -> {

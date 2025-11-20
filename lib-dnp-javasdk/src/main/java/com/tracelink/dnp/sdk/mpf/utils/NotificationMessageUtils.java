@@ -16,11 +16,11 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
-import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.exceptions.MPFIllegalArgumentException;
 import com.tracelink.wv.utils.common.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -56,7 +56,7 @@ public class NotificationMessageUtils {
      */
     public static Single<ActionFetchMessageTypeMessageTypeTypeDef> validateFact(String messageType, TLObject payload) {
         if (StringUtils.isEmpty(messageType) || payload == null) {
-            return Single.error(new IllegalArgumentException(MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY));
+            return Single.error(new MPFIllegalArgumentException(MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY));
         }
 
         return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType)

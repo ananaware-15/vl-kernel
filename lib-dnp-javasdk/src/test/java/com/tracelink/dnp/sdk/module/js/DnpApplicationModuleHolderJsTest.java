@@ -166,6 +166,7 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
         return new DnpApplicationModuleHolderJs(moduleContext, record, coordinator);
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     private Pair<DnpApplicationModuleHolderJs, DnpContextJs> setupAppCallback(ApplicationCoordinator coordinator) {
         ModuleInformation moduleAnnotation = new ModuleInformation();
         moduleAnnotation.setModuleFileName("mod.js");
@@ -174,7 +175,8 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
         PowerMockito.when(record.getModuleAnnotation()).thenReturn(moduleAnnotation);
         DnpApplicationModuleHolderJs jsModule = createHolder(record, coordinator);
 
-        DnpContextJs dnpContextJs = (DnpContextJs) new DnpContextJs(dnpContext, moduleContext).initialize(context);
+        DnpContextJs dnpContextJs = new DnpContextJs(dnpContext, moduleContext);
+        dnpContextJs.initialize(context).blockingGet();
         return Pair.of(jsModule, Mockito.spy(dnpContextJs));
     }
 }

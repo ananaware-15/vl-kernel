@@ -130,6 +130,7 @@ public abstract class TLDBClientBase {
         if (StringUtils.isEmpty(solutionId) && EnvironmentUtils.getValue("OPA_ENABLE", false)) {
             throw new RuntimeException("(TLDBClientBase#packContext): failed to get solutionId.");
         }
+        // TODO 1 - replace getBusinessObject line no. 149 with getAgentId
         return new TLDBDelegator.WriteContextPack()
                 .setWriteContext(writeContext)
                 .setContextLogger(getContextLogger())
@@ -145,7 +146,7 @@ public abstract class TLDBClientBase {
                 .setBaseObjectType(getBaseObjectType())
                 .setBusinessObject(getBusinessObject())
                 .setTlId(getTLIDForContextualOwnerID(getContextualOwnerId()))
-                .setAgentID(getAgentId());
+                .setAgentID(getBusinessObject());
     }
 
     protected TLDBDelegator.ReadContextPack packContext(ReadContext readContext) {

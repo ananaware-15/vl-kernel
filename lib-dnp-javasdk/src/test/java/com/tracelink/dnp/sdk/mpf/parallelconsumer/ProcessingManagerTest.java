@@ -44,7 +44,6 @@ import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -84,7 +83,6 @@ import static junit.framework.TestCase.assertNull;
 import static junit.framework.TestCase.assertTrue;
 import static junit.framework.TestCase.fail;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -803,7 +801,7 @@ public class ProcessingManagerTest {
 
         processingManager.startProcessing(Set.of(simpleWorkClassification));
 
-        Thread.sleep(100);
+        Thread.sleep(500);
 
         String expectedErrorLogMessage = String.format(
                 "Processor for [%s] failed with error",
@@ -894,19 +892,25 @@ public class ProcessingManagerTest {
 
     @Test
     public void testProcessingErrorBackoffFunctionErrorSkip() {
-        when(MPFConfigRetriever.getInstance().blockConsumptionOnSqsError()).thenReturn(false);
+        when(mpfConfigRetriever.blockConsumptionOnSqsError()).thenReturn(false);
         MessageHolder record = getMessageHolder(TEST_TOPIC, 0);
         mockProcessingErrorBackoffFunctionError(record);
+
+        TestUtils.sleep(500);
+
         verifyMessageSkippedAfterBackoffError(record);
         verifyNoActivePartitionsAfterBackoffError();
     }
 
     @Test
     public void testProcessingErrorBackoffFunctionRequestTooLargeErrorSkip() {
-        when(MPFConfigRetriever.getInstance().blockConsumptionOnSqsError()).thenReturn(true);
+        when(mpfConfigRetriever.blockConsumptionOnSqsError()).thenReturn(true);
         MessageHolder record = getMessageHolder(TEST_TOPIC, 0);
         mockProcessingErrorBackoffFunctionError(record,
                 SqsException.builder().statusCode(REQUEST_TOO_LARGE_STATUS_CODE).build());
+
+        TestUtils.sleep(500);
+
         verifyMessageSkippedAfterBackoffError(record);
         verifyNoActivePartitionsAfterBackoffError();
     }

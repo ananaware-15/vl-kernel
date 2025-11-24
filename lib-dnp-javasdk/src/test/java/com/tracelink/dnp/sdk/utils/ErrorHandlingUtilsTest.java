@@ -47,7 +47,7 @@ import static org.powermock.api.mockito.PowerMockito.mock;
 @SuppressWarnings("unchecked")
 public class ErrorHandlingUtilsTest {
 
-    ErrorHandlingUtils errorHandlingUtils = new ErrorHandlingUtils();
+    private final ErrorHandlingUtils errorHandlingUtils = new ErrorHandlingUtils();
 
     @Mock
     private ContextLogger logger;
@@ -193,7 +193,7 @@ public class ErrorHandlingUtilsTest {
         var headers = tryResponseHdrs.get();
         assertThat(headers.getEventName(), is(respTopic));
         assertThat(headers.getExceptionName(), is(InternalServerErrorException.class.getSimpleName()));
-        assertThat(headers.getErrMsg(), is(nullValue()));
+        assertThat(headers.getErrMsg(), is("Internal Server Error"));
     }
 
     @Test

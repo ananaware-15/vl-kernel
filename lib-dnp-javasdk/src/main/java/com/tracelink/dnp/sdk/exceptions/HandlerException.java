@@ -66,7 +66,8 @@ public class HandlerException extends Exception {
             if (cause instanceof TimeoutException || cause instanceof RedisTimeoutException) {
                 cause = new ServiceTemporaryUnavailableException(cause.getMessage(), cause);
             } else {
-                cause = new InternalServerErrorException(cause.getMessage(), cause);
+                String msg = cause != null ? cause.getMessage() : "Internal Server Error";
+                cause = new InternalServerErrorException(msg, cause);
             }
         }
         return (DnpException) cause;

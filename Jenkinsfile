@@ -1,4 +1,4 @@
 // Jenkinsfile
-@Library('dnp-build-template@dev_-TL-84238-java-21-builds') _
+@Library('dnp-build-template') _
 
 dnpImageBuild()

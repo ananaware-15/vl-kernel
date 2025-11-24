@@ -8,7 +8,6 @@ import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
-import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.http.HttpClient;
 import io.vertx.reactivex.core.http.HttpClientRequest;
@@ -49,10 +48,9 @@ public class TestUtils {
         MicrometerMetricsOptions options = new MicrometerMetricsOptions()
                 .setPrometheusOptions(vertxPrometheusOptions)
                 .setJvmMetricsEnabled(true)
-                .setEnabled(true)
-                .setFactory(new VertxMetricsFactoryImpl());
+                .setEnabled(true);
 
-        BackendRegistries.setupBackend(options);
+        BackendRegistries.setupBackend(options, null);
     }
 
     public static void closeMicrometerMetrics() {

@@ -30,9 +30,9 @@ import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.client.CredentialsProvider;
 import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.apache.http.util.EntityUtils;
-import org.junit.Ignore;
 import org.opensearch.OpenSearchStatusException;
 import org.opensearch.action.admin.indices.alias.Alias;
+import org.opensearch.action.admin.indices.alias.get.GetAliasesRequest;
 import org.opensearch.action.admin.indices.settings.get.GetSettingsRequest;
 import org.opensearch.action.admin.indices.settings.get.GetSettingsResponse;
 import org.opensearch.action.admin.indices.settings.put.UpdateSettingsRequest;
@@ -92,10 +92,17 @@ import static org.mockito.Mockito.verify;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
-@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*","com.sun.jna.*",           // JNA support
+        "org.testcontainers.*",    // TestContainers
+        "com.github.dockerjava.*", // Docker Java client
+        "org.apache.http.*",       // HTTP client used by Docker
+        "javax.net.*",             // Network operations
+        "java.net.*",              // Network operations
+        "sun.security.*",          // Security providers
+        "javax.crypto.*"           // Crypto operations
+})
 @PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
         ElasticsearchUtils.class, RestHighLevelClient.class, SubTypeUtils.class, IndicesClient.class})
 public class ElasticsearchUtilsTest {
@@ -108,6 +115,7 @@ public class ElasticsearchUtilsTest {
     private static RestHighLevelClient restHighLevelClient;
     private static ContextLogger contextLogger;
     private static OpensearchContainer container;
+    private static String elasticsearchEndpoint;
     private static RedisClient redisClient = mock(RedisClient.class);
     private static final String SCHEMA_JSON_TEST = ResourceUtils.loadResource("schemas/opus/new/wv.dnp-user-schema-subtype-not-supported.v1.json");
     private static final String SCHEMA_JSON_TEST_SUBTYPE = ResourceUtils.loadResource("schemas/opus/new/wv.dnp-user-schema-subtype.v1.json");
@@ -127,11 +135,10 @@ public class ElasticsearchUtilsTest {
         restHighLevelClient = new RestHighLevelClient(RestClient.builder(
                 HttpHost.create(container.getHttpHostAddress())));
 
-        var elasticsearchEndpoint = "http://" + container.getHttpHostAddress();
+        elasticsearchEndpoint = container.getHttpHostAddress();
         Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.VECTOR, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
+        ElasticsearchIndexUtils.createIndices(restHighLevelClient, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled,
+                redisClient);
 
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class);
         contextLogger = Utils.createStartUpLogger(ElasticsearchUtils.class, moduleContext);
@@ -206,7 +213,7 @@ public class ElasticsearchUtilsTest {
     @Test
     public void testLoadMappingsIntoElasticsearchWithTemplateUpdate() throws Exception {
 
-        var elasticsearchEndpoint = "http://" + container.getHttpHostAddress();
+        var elasticsearchEndpoint = container.getHttpHostAddress();
 
         var indexTemplate = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "_template";
         String templateUrl = elasticsearchEndpoint + "/_template/" + indexTemplate;
@@ -253,7 +260,7 @@ public class ElasticsearchUtilsTest {
     }
 
     @Test(expected = ElasticsearchInitializationException.class)
-    public void testLoadMappingsFieldWithConflictingType() throws Exception {
+    public void testLoadMappingsFieldWithConflictingType() {
 
         String dnpUserMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json");
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
@@ -426,7 +433,7 @@ public class ElasticsearchUtilsTest {
     }
 
     @Test
-    public void testMakeMappingResuestWhenNestedLimitFailureErrorISThrown() throws IOException {
+    public void testMakeMappingRequestWhenNestedLimitFailureErrorISThrown() throws IOException {
         //setting limit value explicitly for creating limit exceeded error
         Settings.Builder settingsBuilder = Settings.builder();
         settingsBuilder.put("index.mapping.nested_fields.limit", 2);
@@ -475,7 +482,7 @@ public class ElasticsearchUtilsTest {
     }
 
     @Test
-    public void testMakeMappingResuestWhenNestedLimitFailureErrorISThrownWriteOnce() throws IOException {
+    public void testMakeMappingRequestWhenNestedLimitFailureErrorISThrownWriteOnce() throws IOException {
         //setting limit value explicitly for creating limit exceeded error
         Settings.Builder settingsBuilder = Settings.builder();
         settingsBuilder.put("index.mapping.nested_fields.limit", 2);
@@ -491,14 +498,14 @@ public class ElasticsearchUtilsTest {
                 .getIndexAliasByTypeAndAction(ESIndexTypeEnum.WRITE_ONCE, ElasticsearchActionType.WRITE));
 
         response = restHighLevelClient.indices().getSettings(getSettingsRequest, RequestOptions.DEFAULT);
-        int existing_limit = Integer.parseInt(response.getIndexToSettings().get("write_once").get("index.mapping.nested_fields.limit"));
+        int existing_limit = Integer.parseInt(response.getIndexToSettings().values().stream().iterator().next().get("index.mapping.nested_fields.limit"));
 
 
         restHighLevelClient.indices().putSettings(updateSettingsRequest,
                 RequestOptions.DEFAULT);
 
         PutIndexTemplateRequest putIndexTemplateRequest = new PutIndexTemplateRequest("write_once_template");
-        settingsBuilder.put(response.getIndexToSettings().get("write_once"));
+        settingsBuilder.put(response.getIndexToSettings().values().stream().iterator().next());
         Alias alias = new Alias("write_once_read");
         putIndexTemplateRequest.alias(alias);
         putIndexTemplateRequest.patterns(Arrays.asList("write_once*"));
@@ -512,12 +519,12 @@ public class ElasticsearchUtilsTest {
         ElasticsearchUtils.makeMappingRequest(ESIndexTypeEnum.WRITE_ONCE, mapping, restHighLevelClient, contextLogger);
 
         response = restHighLevelClient.indices().getSettings(getSettingsRequest, RequestOptions.DEFAULT);
-        int updated_limit = Integer.parseInt(response.getIndexToSettings().get("write_once").get("index.mapping.nested_fields.limit"));
+        int updated_limit = Integer.parseInt(response.getIndexToSettings().values().stream().iterator().next().get("index.mapping.nested_fields.limit"));
         assert(updated_limit > existing_limit);
     }
 
     @Test
-    public void testMakeMappingResuestWhenTotalLimitFailureErrorISThrownWriteOnce() throws  IOException {
+    public void testMakeMappingRequestWhenTotalLimitFailureErrorIsThrownWriteOnce() throws IOException {
         //setting limit value explicitly for creating limit exceeded error
         Settings.Builder settingsBuilder = Settings.builder();
         settingsBuilder.put("index.mapping.total_fields.limit", 10);
@@ -533,13 +540,13 @@ public class ElasticsearchUtilsTest {
                 .getIndexAliasByTypeAndAction(ESIndexTypeEnum.WRITE_ONCE, ElasticsearchActionType.WRITE));
 
         response = restHighLevelClient.indices().getSettings(getSettingsRequest, RequestOptions.DEFAULT);
-        int existing_limit = Integer.parseInt(response.getIndexToSettings().get("write_once").get("index.mapping.total_fields.limit"));
+        int existing_limit = Integer.parseInt(response.getIndexToSettings().values().stream().iterator().next().get("index.mapping.total_fields.limit"));
 
         restHighLevelClient.indices().putSettings(updateSettingsRequest,
                 RequestOptions.DEFAULT);
 
         PutIndexTemplateRequest putIndexTemplateRequest = new PutIndexTemplateRequest("write_once_template");
-        settingsBuilder.put(response.getIndexToSettings().get("write_once"));
+        settingsBuilder.put(response.getIndexToSettings().values().stream().iterator().next());
         Alias alias = new Alias("write_once_read");
         putIndexTemplateRequest.alias(alias);
         putIndexTemplateRequest.patterns(Arrays.asList("write_once*"));
@@ -553,7 +560,7 @@ public class ElasticsearchUtilsTest {
         ElasticsearchUtils.makeMappingRequest(ESIndexTypeEnum.WRITE_ONCE, mapping, restHighLevelClient, contextLogger);
 
         response = restHighLevelClient.indices().getSettings(getSettingsRequest, RequestOptions.DEFAULT);
-        int updated_limit = Integer.parseInt(response.getIndexToSettings().get("write_once").get("index.mapping.total_fields.limit"));
+        int updated_limit = Integer.parseInt(response.getIndexToSettings().values().stream().iterator().next().get("index.mapping.total_fields.limit"));
         assert(updated_limit > existing_limit);
 
         GetIndexTemplatesRequest getIndexTemplatesRequest = new GetIndexTemplatesRequest("write_once_template");
@@ -710,7 +717,7 @@ public class ElasticsearchUtilsTest {
      * Tests parsing an ES mapping containing nested fields and verifies positive field hierarchy.
      */
     @Test
-    public void testParseESMapping_NestedFields_Positive() throws InternalServerErrorException {
+    public void testParseESMapping_NestedFields_Positive() {
         String esMapping = "{ \"properties\": { \"parent\": { \"properties\": { \"child\": { \"type\": \"keyword\", \"store\": true } } } } }";
 
         Triple<String, String, Set<Pair<String, Boolean>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
@@ -722,11 +729,42 @@ public class ElasticsearchUtilsTest {
      * Tests parsing an ES mapping containing nested fields and verifies negative field hierarchy.
      */
     @Test
-    public void testParseESMapping_NestedFields_Negative() throws InternalServerErrorException {
+    public void testParseESMapping_NestedFields_Negative() {
         String esMapping = "{ \"properties\": { \"parent\": { \"properties\": { \"child\": { \"type\": \"keyword\", \"index\": false, \"store\": false } } } } }";
 
         Triple<String, String, Set<Pair<String, Boolean>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
 
         assertTrue("Mapping fields should contain 'parent.child'", result.getRight().contains(Pair.of("parent.child", false)));
+    }
+
+    /**
+     * Test applying OpenSearch policy to the latest index which is pointed by the write alias. After applying it, the ISM explain API on the index
+     * should point to the correct policy and the auto_manage should not appear on the index's settings
+     */
+    @Test
+    public void testApplyPolicy() throws IOException {
+        var componentType = "policy_no_uw";
+        var writeAlias = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "_write";
+        var policyName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "_" + componentType;
+        ElasticsearchIndexUtils.applyPolicyOnIndex(elasticsearchEndpoint, ESIndexTypeEnum.WRITE_ONCE, "policy_no_uw");
+
+        GetAliasesRequest getAliasesRequest = new GetAliasesRequest();
+        getAliasesRequest.aliases(writeAlias);
+        var getAliasResponse = restHighLevelClient.indices().getAlias(getAliasesRequest, RequestOptions.DEFAULT);
+        var indexName = getAliasResponse.getAliases().keySet().iterator().next();
+
+        GetSettingsRequest getSettingsRequest = new GetSettingsRequest();
+        getSettingsRequest.indices(indexName);
+
+        var setting = restHighLevelClient.indices().getSettings(getSettingsRequest, RequestOptions.DEFAULT).getIndexToSettings()
+                .values().stream().iterator().next();
+        assertNull(setting.get("index.plugins.index_state_management.auto_manage"));
+
+        var ismExplainUrl = elasticsearchEndpoint + "/_plugins/_ism/explain/" + writeAlias;
+        Request ismExplainRequest = new Request("GET", ismExplainUrl);
+        Response ismExplainResponse = restHighLevelClient.getLowLevelClient().performRequest(ismExplainRequest);
+        JsonObject ismExplainJson = JsonObject.fromJson(EntityUtils.toString(ismExplainResponse.getEntity())).get();
+
+        assertEquals(policyName, ismExplainJson.getJsonObject(indexName).getString("index.plugins.index_state_management.policy_id"));
     }
 }

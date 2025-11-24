@@ -71,21 +71,10 @@ public class HandlerReturn {
     /**
      * Represents the response of an event handler.
      *
-     * @param handlerName - Name of event handler
-     * @param errors      - List of errors
-     * @param responseMsg - Json response
-     * @param event       - Event that contains reply callback
+     * @param cause - Exception
      */
-    public HandlerReturn(Message<String> event, String handlerName, List<Throwable> errors, String responseMsg) {
-        this.handlerName = handlerName;
-        this.errors = errors;
-        this.responseMsg = responseMsg;
-        this.failed = true;
-        this.event = event;
-        this.exceptionName = StringUtils.EMPTY;
-        this.errorCode = StringUtils.EMPTY;
-        this.errorArguments = Maps.newHashMap();
-        this.errResourceKey = StringUtils.EMPTY;
+    public HandlerReturn(DnpException cause) {
+        this(null, StringUtils.EMPTY, List.of(cause), cause.getMessage(), cause);
     }
 
     public String getHandlerName() {

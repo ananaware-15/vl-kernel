@@ -10,7 +10,6 @@ import com.tracelink.dnp.polyglot.PolyglotExecutor;
 import com.tracelink.dnp.polyglot.PolyglotSource;
 import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 import com.tracelink.dnp.refcount.ReferenceCountedObjectFactory;
-import com.tracelink.dnp.refcount.pooled.PooledReferenceCountedObjectFactoryBuilder;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 
@@ -137,7 +136,7 @@ public class ExecutorTester implements LargeFileImportTester {
             return createEngine();
         });
 
-        return PooledReferenceCountedObjectFactoryBuilder.<PolyglotContext>builder()
+        return ReferenceCountedObjectFactory.<PolyglotContext>builder()
                 .withName(name)
                 .withObjectFactory(polyglotEngine::newContext)
                 .withMetricRegistry(METRIC_REGISTRY)
@@ -186,6 +185,10 @@ public class ExecutorTester implements LargeFileImportTester {
         @Override
         public Map<String, Object> getStats() {
             return Map.of();
+        }
+
+        @Override
+        public void close() {
         }
     }
 }

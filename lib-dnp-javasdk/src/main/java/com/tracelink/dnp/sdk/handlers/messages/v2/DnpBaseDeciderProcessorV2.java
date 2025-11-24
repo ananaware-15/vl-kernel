@@ -32,6 +32,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
+import com.tracelink.dnp.sdk.exceptions.MPFIllegalArgumentException;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -246,7 +247,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         if (deciderReturnV2.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
                 && deciderReturnV2.getContextVariables() != null && !deciderReturnV2.getContextVariables().isEmpty()) {
             response = Completable.error(new
-                    IllegalArgumentException("Context variables on decider response cannot be non-empty."));
+                    MPFIllegalArgumentException("Context variables on decider response cannot be non-empty."));
         } else if (timerRequests.stream().anyMatch(timerMessageV2 -> timerMessageV2.getRecurIntervalType() != null)) {
             response = Completable.error(new MPFBadRequestException("Cannot send a recurring timer request message."));
         }

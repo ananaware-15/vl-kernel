@@ -40,6 +40,7 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
+import com.tracelink.dnp.sdk.exceptions.MPFIllegalArgumentException;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
@@ -147,9 +148,9 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     private Message parentMessage;
     private Message grandParentMessage;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
-    private static MPFS3Helper mpfs3Helper;
+    private MPFS3Helper mpfs3Helper;
     private ArgumentCaptor<Message> messageCaptor;
-    private static TestScheduler testScheduler;
+    private TestScheduler testScheduler;
     public static final String CUSTOM_TIMER_NAME = "CUSTOM_TIMER_NAME";
     public static final long CUSTOM_WAIT_INTERVAL = 150;
     private ContextLogger logger;
@@ -162,7 +163,6 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
-        testScheduler = new TestScheduler();
     }
 
     @AfterClass
@@ -174,6 +174,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Before
     public void beforeEach() throws Exception {
+        testScheduler = new TestScheduler();
         ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = EnvironmentManagerMpfErrorPayloadV2.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
@@ -287,8 +288,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                         .withScanRecord(createScanRecord(errorMessageHandlerRx))
                         .withApplicationCoordinator(applicationCoordinator)
                         .withPipelineManager(pipelineManager);
-        dnpDeciderErrorMessageProcessorRxV2 = new DnpDeciderErrorMessageProcessorRxV2(messageProcessorBuilder);
-        dnpDeciderErrorMessageProcessorRxV2 = spy(dnpDeciderErrorMessageProcessorRxV2);
+        dnpDeciderErrorMessageProcessorRxV2 = spy(new DnpDeciderErrorMessageProcessorRxV2(messageProcessorBuilder));
 
         handlerPayloadMessageHandlerRx = spy(HandlerPayloadNotification.class);
         DnpMessageProcessorV2Builder messageProcessorBuilderHandlerPayload =
@@ -300,9 +300,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                         .withLicensePlate("lp")
                         .withScanRecord(createScanRecord(handlerPayloadMessageHandlerRx))
                         .withPipelineManager(pipelineManager);
-        handlerPayloadMessageProcessorRx = new DnpDeciderErrorMessageProcessorRxV2(
-                messageProcessorBuilderHandlerPayload);
-        handlerPayloadMessageProcessorRx = spy(handlerPayloadMessageProcessorRx);
+        handlerPayloadMessageProcessorRx = spy(new DnpDeciderErrorMessageProcessorRxV2(messageProcessorBuilderHandlerPayload));
 
         customErrorDecider = spy(new CustomErrorDecider());
         DnpMessageProcessorV2Builder customMessageProcessorBuilder =
@@ -817,7 +815,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(val -> "app-name:decider-service:v1".equals(((Message) val.get(0)).getMessageService()))
                 .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
                         .getMessageType()))
-                .assertValue(val -> IllegalArgumentException.class.getCanonicalName()
+                .assertValue(val -> MPFIllegalArgumentException.class.getCanonicalName()
                         .equals(((Message) val.get(0)).getMessageError().getExceptionClass()));
     }
 
@@ -1256,11 +1254,11 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                         EnvironmentManagerMpfErrorPayloadV2 payload = Json.decodeValue(((Message) val.get(0)).getPayload(),
                                 EnvironmentManagerMpfErrorPayloadV2.class);
                         return "messageType on outgoing response is empty".equals(payload.getData().getErrorMessage())
-                                && IllegalArgumentException.class.getCanonicalName().equals(payload.getData()
+                                && MPFIllegalArgumentException.class.getCanonicalName().equals(payload.getData()
                                 .getExceptionClass());
                     });
 
-            Mockito.verify(errorMessageHandlerRx, times(4))
+            Mockito.verify(errorMessageHandlerRx)
                     .processMessage(any(), any());
         }
 

@@ -2440,7 +2440,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return toChild();
         }
 
-        public T setAgentID(String agentID) {
+        public T setAgentID(String agentId) {
             this.agentId = agentId;
             return toChild();
         }

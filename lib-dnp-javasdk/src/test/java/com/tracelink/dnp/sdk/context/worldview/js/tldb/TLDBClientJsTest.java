@@ -41,7 +41,6 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
-import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -78,9 +77,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 public class TLDBClientJsTest extends JsTestBase {
     private static final String scriptLocation = "src/test/resources/js/context/worldview/tldb/tldbClientTest.js";
 
-    @Spy
     private DnpContextRx contextSpy;
-
     private TLDBClientRx tldbClient;
     private JsTestEntity jsEntity;
 

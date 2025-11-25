@@ -17,7 +17,6 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
-import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -38,8 +37,6 @@ import static org.junit.Assert.fail;
 public class InstanceCacheClientJSTest extends JsTestBase {
     private static final String scriptLocation = "src/test/resources/js/context/cache/cacheInEventHandlerTest.js";
     private TLDBClientRx tldbClient;
-
-    @Spy
     private DnpContextRx contextSpy;
 
     public InstanceCacheClientJSTest() {

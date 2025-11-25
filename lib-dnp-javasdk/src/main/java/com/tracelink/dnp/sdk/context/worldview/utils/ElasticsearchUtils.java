@@ -130,7 +130,7 @@ public class ElasticsearchUtils {
                                                                       Boolean isVDBMapping) {
         return newEsMappings.stream()
                 .flatMap(mapping -> {
-                    Triple<String, String, Set<Pair<String, Boolean>>> parsedESMapping;
+                    Triple<String, String, Pair<Set<Pair<String, Boolean>>, Map<String, String>>> parsedESMapping;
                     if (!mapping.contains("{\"dynamic\": false}")) {
                         parsedESMapping = ElasticsearchUtils
                                 .parseESMapping(mapping, contextLogger, enableStripOffNonIndexedFields);
@@ -172,7 +172,7 @@ public class ElasticsearchUtils {
                 .getESMappingsForApp(appName);
 
         // disable indexing fields not yet specified in the mapping
-        esMapping.add("{\"dynamic\": \"strict\"}");
+        esMapping.add("{\"dynamic\": \"false\"}");
         return esMapping;
     }
 
@@ -1011,9 +1011,10 @@ public class ElasticsearchUtils {
      *             <li>Set of field names with their index/store properties.</li>
      *         </ul>
      */
-    public static Triple<String, String, Set<Pair<String, Boolean>>> parseESMapping(String esMapping,
-                                                                                    ContextLogger contextLogger,
-                                                                                    Boolean isStrpOffNonIndxdFld) {
+    public static Triple<String, String,
+            Pair<Set<Pair<String, Boolean>>, Map<String, String>>> parseESMapping(String esMapping,
+                                                                                  ContextLogger contextLogger,
+                                                                                  Boolean isStrpOffNonIndxdFld) {
         try {
             if (esMapping == null || esMapping.isBlank()) {
                 throw new ElasticsearchMappingParsingException("ES Mapping input is null or empty");
@@ -1030,6 +1031,7 @@ public class ElasticsearchUtils {
 
             String schemaName = null;
             Set<Pair<String, Boolean>> mappingFields = new HashSet<>();
+            Map<String, String> fieldTypes = new HashMap<>();
             Set<String> removedFields = new HashSet<>();
 
             Iterator<Map.Entry<String, JsonNode>> fieldIterator = properties.fields();
@@ -1041,12 +1043,13 @@ public class ElasticsearchUtils {
 
                 if (fieldProps.has("properties")) {
                     schemaName = fieldName;
-                    processNestedField(fieldName, fieldProps, mappingFields,
+                    processNestedField(fieldName, fieldProps, mappingFields, fieldTypes,
                             fieldIterator, removedFields, isStrpOffNonIndxdFld);
                 } else {
                     // For Top level fields
                     boolean isIndexed = !fieldProps.has("index") || fieldProps.get("index").asBoolean();
                     boolean isStored = fieldProps.has("store") && fieldProps.get("store").asBoolean();
+                    String dataType = fieldProps.get("type").asText();
 
                     if (isStrpOffNonIndxdFld && !isIndexed) {
                         removedFields.add(fieldName);
@@ -1056,9 +1059,11 @@ public class ElasticsearchUtils {
                     if (isStrpOffNonIndxdFld) {
                         if (isIndexed || isStored) {
                             mappingFields.add(Pair.of(fieldName, true));
+                            fieldTypes.put(fieldName, dataType);
                         }
                     } else {
                         mappingFields.add(Pair.of(fieldName, isStored || isIndexed));
+                        fieldTypes.put(fieldName, dataType);
                     }
                 }
             }
@@ -1071,7 +1076,8 @@ public class ElasticsearchUtils {
             contextLogger.debug("parseESMapping Mapping Fields total: {}", mappingFields.size());
             contextLogger.debug("parseESMapping Updated ES Mapping: {}", updatedEsMapping);
 
-            return Triple.of(schemaName, updatedEsMapping, Collections.unmodifiableSet(mappingFields));
+            return Triple.of(schemaName, updatedEsMapping, Pair.of(Collections.unmodifiableSet(mappingFields),
+                    Collections.unmodifiableMap(fieldTypes)));
         } catch (JsonProcessingException | ElasticsearchMappingParsingException e) {
             throw new ElasticsearchMappingParsingException("Error while parsing the ES Mapping", e);
         }
@@ -1079,6 +1085,7 @@ public class ElasticsearchUtils {
 
     private static void processNestedField(String parentFieldName, JsonNode parentFieldProps,
                                            Set<Pair<String, Boolean>> mappingFields,
+                                           Map<String, String> fieldTypes,
                                            Iterator<Map.Entry<String, JsonNode>> parentIterator,
                                            Set<String> removedFields,
                                            Boolean enableStripOffNonIndexedFields) {
@@ -1097,11 +1104,12 @@ public class ElasticsearchUtils {
             String fullFieldName = parentFieldName + "." + nestedFieldName;
 
             if (nestedFieldProps.has("properties")) {
-                processNestedField(fullFieldName, nestedFieldProps, mappingFields,
+                processNestedField(fullFieldName, nestedFieldProps, mappingFields, fieldTypes,
                         nestedFieldIterator, removedFields, enableStripOffNonIndexedFields);
             } else {
                 boolean isIndexed = !nestedFieldProps.has("index") || nestedFieldProps.get("index").asBoolean();
                 boolean isStored = nestedFieldProps.has("store") && nestedFieldProps.get("store").asBoolean();
+                String dataType = nestedFieldProps.get("type").asText();
 
                 if (enableStripOffNonIndexedFields && !isIndexed) {
                     removedFields.add(fullFieldName);
@@ -1111,9 +1119,11 @@ public class ElasticsearchUtils {
                 if (enableStripOffNonIndexedFields) {
                     if (isIndexed || isStored) {
                         mappingFields.add(Pair.of(fullFieldName, true));
+                        fieldTypes.put(fullFieldName, dataType);
                     }
                 } else {
                     mappingFields.add(Pair.of(fullFieldName, isStored || isIndexed));
+                    fieldTypes.put(fullFieldName, dataType);
                 }
             }
         }

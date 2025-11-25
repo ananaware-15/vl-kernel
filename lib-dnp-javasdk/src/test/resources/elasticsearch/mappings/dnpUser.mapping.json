@@ -81,7 +81,7 @@
       "index": false,
       "store": false
     },
-    "dnpUser": {
+    "tlqe:dnpUser": {
       "properties": {
         "fkPartnerNetworkNodeId": {
           "type": "text",

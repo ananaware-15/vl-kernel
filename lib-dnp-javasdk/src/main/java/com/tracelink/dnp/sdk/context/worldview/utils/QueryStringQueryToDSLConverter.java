@@ -1,0 +1,1207 @@
+package com.tracelink.dnp.sdk.context.worldview.utils;
+
+import org.opensearch.common.unit.Fuzziness;
+import org.opensearch.index.query.BoolQueryBuilder;
+import org.opensearch.index.query.FuzzyQueryBuilder;
+import org.opensearch.index.query.MatchPhraseQueryBuilder;
+import org.opensearch.index.query.MultiMatchQueryBuilder;
+import org.opensearch.index.query.QueryBuilder;
+import org.opensearch.index.query.QueryBuilders;
+import org.opensearch.index.query.MatchQueryBuilder;
+import org.opensearch.index.query.QueryStringQueryBuilder;
+import org.opensearch.index.query.RangeQueryBuilder;
+import org.opensearch.index.query.TermQueryBuilder;
+import org.opensearch.index.query.TermsQueryBuilder;
+import org.opensearch.index.query.WildcardQueryBuilder;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Parses OpenSearch query string syntax and converts to DSL JSON format
+ * with mapping-aware query type selection and parenthesis support
+ */
+public class QueryStringQueryToDSLConverter {
+
+    private static final Pattern FIELD_QUERY = Pattern.compile("([\\w.\\-#\\\\:]+):(.+)");
+    private static final Pattern QUOTED_PHRASE = Pattern.compile("\"([^\"]+)\"");
+    private static final Pattern RANGE_QUERY = Pattern.compile(
+            "([\\w.\\-#\\\\:]+):([\\[{])(.*?)\\s+TO\\s+(.*?)([\\]}])");
+    private static final Pattern IN_QUERY = Pattern.compile(
+            "([\\w.\\-#\\\\:]+)\\s+IN\\s+\\(([^)]+)\\)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern FUZZY_QUERY = Pattern.compile("([\\w.\\-#\\\\:]+)~(\\d*)");
+    private static final Pattern WILDCARD_QUERY = Pattern.compile(".*[*?].*");
+
+    private final FieldDataTypeProvider mappingProvider;
+
+    /**
+     * Field mapping provider interface
+     */
+    public interface FieldDataTypeProvider {
+        String getFieldType(String fieldName);
+    }
+
+    public QueryStringQueryToDSLConverter(FieldDataTypeProvider mappingProvider) {
+        this.mappingProvider = mappingProvider;
+    }
+
+    /**
+     * Constructor of the convertor that takes a single or multiple OpenSearch mappings
+     *
+     * @param mappingProviders  List of OpenSearch mapping(s)
+     */
+    public QueryStringQueryToDSLConverter(List<FieldDataTypeProvider> mappingProviders) {
+        if (mappingProviders.size() == 1) {
+            this.mappingProvider = mappingProviders.get(0);
+        } else {
+            this.mappingProvider = new CompositeDataTypeMapping(mappingProviders);
+        }
+    }
+
+    public static class FieldDataTypeMapping implements FieldDataTypeProvider {
+        private final Map<String, String> fieldTypes;
+
+        public FieldDataTypeMapping() {
+            this.fieldTypes = new HashMap<>();
+        }
+
+        public FieldDataTypeMapping(Map<String, String> fieldTypes) {
+            this.fieldTypes = fieldTypes;
+        }
+
+        public FieldDataTypeMapping addField(String field, String type) {
+            fieldTypes.put(field, type);
+            return this;
+        }
+
+        @Override
+        public String getFieldType(String fieldName) {
+            return fieldTypes.getOrDefault(fieldName, "text");
+        }
+    }
+
+    public static class CompositeDataTypeMapping implements FieldDataTypeProvider {
+        private final List<FieldDataTypeProvider> providers;
+
+        public CompositeDataTypeMapping(FieldDataTypeMapping... providers) {
+            this.providers = new ArrayList<>(Arrays.asList(providers));
+        }
+
+        public CompositeDataTypeMapping(List<FieldDataTypeProvider> providers) {
+            this.providers = new ArrayList<>(providers);
+        }
+
+        public void addProvider(FieldDataTypeProvider provider) {
+            this.providers.add(provider);
+        }
+
+        @Override
+        public String getFieldType(String fieldName) {
+            // Check each provider in order, return first non-null result
+            for (FieldDataTypeProvider provider : providers) {
+                String type = provider.getFieldType(fieldName);
+                if (type != null && !type.equals("text")) {
+                    // If we found a specific type (not the default "text"), return it
+                    return type;
+                }
+            }
+            // Default to text if no provider has this field
+            return "text";
+        }
+    }
+
+    /**
+     * Main parsing method - converts query string to DSL
+     * @param   queryString   OpenSearch query in the format of Query String Query
+     * @return  OpenSearch DQL in the format of Java map
+     *
+     */
+    public Map<String, Object> parse(String queryString) {
+        if (queryString == null || queryString.trim().isEmpty()) {
+            return createMatchAllQuery();
+        }
+
+        queryString = queryString.trim();
+        return parseExpression(queryString);
+    }
+
+    private Map<String, Object> parseExpression(String query) {
+        query = query.trim();
+
+        // Handle +/- prefix operators
+        if (hasPrefixOperators(query)) {
+            return parsePrefixOperators(query);
+        }
+
+        // Check for top-level operators BEFORE stripping parentheses
+        // This handles cases like: (A AND B) OR (C AND D)
+        if (containsTopLevelOperator(query, " OR ")) {
+            return parseBooleanQuery(query, "OR");
+        } else if (containsTopLevelOperator(query, " AND ")) {
+            return parseBooleanQuery(query, "AND");
+        } else if (query.startsWith("NOT ") || containsTopLevelOperator(query, " NOT ")) {
+            return parseNotQuery(query);
+        }
+
+        // Strip outer parentheses and recursively parse
+        // This handles cases like: (A AND B) where we need to parse A AND B
+        if (query.startsWith("(") && query.endsWith(")") && hasMatchingParenthesis(query)) {
+            String inner = query.substring(1, query.length() - 1).trim();
+            return parseExpression(inner);
+        }
+
+        // Single query parsing
+        return parseSingleQuery(query);
+    }
+
+    /**
+     * Tokenizer for handling parentheses and operators
+     */
+    private static class Token {
+        enum Type { LPAREN, RPAREN, AND, OR, NOT, TERM }
+
+        Type type;
+        String value;
+
+        Token(Type type, String value) {
+            this.type = type;
+            this.value = value;
+        }
+
+        @Override
+        public String toString() {
+            return type + ":" + value;
+        }
+    }
+
+    private List<Token> tokenize(String query) {
+        List<Token> tokens = new ArrayList<>();
+        int tokenCounter = 0;
+
+        while (tokenCounter < query.length()) {
+            char character = query.charAt(tokenCounter);
+
+            // Skip whitespace
+            if (Character.isWhitespace(character)) {
+                tokenCounter++;
+                continue;
+            }
+
+            // Parentheses
+            if (character == '(') {
+                tokens.add(new Token(Token.Type.LPAREN, "("));
+                tokenCounter++;
+                continue;
+            }
+            if (character == ')') {
+                tokens.add(new Token(Token.Type.RPAREN, ")"));
+                tokenCounter++;
+                continue;
+            }
+
+            // Extract term (field:value, quoted string, or word)
+            StringBuilder term = new StringBuilder();
+            boolean inQuotes = false;
+
+            while (tokenCounter < query.length()) {
+                character = query.charAt(tokenCounter);
+
+                if (character == '"') {
+                    inQuotes = !inQuotes;
+                    term.append(character);
+                    tokenCounter++;
+                } else if (!inQuotes && (character == '(' || character == ')')) {
+                    break;
+                } else if (!inQuotes && Character.isWhitespace(character)) {
+                    // Check if next is an operator
+                    String remaining = query.substring(tokenCounter).trim();
+                    if (remaining.startsWith("AND ") || remaining.startsWith("OR ") || remaining.startsWith("NOT ")) {
+                        break;
+                    }
+                    term.append(character);
+                    tokenCounter++;
+                } else {
+                    term.append(character);
+                    tokenCounter++;
+                }
+            }
+
+            String termStr = term.toString().trim();
+            if (!termStr.isEmpty()) {
+                // Check if it's an operator
+                if (termStr.equals("AND")) {
+                    tokens.add(new Token(Token.Type.AND, "AND"));
+                } else if (termStr.equals("OR")) {
+                    tokens.add(new Token(Token.Type.OR, "OR"));
+                } else if (termStr.equals("NOT")) {
+                    tokens.add(new Token(Token.Type.NOT, "NOT"));
+                } else {
+                    tokens.add(new Token(Token.Type.TERM, termStr));
+                }
+            }
+        }
+
+        return tokens;
+    }
+
+    private Map<String, Object> parseTokens(List<Token> tokens) {
+        return parseOr(tokens, new int[]{0});
+    }
+
+    private Map<String, Object> parseOr(List<Token> tokens, int[] pos) {
+        Map<String, Object> left = parseAnd(tokens, pos);
+
+        while (pos[0] < tokens.size() && tokens.get(pos[0]).type == Token.Type.OR) {
+            pos[0]++; // consume OR
+            Map<String, Object> right = parseAnd(tokens, pos);
+
+            // Combine with OR
+            Map<String, Object> bool = new HashMap<>();
+            List<Map<String, Object>> should = new ArrayList<>();
+            should.add(left);
+            should.add(right);
+            bool.put("should", should);
+            bool.put("minimum_should_match", 1);
+
+            Map<String, Object> boolQuery = new HashMap<>();
+            boolQuery.put("bool", bool);
+            left = boolQuery;
+        }
+
+        return left;
+    }
+
+    private Map<String, Object> parseAnd(List<Token> tokens, int[] pos) {
+        Map<String, Object> left = parseNot(tokens, pos);
+
+        while (pos[0] < tokens.size() && tokens.get(pos[0]).type == Token.Type.AND) {
+            pos[0]++; // consume AND
+            Map<String, Object> right = parseNot(tokens, pos);
+
+            // Combine with AND
+            Map<String, Object> bool = new HashMap<>();
+            List<Map<String, Object>> must = new ArrayList<>();
+            must.add(left);
+            must.add(right);
+            bool.put("must", must);
+
+            Map<String, Object> boolQuery = new HashMap<>();
+            boolQuery.put("bool", bool);
+            left = boolQuery;
+        }
+
+        return left;
+    }
+
+    private Map<String, Object> parseNot(List<Token> tokens, int[] pos) {
+        if (pos[0] < tokens.size() && tokens.get(pos[0]).type == Token.Type.NOT) {
+            pos[0]++; // consume NOT
+            Map<String, Object> operand = parsePrimary(tokens, pos);
+
+            Map<String, Object> boolQuery = new HashMap<>();
+            Map<String, Object> bool = new HashMap<>();
+            bool.put("must_not", Collections.singletonList(operand));
+            boolQuery.put("bool", bool);
+            return boolQuery;
+        }
+
+        return parsePrimary(tokens, pos);
+    }
+
+    private Map<String, Object> parsePrimary(List<Token> tokens, int[] pos) {
+        if (pos[0] >= tokens.size()) {
+            return createMatchAllQuery();
+        }
+
+        Token token = tokens.get(pos[0]);
+
+        if (token.type == Token.Type.LPAREN) {
+            pos[0]++; // consume (
+            Map<String, Object> result = parseOr(tokens, pos);
+            if (pos[0] < tokens.size() && tokens.get(pos[0]).type == Token.Type.RPAREN) {
+                pos[0]++; // consume )
+            }
+            return result;
+        } else if (token.type == Token.Type.TERM) {
+            pos[0]++; // consume term
+            return parseSingleQuery(token.value);
+        }
+
+        return createMatchAllQuery();
+    }
+
+    private boolean hasMatchingParenthesis(String query) {
+        int count = 0;
+        boolean inQuotes = false;
+
+        for (char character : query.toCharArray()) {
+            if (character == '"') {
+                inQuotes = !inQuotes;
+            } else if (!inQuotes) {
+                if (character == '(') {
+                    count++;
+                } else if (character == ')') {
+                    count--;
+                }
+            }
+        }
+
+        return count == 0;
+    }
+
+    private boolean containsTopLevelOperator(String query, String operator) {
+        int parenDepth = 0;
+        boolean inQuotes = false;
+
+        for (int i = 0; i < query.length(); i++) {
+            char character = query.charAt(i);
+
+            if (character == '"') {
+                inQuotes = !inQuotes;
+            } else if (!inQuotes) {
+                if (character == '(') {
+                    parenDepth++;
+                } else if (character == ')') {
+                    parenDepth--;
+                } else if (parenDepth == 0 && query.substring(i).startsWith(operator)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private boolean hasPrefixOperators(String query) {
+        // Check if query contains + or - prefix operators (not in quotes or as part of ranges)
+        String[] terms = query.split("\\s+");
+        for (String term : terms) {
+            if ((term.startsWith("+") || term.startsWith("-"))
+                    && !term.matches(".*TO.*")
+                    // Not part of a range
+                    && term.length() > 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Map<String, Object> parsePrefixOperators(String query) {
+        List<String> mustTerms = new ArrayList<>();
+        List<String> mustNotTerms = new ArrayList<>();
+        List<String> shouldTerms = new ArrayList<>();
+
+        StringBuilder currentTerm = new StringBuilder();
+        boolean inQuotes = false;
+        boolean inParens = false;
+        int parenDepth = 0;
+
+        for (int i = 0; i < query.length(); i++) {
+            char character = query.charAt(i);
+
+            if (character == '"') {
+                inQuotes = !inQuotes;
+                currentTerm.append(character);
+            } else if (character == '(') {
+                parenDepth++;
+                inParens = true;
+                currentTerm.append(character);
+            } else if (character == ')') {
+                parenDepth--;
+                if (parenDepth == 0) {
+                    inParens = false;
+                }
+                currentTerm.append(character);
+            } else if (Character.isWhitespace(character) && !inQuotes && parenDepth == 0) {
+                String term = currentTerm.toString().trim();
+                if (!term.isEmpty()) {
+                    classifyTerm(term, mustTerms, mustNotTerms, shouldTerms);
+                }
+                currentTerm = new StringBuilder();
+            } else {
+                currentTerm.append(character);
+            }
+        }
+
+        // Handle last term
+        String term = currentTerm.toString().trim();
+        if (!term.isEmpty()) {
+            classifyTerm(term, mustTerms, mustNotTerms, shouldTerms);
+        }
+
+        // Build bool query
+        Map<String, Object> bool = new HashMap<>();
+
+        if (!mustTerms.isEmpty()) {
+            List<Map<String, Object>> mustClauses = new ArrayList<>();
+            for (String t : mustTerms) {
+                mustClauses.add(parseSingleQuery(t));
+            }
+            bool.put("must", mustClauses);
+        }
+
+        if (!mustNotTerms.isEmpty()) {
+            List<Map<String, Object>> mustNotClauses = new ArrayList<>();
+            for (String t : mustNotTerms) {
+                mustNotClauses.add(parseSingleQuery(t));
+            }
+            bool.put("must_not", mustNotClauses);
+        }
+
+        if (!shouldTerms.isEmpty()) {
+            List<Map<String, Object>> shouldClauses = new ArrayList<>();
+            for (String t : shouldTerms) {
+                shouldClauses.add(parseSingleQuery(t));
+            }
+            bool.put("should", shouldClauses);
+        }
+
+        Map<String, Object> boolQuery = new HashMap<>();
+        boolQuery.put("bool", bool);
+        return boolQuery;
+    }
+
+    private void classifyTerm(String term, List<String> mustTerms,
+                              List<String> mustNotTerms, List<String> shouldTerms) {
+        if (term.startsWith("+")) {
+            mustTerms.add(term.substring(1));
+        } else if (term.startsWith("-")) {
+            mustNotTerms.add(term.substring(1));
+        } else {
+            shouldTerms.add(term);
+        }
+    }
+
+    private Map<String, Object> parseSingleQuery(String query) {
+        query = query.trim();
+
+        // IN query: field IN (value1, value2, value3)
+        Matcher inMatcher = IN_QUERY.matcher(query);
+        if (inMatcher.matches()) {
+            String field = unescapeFieldName(inMatcher.group(1));
+            String values = inMatcher.group(2);
+            return createInQuery(field, values);
+        }
+
+        // Range query: field:[start TO end] or field:{start TO end}
+        Matcher rangeMatcher = RANGE_QUERY.matcher(query);
+        if (rangeMatcher.matches()) {
+            String field = unescapeFieldName(rangeMatcher.group(1));
+            String openBracket = rangeMatcher.group(2);
+            String from = rangeMatcher.group(3);
+            String to = rangeMatcher.group(4);
+            String closeBracket = rangeMatcher.group(5);
+            return createRangeQuery(field, from, to, openBracket.equals("["), closeBracket.equals("]"));
+        }
+
+        // Field-specific query: field:value or field:"phrase" or field:("phrase")
+        Matcher fieldMatcher = FIELD_QUERY.matcher(query);
+        if (fieldMatcher.matches()) {
+            String field = unescapeFieldName(fieldMatcher.group(1));
+            String rawValue = fieldMatcher.group(2).trim();
+
+            // Handle empty value after colon
+            if (rawValue.isEmpty()) {
+                return createMultiMatchQuery(field + ":");
+            }
+
+            // Remove outer parentheses: ("value") -> "value" or ('value') -> 'value'
+            while (rawValue.startsWith("(") && rawValue.endsWith(")")) {
+                String inner = rawValue.substring(1, rawValue.length() - 1).trim();
+                if (!inner.isEmpty()) {
+                    rawValue = inner;
+                } else {
+                    break;
+                }
+            }
+
+            // Extract the actual value by removing quotes
+            String value = rawValue.replaceAll("^[\"']|[\"']$", "");
+
+            // Handle null value - create must_not exists query (only for subType field)
+            if ("subType".equals(field) && "null".equalsIgnoreCase(value)) {
+                return createNotExistsQuery(field);
+            }
+
+            String fieldType = mappingProvider.getFieldType(field);
+
+            // Check for wildcards
+            if (WILDCARD_QUERY.matcher(value).matches()) {
+                return createWildcardQuery(field, value);
+            }
+
+            // Check for fuzzy
+            Matcher fuzzyMatcher = FUZZY_QUERY.matcher(value);
+            if (fuzzyMatcher.matches()) {
+                return createFuzzyQuery(field, fuzzyMatcher.group(1), fuzzyMatcher.group(2));
+            }
+
+            // Use term query for non-text fields (keyword, integer, long, date, boolean, etc.)
+            if (!isTextField(fieldType)) {
+                return createTermQuery(field, convertValue(value, fieldType));
+            }
+
+            // Text fields: use match or match_phrase
+            if (rawValue.startsWith("\"") && rawValue.endsWith("\"")) {
+                return createMatchPhraseQuery(field, value);
+            } else {
+                return createMatchQuery(field, value);
+            }
+        }
+
+        // Quoted phrase (searches all fields)
+        Matcher phraseMatcher = QUOTED_PHRASE.matcher(query);
+        if (phraseMatcher.matches()) {
+            return createMultiMatchPhraseQuery(phraseMatcher.group(1));
+        }
+
+        // Wildcard query (no field specified)
+        if (WILDCARD_QUERY.matcher(query).matches()) {
+            return createQueryStringQuery(query);
+        }
+
+        // Simple term(s) - search all fields
+        return createMultiMatchQuery(query);
+    }
+
+    /**
+     * Unescape field names - converts \: back to :
+     */
+    private String unescapeFieldName(String fieldName) {
+        if (fieldName == null) {
+            return null;
+        }
+        return fieldName.replace("\\:", ":");
+    }
+
+    private Map<String, Object> parseBooleanQuery(String query, String operator) {
+        String[] parts = splitByTopLevelOperator(query, " " + operator + " ");
+        List<Map<String, Object>> clauses = new ArrayList<>();
+
+        for (String part : parts) {
+            clauses.add(parseExpression(part.trim()));
+        }
+
+        Map<String, Object> boolQuery = new HashMap<>();
+        Map<String, Object> bool = new HashMap<>();
+
+        if (operator.equals("OR")) {
+            bool.put("should", clauses);
+            bool.put("minimum_should_match", 1);
+        } else {
+            bool.put("must", clauses);
+        }
+
+        boolQuery.put("bool", bool);
+        return boolQuery;
+    }
+
+    private Map<String, Object> parseNotQuery(String query) {
+        Map<String, Object> boolQuery = new HashMap<>();
+        Map<String, Object> bool = new HashMap<>();
+
+        if (query.startsWith("NOT ")) {
+            String notPart = query.substring(4).trim();
+            bool.put("must_not", Collections.singletonList(parseExpression(notPart)));
+        } else {
+            String[] parts = splitByTopLevelOperator(query, " NOT ");
+            List<Map<String, Object>> mustClauses = new ArrayList<>();
+            List<Map<String, Object>> mustNotClauses = new ArrayList<>();
+
+            mustClauses.add(parseExpression(parts[0].trim()));
+            for (int i = 1; i < parts.length; i++) {
+                mustNotClauses.add(parseExpression(parts[i].trim()));
+            }
+
+            bool.put("must", mustClauses);
+            bool.put("must_not", mustNotClauses);
+        }
+
+        boolQuery.put("bool", bool);
+        return boolQuery;
+    }
+
+    private String[] splitByTopLevelOperator(String query, String operator) {
+        List<String> parts = new ArrayList<>();
+        int parenDepth = 0;
+        boolean inQuotes = false;
+        int lastSplit = 0;
+
+        for (int i = 0; i < query.length(); i++) {
+            char character = query.charAt(i);
+
+            if (character == '"') {
+                inQuotes = !inQuotes;
+            } else if (!inQuotes) {
+                if (character == '(') {
+                    parenDepth++;
+                } else if (character == ')') {
+                    parenDepth--;
+                } else if (parenDepth == 0 && query.substring(i).startsWith(operator)) {
+                    parts.add(query.substring(lastSplit, i));
+                    lastSplit = i + operator.length();
+                    i += operator.length() - 1;
+                }
+            }
+        }
+
+        parts.add(query.substring(lastSplit));
+        return parts.toArray(new String[0]);
+    }
+
+    // Field Type Helpers
+
+    private boolean isTextField(String fieldType) {
+        return "text".equals(fieldType) || fieldType == null;
+    }
+
+    private Object convertValue(String value, String fieldType) {
+        if (fieldType == null) {
+            return value;
+        }
+
+        switch (fieldType.toLowerCase()) {
+            case "integer":
+            case "long":
+            case "short":
+            case "byte":
+                try {
+                    return Long.parseLong(value);
+                } catch (NumberFormatException e) {
+                    return value;
+                }
+            case "float":
+            case "double":
+            case "half_float":
+            case "scaled_float":
+                try {
+                    return Double.parseDouble(value);
+                } catch (NumberFormatException e) {
+                    return value;
+                }
+            case "boolean":
+                return Boolean.parseBoolean(value);
+            default:
+                return value;
+        }
+    }
+
+    // DSL Query Builders
+
+    private static Map<String, Object> createMatchAllQuery() {
+        return Collections.singletonMap("match_all", Collections.emptyMap());
+    }
+
+    private static Map<String, Object> createTermQuery(String field, Object value) {
+        Map<String, Object> term = new HashMap<>();
+        term.put(field, value);
+        return Collections.singletonMap("term", term);
+    }
+
+    private Map<String, Object> createInQuery(String field, String valuesStr) {
+        // Parse comma-separated values
+        String[] valueArray = valuesStr.split(",");
+        List<Object> values = new ArrayList<>();
+        String fieldType = mappingProvider.getFieldType(field);
+
+        for (String val : valueArray) {
+            val = val.trim().replaceAll("^[\"']|[\"']$", "");
+            if (!val.isEmpty()) {
+                values.add(convertValue(val, fieldType));
+            }
+        }
+
+        // Use terms query for IN clause
+        Map<String, Object> terms = new HashMap<>();
+        terms.put(field, values);
+        return Collections.singletonMap("terms", terms);
+    }
+
+    private static Map<String, Object> createMatchQuery(String field, String value) {
+        Map<String, Object> match = new HashMap<>();
+        match.put(field, value);
+        return Collections.singletonMap("match", match);
+    }
+
+    private static Map<String, Object> createMatchPhraseQuery(String field, String phrase) {
+        Map<String, Object> matchPhrase = new HashMap<>();
+        matchPhrase.put(field, phrase);
+        return Collections.singletonMap("match_phrase", matchPhrase);
+    }
+
+    private static Map<String, Object> createMultiMatchQuery(String query) {
+        Map<String, Object> multiMatch = new HashMap<>();
+        multiMatch.put("query", query);
+        multiMatch.put("type", "best_fields");
+        return Collections.singletonMap("multi_match", multiMatch);
+    }
+
+    private static Map<String, Object> createMultiMatchPhraseQuery(String phrase) {
+        Map<String, Object> multiMatch = new HashMap<>();
+        multiMatch.put("query", phrase);
+        multiMatch.put("type", "phrase");
+        return Collections.singletonMap("multi_match", multiMatch);
+    }
+
+    private static Map<String, Object> createWildcardQuery(String field, String value) {
+        Map<String, Object> wildcard = new HashMap<>();
+        Map<String, Object> fieldValue = new HashMap<>();
+        fieldValue.put("value", value);
+        wildcard.put(field, fieldValue);
+        return Collections.singletonMap("wildcard", wildcard);
+    }
+
+    private static Map<String, Object> createFuzzyQuery(String field, String value, String fuzziness) {
+        Map<String, Object> fuzzy = new HashMap<>();
+        Map<String, Object> fieldParams = new HashMap<>();
+        fieldParams.put("value", value);
+        if (!fuzziness.isEmpty()) {
+            fieldParams.put("fuzziness", fuzziness);
+        } else {
+            fieldParams.put("fuzziness", "AUTO");
+        }
+        fuzzy.put(field, fieldParams);
+        return Collections.singletonMap("fuzzy", fuzzy);
+    }
+
+    private static Map<String, Object> createRangeQuery(String field, String from, String to,
+                                                        boolean fromInclusive, boolean toInclusive) {
+        Map<String, Object> range = new HashMap<>();
+        Map<String, Object> fieldRange = new HashMap<>();
+
+        if (!from.equals("*")) {
+            fieldRange.put(fromInclusive ? "gte" : "gt", from);
+        }
+        if (!to.equals("*")) {
+            fieldRange.put(toInclusive ? "lte" : "lt", to);
+        }
+
+        range.put(field, fieldRange);
+        return Collections.singletonMap("range", range);
+    }
+
+    private static Map<String, Object> createQueryStringQuery(String query) {
+        Map<String, Object> queryString = new HashMap<>();
+        queryString.put("query", query);
+        return Collections.singletonMap("query_string", queryString);
+    }
+
+    private static Map<String, Object> createNotExistsQuery(String field) {
+        Map<String, Object> boolQuery = new HashMap<>();
+        Map<String, Object> bool = new HashMap<>();
+        Map<String, Object> existsField = new HashMap<>();
+        existsField.put("field", field);
+
+        Map<String, Object> exists = Collections.singletonMap("exists", existsField);
+
+        // must_not as an object (not array)
+        bool.put("must_not", exists);
+
+        boolQuery.put("bool", bool);
+        return boolQuery;
+    }
+
+    /**
+     * Converts the DSL map to pretty JSON string
+     * @param dsl OpenSearch DSL stored in a Java map
+     * @return  OpenSearch DSL in JSON format
+     */
+    public static String toJson(Map<String, Object> dsl) {
+        return toJsonHelper(dsl, 0);
+    }
+
+    /**
+     * Converts the DSL map to a compact JSON string suitable for wrapperQuery
+     * @param dsl OpenSearch DSL stored in a Java map
+     * @return  OpenSearch DSL in JSON format
+     */
+
+    public static String toCompactJson(Map<String, Object> dsl) {
+        return toCompactJsonHelper(dsl);
+    }
+
+    /**
+     * Builds an actual QueryBuilder object from the DSL map
+     * @param dsl OpenSearch DSL stored in a Java map
+     * @return QueryBuild object that contains the OpenSearch DSL
+     */
+    public static QueryBuilder buildQueryBuilder(Map<String, Object> dsl) {
+        return buildQueryBuilderObject(dsl);
+    }
+
+    private static QueryBuilder buildQueryBuilderObject(Object obj) {
+        if (obj instanceof Map) {
+            Map<?, ?> map = (Map<?, ?>) obj;
+            if (map.isEmpty()) {
+                return QueryBuilders.matchAllQuery();
+            }
+
+            // Get the query type (the single key in the map)
+            String queryType = (String) map.keySet().iterator().next();
+            Object queryParams = map.get(queryType);
+
+            switch (queryType) {
+                case "match_all":
+                    return QueryBuilders.matchAllQuery();
+
+                case "match":
+                    return buildMatchQueryObject(queryParams);
+
+                case "match_phrase":
+                    return buildMatchPhraseQueryObject(queryParams);
+
+                case "multi_match":
+                    return buildMultiMatchQueryObject(queryParams);
+
+                case "term":
+                    return buildTermQueryObject(queryParams);
+
+                case "terms":
+                    return buildTermsQueryObject(queryParams);
+
+                case "range":
+                    return buildRangeQueryObject(queryParams);
+
+                case "wildcard":
+                    return buildWildcardQueryObject(queryParams);
+
+                case "fuzzy":
+                    return buildFuzzyQueryObject(queryParams);
+
+                case "bool":
+                    return buildBoolQueryObject(queryParams);
+
+                case "query_string":
+                    return buildQueryStringQueryObject(queryParams);
+
+                case "exists":
+                    return buildExistsQueryObject(queryParams);
+
+                default:
+                    throw new IllegalArgumentException("Unknown query type: " + queryType);
+            }
+        }
+
+        throw new IllegalArgumentException("Invalid query structure");
+    }
+
+    private static QueryBuilder buildExistsQueryObject(Object params) {
+        if (params instanceof Map) {
+            Map<?, ?> map = (Map<?, ?>) params;
+            String field = (String) map.get("field");
+            return QueryBuilders.existsQuery(field);
+        }
+        throw new IllegalArgumentException("Invalid exists query parameters");
+    }
+
+    private static MatchQueryBuilder buildMatchQueryObject(Object params) {
+        if (params instanceof Map) {
+            Map<?, ?> map = (Map<?, ?>) params;
+            Map.Entry<?, ?> entry = map.entrySet().iterator().next();
+            return QueryBuilders.matchQuery((String) entry.getKey(), entry.getValue());
+        }
+        throw new IllegalArgumentException("Invalid match query parameters");
+    }
+
+    private static MatchPhraseQueryBuilder buildMatchPhraseQueryObject(Object params) {
+        if (params instanceof Map) {
+            Map<?, ?> map = (Map<?, ?>) params;
+            Map.Entry<?, ?> entry = map.entrySet().iterator().next();
+            return QueryBuilders.matchPhraseQuery((String) entry.getKey(), entry.getValue());
+        }
+        throw new IllegalArgumentException("Invalid match_phrase query parameters");
+    }
+
+    private static MultiMatchQueryBuilder buildMultiMatchQueryObject(Object params) {
+        if (params instanceof Map) {
+            Map<?, ?> map = (Map<?, ?>) params;
+            String query = String.valueOf(map.get("query"));
+            String type = String.valueOf(map.get("type"));
+
+            MultiMatchQueryBuilder builder = QueryBuilders.multiMatchQuery(query);
+            if (type != null && !type.equals("null")) {
+                switch (type.toLowerCase()) {
+                    case "best_fields":
+                        builder.type(MultiMatchQueryBuilder.Type.BEST_FIELDS);
+                        break;
+                    case "phrase":
+                        builder.type(MultiMatchQueryBuilder.Type.PHRASE);
+                        break;
+                    case "most_fields":
+                        builder.type(MultiMatchQueryBuilder.Type.MOST_FIELDS);
+                        break;
+                    case "cross_fields":
+                        builder.type(MultiMatchQueryBuilder.Type.CROSS_FIELDS);
+                        break;
+                    default:
+                        builder.type(MultiMatchQueryBuilder.DEFAULT_TYPE);
+                }
+            }
+            return builder;
+        }
+        throw new IllegalArgumentException("Invalid multi_match query parameters");
+    }
+
+    private static TermQueryBuilder buildTermQueryObject(Object params) {
+        if (params instanceof Map) {
+            Map<?, ?> map = (Map<?, ?>) params;
+            Map.Entry<?, ?> entry = map.entrySet().iterator().next();
+            return QueryBuilders.termQuery((String) entry.getKey(), entry.getValue());
+        }
+        throw new IllegalArgumentException("Invalid term query parameters");
+    }
+
+    private static TermsQueryBuilder buildTermsQueryObject(Object params) {
+        if (params instanceof Map) {
+            Map<?, ?> map = (Map<?, ?>) params;
+            Map.Entry<?, ?> entry = map.entrySet().iterator().next();
+            List<?> values = (List<?>) entry.getValue();
+            return QueryBuilders.termsQuery((String) entry.getKey(), values);
+        }
+        throw new IllegalArgumentException("Invalid terms query parameters");
+    }
+
+    private static RangeQueryBuilder buildRangeQueryObject(Object params) {
+        if (params instanceof Map) {
+            Map<?, ?> map = (Map<?, ?>) params;
+            Map.Entry<?, ?> entry = map.entrySet().iterator().next();
+            String field = (String) entry.getKey();
+            Map<?, ?> rangeParams = (Map<?, ?>) entry.getValue();
+
+            RangeQueryBuilder builder = QueryBuilders.rangeQuery(field);
+
+            for (Map.Entry<?, ?> param : rangeParams.entrySet()) {
+                String op = (String) param.getKey();
+                Object value = param.getValue();
+
+                switch (op) {
+                    case "gte":
+                        builder.gte(value);
+                        break;
+                    case "gt":
+                        builder.gt(value);
+                        break;
+                    case "lte":
+                        builder.lte(value);
+                        break;
+                    case "lt":
+                        builder.lt(value);
+                        break;
+                    default:
+                        throw new IllegalArgumentException("Invalid range query parameters");
+                }
+            }
+
+            return builder;
+        }
+        throw new IllegalArgumentException("Invalid range query parameters");
+    }
+
+    private static WildcardQueryBuilder buildWildcardQueryObject(Object params) {
+        if (params instanceof Map) {
+            Map<?, ?> map = (Map<?, ?>) params;
+            Map.Entry<?, ?> entry = map.entrySet().iterator().next();
+            String field = (String) entry.getKey();
+            Map<?, ?> valueMap = (Map<?, ?>) entry.getValue();
+            String value = String.valueOf(valueMap.get("value"));
+            return QueryBuilders.wildcardQuery(field, value);
+        }
+        throw new IllegalArgumentException("Invalid wildcard query parameters");
+    }
+
+    private static FuzzyQueryBuilder buildFuzzyQueryObject(Object params) {
+        if (params instanceof Map) {
+            Map<?, ?> map = (Map<?, ?>) params;
+            Map.Entry<?, ?> entry = map.entrySet().iterator().next();
+            String field = (String) entry.getKey();
+            Map<?, ?> fuzzyParams = (Map<?, ?>) entry.getValue();
+            String value = String.valueOf(fuzzyParams.get("value"));
+            String fuzziness = String.valueOf(fuzzyParams.get("fuzziness"));
+
+            FuzzyQueryBuilder builder = QueryBuilders.fuzzyQuery(field, value);
+            if (fuzziness != null && !fuzziness.equals("null")) {
+                // Convert fuzziness string to appropriate Fuzziness object
+                if ("AUTO".equals(fuzziness)) {
+                    builder.fuzziness(Fuzziness.AUTO);
+                } else {
+                    // For numeric fuzziness like "1", "2", etc.
+                    try {
+                        int fuzz = Integer.parseInt(fuzziness);
+                        if (fuzz == 0) {
+                            builder.fuzziness(Fuzziness.ZERO);
+                        } else if (fuzz == 1) {
+                            builder.fuzziness(Fuzziness.ONE);
+                        } else if (fuzz == 2) {
+                            builder.fuzziness(Fuzziness.TWO);
+                        } else {
+                            // For other values, use AUTO as fallback
+                            builder.fuzziness(Fuzziness.AUTO);
+                        }
+                    } catch (NumberFormatException e) {
+                        // If not a number, use AUTO as default
+                        builder.fuzziness(Fuzziness.AUTO);
+                    }
+                }
+            }
+            return builder;
+        }
+        throw new IllegalArgumentException("Invalid fuzzy query parameters");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static BoolQueryBuilder buildBoolQueryObject(Object params) {
+        if (params instanceof Map) {
+            Map<?, ?> map = (Map<?, ?>) params;
+            BoolQueryBuilder builder = QueryBuilders.boolQuery();
+
+            if (map.containsKey("must")) {
+                Object mustValue = map.get("must");
+                if (mustValue instanceof List) {
+                    List<Map<String, Object>> mustClauses = (List<Map<String, Object>>) mustValue;
+                    for (Map<String, Object> clause : mustClauses) {
+                        builder.must(buildQueryBuilderObject(clause));
+                    }
+                } else if (mustValue instanceof Map) {
+                    // Single must clause as object
+                    builder.must(buildQueryBuilderObject(mustValue));
+                }
+            }
+
+            if (map.containsKey("should")) {
+                Object shouldValue = map.get("should");
+                if (shouldValue instanceof List) {
+                    List<Map<String, Object>> shouldClauses = (List<Map<String, Object>>) shouldValue;
+                    for (Map<String, Object> clause : shouldClauses) {
+                        builder.should(buildQueryBuilderObject(clause));
+                    }
+                } else if (shouldValue instanceof Map) {
+                    // Single should clause as object
+                    builder.should(buildQueryBuilderObject(shouldValue));
+                }
+                if (map.containsKey("minimum_should_match")) {
+                    builder.minimumShouldMatch(((Number) map.get("minimum_should_match")).intValue());
+                }
+            }
+
+            if (map.containsKey("must_not")) {
+                Object mustNotValue = map.get("must_not");
+                if (mustNotValue instanceof List) {
+                    List<Map<String, Object>> mustNotClauses = (List<Map<String, Object>>) mustNotValue;
+                    for (Map<String, Object> clause : mustNotClauses) {
+                        builder.mustNot(buildQueryBuilderObject(clause));
+                    }
+                } else if (mustNotValue instanceof Map) {
+                    // Single must_not clause as object (like exists query)
+                    builder.mustNot(buildQueryBuilderObject(mustNotValue));
+                }
+            }
+
+            return builder;
+        }
+        throw new IllegalArgumentException("Invalid bool query parameters");
+    }
+
+    private static QueryStringQueryBuilder buildQueryStringQueryObject(Object params) {
+        if (params instanceof Map) {
+            Map<?, ?> map = (Map<?, ?>) params;
+            String query = String.valueOf(map.get("query"));
+            return QueryBuilders.queryStringQuery(query);
+        }
+        throw new IllegalArgumentException("Invalid query_string parameters");
+    }
+
+    private static String toCompactJsonHelper(Object obj) {
+        if (obj instanceof Map) {
+            Map<?, ?> map = (Map<?, ?>) obj;
+            if (map.isEmpty()) {
+                return "{}";
+            }
+
+            StringBuilder sb = new StringBuilder("{");
+            List<Map.Entry<?, ?>> entries = new ArrayList<>(map.entrySet());
+            for (int i = 0; i < entries.size(); i++) {
+                Map.Entry<?, ?> entry = entries.get(i);
+                sb.append("\"").append(entry.getKey()).append("\":");
+                sb.append(toCompactJsonHelper(entry.getValue()));
+                if (i < entries.size() - 1) {
+                    sb.append(",");
+                }
+            }
+            sb.append("}");
+            return sb.toString();
+        } else if (obj instanceof List) {
+            List<?> list = (List<?>) obj;
+            if (list.isEmpty()) {
+                return "[]";
+            }
+
+            StringBuilder sb = new StringBuilder("[");
+            for (int i = 0; i < list.size(); i++) {
+                sb.append(toCompactJsonHelper(list.get(i)));
+                if (i < list.size() - 1) {
+                    sb.append(",");
+                }
+            }
+            sb.append("]");
+            return sb.toString();
+        } else if (obj instanceof String) {
+            return "\"" + obj + "\"";
+        } else {
+            return String.valueOf(obj);
+        }
+    }
+
+    private static String toJsonHelper(Object obj, int indent) {
+        String indentStr = "  ".repeat(indent);
+        String nextIndentStr = "  ".repeat(indent + 1);
+
+        if (obj instanceof Map) {
+            Map<?, ?> map = (Map<?, ?>) obj;
+            if (map.isEmpty()) {
+                return "{}";
+            }
+
+            StringBuilder sb = new StringBuilder("{\n");
+            List<Map.Entry<?, ?>> entries = new ArrayList<>(map.entrySet());
+            for (int i = 0; i < entries.size(); i++) {
+                Map.Entry<?, ?> entry = entries.get(i);
+                sb.append(nextIndentStr).append("\"").append(entry.getKey()).append("\": ");
+                sb.append(toJsonHelper(entry.getValue(), indent + 1));
+                if (i < entries.size() - 1) {
+                    sb.append(",");
+                }
+                sb.append("\n");
+            }
+            sb.append(indentStr).append("}");
+            return sb.toString();
+        } else if (obj instanceof List) {
+            List<?> list = (List<?>) obj;
+            if (list.isEmpty()) {
+                return "[]";
+            }
+
+            StringBuilder sb = new StringBuilder("[\n");
+            for (int i = 0; i < list.size(); i++) {
+                sb.append(nextIndentStr).append(toJsonHelper(list.get(i), indent + 1));
+                if (i < list.size() - 1) {
+                    sb.append(",");
+                }
+                sb.append("\n");
+            }
+            sb.append(indentStr).append("]");
+            return sb.toString();
+        } else if (obj instanceof String) {
+            return "\"" + obj + "\"";
+        } else {
+            return String.valueOf(obj);
+        }
+    }
+
+
+}

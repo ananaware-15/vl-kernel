@@ -1,12 +1,12 @@
 {
   "appName": "tracelinkHikingApp",
   "dataspace": "default",
-  "ownerId": "123456",
+  "ownerId": "00000000-0000-0000-0000-000000000000",
   "id": "456",
-  "schemaId": "dnpUser",
+  "schemaId": "tlqe:dnpUser",
   "schemaVersion": 1,
   "dataVersion": 0,
-  "objectType": "dnpUser",
+  "objectType": "tlqe:dnpUser",
   "transactionDetails": {
     "processStatus": "23",
     "pausedMessageProcessingId": "testID",
@@ -14,7 +14,7 @@
     "baseTransitionPostAction": "testAction",
     "customTransitionPostAction": "testPostAction"
   },
-  "dnpUser": {
+  "tlqe:dnpUser": {
     "username": "testUserName",
     "age": 20,
     "high-school": "school1",

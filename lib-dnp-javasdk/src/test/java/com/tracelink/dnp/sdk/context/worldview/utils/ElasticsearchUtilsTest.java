@@ -638,11 +638,11 @@ public class ElasticsearchUtilsTest {
         String esMapping = "{ \"properties\": { \"title\": { \"type\": \"text\", \"index\": true }, " +
                 "\"description\": { \"type\": \"text\", \"index\": false, \"store\": false } } }";
 
-        Triple<String, String, Set<Pair<String, Boolean>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
+        Triple<String, String, Pair<Set<Pair<String, Boolean>>, Map<String, String>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
 
         assertNull("Schema name should be null", result.getLeft());
-        assertTrue("Mapping fields should contain 'title'", result.getRight().contains(Pair.of("title", true)));
-        assertFalse("Mapping fields should not contain 'description'", result.getRight().contains(Pair.of("description", true)));
+        assertTrue("Mapping fields should contain 'title'", result.getRight().getLeft().contains(Pair.of("title", true)));
+        assertFalse("Mapping fields should not contain 'description'", result.getRight().getLeft().contains(Pair.of("description", true)));
     }
 
     /**
@@ -654,11 +654,11 @@ public class ElasticsearchUtilsTest {
         String esMapping = "{ \"properties\": { \"title\": { \"type\": \"text\", \"index\": true }, " +
                 "\"description\": { \"type\": \"text\", \"index\": false, \"store\": true } } }";
 
-        Triple<String, String, Set<Pair<String, Boolean>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, true);
+        Triple<String, String, Pair<Set<Pair<String, Boolean>>, Map<String, String>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, true);
 
         assertNull("Schema name should be null", result.getLeft());
-        assertTrue("StoredFieldsSet should contain 'title'", result.getRight().contains(Pair.of("title", true)));
-        assertTrue("StoredFieldsSet should contain 'description'", result.getRight().contains(Pair.of("description", true)));
+        assertTrue("StoredFieldsSet should contain 'title'", result.getRight().getLeft().contains(Pair.of("title", true)));
+        assertTrue("StoredFieldsSet should contain 'description'", result.getRight().getLeft().contains(Pair.of("description", true)));
 
         // Check the middle section (mapping string) contains description field
         String mappingString = result.getMiddle();
@@ -720,9 +720,9 @@ public class ElasticsearchUtilsTest {
     public void testParseESMapping_NestedFields_Positive() {
         String esMapping = "{ \"properties\": { \"parent\": { \"properties\": { \"child\": { \"type\": \"keyword\", \"store\": true } } } } }";
 
-        Triple<String, String, Set<Pair<String, Boolean>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
+        Triple<String, String, Pair<Set<Pair<String, Boolean>>, Map<String, String>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
 
-        assertTrue("Mapping fields should contain 'parent.child'", result.getRight().contains(Pair.of("parent.child", true)));
+        assertTrue("Mapping fields should contain 'parent.child'", result.getRight().getLeft().contains(Pair.of("parent.child", true)));
     }
 
     /**
@@ -732,9 +732,10 @@ public class ElasticsearchUtilsTest {
     public void testParseESMapping_NestedFields_Negative() {
         String esMapping = "{ \"properties\": { \"parent\": { \"properties\": { \"child\": { \"type\": \"keyword\", \"index\": false, \"store\": false } } } } }";
 
-        Triple<String, String, Set<Pair<String, Boolean>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
+        Triple<String, String, Pair<Set<Pair<String, Boolean>>, Map<String, String>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
 
-        assertTrue("Mapping fields should contain 'parent.child'", result.getRight().contains(Pair.of("parent.child", false)));
+
+        assertTrue("Mapping fields should contain 'parent.child'", result.getRight().getLeft().contains(Pair.of("parent.child", false)));
     }
 
     /**

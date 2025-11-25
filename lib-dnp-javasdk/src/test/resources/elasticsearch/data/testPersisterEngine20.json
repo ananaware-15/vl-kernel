@@ -1,5 +1,5 @@
 {
-    "id": "1-base-request",
+    "id": "2-base-request",
     "schemaId": "demo-motd:testPersisterEngine20",
     "appName": "inventoryApp",
     "dataspace": "us-east",
@@ -17,7 +17,7 @@
     "tiebreakerId": "tb-888",
     "ownerId": "org-555",
     "demo-motd:testPersisterEngine20": {
-        "extractedTerms": [
+        "extractedTerms": [[
             0.03213501,
             0.055755615,
             -0.043670654,
@@ -1042,6 +1042,6 @@
             0.04486084,
             -0.009750366,
             -0.01725769
-        ]
+        ]]
     }
 }

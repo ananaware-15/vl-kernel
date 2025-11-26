@@ -269,7 +269,7 @@ public class MPFMessagePipelineManagerRegistryTest {
     }
 
     @Test
-    public void testUpdateModuleContextsMCStillDeployed() throws Exception {
+    public void testUpdateModuleContexts_MCStillDeployed_OrLatestManifestRedeployed() {
         String appName = APP_NAME + "-testUpdateModuleContextsMCStillDeployed";
         MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry.getInstance();
         ModuleContext originalModuleContext = mock(ModuleContext.class);
@@ -288,7 +288,7 @@ public class MPFMessagePipelineManagerRegistryTest {
         registry.updateModuleContexts(List.of(newModuleContext, originalModuleContext));
         TLMessagePipelineManager manager = registry.getTlMessagePipelineManager(appName);
         assertFalse(manager.isModuleContextStale());
-        assertEquals(manifestId, manager.getModuleContext().getManifestId());
+        assertEquals(newManifestId, manager.getModuleContext().getManifestId());
     }
 
     @Test

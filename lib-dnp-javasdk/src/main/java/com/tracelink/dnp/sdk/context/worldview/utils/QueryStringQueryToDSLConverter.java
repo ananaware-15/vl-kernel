@@ -529,6 +529,12 @@ public class QueryStringQueryToDSLConverter {
                 return createNotExistsQuery(field);
             }
 
+            // Check if field is a keyword subfield (.keyword or .normalized)
+            // These should always use term query regardless of mapping
+            if (isKeywordSubfield(field)) {
+                return createTermQuery(field, value);
+            }
+
             String fieldType = mappingProvider.getFieldType(field);
 
             // Check for wildcards
@@ -659,6 +665,14 @@ public class QueryStringQueryToDSLConverter {
 
     private boolean isTextField(String fieldType) {
         return "text".equals(fieldType) || fieldType == null;
+    }
+
+    private boolean isKeywordSubfield(String fieldName) {
+        // Check if field name ends with .keyword or .normalized
+        if (fieldName != null && (fieldName.endsWith(".keyword") || fieldName.endsWith(".normalized"))) {
+            return true;
+        }
+        return false;
     }
 
     private Object convertValue(String value, String fieldType) {
@@ -821,7 +835,6 @@ public class QueryStringQueryToDSLConverter {
      * @param dsl OpenSearch DSL stored in a Java map
      * @return  OpenSearch DSL in JSON format
      */
-
     public static String toCompactJson(Map<String, Object> dsl) {
         return toCompactJsonHelper(dsl);
     }

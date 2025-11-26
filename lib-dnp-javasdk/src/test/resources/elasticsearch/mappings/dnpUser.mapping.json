@@ -194,6 +194,10 @@
               "fields": {
                 "keyword": {
                   "type": "keyword"
+                },
+                "normalized": {
+                  "type": "keyword",
+                  "normalizer": "lowercase"
                 }
               },
               "index": true,

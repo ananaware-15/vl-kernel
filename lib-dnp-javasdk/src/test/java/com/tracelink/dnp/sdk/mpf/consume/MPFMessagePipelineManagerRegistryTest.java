@@ -269,7 +269,7 @@ public class MPFMessagePipelineManagerRegistryTest {
     }
 
     @Test
-    public void testUpdateModuleContexts_MCStillDeployed_OrLatestManifestRedeployed() {
+    public void testUpdateModuleContextsMCStillDeployed() {
         String appName = APP_NAME + "-testUpdateModuleContextsMCStillDeployed";
         MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry.getInstance();
         ModuleContext originalModuleContext = mock(ModuleContext.class);
@@ -288,7 +288,30 @@ public class MPFMessagePipelineManagerRegistryTest {
         registry.updateModuleContexts(List.of(newModuleContext, originalModuleContext));
         TLMessagePipelineManager manager = registry.getTlMessagePipelineManager(appName);
         assertFalse(manager.isModuleContextStale());
-        assertEquals(newManifestId, manager.getModuleContext().getManifestId());
+        assertEquals(manifestId, manager.getModuleContext().getManifestId());
+    }
+
+    @Test
+    public void testUpdateModuleContextsManifestRedeployed() {
+        String appName = APP_NAME + "-testUpdateModuleContextsManifestRedeployed";
+        MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry.getInstance();
+        ModuleContext originalModuleContext = mock(ModuleContext.class);
+        String manifestId = Guid.type1();
+        when(originalModuleContext.getApplicationName()).thenReturn(appName);
+        when(originalModuleContext.getManifestId()).thenReturn(manifestId);
+
+        registry.addPipelineManagerForApp(originalModuleContext, mock(ContextLogger.class), mock(Vertx.class),
+                mock(TLMessageHandlerRegistry.class));
+
+        ModuleContext newModuleContext = mock(ModuleContext.class);
+        when(newModuleContext.getApplicationName()).thenReturn(appName);
+        String newManifestId = new String(manifestId); // same manifest id
+        when(newModuleContext.getManifestId()).thenReturn(newManifestId);
+
+        registry.updateModuleContexts(List.of(newModuleContext, originalModuleContext));
+        TLMessagePipelineManager manager = registry.getTlMessagePipelineManager(appName);
+        assertFalse(manager.isModuleContextStale());
+        assertEquals(manifestId, manager.getModuleContext().getManifestId());
         assertFalse(manager.isModuleContextStale());
     }
 

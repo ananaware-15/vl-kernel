@@ -491,7 +491,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(mockPipeline, never()).pauseAllConsumers(any());
         verify(mockPipeline, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
 
-        tlMessagePipelineManager.markModuleContextStale();
+        tlMessagePipelineManager.markModuleContextAsStale(true);
         assertTrue(tlMessagePipelineManager.isModuleContextStale());
         ModuleContext newModuleContext = ModuleContext.builder().withModuleName("MPFTestBaseHelper").build();
         tlMessagePipelineManager.updateModuleContextAndLogger(newModuleContext);

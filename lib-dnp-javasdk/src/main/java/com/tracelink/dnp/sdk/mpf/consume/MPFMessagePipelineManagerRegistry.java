@@ -125,27 +125,27 @@ public class MPFMessagePipelineManagerRegistry {
     public void updateModuleContexts(List<ModuleContext> currentDeployment) {
         tlMessagePipelineManagers.forEach((appName, manager) -> {
             String manifestId = manager.getModuleContext().getManifestId();
-            Optional<ModuleContext> newModuleContext = currentDeployment.stream()
-                    .filter(mc -> appName.equals(mc.getApplicationName())).findFirst();
-            if (newModuleContext.isPresent()) {
-                if (currentDeployment.stream().anyMatch(
-                        moduleContext -> appName.equals(moduleContext.getApplicationName())
-                                && manifestId.equals(moduleContext.getManifestId()))) {
-                    manager.getContextLogger().info("Manifest {}, which is associated with the "
-                            + "TLMessagePipelineManager for app {}, is still active, "
-                            + "but it might be a redeployment of the same manifest, "
-                            + "so proceeding with updating the module context and logger", manifestId, appName);
-                } else {
+            if (currentDeployment.stream().anyMatch(moduleContext -> appName.equals(moduleContext.getApplicationName())
+                    && manifestId.equals(moduleContext.getManifestId()))) {
+                manager.getContextLogger().info("Manifest {}, which is associated with the "
+                        + "TLMessagePipelineManager for app {}, is still active, "
+                        + "but it might be a redeployment of the same manifest, "
+                        + "so marking the TLMessagePipelineManager's ModuleContext as not stale", manifestId, appName);
+                manager.markModuleContextAsStale(false);
+            } else {
+                Optional<ModuleContext> newModuleContext = currentDeployment.stream()
+                        .filter(mc -> appName.equals(mc.getApplicationName())).findFirst();
+                if (newModuleContext.isPresent()) {
                     manager.getContextLogger().info("Manifest {}, which is associated with the "
                             + "TLMessagePipelineManager for app {}, is no longer active. The moduleContext will be "
                             + "updated to manifest {}", manifestId, appName, newModuleContext.get().getManifestId());
+                    manager.updateModuleContextAndLogger(newModuleContext.get());
+                } else {
+                    manager.getContextLogger().warn("Unable to find a deployed ModuleContext for app {}. "
+                            + "The TLMessagePipelineManager's ModuleContext will remain stale until a new manifest "
+                            + "is deployed.", appName);
+                    manager.markModuleContextAsStale(true);
                 }
-                manager.updateModuleContextAndLogger(newModuleContext.get());
-            } else {
-                manager.getContextLogger().warn("Unable to find a deployed ModuleContext for app {}. "
-                        + "The TLMessagePipelineManager's ModuleContext will remain stale until a new manifest "
-                        + "is deployed.", appName);
-                manager.markModuleContextStale();
             }
         });
     }

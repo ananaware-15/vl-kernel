@@ -542,6 +542,8 @@ public class BaseWorkQueueManagerTest {
 
         spiedWorkQueueManager.onCompletedProcessing(mockRecord);
 
+        Thread.sleep(500);
+
         Set<TopicPartition> partitionsNotProcessing = Whitebox.getInternalState(spiedWorkQueueManager, "partitionsNotProcessing");
         assertEquals(2, partitionsNotProcessing.size());
         assertTrue(partitionsNotProcessing.containsAll(assignedPartitions));

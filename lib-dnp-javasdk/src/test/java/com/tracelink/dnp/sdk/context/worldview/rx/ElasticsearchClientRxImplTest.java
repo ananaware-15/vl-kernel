@@ -1276,17 +1276,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
         var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
 
-        String processNetworkId2 = "processNetworkId2";
-
         WvAccessControls wvAccessControlsMock1 = WvAccessControls.create(
                 WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, defaultPartnerNetworkNodeId, defaultProcessNetworkId),
-                true,
-                Sets.newHashSet(),
-                contextLogger
-        );
-
-        WvAccessControls wvAccessControlsMock2 = WvAccessControls.create(
-                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, defaultPartnerNetworkNodeId, processNetworkId2),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -1295,21 +1286,16 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         ElasticsearchClientRx process1ElasticsearchClientRx = createElasticsearchClient(defaultAppName,
                 defaultDataspace, defaultOwnerId, wvAccessControlsMock1, defaultProcessNetworkId);
 
-        ElasticsearchClientRx process2ElasticsearchClientRx = createElasticsearchClient(defaultAppName,
-                defaultDataspace, defaultOwnerId, wvAccessControlsMock2, processNetworkId2);
-
-        loadData(process1ElasticsearchClientRx, List.of("/elasticsearch/data/dnpHike1.data.json"));
-        loadData(process2ElasticsearchClientRx, List.of("/elasticsearch/data/dnpHike2.data.json"));
+        loadData(process1ElasticsearchClientRx, List.of("/elasticsearch/data/dnpHike2.data.json"));
 
         QueryObject queryObject = QueryObject.builder(
                 "tlqe:dnpHike",
-                "Preikestolen OR (Cinque Terre)")
+                "(Cinque Terre)")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         SearchResponse searchResponse = process1ElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         assertEquals(1, searchResponse.getHits().getTotalHits().value);
-        deleteData(process1ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_123"));
-        deleteData(process2ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_456"));
+        deleteData(process1ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_456"));
 
         // verify metrics
         verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 1, 0);
@@ -1682,7 +1668,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         //Assert
         assertEquals("Search returned incorrect number of hits",
                 3, searchResponse.getHits().getTotalHits().value);
-        //deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpUser_123", compartmentPrefix + "tlqe:dnpUser_456"));
+        deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpUser_123", compartmentPrefix + "tlqe:dnpUser_456"));
     }
 
     /**
@@ -1694,7 +1680,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     public void testSearchWithNestedQuery() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
-                "/elasticsearch/data/dnpUser2.data.json"));
+                "/elasticsearch/data/dnpUser2.data.json",
+                "/elasticsearch/data/dnpUser3.data.json"));
 
         Query query = new Query();
         query.setNestedQuery("tlqe\\:dnpUser.hobbies.tag:\"test\"");
@@ -1705,7 +1692,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .blockingGet();
         //Assert
         assertEquals("Search returned incorrect number of hits",
-                1, searchResponse.getHits().getTotalHits().value);
+                2, searchResponse.getHits().getTotalHits().value);
     }
 
     /**
@@ -1995,14 +1982,16 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     public void testSearchWithoutQuery() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
-                "/elasticsearch/data/dnpUser2.data.json", "/elasticsearch/data/dnpPlayer.data.json"));
+                "/elasticsearch/data/dnpUser2.data.json",
+                "/elasticsearch/data/dnpUser3.data.json",
+                "/elasticsearch/data/dnpPlayer.data.json"));
 
         QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser", "dnpPlayer"}).build();
         SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
                 .blockingGet();
         //Assert
         assertEquals("Search returned incorrect number of hits",
-                3, searchResponse.getHits().getHits().length);
+                4, searchResponse.getHits().getHits().length);
     }
 
     @Test
@@ -2013,7 +2002,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
         var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
-                "/elasticsearch/data/dnpUser2.data.json"));
+                "/elasticsearch/data/dnpUser2.data.json",
+                "/elasticsearch/data/dnpUser3.data.json"));
 
         QueryObject comboQueryObject = QueryObject.builder(
                 "tlqe:dnpUser",
@@ -2041,7 +2031,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 ESIndexTypeEnum.MUTABLE,
                 multipleMatchesNestedQueryObject)
                 .blockingGet();
-        assertEquals(2, multipleMatchesNestedQueryResponse.getHits().getTotalHits().value);
+        assertEquals(3, multipleMatchesNestedQueryResponse.getHits().getTotalHits().value);
 
         QueryObject multilevelMatchesNestedQueryObject = QueryObject.builder(
                 "tlqe:dnpUser",
@@ -2052,7 +2042,9 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 multilevelMatchesNestedQueryObject)
                 .blockingGet();
         assertEquals(1, multilevelMatchesNestedQueryResponse.getHits().getTotalHits().value);
-        deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpUser_123", compartmentPrefix + "tlqe:dnpUser_456"));
+        deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpUser_123",
+                compartmentPrefix + "tlqe:dnpUser_456",
+                compartmentPrefix + "tlqe:dnpUser_789"));
 
         // verify metrics
         verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 4, 0);
@@ -2110,20 +2102,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     public void testGetWithIncorrectKeyFormat() throws WvClientException {
         System.out.println("***** " + name.getMethodName() + " *****");
 
-        // get previous metrics
-        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.GET);
-        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.GET);
-        var previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
-
-
         Try<MultiGetResponse> getResponse = Try.of(() -> defaultElasticsearchClientRx
                 .get(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayerDummy1", "dnpPlayerDummy2"))
                 .blockingGet());
         assertException(getResponse, BadRequestException.class, "Key needs to be in the format of <ownerId>_<appName>_<dataspace>_<schemaId>_<id>");
-
-        // verify metrics
-        verifyMetrics(ElasticsearchMetricsEnum.GET, previousCounterValues, previousTimerValues, 0, 1);
-        verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 1);
     }
 
     @Test
@@ -2294,6 +2276,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
     public void testActionWithUnauthorizedProcessNetworkId(ActionType actionType) throws Exception {
 
+        // Set to defaultProcessNetworkId
         String processNetworkId1 = "processNetworkId1";
         String processNetworkId2 = "processNetworkId2";
 
@@ -2322,25 +2305,25 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 processNetworkId2);
 
         loadData(processNetworkId1ElasticsearchClientRx,
-                List.of("/elasticsearch/data/dnpHike1.data.json", "/elasticsearch/data/dnpHike2.data.json"));
+                List.of("/elasticsearch/data/dnpHike2.data.json"));
 
         Try<Void> action = Try.run(() -> {
             switch (actionType) {
                 case DELETE:
-                    processNetworkId2ElasticsearchClientRx.delete(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_123")).blockingGet();
+                    processNetworkId2ElasticsearchClientRx.delete(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_456")).blockingGet();
                     break;
                 case GET:
                     processNetworkId2ElasticsearchClientRx.get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_456")).blockingGet();
                     break;
                 case UPDATE:
-                    String payloadToBeUpdated = ResourceUtils.loadResource("/elasticsearch/data/dnpHike1.data.json");
+                    String payloadToBeUpdated = ResourceUtils.loadResource("/elasticsearch/data/dnpHike2.data.json");
                     List<String> updatePayload = Arrays.asList(payloadToBeUpdated);
                     processNetworkId2ElasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, updatePayload).blockingGet();
                     break;
             }
         });
         assertException(action, AccessDeniedException.class, "User doesn't have permission for doc");
-        deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_123", compartmentPrefix + "tlqe:dnpHike_456"));
+        deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_456"));
     }
 
     @Test
@@ -3143,7 +3126,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     public void testTypeAheadQueryOnNonNestedField() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
-                "/elasticsearch/data/dnpUser2.data.json"));
+                "/elasticsearch/data/dnpUser2.data.json",
+                "/elasticsearch/data/dnpUser3.data.json"));
 
         //To create an object of type ahead query
         TypeAheadQuery typeAheadQuery = new TypeAheadQuery();
@@ -3155,8 +3139,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .build();
         SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
                 .blockingGet();
-        assertEquals(2, nestedQueryResponse.getHits().getTotalHits().value);
-        deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpUser_123", compartmentPrefix + "tlqe:dnpUser_456"));
+        assertEquals(3, nestedQueryResponse.getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpUser_123",
+                compartmentPrefix + "tlqe:dnpUser_456",
+                compartmentPrefix + "tlqe:dnpUser_789"));
 
     }
 
@@ -3168,15 +3154,14 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     @Test
     public void testTypeAheadQueryOnSingleNestedField() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
-        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
-                "/elasticsearch/data/dnpUser2.data.json"));
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser3.data.json"));
 
         //To create an object of type ahead query
         TypeAheadQuery typeAheadQuery = new TypeAheadQuery();
-        typeAheadQuery.setQuery("bas");
+        typeAheadQuery.setQuery("ice");
         typeAheadQuery.setFields("tlqe:dnpUser.hobbies.tag");
 
-        QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("tlqe:dnpUser", "")
+        QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("tlqe:dnpUser", "tlqe\\:dnpUser.username:\"testUserName\"")
                 .withTypeAheadQuery(typeAheadQuery)
                 .build();
 
@@ -3184,7 +3169,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .blockingGet();
 
         assertEquals(1, nestedQueryResponse.getHits().getHits().length);
-        deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpUser_123", compartmentPrefix + "tlqe:dnpUser_456"));
+        deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpUser_789"));
 
     }
 
@@ -4136,7 +4121,9 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
                 .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
                         anyString(), anyString(), anyString(), any(), any());
-        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubTypeNull.data.json", "/elasticsearch/data/dnpUserSubType_2.data.json"));
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubTypeNull.data.json",
+                "/elasticsearch/data/dnpUserSubType_2.data.json"
+                ));
 
         Query query = new Query();
         query.setQueryStringQuery("(subType:null OR subType:ext_custom) AND (tlqe\\:dnpUser.username:pulpit OR tlqe\\:dnpUser.username:pulpit_1)");

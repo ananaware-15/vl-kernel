@@ -43,6 +43,7 @@ class QueryStringQueryParserTest {
 
         String mappingJson = "{"
                 + "\"properties\": {"
+                + "  \"id\": { \"type\": \"keyword\" },"
                 + "  \"title\": { \"type\": \"text\" },"
                 + "  \"author\": { \"type\": \"text\" },"
                 + "  \"status\": { \"type\": \"keyword\", \"index\": true },"
@@ -161,7 +162,9 @@ class QueryStringQueryParserTest {
                 "field:(\"singleQuotedValue\")",
                 "status:(\"active\") AND priority:(\"high\")",
                 "(name:\"john\" OR (name:\"jane\" AND status:active))",
-                "((name:\"john\" AND status:\"active\") OR (name:\"jane\" AND status:\"active\"))"
+                "((name:\"john\" AND status:\"active\") OR (name:\"jane\" AND status:\"active\"))",
+                "id:27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11_tlqe-jswvtestapp_default_tlqe-jswvtestapp\\\\:tlqeOSSubtype_01724421-caf1-11f0-9aef-afe39fc1ecf2",
+                "id:27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11_tlqe-jswvtestapp_default_tlqe-jswvtestapp:tlqeOSSubtype_01724421-caf1-11f0-9aef-afe39fc1ecf2"
         };
 
         System.out.println("OpenSearch Query String to DSL Parser Demo");

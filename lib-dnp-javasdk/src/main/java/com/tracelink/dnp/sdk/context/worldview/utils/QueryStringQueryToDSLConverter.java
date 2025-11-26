@@ -29,13 +29,16 @@ import java.util.regex.Pattern;
  */
 public class QueryStringQueryToDSLConverter {
 
+    // Note: FIELD_QUERY is no longer used - we use findFirstUnescapedColon() instead
     private static final Pattern FIELD_QUERY = Pattern.compile("([\\w.\\-#\\\\:]+):(.+)");
     private static final Pattern QUOTED_PHRASE = Pattern.compile("\"([^\"]+)\"");
+    // Updated to match field names with escaped colons followed by unescaped colon
+    // Pattern explanation: Match word chars, dots, dashes, hashes, or (\:) then an unescaped : then range syntax
     private static final Pattern RANGE_QUERY = Pattern.compile(
-            "([\\w.\\-#\\\\:]+):([\\[{])(.*?)\\s+TO\\s+(.*?)([\\]}])");
+            "((?:[\\w.\\-#]|\\\\:)+):([\\[{])(.*?)\\s+TO\\s+(.*?)([\\]}])");
     private static final Pattern IN_QUERY = Pattern.compile(
-            "([\\w.\\-#\\\\:]+)\\s+IN\\s+\\(([^)]+)\\)", Pattern.CASE_INSENSITIVE);
-    private static final Pattern FUZZY_QUERY = Pattern.compile("([\\w.\\-#\\\\:]+)~(\\d*)");
+            "((?:[\\w.\\-#]|\\\\:)+)\\s+IN\\s+\\(([^)]+)\\)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern FUZZY_QUERY = Pattern.compile("((?:[\\w.\\-#]|\\\\:)+)~(\\d*)");
     private static final Pattern WILDCARD_QUERY = Pattern.compile(".*[*?].*");
 
     private final FieldDataTypeProvider mappingProvider;
@@ -501,10 +504,14 @@ public class QueryStringQueryToDSLConverter {
         }
 
         // Field-specific query: field:value or field:"phrase" or field:("phrase")
-        Matcher fieldMatcher = FIELD_QUERY.matcher(query);
-        if (fieldMatcher.matches()) {
-            String field = unescapeFieldName(fieldMatcher.group(1));
-            String rawValue = fieldMatcher.group(2).trim();
+        // Use findFirstUnescapedColon to properly handle escaped colons
+        int colonPos = findFirstUnescapedColon(query);
+        if (colonPos > 0) {
+            String field = query.substring(0, colonPos);
+            String rawValue = query.substring(colonPos + 1).trim();
+
+            // Unescape the field name (convert \: to :)
+            field = unescapeFieldName(field);
 
             // Handle empty value after colon
             if (rawValue.isEmpty()) {
@@ -523,6 +530,9 @@ public class QueryStringQueryToDSLConverter {
 
             // Extract the actual value by removing quotes
             String value = rawValue.replaceAll("^[\"']|[\"']$", "");
+
+            // Unescape the field value (convert \: to :)
+            value = unescapeFieldName(value);
 
             // Handle null value - create must_not exists query (only for subType field)
             if ("subType".equals(field) && "null".equalsIgnoreCase(value)) {
@@ -577,13 +587,53 @@ public class QueryStringQueryToDSLConverter {
     }
 
     /**
-     * Unescape field names - converts \: back to :
+     * Unescape field names and values - converts \: back to :
      */
     private String unescapeFieldName(String fieldName) {
         if (fieldName == null) {
             return null;
         }
         return fieldName.replace("\\:", ":");
+    }
+
+    /**
+     * Find the position of the first unescaped colon in the query string.
+     * Returns -1 if no unescaped colon is found.
+     * An escaped colon is preceded by a backslash (\:)
+     */
+    private int findFirstUnescapedColon(String query) {
+        if (query == null || query.isEmpty()) {
+            return -1;
+        }
+
+        boolean inQuotes = false;
+        for (int i = 0; i < query.length(); i++) {
+            char c = query.charAt(i);
+
+            // Track quote state
+            if (c == '"') {
+                inQuotes = !inQuotes;
+                continue;
+            }
+
+            // Skip if we're inside quotes
+            if (inQuotes) {
+                continue;
+            }
+
+            // Check for colon
+            if (c == ':') {
+                // Check if it's escaped (preceded by backslash)
+                if (i > 0 && query.charAt(i - 1) == '\\') {
+                    // This is an escaped colon, skip it
+                    continue;
+                }
+                // Found an unescaped colon
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     private Map<String, Object> parseBooleanQuery(String query, String operator) {

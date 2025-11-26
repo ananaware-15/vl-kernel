@@ -1,12 +1,10 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.synchronize.rx.LockClientRx;
 import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -15,15 +13,11 @@ import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
-import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.redisclient.lock.impl.LockClientRxImpl;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
-import org.opensearch.action.support.master.AcknowledgedResponse;
-import org.opensearch.client.IndicesClient;
-import org.opensearch.client.RestHighLevelClient;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -31,34 +25,37 @@ import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
+import org.opensearch.action.support.master.AcknowledgedResponse;
+import org.opensearch.client.RestHighLevelClient;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeoutException;
+
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.EnumSet;
-import java.util.List;
-import java.util.concurrent.*;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)

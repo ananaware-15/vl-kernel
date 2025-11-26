@@ -20,6 +20,9 @@ import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.DnpOpaInput;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import com.tracelink.dnp.utils.DnpFileUtils;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
@@ -50,10 +53,10 @@ import java.util.stream.Stream;
 import static com.tracelink.dnp.sdk.authzclient.AuthzConstants.TokenClaimKeyName.USER;
 import static com.tracelink.dnp.sdk.authzclient.token.LocalAuthzTokenClientFactory.KEYS_AND_SIGNATURE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
@@ -78,6 +81,30 @@ public class TLAuthzTokenClientTest {
     private static final ContextLogger logger = UnitTestUtils.createUnitTestLogger(TLAuthzTokenClientTest.class);
 
     private static final KeyPair defaultKeyPair = KEYS_AND_SIGNATURE.getKey();
+
+    public static TLAuthzTokenClient signEncodeAndGetTokenFromPath(String jsonStringTokenPath) {
+        var jsonToken = DnpFileUtils.readFile(jsonStringTokenPath, TLAuthzTokenClientTest.class).get();
+        return signEncodeAndGetToken(jsonToken);
+    }
+
+    public static TLAuthzTokenClient signEncodeAndGetToken(String jsonStringToken) {
+        var tokenMap = Json.decodeValue(jsonStringToken, TypeReferences.MAP_STRING_OBJECT).get();
+        return signEncodeAndGetToken(tokenMap);
+    }
+
+    public static TLAuthzTokenClient signEncodeAndGetToken(Map<String, ?> tokenMap) {
+        String jwt = Jwts.builder()
+                .setExpiration(DateTime.now().plusHours(1).toDate())
+                .setIssuedAt(DateTime.now().toDate())
+                .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
+                .setClaims(tokenMap)
+                .compact();
+
+        TLAuthzTokenClient tknClient = createTokenClient();
+        return tknClient.initialize(jwt)
+                .doOnError(Throwable::printStackTrace)
+                .test().values().get(0);
+    }
 
     @Test
     public void testInitializeSuccessFull() {
@@ -1012,7 +1039,7 @@ public class TLAuthzTokenClientTest {
         String permissionType2 = AuthzConstants.PermissionType.EXPERIENCE_TASK;
         String permissionType3 = AuthzConstants.PermissionType.OBJECT_OPERATION;
         String permissionType4 = AuthzConstants.PermissionType.MENU;
-        String permissionType5 = AuthzConstants.PermissionType. MENU_ITEM;
+        String permissionType5 = AuthzConstants.PermissionType.MENU_ITEM;
 
         String roleName1 = "role-1";
         String roleName2 = "role-2";
@@ -1067,7 +1094,7 @@ public class TLAuthzTokenClientTest {
         return permission;
     }
 
-    private TLAuthzTokenClient createTokenClient() {
+    private static TLAuthzTokenClient createTokenClient() {
         return new TLAuthzTokenClient(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, logger);
     }
 }

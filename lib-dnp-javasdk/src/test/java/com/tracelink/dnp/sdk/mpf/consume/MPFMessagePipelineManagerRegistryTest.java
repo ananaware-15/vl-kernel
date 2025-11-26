@@ -289,6 +289,7 @@ public class MPFMessagePipelineManagerRegistryTest {
         TLMessagePipelineManager manager = registry.getTlMessagePipelineManager(appName);
         assertFalse(manager.isModuleContextStale());
         assertEquals(newManifestId, manager.getModuleContext().getManifestId());
+        assertFalse(manager.isModuleContextStale());
     }
 
     @Test

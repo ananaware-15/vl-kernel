@@ -91,11 +91,11 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
-import static org.hamcrest.junit.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -169,7 +169,7 @@ public class TLEventBusClientTest extends RedisServerForTest {
         MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
                 .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
                 .setEnabled(true);
-        BackendRegistries.setupBackend(micrometerMetricsOptions);
+        BackendRegistries.setupBackend(micrometerMetricsOptions, null);
 
         VertxOptions vertxOptions =
                 new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);

@@ -22,9 +22,9 @@ import org.mockito.Mockito;
 import java.io.IOException;
 import java.net.URI;
 
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.junit.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 
 public class AppConfigFeatureFlagClientTest {

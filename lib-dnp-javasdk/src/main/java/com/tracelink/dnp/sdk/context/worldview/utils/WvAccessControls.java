@@ -132,7 +132,8 @@ public class WvAccessControls {
         contextLogger.debug(() -> logObjectContent(ow, requestAccessControl));
         contextLogger.debug(() -> logObjectContent(ow, dataAccessControl));
 
-        return AccessControlHelper.hasAccess(requestAccessControl, dataAccessControl, schema);
+        return AccessControlHelper.hasAccess(requestAccessControl, dataAccessControl,
+                schema, contextLogger);
     }
 
     /**

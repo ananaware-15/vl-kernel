@@ -1005,6 +1005,7 @@
 
                                 <forkCount>2</forkCount>
                                 <reuseForks>false</reuseForks>
+
                                 <skipTests>true</skipTests>
 
                                 <systemPropertyVariables>

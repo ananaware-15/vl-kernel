@@ -608,10 +608,10 @@ public class QueryStringQueryToDSLConverter {
 
         boolean inQuotes = false;
         for (int i = 0; i < query.length(); i++) {
-            char c = query.charAt(i);
+            char character = query.charAt(i);
 
             // Track quote state
-            if (c == '"') {
+            if (character == '"') {
                 inQuotes = !inQuotes;
                 continue;
             }
@@ -622,7 +622,7 @@ public class QueryStringQueryToDSLConverter {
             }
 
             // Check for colon
-            if (c == ':') {
+            if (character == ':') {
                 // Check if it's escaped (preceded by backslash)
                 if (i > 0 && query.charAt(i - 1) == '\\') {
                     // This is an escaped colon, skip it

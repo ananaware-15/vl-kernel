@@ -1859,6 +1859,19 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return hasAccess(keyRelative, metadata, false);
     }
 
+    protected boolean hasAccess(String keyRelative, boolean isObjectModeled, Map<String, String> metadata)
+            throws Exception {
+        return hasAccess(keyRelative, isObjectModeled, metadata, false);
+    }
+
+    protected boolean hasAccess(String keyRelative, boolean isObjectModeled,
+                                Map<String, String> metadata, boolean isUpdate)
+            throws Exception {
+        metadata = removeSchemaPrefixFromMetadata(metadata);
+        return wvAccessControls.hasAccess(keyRelative, convertMetadataForAccessControl(metadata),
+                dnpHeaderData, isUpdate, clientSchemaManager, isObjectModeled);
+    }
+
     protected boolean hasAccess(String keyRelative, Map<String, String> metadata, boolean isUpdate) throws Exception {
         metadata = removeSchemaPrefixFromMetadata(metadata);
         return wvAccessControls.hasAccess(keyRelative, convertMetadataForAccessControl(metadata),
@@ -3136,7 +3149,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                 ownerId, contextualOwner, processNetworkId, getUserId()))
                         // get byte array of the object to store on S3
                         .flatMap(metadataToS3 -> {
-                            if (!hasAccess(keyRelative, metadataToS3, update)) {
+                            if (!hasAccess(keyRelative, true, metadataToS3, update)) {
                                 throw accessDeniedException();
                             }
                             byte[] bytes = jsonObject.toBytes().get();
@@ -3721,7 +3734,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         var versionId = LATEST_VERSION_GUID.equals(s3PathComponents.getRight()) ? null : s3PathComponents.getRight();
 
         return getObjectMetadataInternal(s3TypeEnum, keyRelative, versionId)
-                .filter(metadata -> hasAccess(keyRelative, metadata))
+                .filter(metadata -> hasAccess(keyRelative, true, metadata))
                 .switchIfEmpty(Maybe.empty())
                 .flatMap(metadata -> getModeledObjectInternal(
                         s3TypeEnum, keyRelative, versionId).toMaybe())

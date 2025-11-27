@@ -197,6 +197,71 @@ public class WvAccessControls {
         return hasAccess(accessControlFields, requestAccessControl, clientSchemaManager);
     }
 
+    /**
+     * Check if user has access to read, update and delete for unmodeled or modeled object only
+     *
+     * @param targetObjectId        identifier for target object e.g. primary key for TLDB or key relative for s3
+     * @param accessControlFields   record or document accessControlFields
+     * @param dnpHeaderData         dnpHeaderData
+     * @param isUpdate              whether this is an update operation
+     * @param clientSchemaManager       clientSchemaManager
+     * @param isObjectModeled       whether operations is modeled
+     * @return true if has access, else false
+     * @throws Exception Exception
+     */
+    public boolean hasAccess(String targetObjectId,
+                             Map<String, Object> accessControlFields,
+                             DnpHeaderData dnpHeaderData,
+                             boolean isUpdate,
+                             ClientSchemaManager clientSchemaManager,
+                             boolean isObjectModeled) throws Exception {
+
+        if (isAccessControlsDisabled || PropertiesUtils.isLocal()) {
+            contextLogger.info("Access controls are disabled. Either the 'isAccessControlsDisabled' flag in the "
+                    + "WvAccessControls is set to true or the app is running locally.");
+            return true;
+        }
+        // Initially, S3 imported file will not have ownerId, hence skipping the AC
+        if (isNull(accessControlFields.get(OWNER_ID))) {
+            return true;
+        }
+
+        var requestAccessControlBuilder =
+                RequestAccessControl.builder(targetObjectId,
+                        dnpHeaderData.getOwnerId(),
+                        isLinkingOn,
+                        linkingOffObjectTypes,
+                        isUpdate
+                );
+
+
+        if (tokenClient != null) {
+            // when linking is off for system app during module startup, authz token
+            // is not available
+
+            requestAccessControlBuilder.withAppMembershipNetworkNodeIds(
+                    tokenClient.getMembershipNetworkNodeId(
+                            dnpHeaderData.getOwnerId(), dnpHeaderData.getAppName()));
+
+            if (dnpHeaderData.getProcessNetworkId() != null) {
+                requestAccessControlBuilder.withProcessNetworkInfo(dnpHeaderData.getProcessNetworkId(),
+                        tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
+                Set<String> processTeamMemberships = WvUtils
+                        .getProcessTeamMembershipsForPN(dnpHeaderData.getProcessNetworkId(),
+                                tokenClient);
+                if (!processTeamMemberships.isEmpty()) {
+                    requestAccessControlBuilder.withProcessTeamMemberships(processTeamMemberships);
+                }
+            }
+        }
+        if (isObjectModeled) {
+            requestAccessControlBuilder.withBaseObjectType(dnpHeaderData.getBaseObjectType());
+            requestAccessControlBuilder.withBusinessObject(dnpHeaderData.getBusinessObject());
+        }
+        var requestAccessControl = requestAccessControlBuilder.build();
+        return hasAccess(accessControlFields, requestAccessControl, clientSchemaManager);
+    }
+
     private Pair<DataAccessControl, Schema> prepareDataAccessControl(Map<String, Object> accessControlFields,
                                                                      ClientSchemaManager clientSchemaManager)
             throws Exception {

@@ -292,7 +292,7 @@ public class MPFMessagePipelineManagerRegistryTest {
     }
 
     @Test
-    public void testUpdateModuleContextsManifestRedeployed() {
+    public void testUpdateModuleContextManifestRedeployed() {
         String appName = APP_NAME + "-testUpdateModuleContextsManifestRedeployed";
         MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry.getInstance();
         ModuleContext originalModuleContext = mock(ModuleContext.class);
@@ -308,8 +308,11 @@ public class MPFMessagePipelineManagerRegistryTest {
         String newManifestId = new String(manifestId); // same manifest id
         when(newModuleContext.getManifestId()).thenReturn(newManifestId);
 
-        registry.updateModuleContexts(List.of(newModuleContext, originalModuleContext));
         TLMessagePipelineManager manager = registry.getTlMessagePipelineManager(appName);
+        manager.markModuleContextAsStale(true);
+        assertTrue(manager.isModuleContextStale());
+
+        registry.updateModuleContexts(List.of(newModuleContext, originalModuleContext));
         assertFalse(manager.isModuleContextStale());
         assertEquals(manifestId, manager.getModuleContext().getManifestId());
         assertFalse(manager.isModuleContextStale());

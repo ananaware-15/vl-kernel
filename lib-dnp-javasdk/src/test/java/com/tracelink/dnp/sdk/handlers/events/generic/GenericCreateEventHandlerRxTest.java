@@ -1,4 +1,5 @@
 package com.tracelink.dnp.sdk.handlers.events.generic;
+
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
@@ -30,9 +31,9 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
-import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 

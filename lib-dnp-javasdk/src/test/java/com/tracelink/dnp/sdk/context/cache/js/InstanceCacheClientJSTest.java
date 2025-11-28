@@ -17,19 +17,18 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
-import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import static com.tracelink.dnp.sdk.context.cache.MockTlDBCalls.mockTldbGetOneCall;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
 
 @RunWith(PowerMockRunner.class)
@@ -38,8 +37,6 @@ import static org.junit.Assert.fail;
 public class InstanceCacheClientJSTest extends JsTestBase {
     private static final String scriptLocation = "src/test/resources/js/context/cache/cacheInEventHandlerTest.js";
     private TLDBClientRx tldbClient;
-
-    @Spy
     private DnpContextRx contextSpy;
 
     public InstanceCacheClientJSTest() {

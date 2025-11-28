@@ -290,7 +290,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     Map<String, String> metadata = S3Utils.convertMetadataKeysToCamelCase(
                             getObjectResponse.response().metadata());
                     // return null if user does not have access
-                    if (!hasAccess(keyRelative, metadata)) {
+                    if (!hasAccess(keyRelative, true, metadata)) {
                         return null;
                     }
 
@@ -328,7 +328,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     Map<String, String> metadata = S3Utils.convertMetadataKeysToCamelCase(
                             getObjectResponse.response().metadata());
                     // return null if user does not have access
-                    if (!hasAccess(keyRelative, metadata)) {
+                    if (!hasAccess(keyRelative, false, metadata)) {
                         return null;
                     }
 
@@ -370,7 +370,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     Map<String, String> metadata = S3Utils.convertMetadataKeysToCamelCase(
                             getObjectResponse.response().metadata());
                     // return null if user does not have access
-                    if (!hasAccess(keyRelative, metadata)) {
+                    if (!hasAccess(keyRelative, false, metadata)) {
                         return null;
                     }
 
@@ -566,7 +566,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     // access control
                     metadataFromS3 = S3Utils.convertMetadataKeysToCamelCase(metadataFromS3);
                     // throw exception if user does not have access
-                    if (!hasAccess(keyRelative, metadataFromS3)) {
+                    if (!hasAccess(keyRelative, true, metadataFromS3)) {
                         throw accessDeniedException();
                     }
 
@@ -666,7 +666,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     // access control
                     metadataFromS3 = S3Utils.convertMetadataKeysToCamelCase(metadataFromS3);
                     // throw exception if user does not have  access
-                    if (!hasAccess(keyRelative, metadataFromS3)) {
+                    if (!hasAccess(keyRelative, false, metadataFromS3)) {
                         throw accessDeniedException();
                     }
 

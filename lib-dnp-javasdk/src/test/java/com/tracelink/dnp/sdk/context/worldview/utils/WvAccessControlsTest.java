@@ -530,4 +530,112 @@ public class WvAccessControlsTest {
                 clientSchemaManager);
     }
 
+    @Test
+    public void testAccessControlForUnmodeledObject() throws Exception {
+        String authorizedProcessNetworkId = "authorizedProcessNetworkId";
+
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeaders.appName()).thenReturn(appName);
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+        Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
+        Mockito.when(eventHeaders.processNetworkId()).thenReturn(authorizedProcessNetworkId);
+
+        var accessControlField = new HashMap<String, Object>();
+        accessControlField.put(OWNER_ID, ownerId);
+        accessControlField.put(OBJECT_TYPE, objectType);
+        accessControlField.put(PROCESS_NETWORK_ID, authorizedProcessNetworkId);
+
+        WvAccessControls wvAccessControls = WvAccessControls
+                .create(WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, authorizedProcessNetworkId, null),
+                        true,
+                        Sets.newHashSet(),
+                        contextLogger);
+
+        assertTrue(wvAccessControls.hasAccess("targetObject",
+                accessControlField,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                false,
+                clientSchemaManager, false));
+    }
+
+    @Test
+    public void testAccessControlForModeledObject() throws Exception {
+        String authorizedProcessNetworkId = "authorizedProcessNetworkId";
+
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeaders.appName()).thenReturn(appName);
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+        Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
+        Mockito.when(eventHeaders.processNetworkId()).thenReturn(authorizedProcessNetworkId);
+
+        var accessControlField = new HashMap<String, Object>();
+        accessControlField.put(OWNER_ID, ownerId);
+        accessControlField.put(OBJECT_TYPE, objectType);
+        accessControlField.put(PROCESS_NETWORK_ID, authorizedProcessNetworkId);
+
+        WvAccessControls wvAccessControls = WvAccessControls
+                .create(WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, authorizedProcessNetworkId, null),
+                        true,
+                        Sets.newHashSet(),
+                        contextLogger);
+
+        assertTrue(wvAccessControls.hasAccess("targetObject",
+                accessControlField,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                false,
+                clientSchemaManager, true));
+    }
+
+    @Test
+    public void testAccessControlOwnerIdNull() throws Exception {
+        String authorizedProcessNetworkId = "authorizedProcessNetworkId";
+
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeaders.appName()).thenReturn(appName);
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+        Mockito.when(eventHeaders.processNetworkId()).thenReturn(authorizedProcessNetworkId);
+
+        var accessControlField = new HashMap<String, Object>();
+        accessControlField.put(OBJECT_TYPE, objectType);
+        accessControlField.put(PROCESS_NETWORK_ID, authorizedProcessNetworkId);
+
+        WvAccessControls wvAccessControls = WvAccessControls
+                .create(WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, authorizedProcessNetworkId, null),
+                        true,
+                        Sets.newHashSet(),
+                        contextLogger);
+
+        assertTrue(wvAccessControls.hasAccess("targetObject",
+                accessControlField,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                false,
+                clientSchemaManager, true));
+    }
+
+    @Test
+    public void testAccessControlTokenClientNull() throws Exception {
+        String authorizedProcessNetworkId = "authorizedProcessNetworkId";
+
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeaders.appName()).thenReturn(appName);
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+        Mockito.when(eventHeaders.processNetworkId()).thenReturn(authorizedProcessNetworkId);
+
+        var accessControlField = new HashMap<String, Object>();
+        accessControlField.put(OBJECT_TYPE, objectType);
+        accessControlField.put(PROCESS_NETWORK_ID, authorizedProcessNetworkId);
+
+        WvAccessControls wvAccessControls = WvAccessControls
+                .create(null,
+                        true,
+                        Sets.newHashSet(),
+                        contextLogger);
+
+        assertTrue(wvAccessControls.hasAccess("targetObject",
+                accessControlField,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                false,
+                clientSchemaManager, true));
+    }
+
 }

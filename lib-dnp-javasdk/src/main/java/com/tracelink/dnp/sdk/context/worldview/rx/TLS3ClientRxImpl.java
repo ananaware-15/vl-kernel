@@ -355,7 +355,7 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                                                 .flatMap(result -> {
                                                     return sendRequestToDeciderHandler(s3TypeEnum,
                                                             s3ObjectReferenceInRequest, keyRelative, res.eTag())
-                                                            .toSingleDefault(result);
+                                                            .andThen(Single.just(result));
                                                 });
                                     }).doOnSuccess(success -> {
                                         jsonObject.put("data", jsonObject.getValue(schemaId.get()));

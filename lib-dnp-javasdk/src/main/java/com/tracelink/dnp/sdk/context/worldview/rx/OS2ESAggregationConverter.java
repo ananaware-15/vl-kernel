@@ -1,0 +1,667 @@
+package com.tracelink.dnp.sdk.context.worldview.rx;
+
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import org.elasticsearch.search.aggregations.Aggregation;
+import org.elasticsearch.search.aggregations.Aggregations;
+import org.elasticsearch.search.aggregations.bucket.terms.Terms;
+import org.elasticsearch.search.aggregations.bucket.histogram.Histogram;
+import org.elasticsearch.search.aggregations.metrics.Avg;
+import org.elasticsearch.search.aggregations.metrics.Sum;
+import org.elasticsearch.search.aggregations.metrics.Min;
+import org.elasticsearch.search.aggregations.metrics.Max;
+import org.elasticsearch.search.aggregations.metrics.ValueCount;
+import org.elasticsearch.search.aggregations.metrics.Cardinality;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+
+/**
+ * Utility class to convert OpenSearch aggregations into Elasticsearch aggregations
+ * with proper handling of different aggregation types.
+ */
+public final class OS2ESAggregationConverter {
+
+    private static final ContextLogger LOGGER = DnpLoggerFactory
+            .builder().createLogger(OS2ESAggregationConverter.class);
+
+    // Private constructor to prevent instantiation
+    private OS2ESAggregationConverter() {
+        throw new UnsupportedOperationException("Utility class");
+    }
+
+    /**
+     * Converts OpenSearch aggregations into equivalent Elasticsearch aggregations,
+     * preserving aggregation type and nested bucket structure.
+     *
+     * @param osAggs the OpenSearch {@link org.opensearch.search.aggregations.Aggregations} to convert
+     * @return converted Elasticsearch {@link Aggregations}, or {@code null} if the input is {@code null}
+     */
+    public static Aggregations convertAggregations(org.opensearch.search.aggregations.Aggregations osAggs) {
+        if (osAggs == null) {
+            return null;
+        }
+
+        List<Aggregation> esAggList = new ArrayList<>();
+
+        for (org.opensearch.search.aggregations.Aggregation osAgg : osAggs) {
+            org.elasticsearch.search.aggregations.Aggregation esAgg = createTypedAggregationWrapper(osAgg);
+            esAggList.add(esAgg);
+        }
+
+        return new Aggregations(esAggList);
+    }
+
+    /**
+     * Creates the appropriate wrapper based on the OpenSearch aggregation type
+     */
+    private static org.elasticsearch.search.aggregations.Aggregation createTypedAggregationWrapper(
+            org.opensearch.search.aggregations.Aggregation osAgg) {
+
+        String className = osAgg.getClass().getSimpleName();
+
+        // Handle Terms aggregations
+        if (className.contains("Terms") || osAgg instanceof org.opensearch.search.aggregations.bucket.terms.Terms) {
+            return new TermsAggregationWrapper((org.opensearch.search.aggregations.bucket.terms.Terms) osAgg);
+        }
+
+        // Handle Histogram aggregations
+        if (className.contains("Histogram")
+                || osAgg instanceof org.opensearch.search.aggregations.bucket.histogram.Histogram) {
+            return new HistogramAggregationWrapper((org.opensearch.search.aggregations.bucket.histogram.Histogram)
+                    osAgg);
+        }
+
+        // Handle specific metric aggregations
+        if (className.contains("Avg")) {
+            return new AvgAggregationWrapper(osAgg);
+        }
+        if (className.contains("Sum")) {
+            return new SumAggregationWrapper(osAgg);
+        }
+        if (className.contains("Min")) {
+            return new MinAggregationWrapper(osAgg);
+        }
+        if (className.contains("Max")) {
+            return new MaxAggregationWrapper(osAgg);
+        }
+        if (className.contains("ValueCount")) {
+            return new ValueCountAggregationWrapper(osAgg);
+        }
+        if (className.contains("Cardinality")) {
+            return new CardinalityAggregationWrapper(osAgg);
+        }
+
+        // Fallback to generic wrapper
+        return new GenericAggregationWrapper(osAgg);
+    }
+
+    /**
+     * Base wrapper class for all aggregations
+     */
+    private abstract static class BaseAggregationWrapper implements org.elasticsearch.search.aggregations.Aggregation {
+        protected final org.opensearch.search.aggregations.Aggregation osAggregation;
+
+        public BaseAggregationWrapper(org.opensearch.search.aggregations.Aggregation osAggregation) {
+            this.osAggregation = osAggregation;
+        }
+
+        @Override
+        public String getName() {
+            return osAggregation.getName();
+        }
+
+        @Override
+        public String getType() {
+            return osAggregation.getType();
+        }
+
+        @Override
+        public Map<String, Object> getMetadata() {
+            Map<String, Object> metadata = osAggregation.getMetadata();
+            return (metadata != null && !metadata.isEmpty()) ? metadata : null;
+        }
+
+        @Override
+        public org.elasticsearch.common.xcontent.XContentBuilder toXContent(
+                org.elasticsearch.common.xcontent.XContentBuilder builder,
+                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+
+            builder.startObject(getName());
+
+            // Add metadata
+            Map<String, Object> metadata = getMetadata();
+            if (metadata == null || metadata.isEmpty()) {
+                builder.nullField("meta");
+            } else {
+                builder.field("meta", metadata);
+            }
+
+            // Let subclasses add their specific content
+            addSpecificContent(builder, params);
+
+            builder.endObject();
+            return builder;
+        }
+
+        protected abstract void addSpecificContent(
+                org.elasticsearch.common.xcontent.XContentBuilder builder,
+                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException;
+
+        /**
+         * Utility method to safely invoke methods using reflection
+         */
+        protected Object tryInvokeMethod(String... methodNames) {
+            for (String methodName : methodNames) {
+                try {
+                    java.lang.reflect.Method method = osAggregation.getClass().getMethod(methodName);
+                    return method.invoke(osAggregation);
+                } catch (Exception e) {
+                    // Try next method name
+                }
+            }
+            return null;
+        }
+    }
+
+    /**
+     * Wrapper for Terms aggregations
+     */
+    private static class TermsAggregationWrapper extends BaseAggregationWrapper implements Terms {
+        private final org.opensearch.search.aggregations.bucket.terms.Terms osTerms;
+        private final List<? extends Terms.Bucket> buckets;
+
+        public TermsAggregationWrapper(org.opensearch.search.aggregations.bucket.terms.Terms osTerms) {
+            super(osTerms);
+            this.osTerms = osTerms;
+            this.buckets = convertTermsBuckets(osTerms.getBuckets());
+        }
+
+        @Override
+        public List<? extends Terms.Bucket> getBuckets() {
+            return buckets;
+        }
+
+        @Override
+        public Terms.Bucket getBucketByKey(String term) {
+            return buckets.stream()
+                    .filter(bucket -> bucket.getKeyAsString().equals(term))
+                    .findFirst()
+                    .orElse(null);
+        }
+
+        @Override
+        public long getDocCountError() {
+            return osTerms.getDocCountError();
+        }
+
+        @Override
+        public long getSumOfOtherDocCounts() {
+            return osTerms.getSumOfOtherDocCounts();
+        }
+
+        @Override
+        protected void addSpecificContent(
+                org.elasticsearch.common.xcontent.XContentBuilder builder,
+                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+
+            builder.field("doc_count_error_upper_bound", getDocCountError());
+            builder.field("sum_other_doc_count", getSumOfOtherDocCounts());
+
+            builder.startArray("buckets");
+            for (Terms.Bucket bucket : getBuckets()) {
+                bucket.toXContent(builder, params);
+            }
+            builder.endArray();
+        }
+
+        private List<Terms.Bucket> convertTermsBuckets(
+                List<? extends org.opensearch.search.aggregations.bucket.terms.Terms.Bucket> osBuckets) {
+
+            List<Terms.Bucket> esBuckets = new ArrayList<>();
+            for (org.opensearch.search.aggregations.bucket.terms.Terms.Bucket osBucket : osBuckets) {
+                esBuckets.add(new TermsBucketWrapper(osBucket));
+            }
+            return esBuckets;
+        }
+
+        /**
+         * Wrapper for individual Terms buckets
+         */
+        private static class TermsBucketWrapper implements Terms.Bucket {
+            private final org.opensearch.search.aggregations.bucket.terms.Terms.Bucket osBucket;
+            private final Aggregations subAggregations;
+
+            public TermsBucketWrapper(org.opensearch.search.aggregations.bucket.terms.Terms.Bucket osBucket) {
+                this.osBucket = osBucket;
+                this.subAggregations = convertAggregations(osBucket.getAggregations());
+            }
+
+            @Override
+            public Object getKey() {
+                return osBucket.getKey();
+            }
+
+            @Override
+            public String getKeyAsString() {
+                return osBucket.getKeyAsString();
+            }
+
+            @Override
+            public long getDocCount() {
+                return osBucket.getDocCount();
+            }
+
+            @Override
+            public Aggregations getAggregations() {
+                return subAggregations;
+            }
+
+            @Override
+            public Number getKeyAsNumber() {
+                Object key = getKey();
+                if (key instanceof Number) {
+                    return (Number) key;
+                }
+                return null;
+            }
+
+            @Override
+            public long getDocCountError() {
+                // Try to get doc count error from the original bucket, default to 0
+                try {
+                    java.lang.reflect.Method method = osBucket.getClass().getMethod("getDocCountError");
+                    Object result = method.invoke(osBucket);
+                    return result instanceof Number ? ((Number) result).longValue() : 0L;
+                } catch (Exception e) {
+                    return 0L;
+                }
+            }
+
+            @Override
+            public org.elasticsearch.common.xcontent.XContentBuilder toXContent(
+                    org.elasticsearch.common.xcontent.XContentBuilder builder,
+                    org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+
+                builder.startObject();
+                builder.field("key", getKey());
+                builder.field("doc_count", getDocCount());
+
+                if (subAggregations != null && !subAggregations.asList().isEmpty()) {
+                    subAggregations.toXContent(builder, params);
+                }
+
+                builder.endObject();
+                return builder;
+            }
+        }
+    }
+
+    /**
+     * Wrapper for Histogram aggregations
+     */
+    private static class HistogramAggregationWrapper extends BaseAggregationWrapper implements Histogram {
+        private final org.opensearch.search.aggregations.bucket.histogram.Histogram osHistogram;
+        private final List<? extends Histogram.Bucket> buckets;
+
+        public HistogramAggregationWrapper(org.opensearch.search.aggregations.bucket.histogram.Histogram osHistogram) {
+            super(osHistogram);
+            this.osHistogram = osHistogram;
+            this.buckets = convertHistogramBuckets(osHistogram.getBuckets());
+        }
+
+        @Override
+        public List<? extends Histogram.Bucket> getBuckets() {
+            return buckets;
+        }
+
+        @Override
+        protected void addSpecificContent(
+                org.elasticsearch.common.xcontent.XContentBuilder builder,
+                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+
+            builder.startArray("buckets");
+            for (Histogram.Bucket bucket : getBuckets()) {
+                bucket.toXContent(builder, params);
+            }
+            builder.endArray();
+        }
+
+        private List<Histogram.Bucket> convertHistogramBuckets(
+                List<? extends org.opensearch.search.aggregations.bucket.histogram.Histogram.Bucket> osBuckets) {
+
+            List<Histogram.Bucket> esBuckets = new ArrayList<>();
+            for (org.opensearch.search.aggregations.bucket.histogram.Histogram.Bucket osBucket : osBuckets) {
+                esBuckets.add(new HistogramBucketWrapper(osBucket));
+            }
+            return esBuckets;
+        }
+
+        /**
+         * Wrapper for individual Histogram buckets
+         */
+        private static class HistogramBucketWrapper implements Histogram.Bucket {
+            private final org.opensearch.search.aggregations.bucket.histogram.Histogram.Bucket osBucket;
+            private final Aggregations subAggregations;
+
+            public HistogramBucketWrapper(org.opensearch.search.aggregations.bucket.histogram.Histogram.Bucket
+                                                  osBucket) {
+                this.osBucket = osBucket;
+                this.subAggregations = convertAggregations(osBucket.getAggregations());
+            }
+
+            @Override
+            public Object getKey() {
+                return osBucket.getKey();
+            }
+
+            @Override
+            public String getKeyAsString() {
+                return osBucket.getKeyAsString();
+            }
+
+            @Override
+            public long getDocCount() {
+                return osBucket.getDocCount();
+            }
+
+            @Override
+            public Aggregations getAggregations() {
+                return subAggregations;
+            }
+
+            @Override
+            public org.elasticsearch.common.xcontent.XContentBuilder toXContent(
+                    org.elasticsearch.common.xcontent.XContentBuilder builder,
+                    org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+
+                builder.startObject();
+                builder.field("key", getKey());
+                builder.field("doc_count", getDocCount());
+
+                if (subAggregations != null && !subAggregations.asList().isEmpty()) {
+                    subAggregations.toXContent(builder, params);
+                }
+
+                builder.endObject();
+                return builder;
+            }
+        }
+    }
+
+    /**
+     * Wrapper for Avg aggregations
+     */
+    private static class AvgAggregationWrapper extends BaseAggregationWrapper implements Avg {
+        private final double value;
+        private final String valueAsString;
+
+        public AvgAggregationWrapper(org.opensearch.search.aggregations.Aggregation osAgg) {
+            super(osAgg);
+            Object val = tryInvokeMethod("getValue", "value");
+            this.value = (val instanceof Number) ? ((Number) val).doubleValue() : Double.NaN;
+            this.valueAsString = (String) tryInvokeMethod("getValueAsString", "valueAsString");
+        }
+
+        @Override
+        public double getValue() {
+            return value;
+        }
+
+        @Override
+        public double value() {
+            return getValue();
+        }
+
+        @Override
+        public String getValueAsString() {
+            return valueAsString;
+        }
+
+        @Override
+        protected void addSpecificContent(
+                org.elasticsearch.common.xcontent.XContentBuilder builder,
+                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+            builder.field("value", getValue());
+            if (getValueAsString() != null) {
+                builder.field("value_as_string", getValueAsString());
+            }
+        }
+    }
+
+    /**
+     * Wrapper for Sum aggregations
+     */
+    private static class SumAggregationWrapper extends BaseAggregationWrapper implements Sum {
+        private final double value;
+        private final String valueAsString;
+
+        public SumAggregationWrapper(org.opensearch.search.aggregations.Aggregation osAgg) {
+            super(osAgg);
+            Object val = tryInvokeMethod("getValue", "value");
+            this.value = (val instanceof Number) ? ((Number) val).doubleValue() : Double.NaN;
+            this.valueAsString = (String) tryInvokeMethod("getValueAsString", "valueAsString");
+        }
+
+        @Override
+        public double getValue() {
+            return value;
+        }
+
+        @Override
+        public double value() {
+            return getValue();
+        }
+
+        @Override
+        public String getValueAsString() {
+            return valueAsString;
+        }
+
+        @Override
+        protected void addSpecificContent(
+                org.elasticsearch.common.xcontent.XContentBuilder builder,
+                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+            builder.field("value", getValue());
+            if (getValueAsString() != null) {
+                builder.field("value_as_string", getValueAsString());
+            }
+        }
+    }
+
+    /**
+     * Wrapper for Min aggregations
+     */
+    private static class MinAggregationWrapper extends BaseAggregationWrapper implements Min {
+        private final double value;
+        private final String valueAsString;
+
+        public MinAggregationWrapper(org.opensearch.search.aggregations.Aggregation osAgg) {
+            super(osAgg);
+            Object val = tryInvokeMethod("getValue", "value");
+            this.value = (val instanceof Number) ? ((Number) val).doubleValue() : Double.NaN;
+            this.valueAsString = (String) tryInvokeMethod("getValueAsString", "valueAsString");
+        }
+
+        @Override
+        public double getValue() {
+            return value;
+        }
+
+        @Override
+        public double value() {
+            return getValue();
+        }
+
+        @Override
+        public String getValueAsString() {
+            return valueAsString;
+        }
+
+        @Override
+        protected void addSpecificContent(
+                org.elasticsearch.common.xcontent.XContentBuilder builder,
+                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+            builder.field("value", getValue());
+            if (getValueAsString() != null) {
+                builder.field("value_as_string", getValueAsString());
+            }
+        }
+    }
+
+    /**
+     * Wrapper for Max aggregations
+     */
+    private static class MaxAggregationWrapper extends BaseAggregationWrapper implements Max {
+        private final double value;
+        private final String valueAsString;
+
+        public MaxAggregationWrapper(org.opensearch.search.aggregations.Aggregation osAgg) {
+            super(osAgg);
+            Object val = tryInvokeMethod("getValue", "value");
+            this.value = (val instanceof Number) ? ((Number) val).doubleValue() : Double.NaN;
+            this.valueAsString = (String) tryInvokeMethod("getValueAsString", "valueAsString");
+        }
+
+        @Override
+        public double getValue() {
+            return value;
+        }
+
+        @Override
+        public double value() {
+            return getValue();
+        }
+
+        @Override
+        public String getValueAsString() {
+            return valueAsString;
+        }
+
+        @Override
+        protected void addSpecificContent(
+                org.elasticsearch.common.xcontent.XContentBuilder builder,
+                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+            builder.field("value", getValue());
+            if (getValueAsString() != null) {
+                builder.field("value_as_string", getValueAsString());
+            }
+        }
+    }
+
+    /**
+     * Wrapper for ValueCount aggregations
+     */
+    private static class ValueCountAggregationWrapper extends BaseAggregationWrapper implements ValueCount {
+        private final long value;
+
+        public ValueCountAggregationWrapper(org.opensearch.search.aggregations.Aggregation osAgg) {
+            super(osAgg);
+            Object val = tryInvokeMethod("getValue", "value", "getCount", "count");
+            this.value = (val instanceof Number) ? ((Number) val).longValue() : 0L;
+        }
+
+        @Override
+        public long getValue() {
+            return value;
+        }
+
+        @Override
+        public double value() {
+            return (double) getValue();
+        }
+
+        @Override
+        public String getValueAsString() {
+            return String.valueOf(value);
+        }
+
+        @Override
+        protected void addSpecificContent(
+                org.elasticsearch.common.xcontent.XContentBuilder builder,
+                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+            builder.field("value", getValue());
+        }
+    }
+
+    /**
+     * Wrapper for Cardinality aggregations
+     */
+    private static class CardinalityAggregationWrapper extends BaseAggregationWrapper implements Cardinality {
+        private final long value;
+
+        public CardinalityAggregationWrapper(org.opensearch.search.aggregations.Aggregation osAgg) {
+            super(osAgg);
+            Object val = tryInvokeMethod("getValue", "value");
+            this.value = (val instanceof Number) ? ((Number) val).longValue() : 0L;
+        }
+
+        @Override
+        public long getValue() {
+            return value;
+        }
+
+        @Override
+        public double value() {
+            return (double) getValue();
+        }
+
+        @Override
+        public String getValueAsString() {
+            return String.valueOf(value);
+        }
+
+        @Override
+        protected void addSpecificContent(
+                org.elasticsearch.common.xcontent.XContentBuilder builder,
+                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+            builder.field("value", getValue());
+        }
+    }
+
+    /**
+     * Generic wrapper for unsupported aggregation types
+     */
+    private static class GenericAggregationWrapper extends BaseAggregationWrapper {
+        private final Object value;
+        private final String valueAsString;
+
+        public GenericAggregationWrapper(org.opensearch.search.aggregations.Aggregation osAgg) {
+            super(osAgg);
+            this.value = tryInvokeMethod("getValue", "value", "getResult", "result");
+            this.valueAsString = (String) tryInvokeMethod("getValueAsString", "valueAsString");
+        }
+
+        public Object getValue() {
+            return value;
+        }
+
+        public String getValueAsString() {
+            return valueAsString;
+        }
+
+        @Override
+        protected void addSpecificContent(
+                org.elasticsearch.common.xcontent.XContentBuilder builder,
+                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+
+            if (value != null) {
+                if (value instanceof Number) {
+                    builder.field("value", (Number) value);
+                } else if (value instanceof String) {
+                    builder.field("value", (String) value);
+                } else if (value instanceof Boolean) {
+                    builder.field("value", (Boolean) value);
+                } else {
+                    builder.field("value", value.toString());
+                }
+            }
+
+            if (valueAsString != null) {
+                builder.field("value_as_string", valueAsString);
+            }
+        }
+    }
+}

@@ -210,6 +210,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     private static org.opensearch.client.RestHighLevelClient restHighLevelClient;
 
     private static ElasticsearchClientRxImpl defaultElasticsearchClientRx;
+    private static ElasticsearchClientRxImpl elasticsearchClientRxWithNoProcessNetwork;
     private static ElasticsearchClientRxImpl accessControlDisabledElasticsearchClientRx;
     private static ContextLogger contextLogger;
     private static final Vertx vertx = Vertx.vertx();
@@ -381,9 +382,27 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         redisClientMock = Mockito.mock(RedisClient.class);
         Mockito.when(redisClientMock.init()).thenReturn(Single.just(mock(TLRedisClient.class)));
 
-        // default client is owner membership with linking enabled
+        // default client is owner membership with linking enabled and process network of "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a"
         defaultElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
+                clientSchemaManager,
+                vdbClientSchemaManager,
+                ownerWvAccessControlsMock,
+                restHighLevelClient,
+                worldviewMetricRegistryMock,
+                redisClientMock,
+                dnpContextRx,
+                elasticsearchClientRxFactory));
+
+        EventHeaders eventHeadersWithNoProcessNetwork = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeadersWithNoProcessNetwork.appName()).thenReturn(defaultAppName);
+        Mockito.when(eventHeadersWithNoProcessNetwork.dataSpace()).thenReturn(defaultDataspace);
+        Mockito.when(eventHeadersWithNoProcessNetwork.ownerId()).thenReturn(defaultOwnerId);
+        Mockito.when(eventHeadersWithNoProcessNetwork.contextualOwner()).thenReturn(defaultContextualOwnerId);
+
+        // This is similar to default client but this one is WITHOUT process network i.e. only app/service linking
+        elasticsearchClientRxWithNoProcessNetwork = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
+                DnpHeaderDataAdapter.from(eventHeadersWithNoProcessNetwork),
                 clientSchemaManager,
                 vdbClientSchemaManager,
                 ownerWvAccessControlsMock,
@@ -402,7 +421,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         );
 
         accessControlDisabledElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
-                DnpHeaderDataAdapter.from(eventHeaders),
+                DnpHeaderDataAdapter.from(eventHeadersWithNoProcessNetwork),
                 clientSchemaManager,
                 vdbClientSchemaManager,
                 disabledWvAccessControlMock,
@@ -1656,7 +1675,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     public void testSearchWithQueryStringQuery() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
-                "/elasticsearch/data/dnpUser2.data.json", "/elasticsearch/data/dnpCity.data.json"));
+                "/elasticsearch/data/dnpUser2.data.json", "/elasticsearch/data/dnpCity.data.json",
+                "/elasticsearch/data/dnpUser3.data.json"));
 
         Query query = new Query();
         query.setQueryStringQuery("MA");
@@ -2338,7 +2358,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(accessControlDisabledElasticsearchClientRx, List.of("/elasticsearch/data/dnpHike1.data.json"));
 
         Try<Void> action = Try.run(() -> {
-            defaultElasticsearchClientRx.get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_123")).blockingGet();
+            elasticsearchClientRxWithNoProcessNetwork.get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_123")).blockingGet();
         });
         // access data whose schema contains processNetworkId when there is no processNetworkId in the header failed
         assertException(action, AccessDeniedException.class, "User doesn't have permission for doc");
@@ -3154,7 +3174,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     @Test
     public void testTypeAheadQueryOnSingleNestedField() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
-        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser3.data.json"));
+        loadData(elasticsearchClientRxWithNoProcessNetwork, List.of("/elasticsearch/data/dnpUser3.data.json"));
 
         //To create an object of type ahead query
         TypeAheadQuery typeAheadQuery = new TypeAheadQuery();
@@ -3165,11 +3185,11 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .withTypeAheadQuery(typeAheadQuery)
                 .build();
 
-        SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
+        SearchResponse nestedQueryResponse = elasticsearchClientRxWithNoProcessNetwork.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
                 .blockingGet();
 
         assertEquals(1, nestedQueryResponse.getHits().getHits().length);
-        deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpUser_789"));
+        deleteData(elasticsearchClientRxWithNoProcessNetwork, List.of(compartmentPrefix + "tlqe:dnpUser_789"));
 
     }
 
@@ -3237,7 +3257,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .thenReturn(true);
         PowerMockito.doReturn(Map.of("dummyPayload1", "index1", "dummyPayload2", "index2"))
                 .when((BaseElasticsearchClient) defaultElasticsearchClientRx, "validateKeysAndAccessControl",
-                any(RestHighLevelClient.class), any(ESIndexTypeEnum.class), anyList());
+                        restHighLevelClient, ESIndexTypeEnum.MUTABLE, List.of("dummyPayload1", "dummyPayload2"));
         var transportClientRxMock = mock(TransportClientRx.class);
         when(dnpContextRx.transport()).thenReturn(transportClientRxMock);
         var messageClientRxMock =  mock(MessageClientRx.class);
@@ -3494,7 +3514,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     public void testCreateOpTokenExpiryWithFallback() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
 
-        ElasticsearchClientRx elasticsearchClientRx = createSpyElasticsearchClient( defaultAppName, defaultDataspace,
+        // Ensure we clean up the doc before creation, otherwise we'll run into CONFLICT exception
+        deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpUser_123"));
+
+        ElasticsearchClientRx elasticsearchClientRx = createSpyElasticsearchClient(defaultAppName, defaultDataspace,
                 defaultOwnerId);
 
         String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");

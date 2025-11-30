@@ -9,6 +9,7 @@ import org.elasticsearch.action.get.MultiGetResponse;
 import org.elasticsearch.action.get.GetResponse;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.action.search.SearchResponseSections;
+import org.elasticsearch.action.support.replication.ReplicationResponse;
 import org.elasticsearch.common.document.DocumentField;
 import org.elasticsearch.index.get.GetResult;
 import org.elasticsearch.search.SearchHits;
@@ -104,6 +105,10 @@ public final class OS2ESResponseConverter {
                     ir.getVersion(),
                     ir.getResult() == org.opensearch.action.DocWriteResponse.Result.CREATED
             );
+            if (osResp.getShardInfo() != null) {
+                esResp.setShardInfo(new ReplicationResponse.ShardInfo(osResp.getShardInfo().getTotal(), osResp.getShardInfo().getSuccessful()));
+            }
+
             // Set forced refresh if available
             if (ir.forcedRefresh()) {
                 esResp.setForcedRefresh(true);

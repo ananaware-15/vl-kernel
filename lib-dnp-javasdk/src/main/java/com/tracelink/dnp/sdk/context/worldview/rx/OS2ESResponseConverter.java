@@ -106,7 +106,8 @@ public final class OS2ESResponseConverter {
                     ir.getResult() == org.opensearch.action.DocWriteResponse.Result.CREATED
             );
             if (osResp.getShardInfo() != null) {
-                esResp.setShardInfo(new ReplicationResponse.ShardInfo(osResp.getShardInfo().getTotal(), osResp.getShardInfo().getSuccessful()));
+                esResp.setShardInfo(new ReplicationResponse.ShardInfo(osResp.getShardInfo().getTotal(),
+                        osResp.getShardInfo().getSuccessful()));
             }
 
             // Set forced refresh if available

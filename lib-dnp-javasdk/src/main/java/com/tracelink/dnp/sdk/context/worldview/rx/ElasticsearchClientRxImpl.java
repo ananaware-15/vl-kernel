@@ -818,7 +818,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .map((schemaIdsQuery) -> {
                     contextLogger.debug("Elasticsearch ACL Query string query: " + schemaIdsQuery);
                     var qsqConverter = new QueryStringQueryToDSLConverter(fieldDataTypeProviders);
-                    if (isDslBasedQueryStringParsingEnabled) { // need to add feature flag here
+                    if (isDslBasedQueryStringParsingEnabled) {
                         var dsl = qsqConverter.parse(schemaIdsQuery);
                         return QueryStringQueryToDSLConverter.buildQueryBuilder(dsl);
                     } else {
@@ -888,7 +888,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             true,
                             isProviderNameSet);
                     QueryBuilder innerQueryStringBuilder;
-                    if (isDslBasedQueryStringParsingEnabled) { // need to add feature flag here
+                    if (isDslBasedQueryStringParsingEnabled) {
                         innerQueryStringBuilder = QueryStringQueryToDSLConverter.buildQueryBuilder(qsqConverter
                                 .parse(updatedQueryStringQuery));
                     } else {
@@ -931,7 +931,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             true,
                             isProviderNameSet);
                     QueryBuilder innerQueryStringBuilder;
-                    if (isDslBasedQueryStringParsingEnabled) { // need to add feature flag here
+                    if (isDslBasedQueryStringParsingEnabled) {
                         innerQueryStringBuilder = QueryStringQueryToDSLConverter.buildQueryBuilder(qsqConverter
                                 .parse(updatedQueryStringQuery));
                     } else {

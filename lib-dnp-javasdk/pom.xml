@@ -1004,7 +1004,6 @@
                                 <forkCount>2</forkCount>
                                 <reuseForks>false</reuseForks>
 
-
                                 <systemPropertyVariables>
                                     <vertx.disableDnsResolver>true</vertx.disableDnsResolver>
                                     <jacoco-agent.destfile>${jacoco.unit.exec.file}</jacoco-agent.destfile>

@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEn
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.SemanticSearchQuery;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
@@ -34,6 +35,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchCustomizationC
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexGenerator;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.LuceneToOpenSearchQueryConverter;
+import com.tracelink.dnp.sdk.context.worldview.utils.SemanticSearchQueryConverter;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
@@ -565,6 +567,32 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         tlCustomizationCache,
                         solutionId,
                         this.redisClient.init().blockingGet()
+                )
+        );
+    }
+
+    /**
+     * Translates the given lucene query into QueryObject that opensearch understands
+     *
+     * @param query object that contains lucene query
+     * @return QueryObject that is in the format that opensearch understands
+     */
+    @Override
+    public Single<QueryObject> translateVectorQuery(SemanticSearchQuery query) {
+        return Single.fromCallable(() -> {
+            try {
+                return getSolutionId();
+            } catch (WvClientException e) {
+                throw new InternalServerErrorException("Failed to get solution ID", e);
+            }
+        }).flatMap(solutionId ->
+                SemanticSearchQueryConverter.convertToQueryObject(
+                        query,
+                        clientSchemaManager,
+                        tlCustomizationCache,
+                        solutionId,
+                        this.redisClient.init().blockingGet(),
+                        dnpContextRx
                 )
         );
     }

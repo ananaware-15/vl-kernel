@@ -23,9 +23,7 @@ import static org.mockito.Mockito.*;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class OS2ESResponseConverterTest {
 
-    // =========================================================
-    // ✅ BULK RESPONSE CONVERSION
-    // =========================================================
+    // Bulk response conversion
     @Test
     public void testConvertBulkResponse_successFlow() {
 
@@ -69,9 +67,7 @@ public class OS2ESResponseConverterTest {
         assertFalse(esBulk.getItems()[0].isFailed());
     }
 
-    // =========================================================
-    // ✅ MULTI GET RESPONSE CONVERSION
-    // =========================================================
+    // Multi-get response conversion
     @Test
     public void testConvertMultiGetResponse_success() {
 
@@ -108,15 +104,11 @@ public class OS2ESResponseConverterTest {
         assertNotNull(esResp.getResponses()[0].getResponse());
     }
 
-    // =========================================================
-    // ✅ SEARCH RESPONSE + AGGREGATION COVERAGE
-    // =========================================================
+    // Search response with terms and avg aggregation
     @Test
     public void testConvertSearchResponse_withTermsAndAvgAggregation() {
 
-        // --------------------------------------------------
-        // ✅ AVG Sub Aggregation
-        // --------------------------------------------------
+        // Avg sub aggregation
         org.opensearch.search.aggregations.metrics.Avg osAvg =
                 mock(org.opensearch.search.aggregations.metrics.Avg.class);
 
@@ -133,10 +125,7 @@ public class OS2ESResponseConverterTest {
                         )
                 );
 
-
-        // --------------------------------------------------
-        // ✅ TERMS BUCKET
-        // --------------------------------------------------
+        // Terms bucket
         org.opensearch.search.aggregations.bucket.terms.Terms.Bucket osBucket =
                 mock(org.opensearch.search.aggregations.bucket.terms.Terms.Bucket.class);
 
@@ -145,9 +134,7 @@ public class OS2ESResponseConverterTest {
         when(osBucket.getDocCount()).thenReturn(5L);
         when(osBucket.getAggregations()).thenReturn(osSubAggs);
 
-        // --------------------------------------------------
-        // ✅ TERMS AGGREGATION
-        // --------------------------------------------------
+        // Terms aggregation
         org.opensearch.search.aggregations.bucket.terms.Terms osTerms =
                 mock(org.opensearch.search.aggregations.bucket.terms.Terms.class);
 
@@ -167,9 +154,7 @@ public class OS2ESResponseConverterTest {
                         )
                 );
 
-        // --------------------------------------------------
-        // ✅ SEARCH HITS
-        // --------------------------------------------------
+        // Search hits
         org.opensearch.search.SearchHits osHits =
                 new org.opensearch.search.SearchHits(
                         new org.opensearch.search.SearchHit[0],
@@ -180,13 +165,9 @@ public class OS2ESResponseConverterTest {
                         1.0f
                 );
 
-
-
 //        when(osHits.getMaxScore()).thenReturn(1.0f);
 
-        // --------------------------------------------------
-        // ✅ SEARCH RESPONSE
-        // --------------------------------------------------
+        // Search response
         org.opensearch.action.search.SearchResponse osResp =
                 mock(org.opensearch.action.search.SearchResponse.class);
 
@@ -205,17 +186,13 @@ public class OS2ESResponseConverterTest {
                 TimeValue.timeValueMillis(5)
         );
 
-        // --------------------------------------------------
-        // ✅ EXECUTE (ONLY PUBLIC API)
-        // --------------------------------------------------
+        // Execute conversion
         SearchResponse esResp =
                 OS2ESResponseConverter.convertSearchResponse(osResp);
 
         assertNotNull(esResp);
 
-        // --------------------------------------------------
-        // ✅ ASSERT ROOT AGGREGATION
-        // --------------------------------------------------
+        // Assert root aggregation
         Aggregations esAggs = esResp.getAggregations();
         assertNotNull(esAggs);
 
@@ -227,27 +204,22 @@ public class OS2ESResponseConverterTest {
         assertEquals("SUCCESS", esBucket.getKeyAsString());
         assertEquals(5L, esBucket.getDocCount());
 
-        // --------------------------------------------------
-        // ✅ ASSERT SUB AGG
-        // --------------------------------------------------
+        // Assert sub aggregation
         Avg esAvg = (Avg) esBucket.getAggregations().get("avg_price");
         assertNotNull(esAvg);
         assertEquals(50.0, esAvg.getValue(), 0.001);
         assertEquals("50.0", esAvg.getValueAsString());
 
-        // --------------------------------------------------
-        // ✅ VERIFY INTERNAL FLOW WAS TRIGGERED
-        // --------------------------------------------------
+        // Verify internal calls
         verify(osTerms).getBuckets();
         verify(osBucket).getAggregations();
         verify(osAvg).getValue();
     }
 
-
     @Test
     public void testConvertBulkResponse_failure_delete_update() {
 
-        // ---------- FAILED ITEM ----------
+        // Failed item
         org.opensearch.action.bulk.BulkItemResponse.Failure osFailure =
                 mock(org.opensearch.action.bulk.BulkItemResponse.Failure.class);
 
@@ -268,7 +240,7 @@ public class OS2ESResponseConverterTest {
                 org.opensearch.action.DocWriteRequest.OpType.DELETE
         );
 
-        // ---------- DELETE RESPONSE ----------
+        // Delete response
         org.opensearch.action.delete.DeleteResponse osDelete =
                 mock(org.opensearch.action.delete.DeleteResponse.class);
 
@@ -292,7 +264,7 @@ public class OS2ESResponseConverterTest {
                 org.opensearch.action.DocWriteRequest.OpType.DELETE
         );
 
-        // ---------- UPDATE RESPONSE ----------
+        // Update response
         org.opensearch.action.update.UpdateResponse osUpdate =
                 mock(org.opensearch.action.update.UpdateResponse.class);
 
@@ -333,7 +305,6 @@ public class OS2ESResponseConverterTest {
         assertTrue(esResp.getItems()[0].isFailed());
     }
 
-
     @Test
     public void testConvertMultiGetResponse_failedItem() {
 
@@ -366,9 +337,7 @@ public class OS2ESResponseConverterTest {
     @Test
     public void testConvertSearchResponse_withAllMetricAndGenericAggregations() {
 
-        // --------------------------------------------------
-        // ✅ Metric Aggregations (Mocks)
-        // --------------------------------------------------
+        // Metric aggregations
         org.opensearch.search.aggregations.metrics.Sum osSum =
                 mock(org.opensearch.search.aggregations.metrics.Sum.class);
         when(osSum.getName()).thenReturn("sum");
@@ -399,18 +368,14 @@ public class OS2ESResponseConverterTest {
         when(osCard.getType()).thenReturn("cardinality");
         when(osCard.getValue()).thenReturn(3L);
 
-        // --------------------------------------------------
-        // ✅ Generic (Fallback) Aggregation
-        // --------------------------------------------------
+        // Generic aggregation
         org.opensearch.search.aggregations.Aggregation osGeneric =
                 mock(org.opensearch.search.aggregations.Aggregation.class);
 
         when(osGeneric.getName()).thenReturn("generic");
         when(osGeneric.getType()).thenReturn("custom");
 
-        // --------------------------------------------------
-        // ✅ Real OpenSearch Aggregations Container
-        // --------------------------------------------------
+        // Aggregations container
         org.opensearch.search.aggregations.Aggregations osAggs =
                 new org.opensearch.search.aggregations.Aggregations(
                         java.util.Arrays.asList(
@@ -423,9 +388,7 @@ public class OS2ESResponseConverterTest {
                         )
                 );
 
-        // --------------------------------------------------
-        // ✅ Real SearchHits (Required)
-        // --------------------------------------------------
+        // Search hits
         org.opensearch.search.SearchHits osHits =
                 new org.opensearch.search.SearchHits(
                         new org.opensearch.search.SearchHit[0],
@@ -436,9 +399,7 @@ public class OS2ESResponseConverterTest {
                         1.0f
                 );
 
-        // --------------------------------------------------
-        // ✅ SearchResponse Mock (Only Entry Point)
-        // --------------------------------------------------
+        // Search response
         org.opensearch.action.search.SearchResponse osResp =
                 mock(org.opensearch.action.search.SearchResponse.class);
 
@@ -455,17 +416,13 @@ public class OS2ESResponseConverterTest {
         when(osResp.getNumReducePhases()).thenReturn(1);
         when(osResp.getTook()).thenReturn(TimeValue.timeValueMillis(2));
 
-        // --------------------------------------------------
-        // ✅ EXECUTE — ONLY PUBLIC API
-        // --------------------------------------------------
+        // Execute conversion
         SearchResponse esResp =
                 OS2ESResponseConverter.convertSearchResponse(osResp);
 
         assertNotNull(esResp);
 
-        // --------------------------------------------------
-        // ✅ ASSERT ALL AGGS CONVERTED
-        // --------------------------------------------------
+        // Assert all aggregations
         Aggregations esAggs = esResp.getAggregations();
         assertNotNull(esAggs);
         assertEquals(6, esAggs.asList().size());
@@ -478,13 +435,10 @@ public class OS2ESResponseConverterTest {
         assertNotNull(esAggs.get("generic"));
     }
 
-
     @Test
     public void testConvertSearchResponse_withSearchHitFieldsHighlightAndSort() throws Exception {
 
-        // --------------------------------------------------
-        // ✅ REAL OpenSearch SearchHit (NO MOCKING)
-        // --------------------------------------------------
+        // Create real search hit
         org.opensearch.search.SearchHit osHit =
                 new org.opensearch.search.SearchHit(1);
 
@@ -492,17 +446,13 @@ public class OS2ESResponseConverterTest {
         osHit.version(2L);
         osHit.sourceRef(null);
 
-        // --------------------------------------------------
-        // ✅ ID via reflection (Text type - FIXED)
-        // --------------------------------------------------
+        // Set ID using reflection
         java.lang.reflect.Field idField =
                 org.opensearch.search.SearchHit.class.getDeclaredField("id");
         idField.setAccessible(true);
         idField.set(osHit, new org.opensearch.core.common.text.Text("1"));
 
-        // --------------------------------------------------
-        // ✅ DOCUMENT FIELDS via reflection (OS 2.19 field name)
-        // --------------------------------------------------
+        // Set document fields
         Map<String, org.opensearch.common.document.DocumentField> osFields =
                 new HashMap<>();
 
@@ -519,9 +469,7 @@ public class OS2ESResponseConverterTest {
         docFields.setAccessible(true);
         docFields.set(osHit, osFields);
 
-        // --------------------------------------------------
-        // ✅ HIGHLIGHT FIELDS via reflection (Text[])
-        // --------------------------------------------------
+        // Set highlight fields
         Map<String, org.opensearch.search.fetch.subphase.highlight.HighlightField> highlights =
                 new HashMap<>();
 
@@ -540,9 +488,7 @@ public class OS2ESResponseConverterTest {
         hlField.setAccessible(true);
         hlField.set(osHit, highlights);
 
-        // --------------------------------------------------
-        // ✅ SORT VALUES (safe API)
-        // --------------------------------------------------
+        // Set sort values
         osHit.sortValues(
                 new Object[]{5},
                 new org.opensearch.search.DocValueFormat[]{
@@ -550,9 +496,7 @@ public class OS2ESResponseConverterTest {
                 }
         );
 
-        // --------------------------------------------------
-        // ✅ REAL SearchHits (NO MOCKING)
-        // --------------------------------------------------
+        // Create search hits
         org.opensearch.search.SearchHits osHits =
                 new org.opensearch.search.SearchHits(
                         new org.opensearch.search.SearchHit[]{osHit},
@@ -563,9 +507,7 @@ public class OS2ESResponseConverterTest {
                         1.0f
                 );
 
-        // --------------------------------------------------
-        // ✅ Avg Aggregation (mock is SAFE)
-        // --------------------------------------------------
+        // Avg aggregation
         org.opensearch.search.aggregations.metrics.Avg osAvg =
                 mock(org.opensearch.search.aggregations.metrics.Avg.class);
 
@@ -580,9 +522,7 @@ public class OS2ESResponseConverterTest {
                         )
                 );
 
-        // --------------------------------------------------
-        // ✅ SearchResponse (ONLY MOCKED ENTRY POINT)
-        // --------------------------------------------------
+        // Search response
         org.opensearch.action.search.SearchResponse osResp =
                 mock(org.opensearch.action.search.SearchResponse.class);
 
@@ -601,15 +541,11 @@ public class OS2ESResponseConverterTest {
                 org.opensearch.common.unit.TimeValue.timeValueMillis(2)
         );
 
-        // --------------------------------------------------
-        // ✅ EXECUTE (ONLY PUBLIC API)
-        // --------------------------------------------------
+        // Execute conversion
         SearchResponse esResp =
                 OS2ESResponseConverter.convertSearchResponse(osResp);
 
-        // --------------------------------------------------
-        // ✅ ASSERTIONS (ES SEARCH HIT)
-        // --------------------------------------------------
+        // Assert search hit
         assertEquals(1, esResp.getHits().getHits().length);
 
         org.elasticsearch.search.SearchHit esHit =
@@ -627,9 +563,7 @@ public class OS2ESResponseConverterTest {
     @Test
     public void testConvertSearchResponse_withRangeAggregation() {
 
-        // --------------------------------------------------
-        // ✅ RANGE BUCKET
-        // --------------------------------------------------
+        // Range bucket
         org.opensearch.search.aggregations.bucket.range.Range.Bucket osBucket =
                 mock(org.opensearch.search.aggregations.bucket.range.Range.Bucket.class);
 
@@ -640,9 +574,7 @@ public class OS2ESResponseConverterTest {
         when(osBucket.getDocCount()).thenReturn(3L);
         when(osBucket.getAggregations()).thenReturn(null);
 
-        // --------------------------------------------------
-        // ✅ RANGE AGGREGATION
-        // --------------------------------------------------
+        // Range aggregation
         org.opensearch.search.aggregations.bucket.range.Range osRange =
                 mock(org.opensearch.search.aggregations.bucket.range.Range.class);
 
@@ -659,9 +591,7 @@ public class OS2ESResponseConverterTest {
                         )
                 );
 
-        // --------------------------------------------------
-        // ✅ REAL SearchHits (required by API)
-        // --------------------------------------------------
+        // Search hits
         org.opensearch.search.SearchHits osHits =
                 new org.opensearch.search.SearchHits(
                         new org.opensearch.search.SearchHit[0],
@@ -672,9 +602,7 @@ public class OS2ESResponseConverterTest {
                         1.0f
                 );
 
-        // --------------------------------------------------
-        // ✅ SearchResponse (Only Public Entry)
-        // --------------------------------------------------
+        // Search response
         org.opensearch.action.search.SearchResponse osResp =
                 mock(org.opensearch.action.search.SearchResponse.class);
 
@@ -693,17 +621,13 @@ public class OS2ESResponseConverterTest {
                 org.opensearch.common.unit.TimeValue.timeValueMillis(2)
         );
 
-        // --------------------------------------------------
-        // ✅ EXECUTE (PUBLIC API ONLY)
-        // --------------------------------------------------
+        // Execute conversion
         SearchResponse esResp =
                 OS2ESResponseConverter.convertSearchResponse(osResp);
 
         assertNotNull(esResp);
 
-        // --------------------------------------------------
-        // ✅ ASSERT RANGE AGGREGATION
-        // --------------------------------------------------
+        // Assert range aggregation
         Aggregations esAggs = esResp.getAggregations();
         assertNotNull(esAggs);
 
@@ -722,9 +646,7 @@ public class OS2ESResponseConverterTest {
         assertEquals(10.0, ((Number) esBucket.getFrom()).doubleValue(), 0.001);
         assertEquals(19.0, ((Number) esBucket.getTo()).doubleValue(), 0.001);
 
-        // --------------------------------------------------
-        // ✅ VERIFY INTERNAL CALLS
-        // --------------------------------------------------
+        // Verify internal calls
         verify(osRange).getBuckets();
         verify(osBucket).getFrom();
         verify(osBucket).getTo();

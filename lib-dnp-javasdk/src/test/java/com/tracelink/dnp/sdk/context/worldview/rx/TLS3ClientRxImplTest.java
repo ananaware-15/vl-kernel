@@ -232,7 +232,7 @@ public class TLS3ClientRxImplTest {
 
     private WvAccessControls setupAccessControls(TLAuthzTokenClient tokenClientMock) throws Exception {
         WvAccessControls wvAccessControls = Mockito.mock(WvAccessControls.class);
-        when(wvAccessControls.hasAccess(anyString(), anyMap(), any(), anyBoolean(), any())).thenReturn(true);
+        when(wvAccessControls.hasAccess(anyString(), anyMap(), any(), anyBoolean(), any(), anyBoolean())).thenReturn(true);
         return wvAccessControls;
     }
 
@@ -743,7 +743,7 @@ public class TLS3ClientRxImplTest {
                         )
                 );
 
-        PowerMockito.doReturn(false).when(tls3ClientRxImpl, "hasAccess", anyString(), any(), anyBoolean());
+        PowerMockito.doReturn(false).when(tls3ClientRxImpl, "hasAccess", anyString(), anyBoolean(), any(), anyBoolean());
 
         tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
                 .test()

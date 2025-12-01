@@ -21,8 +21,8 @@ import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
-import static org.junit.Assert.assertThat;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)

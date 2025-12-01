@@ -171,7 +171,7 @@ public class ElasticsearchUtilsTest {
         assertEquals("text", mappingJson.getJsonObject("mutable")
                 .getJsonObject("mappings")
                 .getJsonObject("properties")
-                .getJsonObject("dnpUser")
+                .getJsonObject("tlqe:dnpUser")
                 .getJsonObject("properties")
                 .getJsonObject("username").getString("type"));
     }
@@ -240,7 +240,7 @@ public class ElasticsearchUtilsTest {
         assertEquals("text", mappingJson.getJsonObject("mutable")
                 .getJsonObject("mappings")
                 .getJsonObject("properties")
-                .getJsonObject("dnpUser")
+                .getJsonObject("tlqe:dnpUser")
                 .getJsonObject("properties")
                 .getJsonObject("username").getString("type"));
 
@@ -251,7 +251,7 @@ public class ElasticsearchUtilsTest {
         assertEquals(1, getTemplatesResponse.getIndexTemplates().size());
         assertEquals("text", JsonObject.of(getTemplatesResponse.getIndexTemplates().get(0).mappings().getSourceAsMap())
                 .getJsonObject("properties")
-                .getJsonObject("dnpUser")
+                .getJsonObject("tlqe:dnpUser")
                 .getJsonObject("properties")
                 .getJsonObject("username").getString("type"));
     }

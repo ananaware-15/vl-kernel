@@ -624,13 +624,109 @@ public class OS2ESResponseConverterTest {
         assertEquals(5, esHit.getSortValues()[0]);
     }
 
+    @Test
+    public void testConvertSearchResponse_withRangeAggregation() {
 
+        // --------------------------------------------------
+        // ✅ RANGE BUCKET
+        // --------------------------------------------------
+        org.opensearch.search.aggregations.bucket.range.Range.Bucket osBucket =
+                mock(org.opensearch.search.aggregations.bucket.range.Range.Bucket.class);
 
+        when(osBucket.getKey()).thenReturn("10.0-19.0");
+        when(osBucket.getKeyAsString()).thenReturn("10.0-19.0");
+        when(osBucket.getFrom()).thenReturn(10.0);
+        when(osBucket.getTo()).thenReturn(19.0);
+        when(osBucket.getDocCount()).thenReturn(3L);
+        when(osBucket.getAggregations()).thenReturn(null);
 
+        // --------------------------------------------------
+        // ✅ RANGE AGGREGATION
+        // --------------------------------------------------
+        org.opensearch.search.aggregations.bucket.range.Range osRange =
+                mock(org.opensearch.search.aggregations.bucket.range.Range.class);
 
+        when(osRange.getName()).thenReturn("total_age");
+        when(osRange.getType()).thenReturn("range");
+        doReturn(Collections.singletonList(osBucket))
+                .when(osRange).getBuckets();
+        when(osRange.getMetadata()).thenReturn(Collections.emptyMap());
 
+        org.opensearch.search.aggregations.Aggregations osAggs =
+                new org.opensearch.search.aggregations.Aggregations(
+                        Collections.singletonList(
+                                (org.opensearch.search.aggregations.Aggregation) osRange
+                        )
+                );
 
+        // --------------------------------------------------
+        // ✅ REAL SearchHits (required by API)
+        // --------------------------------------------------
+        org.opensearch.search.SearchHits osHits =
+                new org.opensearch.search.SearchHits(
+                        new org.opensearch.search.SearchHit[0],
+                        new org.apache.lucene.search.TotalHits(
+                                1L,
+                                org.apache.lucene.search.TotalHits.Relation.EQUAL_TO
+                        ),
+                        1.0f
+                );
 
+        // --------------------------------------------------
+        // ✅ SearchResponse (Only Public Entry)
+        // --------------------------------------------------
+        org.opensearch.action.search.SearchResponse osResp =
+                mock(org.opensearch.action.search.SearchResponse.class);
 
+        when(osResp.getHits()).thenReturn(osHits);
+        when(osResp.getAggregations()).thenReturn(osAggs);
+        when(osResp.getSuggest()).thenReturn(null);
+        when(osResp.getShardFailures()).thenReturn(null);
+        when(osResp.isTimedOut()).thenReturn(false);
+        when(osResp.isTerminatedEarly()).thenReturn(false);
+        when(osResp.getScrollId()).thenReturn(null);
+        when(osResp.getTotalShards()).thenReturn(1);
+        when(osResp.getSuccessfulShards()).thenReturn(1);
+        when(osResp.getSkippedShards()).thenReturn(0);
+        when(osResp.getNumReducePhases()).thenReturn(1);
+        when(osResp.getTook()).thenReturn(
+                org.opensearch.common.unit.TimeValue.timeValueMillis(2)
+        );
 
+        // --------------------------------------------------
+        // ✅ EXECUTE (PUBLIC API ONLY)
+        // --------------------------------------------------
+        SearchResponse esResp =
+                OS2ESResponseConverter.convertSearchResponse(osResp);
+
+        assertNotNull(esResp);
+
+        // --------------------------------------------------
+        // ✅ ASSERT RANGE AGGREGATION
+        // --------------------------------------------------
+        Aggregations esAggs = esResp.getAggregations();
+        assertNotNull(esAggs);
+
+        org.elasticsearch.search.aggregations.bucket.range.Range esRange =
+                (org.elasticsearch.search.aggregations.bucket.range.Range)
+                        esAggs.get("total_age");
+
+        assertNotNull(esRange);
+        assertEquals(1, esRange.getBuckets().size());
+
+        org.elasticsearch.search.aggregations.bucket.range.Range.Bucket esBucket =
+                esRange.getBuckets().get(0);
+
+        assertEquals("10.0-19.0", esBucket.getKeyAsString());
+        assertEquals(3L, esBucket.getDocCount());
+        assertEquals(10.0, ((Number) esBucket.getFrom()).doubleValue(), 0.001);
+        assertEquals(19.0, ((Number) esBucket.getTo()).doubleValue(), 0.001);
+
+        // --------------------------------------------------
+        // ✅ VERIFY INTERNAL CALLS
+        // --------------------------------------------------
+        verify(osRange).getBuckets();
+        verify(osBucket).getFrom();
+        verify(osBucket).getTo();
+    }
 }

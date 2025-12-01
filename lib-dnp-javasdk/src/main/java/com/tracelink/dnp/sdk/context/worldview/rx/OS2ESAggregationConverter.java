@@ -12,6 +12,7 @@ import org.elasticsearch.search.aggregations.metrics.Min;
 import org.elasticsearch.search.aggregations.metrics.Max;
 import org.elasticsearch.search.aggregations.metrics.ValueCount;
 import org.elasticsearch.search.aggregations.metrics.Cardinality;
+import org.elasticsearch.search.aggregations.bucket.range.Range;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -72,6 +73,13 @@ public final class OS2ESAggregationConverter {
                 || osAgg instanceof org.opensearch.search.aggregations.bucket.histogram.Histogram) {
             return new HistogramAggregationWrapper((org.opensearch.search.aggregations.bucket.histogram.Histogram)
                     osAgg);
+        }
+
+        // Handle Range aggregations
+        if (className.contains("Range")
+                || osAgg instanceof org.opensearch.search.aggregations.bucket.range.Range) {
+            return new RangeAggregationWrapper(
+                    (org.opensearch.search.aggregations.bucket.range.Range) osAgg);
         }
 
         // Handle specific metric aggregations
@@ -390,6 +398,131 @@ public final class OS2ESAggregationConverter {
             }
         }
     }
+
+    /**
+     * Wrapper for Range aggregations
+     */
+    private static class RangeAggregationWrapper extends BaseAggregationWrapper implements Range {
+
+        private final org.opensearch.search.aggregations.bucket.range.Range osRange;
+        private final List<? extends Range.Bucket> buckets;
+
+        public RangeAggregationWrapper(
+                org.opensearch.search.aggregations.bucket.range.Range osRange) {
+            super(osRange);
+            this.osRange = osRange;
+            this.buckets = convertRangeBuckets(osRange.getBuckets());
+        }
+
+        @Override
+        public List<? extends Range.Bucket> getBuckets() {
+            return buckets;
+        }
+
+        @Override
+        protected void addSpecificContent(
+                org.elasticsearch.common.xcontent.XContentBuilder builder,
+                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+
+            builder.startArray("buckets");
+            for (Range.Bucket bucket : getBuckets()) {
+                bucket.toXContent(builder, params);
+            }
+            builder.endArray();
+        }
+
+        private List<Range.Bucket> convertRangeBuckets(
+                List<? extends org.opensearch.search.aggregations.bucket.range.Range.Bucket> osBuckets) {
+
+            List<Range.Bucket> esBuckets = new ArrayList<>();
+            for (org.opensearch.search.aggregations.bucket.range.Range.Bucket osBucket : osBuckets) {
+                esBuckets.add(new RangeBucketWrapper(osBucket));
+            }
+            return esBuckets;
+        }
+
+        /**
+         * Wrapper for individual Range buckets
+         */
+        private static class RangeBucketWrapper implements Range.Bucket {
+
+            private final org.opensearch.search.aggregations.bucket.range.Range.Bucket osBucket;
+            private final Aggregations subAggregations;
+
+            public RangeBucketWrapper(
+                    org.opensearch.search.aggregations.bucket.range.Range.Bucket osBucket) {
+                this.osBucket = osBucket;
+                this.subAggregations = convertAggregations(osBucket.getAggregations());
+            }
+
+            @Override
+            public Object getKey() {
+                return osBucket.getKey();
+            }
+
+            @Override
+            public String getKeyAsString() {
+                return osBucket.getKeyAsString();
+            }
+
+            @Override
+            public long getDocCount() {
+                return osBucket.getDocCount();
+            }
+
+            @Override
+            public Aggregations getAggregations() {
+                return subAggregations;
+            }
+
+            @Override
+            public Double getFrom() {
+                Object from = osBucket.getFrom();
+                return (from instanceof Number) ? ((Number) from).doubleValue() : null;
+            }
+
+            @Override
+            public String getFromAsString() {
+                return osBucket.getFromAsString();
+            }
+
+            @Override
+            public Double getTo() {
+                Object to = osBucket.getTo();
+                return (to instanceof Number) ? ((Number) to).doubleValue() : null;
+            }
+
+            @Override
+            public String getToAsString() {
+                return osBucket.getToAsString();
+            }
+
+            @Override
+            public org.elasticsearch.common.xcontent.XContentBuilder toXContent(
+                    org.elasticsearch.common.xcontent.XContentBuilder builder,
+                    org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+
+                builder.startObject();
+                builder.field("key", getKeyAsString());
+                builder.field("doc_count", getDocCount());
+
+                if (getFrom() != null) {
+                    builder.field("from", getFrom());
+                }
+                if (getTo() != null) {
+                    builder.field("to", getTo());
+                }
+
+                if (subAggregations != null && !subAggregations.asList().isEmpty()) {
+                    subAggregations.toXContent(builder, params);
+                }
+
+                builder.endObject();
+                return builder;
+            }
+        }
+    }
+
 
     /**
      * Wrapper for Avg aggregations

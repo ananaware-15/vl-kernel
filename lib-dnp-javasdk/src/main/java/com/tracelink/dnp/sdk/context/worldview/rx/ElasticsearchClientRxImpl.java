@@ -128,6 +128,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_4717_OPENSEARCH_BAT
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_CREATE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_UPDATE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING;
 import static io.reactivex.Single.defer;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -596,9 +597,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             var fieldDataTypesProviders = triple.getMiddle();
             var isProviderNameSet = triple.getRight();
 
+            boolean isDslBasedQueryStringParsingEnabled = FeatureToggleClient.check(
+                    TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING, true, dnpContextRx);
+            contextLogger.debug("Feature flag TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING is set to: {}",
+                    isDslBasedQueryStringParsingEnabled);
+
             // Build acl query builder
             Single<QueryBuilder> singleAclQueryBuilder = buildAclQueryBuilder(queryObject,
-                    fieldDataTypesProviders);
+                    fieldDataTypesProviders, isDslBasedQueryStringParsingEnabled);
 
             // Build range query for creationDateTime standard top-level field
             Single<RangeQueryBuilder> singleDateRangeQueryBuilder = buildCreationDateTimeRangeQueryBuilder(fromDate,
@@ -607,7 +613,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             // Build inner boolean query builder
             Single<BoolQueryBuilder> singleInnerBoolQueryBuilder = buildInnerBoolQueryBuilder(
                     queryObject, subTypeNameToSubstitute, isProviderNameSet,
-                    fieldDataTypesProviders);
+                    fieldDataTypesProviders, isDslBasedQueryStringParsingEnabled);
 
             Single<BoolQueryBuilder> singleTypeAheadQueryBuilder = buildTypeAheadQueryBuilder(
                     queryObject);
@@ -805,13 +811,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     private Single<QueryBuilder> buildAclQueryBuilder(QueryObject queryObject,
                                                       List<QueryStringQueryToDSLConverter.FieldDataTypeProvider>
-                                                              fieldDataTypeProviders) {
+                                                              fieldDataTypeProviders,
+                                                      boolean isDslBasedQueryStringParsingEnabled) {
 
         return createSchemaQuery(queryObject.getSchemaIds())
                 .map((schemaIdsQuery) -> {
                     contextLogger.debug("Elasticsearch ACL Query string query: " + schemaIdsQuery);
                     var qsqConverter = new QueryStringQueryToDSLConverter(fieldDataTypeProviders);
-                    if (true) { // need to add feature flag here
+                    if (isDslBasedQueryStringParsingEnabled) { // need to add feature flag here
                         var dsl = qsqConverter.parse(schemaIdsQuery);
                         return QueryStringQueryToDSLConverter.buildQueryBuilder(dsl);
                     } else {
@@ -832,7 +839,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                                 Boolean isProviderNameSet,
                                                                 List<QueryStringQueryToDSLConverter
                                                                         .FieldDataTypeProvider>
-                                                                        fieldDataTypeProviders) {
+                                                                        fieldDataTypeProviders,
+                                                                boolean isDslBasedQueryStringParsingEnabled) {
         return Single.fromCallable(() -> {
             /***
              Regex Explanation:
@@ -880,7 +888,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             true,
                             isProviderNameSet);
                     QueryBuilder innerQueryStringBuilder;
-                    if (true) { // need to add feature flag here
+                    if (isDslBasedQueryStringParsingEnabled) { // need to add feature flag here
                         innerQueryStringBuilder = QueryStringQueryToDSLConverter.buildQueryBuilder(qsqConverter
                                 .parse(updatedQueryStringQuery));
                     } else {
@@ -923,7 +931,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             true,
                             isProviderNameSet);
                     QueryBuilder innerQueryStringBuilder;
-                    if (true) { // need to add feature flag here
+                    if (isDslBasedQueryStringParsingEnabled) { // need to add feature flag here
                         innerQueryStringBuilder = QueryStringQueryToDSLConverter.buildQueryBuilder(qsqConverter
                                 .parse(updatedQueryStringQuery));
                     } else {

@@ -651,4 +651,85 @@ public class OS2ESResponseConverterTest {
         verify(osBucket).getFrom();
         verify(osBucket).getTo();
     }
+
+    @Test
+    public void testConvertSearchResponse_withStatsAggregation() {
+
+        // Stats aggregation
+        org.opensearch.search.aggregations.metrics.Stats osStats =
+                mock(org.opensearch.search.aggregations.metrics.Stats.class);
+
+        when(osStats.getName()).thenReturn("total_age");
+        when(osStats.getType()).thenReturn("stats");
+        when(osStats.getMin()).thenReturn(10.0);
+        when(osStats.getMax()).thenReturn(90.0);
+        when(osStats.getAvg()).thenReturn(50.0);
+        when(osStats.getSum()).thenReturn(500.0);
+        when(osStats.getCount()).thenReturn(10L);
+
+        // Aggregations container
+        org.opensearch.search.aggregations.Aggregations osAggs =
+                new org.opensearch.search.aggregations.Aggregations(
+                        Collections.singletonList(
+                                (org.opensearch.search.aggregations.Aggregation) osStats
+                        )
+                );
+
+        // Search hits
+        org.opensearch.search.SearchHits osHits =
+                new org.opensearch.search.SearchHits(
+                        new org.opensearch.search.SearchHit[0],
+                        new org.apache.lucene.search.TotalHits(
+                                1L,
+                                org.apache.lucene.search.TotalHits.Relation.EQUAL_TO
+                        ),
+                        1.0f
+                );
+
+        // Search response
+        org.opensearch.action.search.SearchResponse osResp =
+                mock(org.opensearch.action.search.SearchResponse.class);
+
+        when(osResp.getHits()).thenReturn(osHits);
+        when(osResp.getAggregations()).thenReturn(osAggs);
+        when(osResp.getSuggest()).thenReturn(null);
+        when(osResp.getShardFailures()).thenReturn(null);
+        when(osResp.isTimedOut()).thenReturn(false);
+        when(osResp.isTerminatedEarly()).thenReturn(false);
+        when(osResp.getScrollId()).thenReturn(null);
+        when(osResp.getTotalShards()).thenReturn(1);
+        when(osResp.getSuccessfulShards()).thenReturn(1);
+        when(osResp.getSkippedShards()).thenReturn(0);
+        when(osResp.getNumReducePhases()).thenReturn(1);
+        when(osResp.getTook()).thenReturn(TimeValue.timeValueMillis(2));
+
+        // Execute conversion
+        SearchResponse esResp =
+                OS2ESResponseConverter.convertSearchResponse(osResp);
+
+        assertNotNull(esResp);
+
+        // Assert stats aggregation
+        Aggregations esAggs = esResp.getAggregations();
+        assertNotNull(esAggs);
+
+        org.elasticsearch.search.aggregations.metrics.Stats esStats =
+                (org.elasticsearch.search.aggregations.metrics.Stats)
+                        esAggs.get("total_age");
+
+        assertNotNull(esStats);
+        assertEquals(10.0, esStats.getMin(), 0.001);
+        assertEquals(90.0, esStats.getMax(), 0.001);
+        assertEquals(50.0, esStats.getAvg(), 0.001);
+        assertEquals(500.0, esStats.getSum(), 0.001);
+        assertEquals(10L, esStats.getCount());
+
+        // Verify internal calls
+        verify(osStats).getMin();
+        verify(osStats).getMax();
+        verify(osStats).getAvg();
+        verify(osStats).getSum();
+        verify(osStats).getCount();
+    }
+
 }

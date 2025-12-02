@@ -101,6 +101,9 @@ public final class OS2ESAggregationConverter {
         if (className.contains("Cardinality")) {
             return new CardinalityAggregationWrapper(osAgg);
         }
+        if (className.contains("Stats")) {
+            return new StatsAggregationWrapper(osAgg);
+        }
 
         // Fallback to generic wrapper
         return new GenericAggregationWrapper(osAgg);
@@ -795,6 +798,98 @@ public final class OS2ESAggregationConverter {
             if (valueAsString != null) {
                 builder.field("value_as_string", valueAsString);
             }
+        }
+    }
+
+    /**
+     * Wrapper for Stats aggregations
+     */
+    private static class StatsAggregationWrapper extends BaseAggregationWrapper
+            implements org.elasticsearch.search.aggregations.metrics.Stats {
+
+        private final double min;
+        private final double max;
+        private final double avg;
+        private final double sum;
+        private final long count;
+
+        public StatsAggregationWrapper(org.opensearch.search.aggregations.Aggregation osAgg) {
+            super(osAgg);
+
+            this.min = getDouble("getMin", "min");
+            this.max = getDouble("getMax", "max");
+            this.avg = getDouble("getAvg", "avg");
+            this.sum = getDouble("getSum", "sum");
+            this.count = getLong("getCount", "count");
+        }
+
+        private double getDouble(String... methods) {
+            Object val = tryInvokeMethod(methods);
+            return (val instanceof Number) ? ((Number) val).doubleValue() : Double.NaN;
+        }
+
+        private long getLong(String... methods) {
+            Object val = tryInvokeMethod(methods);
+            return (val instanceof Number) ? ((Number) val).longValue() : 0L;
+        }
+
+        @Override
+        public double getMin() {
+            return min;
+        }
+
+        @Override
+        public double getMax() {
+            return max;
+        }
+
+        @Override
+        public double getAvg() {
+            return avg;
+        }
+
+        @Override
+        public double getSum() {
+            return sum;
+        }
+
+        @Override
+        public long getCount() {
+            return count;
+        }
+
+        // ✅ REQUIRED string methods (FIX for your error)
+        @Override
+        public String getMinAsString() {
+            return String.valueOf(min);
+        }
+
+        @Override
+        public String getMaxAsString() {
+            return String.valueOf(max);
+        }
+
+        @Override
+        public String getAvgAsString() {
+            return String.valueOf(avg);
+        }
+
+        @Override
+        public String getSumAsString() {
+            return String.valueOf(sum);
+        }
+
+        @Override
+        protected void addSpecificContent(
+                org.elasticsearch.common.xcontent.XContentBuilder builder,
+                org.elasticsearch.common.xcontent.ToXContent.Params params)
+                throws java.io.IOException {
+
+            builder.field("min", getMin());
+            builder.field("max", getMax());
+            builder.field("avg", getAvg());
+            builder.field("sum", getSum());
+            builder.field("count", getCount());
         }
     }
 }

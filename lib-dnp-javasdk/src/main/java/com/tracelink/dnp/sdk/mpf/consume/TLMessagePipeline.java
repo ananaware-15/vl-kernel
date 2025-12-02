@@ -264,7 +264,8 @@ public class TLMessagePipeline {
             return startParallelConsumer(controller);
         }
 
-        return startPipelineLegacy(new MPFController(this, consumerConfig));
+        controller = new MPFController(this, consumerConfig);
+        return startPipelineLegacy(controller);
     }
 
     /**

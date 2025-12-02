@@ -149,6 +149,7 @@ public class EmMpfMetadataInitializer {
      */
     public Completable createEMStartupMPFMetadataIfNotExists() {
         if (isModuleMCA()) {
+            contextLogger.info("Starting MPF metadata creation if needed");
             return createEMStartupRedisMetadata()
                     .andThen(createEMAppMessageInfoRedisMetadata())
                     .andThen(createEMStartupTopicRedisMetadata())
@@ -200,7 +201,9 @@ public class EmMpfMetadataInitializer {
     }
 
     private Completable createEMStartupTopicRedisMetadata() {
-        return createRedisMetadata(MESSAGE_TOPICS_TABLE, REDIS_STARTUP_TOPIC_NAME, STARTUP_TOPIC_VALUE);
+        contextLogger.info("Creating startup topic if needed");
+        return createRedisMetadata(MESSAGE_TOPICS_TABLE, REDIS_STARTUP_TOPIC_NAME, STARTUP_TOPIC_VALUE)
+                .doOnComplete(() -> contextLogger.info("Successfully created startup topic or it already exists"));
     }
 
     /**

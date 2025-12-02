@@ -134,10 +134,10 @@ public class TLMessagePipelineManager {
     }
 
     /**
-     * Mark the module context associated with this manager as stale.
+     * Mark the module context associated with this manager as stale/not stale.
      */
-    protected void markModuleContextStale() {
-        moduleContextIsStale.set(true);
+    protected void markModuleContextAsStale(boolean markAsStale) {
+        moduleContextIsStale.set(markAsStale);
     }
 
     protected boolean hasMessagePipelines() {

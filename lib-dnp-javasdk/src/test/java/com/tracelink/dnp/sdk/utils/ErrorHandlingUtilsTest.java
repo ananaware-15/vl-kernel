@@ -36,18 +36,18 @@ import java.util.Optional;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThat;
 import static org.powermock.api.mockito.PowerMockito.mock;
 
 @SuppressWarnings("unchecked")
 public class ErrorHandlingUtilsTest {
 
-    ErrorHandlingUtils errorHandlingUtils = new ErrorHandlingUtils();
+    private final ErrorHandlingUtils errorHandlingUtils = new ErrorHandlingUtils();
 
     @Mock
     private ContextLogger logger;
@@ -193,7 +193,7 @@ public class ErrorHandlingUtilsTest {
         var headers = tryResponseHdrs.get();
         assertThat(headers.getEventName(), is(respTopic));
         assertThat(headers.getExceptionName(), is(InternalServerErrorException.class.getSimpleName()));
-        assertThat(headers.getErrMsg(), is(nullValue()));
+        assertThat(headers.getErrMsg(), is("Internal Server Error"));
     }
 
     @Test

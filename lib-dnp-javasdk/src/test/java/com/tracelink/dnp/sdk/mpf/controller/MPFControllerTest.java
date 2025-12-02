@@ -104,7 +104,6 @@ import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
-import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -224,10 +223,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     private static final String PREFIX = "prefix";
 
     private static ContextLogger contextLogger;
-
-    @Spy
     private static MPFController spiedController;
-
     private static MPFKafkaProducer kafkaProducer;
     private static MessageAdapter adapterV2;
     private static OffsetTracker offsetTracker;

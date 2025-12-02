@@ -51,9 +51,9 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 

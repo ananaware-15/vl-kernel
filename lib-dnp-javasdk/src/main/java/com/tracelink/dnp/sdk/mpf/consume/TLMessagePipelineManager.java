@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ParallelSqsConsumer;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.SqsPartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -554,9 +555,11 @@ public class TLMessagePipelineManager {
                 toBeCreated.add(messagePipelineToBeAdd);
             } else {
                 // For update
-                ActionFetchAppMessageInfoMessagePipelineTypeDef oldConfig =
-                        messagePipelines.get(pipelineName).getConfig();
-                if (!oldConfig.equals(newConfig)) {
+                TLMessagePipeline messagePipeline = messagePipelines.get(pipelineName);
+                MPFController controller = messagePipeline.getMPFController();
+                ActionFetchAppMessageInfoMessagePipelineTypeDef oldConfig = messagePipeline.getConfig();
+                if (controller.getAllowPrometheusFallback() != MPFController.allowPrometheusFallback(this)
+                        || !oldConfig.equals(newConfig)) {
                     toBeUpdated.add(messagePipelines.get(pipelineName));
                 }
             }

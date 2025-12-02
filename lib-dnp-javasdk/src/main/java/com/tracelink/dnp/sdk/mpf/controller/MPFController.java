@@ -135,7 +135,7 @@ public class MPFController {
         this.appName = pipelineManager.getModuleContext().getApplicationName();
         this.prefixLookupManager = pipelineManager.getContextReqs().getPrefixLookupManager();
         this.config = config;
-        this.allowPrometheusFallback = allowPrometheusFallback();
+        this.allowPrometheusFallback = allowPrometheusFallback(pipelineManager);
 
         this.defaultMetricRegistry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
         buildControllerMetrics();
@@ -147,7 +147,7 @@ public class MPFController {
      *
      * @return True if fallback is allowed, else false
      */
-    private boolean allowPrometheusFallback() {
+    public static boolean allowPrometheusFallback(TLMessagePipelineManager pipelineManager) {
         Set<ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType> allowPrometheusFallbackTypes =
                 Set.of(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.SYSTEM,
                         ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.USER_APPLICATION,
@@ -1305,5 +1305,13 @@ public class MPFController {
                 .flatMapCompletable(messages -> uploadAndPublishMessages(
                     messageAdapter, messages, consumerRecord, true, sample
                 ));
+    }
+
+    /**
+     * Returns a boolean indicating whether prometheus fallback is currently allowed
+     * @return boolean
+     */
+    public boolean getAllowPrometheusFallback() {
+        return allowPrometheusFallback;
     }
 }

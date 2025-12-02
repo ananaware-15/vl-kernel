@@ -73,6 +73,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.SEPARATE_CONSUMERS_PER
 public class TLMessagePipeline {
     private final TLMessagePipelineManager pipelineManager;
     private final ActionFetchAppMessageInfoMessagePipelineTypeDef config;
+    private MPFController controller;
     private final String name;
     private final int numberOfConsumers;
     private final long shutdownCheckMaxWaitingTime;
@@ -253,7 +254,6 @@ public class TLMessagePipeline {
             consumerConfig.withMaxMessageProcessingTimeInMins(config.getParallelConsumer()
                     .getMaxMessageProcessingTimeInMins());
 
-            MPFController controller;
             if (config.getParallelConsumer().getIsBatchProcessingEnabled()) {
                 getLogger().info("Parallel Consumer starting WITH batch processing enabled");
                 controller = new MPFBatchController(this, consumerConfig);
@@ -812,6 +812,16 @@ public class TLMessagePipeline {
     public TLMessagePipelineManager getPipelineManager() {
         return this.pipelineManager;
     }
+
+    /**
+     * Get the MPF Controller for this pipeline.
+     *
+     * @return MPFController
+     */
+    public MPFController getMPFController() {
+        return this.controller;
+    }
+
 
     /**
      * Return the set of opted out partition groups for a particular topic. If the set is empty, the entire topic is

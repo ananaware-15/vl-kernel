@@ -443,14 +443,14 @@ public class TLMessagePipelineManager {
                 && ! isModuleContextStale() && ! deploymentErrorShutdown.get())
                 .flatMapCompletable(messageConsumptionEnabled -> {
                     if (messageConsumptionEnabled) {
-                        return updateAllowPrometheusFallback()
-                                .andThen(getPipelineLatestConfig(appName))
+                        return getPipelineLatestConfig(appName)
                                 .flatMapCompletable(latestConfig -> {
                                     Pair<List<TLMessagePipeline>, List<TLMessagePipeline>> toBeCreatedUpdatedPair =
                                             getPipelinesToCreateAndUpdate(latestConfig);
                                     return modifyPipelineConfigs(getPipelineToDelete(latestConfig),
                                             toBeCreatedUpdatedPair.getLeft(), toBeCreatedUpdatedPair.getRight());
-                                });
+                                })
+                                .andThen(updateAllowPrometheusFallback());
                     } else {
                         if (deploymentErrorShutdown.get()) {
                             DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
@@ -522,12 +522,6 @@ public class TLMessagePipelineManager {
     private Maybe<Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef>> getPipelineLatestConfig(
             String appName) {
         return getMessagePipelineConfigs(appName)
-                .map(messagePipeConfigs -> {
-                    for (ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline : messagePipeConfigs) {
-//                        messagePipeline.signalControllerToUpdateAllowPrometheusFallbackValue();
-                    }
-                    return messagePipeConfigs;
-                })
                 .map(messagePipeConfigs -> {
                     Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef> latestConfigs =
                             new HashMap<>();

@@ -117,7 +117,7 @@ public class MPFController {
     private Counter maxWaitCyclesExceededCounter;
     private Counter waitCycleCounter;
     private final Map<String, DistributionSummary> distributionSummaryByTopics = new HashMap<>();
-    private final boolean allowPrometheusFallback;
+    private boolean allowPrometheusFallback;
 
     private final MPFBatchMetricRegistry mpfMetricRegistry;
 
@@ -135,7 +135,7 @@ public class MPFController {
         this.appName = pipelineManager.getModuleContext().getApplicationName();
         this.prefixLookupManager = pipelineManager.getContextReqs().getPrefixLookupManager();
         this.config = config;
-        this.allowPrometheusFallback = allowPrometheusFallback(pipelineManager);
+        this.allowPrometheusFallback = allowPrometheusFallback();
 
         this.defaultMetricRegistry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
         buildControllerMetrics();
@@ -147,7 +147,7 @@ public class MPFController {
      *
      * @return True if fallback is allowed, else false
      */
-    public static boolean allowPrometheusFallback(TLMessagePipelineManager pipelineManager) {
+    public boolean allowPrometheusFallback() {
         Set<ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType> allowPrometheusFallbackTypes =
                 Set.of(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.SYSTEM,
                         ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.USER_APPLICATION,
@@ -1308,10 +1308,10 @@ public class MPFController {
     }
 
     /**
-     * Returns a boolean indicating whether prometheus fallback is currently allowed
-     * @return boolean
+     * Updates the value of allowPrometheusFallback.
+     * Useful when there is a change in pipeline manager that can affect this value
      */
-    public boolean getAllowPrometheusFallback() {
-        return allowPrometheusFallback;
+    public void updateAllowPrometheusFallback() {
+        this.allowPrometheusFallback = allowPrometheusFallback();
     }
 }

@@ -815,16 +815,6 @@ public class TLMessagePipeline {
     }
 
     /**
-     * Get the MPF Controller for this pipeline.
-     *
-     * @return MPFController
-     */
-    public MPFController getMPFController() {
-        return this.controller;
-    }
-
-
-    /**
      * Return the set of opted out partition groups for a particular topic. If the set is empty, the entire topic is
      * opted out of throttling.
      *
@@ -833,6 +823,15 @@ public class TLMessagePipeline {
      */
     public Optional<Set<String>> getPartitionGroupOptOutsForTopic(String topic) {
         return Optional.ofNullable(throttlingOptOuts.get(topic));
+    }
+
+
+    /**
+     * Updates the value of allowPrometheusFallback in the controller.
+     * Useful when there is a change in pipeline manager that can affect this value
+     */
+    public void updateAllowPrometheusFallback() {
+        controller.updateAllowPrometheusFallback();
     }
 
     /**

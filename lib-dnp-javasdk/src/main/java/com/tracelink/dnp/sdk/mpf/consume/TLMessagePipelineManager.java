@@ -443,7 +443,8 @@ public class TLMessagePipelineManager {
                 && ! isModuleContextStale() && ! deploymentErrorShutdown.get())
                 .flatMapCompletable(messageConsumptionEnabled -> {
                     if (messageConsumptionEnabled) {
-                        return getPipelineLatestConfig(appName)
+                        return updateAllowPrometheusFallback()
+                                .andThen(getPipelineLatestConfig(appName))
                                 .flatMapCompletable(latestConfig -> {
                                     Pair<List<TLMessagePipeline>, List<TLMessagePipeline>> toBeCreatedUpdatedPair =
                                             getPipelinesToCreateAndUpdate(latestConfig);
@@ -465,6 +466,20 @@ public class TLMessagePipelineManager {
                                         + "pipeline config for " + appName, err))
                                 .subscribeOn(Schedulers.io())
                                 .subscribe()));
+    }
+
+    /**
+     * Updates the value of allowPrometheusFallback in the MPF Controller for each pipeline.
+     * Useful when there is a change in pipeline manager that can affect this value
+     *
+     * @return Completable
+     */
+    private Completable updateAllowPrometheusFallback() {
+        return Completable.fromAction(() -> {
+            for (TLMessagePipeline messagePipeline : messagePipelines.values()) {
+                messagePipeline.updateAllowPrometheusFallback();
+            }
+        });
     }
 
     /**
@@ -507,6 +522,12 @@ public class TLMessagePipelineManager {
     private Maybe<Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef>> getPipelineLatestConfig(
             String appName) {
         return getMessagePipelineConfigs(appName)
+                .map(messagePipeConfigs -> {
+                    for (ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline : messagePipeConfigs) {
+//                        messagePipeline.signalControllerToUpdateAllowPrometheusFallbackValue();
+                    }
+                    return messagePipeConfigs;
+                })
                 .map(messagePipeConfigs -> {
                     Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef> latestConfigs =
                             new HashMap<>();
@@ -556,10 +577,8 @@ public class TLMessagePipelineManager {
             } else {
                 // For update
                 TLMessagePipeline messagePipeline = messagePipelines.get(pipelineName);
-                MPFController controller = messagePipeline.getMPFController();
                 ActionFetchAppMessageInfoMessagePipelineTypeDef oldConfig = messagePipeline.getConfig();
-                if (controller.getAllowPrometheusFallback() != MPFController.allowPrometheusFallback(this)
-                        || !oldConfig.equals(newConfig)) {
+                if (!oldConfig.equals(newConfig)) {
                     toBeUpdated.add(messagePipelines.get(pipelineName));
                 }
             }

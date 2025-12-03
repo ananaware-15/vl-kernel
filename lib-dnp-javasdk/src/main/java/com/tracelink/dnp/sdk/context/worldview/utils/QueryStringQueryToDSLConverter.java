@@ -48,6 +48,17 @@ public class QueryStringQueryToDSLConverter {
      */
     public interface FieldDataTypeProvider {
         String getFieldType(String fieldName);
+
+        /**
+         * Get all field names that start with the given prefix.
+         * This is used for wildcard object field expansion (e.g., "object.*")
+         *
+         * @param prefix The field prefix to search for
+         * @return List of field names that start with the prefix, or empty list if none found
+         */
+        default List<String> getFieldsWithPrefix(String prefix) {
+            return Collections.emptyList();
+        }
     }
 
     public QueryStringQueryToDSLConverter(FieldDataTypeProvider mappingProvider) {
@@ -87,6 +98,25 @@ public class QueryStringQueryToDSLConverter {
         public String getFieldType(String fieldName) {
             return fieldTypes.getOrDefault(fieldName, "text");
         }
+
+        @Override
+        public List<String> getFieldsWithPrefix(String prefix) {
+            List<String> matchingFields = new ArrayList<>();
+            for (String fieldName : fieldTypes.keySet()) {
+                if (fieldName.startsWith(prefix)) {
+                    matchingFields.add(fieldName);
+                }
+            }
+            return matchingFields;
+        }
+
+        /**
+         * Get all field types (for testing/debugging)
+         * @return Map of all field types
+         */
+        public Map<String, String> getAllFieldTypes() {
+            return new HashMap<>(fieldTypes);
+        }
     }
 
     public static class CompositeDataTypeMapping implements FieldDataTypeProvider {
@@ -116,6 +146,21 @@ public class QueryStringQueryToDSLConverter {
             }
             // Default to text if no provider has this field
             return "text";
+        }
+
+        @Override
+        public List<String> getFieldsWithPrefix(String prefix) {
+            List<String> allMatchingFields = new ArrayList<>();
+            for (FieldDataTypeProvider provider : providers) {
+                List<String> fields = provider.getFieldsWithPrefix(prefix);
+                // Add only unique fields
+                for (String field : fields) {
+                    if (!allMatchingFields.contains(field)) {
+                        allMatchingFields.add(field);
+                    }
+                }
+            }
+            return allMatchingFields;
         }
     }
 
@@ -518,6 +563,27 @@ public class QueryStringQueryToDSLConverter {
                 return createMultiMatchQuery(field + ":");
             }
 
+            // Check for wildcard object field pattern (e.g., "object.*:value")
+            // This expands to a bool query with should clauses for each field under the object
+            if (field.endsWith(".*") || field.endsWith(".\\*")) {
+                // Remove the .* or .\* suffix
+                String objectPrefix = field.endsWith(".*")
+                        ? field.substring(0, field.length() - 2)
+                        : field.substring(0, field.length() - 3);
+
+                // Get all fields that start with this prefix
+                List<String> matchingFields = mappingProvider.getFieldsWithPrefix(objectPrefix + ".");
+
+                if (!matchingFields.isEmpty()) {
+                    // Create a bool query with should clauses for each field
+                    return createWildcardObjectQuery(matchingFields, rawValue);
+                } else {
+                    // No matching fields found, fall back to regular field query
+                    // This could happen if the mapping isn't loaded or the object doesn't exist
+                    field = objectPrefix; // Remove the .* and treat as regular field
+                }
+            }
+
             // Remove outer parentheses: ("value") -> "value" or ('value') -> 'value'
             while (rawValue.startsWith("(") && rawValue.endsWith(")")) {
                 String inner = rawValue.substring(1, rawValue.length() - 1).trim();
@@ -867,6 +933,84 @@ public class QueryStringQueryToDSLConverter {
         // must_not as an object (not array)
         bool.put("must_not", exists);
 
+        boolQuery.put("bool", bool);
+        return boolQuery;
+    }
+
+    /**
+     * Creates a bool query with should clauses for wildcard object field patterns.
+     * For example: "object.*:value" expands to a bool query searching all fields under "object"
+     *
+     * @param matchingFields List of field names that match the object prefix
+     * @param rawValue The search value (may be quoted or have other modifiers)
+     * @return Bool query with should clauses for each matching field
+     */
+    private Map<String, Object> createWildcardObjectQuery(List<String> matchingFields, String rawValue) {
+        List<Map<String, Object>> shouldClauses = new ArrayList<>();
+
+        // Remove outer parentheses from rawValue
+        String processedValue = rawValue;
+        while (processedValue.startsWith("(") && processedValue.endsWith(")")) {
+            String inner = processedValue.substring(1, processedValue.length() - 1).trim();
+            if (!inner.isEmpty()) {
+                processedValue = inner;
+            } else {
+                break;
+            }
+        }
+
+        // Check if it's a quoted phrase
+        boolean isPhrase = processedValue.startsWith("\"") && processedValue.endsWith("\"");
+
+        // Extract the actual value by removing quotes
+        String value = processedValue.replaceAll("^[\"']|[\"']$", "");
+
+        // Unescape the field value (convert \: to :)
+        value = unescapeFieldName(value);
+
+        // Check for wildcards in the value
+        boolean hasWildcard = WILDCARD_QUERY.matcher(value).matches();
+
+        // Check for fuzzy in the value
+        Matcher fuzzyMatcher = FUZZY_QUERY.matcher(value);
+        boolean hasFuzzy = fuzzyMatcher.matches();
+        String fuzzyValue = hasFuzzy ? fuzzyMatcher.group(1) : null;
+        String fuzziness = hasFuzzy ? fuzzyMatcher.group(2) : null;
+
+        // Create appropriate query for each field based on its type
+        for (String field : matchingFields) {
+            String fieldType = mappingProvider.getFieldType(field);
+
+            Map<String, Object> fieldQuery;
+
+            // Handle different value patterns
+            if (hasFuzzy) {
+                // Fuzzy query
+                fieldQuery = createFuzzyQuery(field, fuzzyValue, fuzziness);
+            } else if (hasWildcard) {
+                // Wildcard query
+                fieldQuery = createWildcardQuery(field, value);
+            } else if (!isTextField(fieldType)) {
+                // Non-text field: use term query
+                fieldQuery = createTermQuery(field, convertValue(value, fieldType));
+            } else {
+                // Text field: use match or match_phrase
+                if (isPhrase) {
+                    fieldQuery = createMatchPhraseQuery(field, value);
+                } else {
+                    fieldQuery = createMatchQuery(field, value);
+                }
+            }
+
+            shouldClauses.add(fieldQuery);
+        }
+
+        // Build bool query with should clauses
+        Map<String, Object> bool = new HashMap<>();
+        bool.put("should", shouldClauses);
+        bool.put("minimum_should_match", 1);
+
+        Map<String, Object> boolQuery = new HashMap<>();
         boolQuery.put("bool", bool);
         return boolQuery;
     }

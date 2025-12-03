@@ -786,6 +786,89 @@ class QueryStringQueryParserTest {
                 "Should have value up to first unescaped colon");
     }
 
+    // ========== WILDCARD OBJECT FIELD TESTS ==========
+
+    @Test
+    @DisplayName("Wildcard Object: metadata.*:api - Basic wildcard object expansion")
+    void testWildcardObjectBasic() {
+        String query = "metadata.*:api";
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"should\""), "Should contain should clause");
+        assertTrue(json.contains("\"minimum_should_match\""), "Should have minimum_should_match");
+        assertTrue(json.contains("\"metadata.source\""), "Should include metadata.source field");
+        assertTrue(json.contains("\"api\""), "Should search for api");
+    }
+
+    @Test
+    @DisplayName("Wildcard Object: metadata.*:\"search term\" - Phrase search across object")
+    void testWildcardObjectPhrase() {
+        String query = "metadata.*:\"search term\"";
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"should\""), "Should contain should clause");
+        assertTrue(json.contains("\"search term\""), "Should search for the phrase");
+        // Text fields should use match_phrase, keyword fields should use term
+        assertTrue(json.contains("\"match_phrase\"") || json.contains("\"term\""),
+                "Should use appropriate query type");
+    }
+
+    @Test
+    @DisplayName("Wildcard Object: metadata.*:value* - Wildcard value with wildcard object")
+    void testWildcardObjectWithWildcardValue() {
+        String query = "metadata.*:api*";
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"should\""), "Should contain should clause");
+        assertTrue(json.contains("\"wildcard\""), "Should use wildcard query");
+        assertTrue(json.contains("\"api*\""), "Should preserve wildcard pattern");
+    }
+
+    @Test
+    @DisplayName("Wildcard Object: metadata.*:term~ - Fuzzy search across object")
+    void testWildcardObjectWithFuzzy() {
+        String query = "metadata.*:api~";
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"should\""), "Should contain should clause");
+        assertTrue(json.contains("\"fuzzy\""), "Should use fuzzy query");
+    }
+
+    @Test
+    @DisplayName("Wildcard Object: metadata.* AND status:active - With boolean operator")
+    void testWildcardObjectWithAndOperator() {
+        String query = "metadata.*:api AND status:active";
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"must\""), "Should contain must clause for AND");
+        assertTrue(json.contains("\"should\""), "Should contain should clause from wildcard expansion");
+        assertTrue(json.contains("\"metadata.source\""), "Should expand metadata fields");
+        assertTrue(json.contains("\"status\""), "Should query status field");
+    }
+
+    @Test
+    @DisplayName("Wildcard Object: metadata.* OR comments.author:john - Multiple wildcards with OR")
+    void testMultipleWildcardObjectsWithOr() {
+        String query = "metadata.*:api OR comments.author:john";
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"should\""), "Should contain should clause for OR");
+        assertTrue(json.contains("\"metadata.source\""), "Should expand metadata fields");
+        assertTrue(json.contains("\"comments.author\""), "Should query comments.author");
+    }
+
     // ========== HELPER METHODS ==========
 
     /**

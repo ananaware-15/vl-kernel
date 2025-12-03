@@ -9,11 +9,11 @@
   "dataVersion": 0,
   "objectType": "tlqe:dnpUser",
   "tlqe:dnpUser": {
-    "ext_CustAttr": "cust",
+    "ext_CustAttr": "funk",
     "ext_CustAttrInt": 44,
     "username": "pulpit",
     "age": 20,
-    "high-school": "school1",
+    "high-school": "cust",
     "college": "school2",
     "address": {
       "country": "US",

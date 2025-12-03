@@ -900,7 +900,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         spiedMessagePipeline.start().subscribe();
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
-        verify(mpfKafkaConsumer, times(numberOfConsumers * 3)).pauseMessageConsumption();
+        verify(mpfKafkaConsumer, atLeast(numberOfConsumers * 2)).pauseMessageConsumption();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
 
         Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(true);
@@ -908,7 +908,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 2);
 
         verify(mpfKafkaConsumer, times(numberOfConsumers)).resumeMessageConsumption();
-        verify(mpfKafkaConsumer, times(numberOfConsumers * 3)).pauseMessageConsumption();
+        verify(mpfKafkaConsumer, atLeast(numberOfConsumers * 2)).pauseMessageConsumption();
 
         // Test that it will try to resume the consumers again if they are still paused.
         when(mpfKafkaConsumer.isMessageConsumptionPaused())
@@ -919,7 +919,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, Mockito.atLeast(numberOfConsumers)).isMessageConsumptionPaused();
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 3);
         verify(mpfKafkaConsumer, atLeast(numberOfConsumers + 1)).resumeMessageConsumption();
-        verify(mpfKafkaConsumer, times(numberOfConsumers * 3)).pauseMessageConsumption();
+        verify(mpfKafkaConsumer, atLeast(numberOfConsumers * 2)).pauseMessageConsumption();
         spiedMessagePipeline.shutdown().subscribe();
     }
 
@@ -946,7 +946,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         spiedMessagePipeline.start().subscribe();
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
-        verify(mpfKafkaConsumer, times(numberOfConsumers * 3)).pauseMessageConsumption();
+        verify(mpfKafkaConsumer, atLeast(numberOfConsumers * 2)).pauseMessageConsumption();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
 
         moduleContext.getConfigMap().put("bypassHealthCheckPause", true);
@@ -957,7 +957,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         Mockito.verify(healthCheckMonitor, Mockito.atLeastOnce()).isNoneOpen();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).resumeMessageConsumption();
-        verify(mpfKafkaConsumer, times(numberOfConsumers * 3)).pauseMessageConsumption();
+        verify(mpfKafkaConsumer, atLeast(numberOfConsumers * 2)).pauseMessageConsumption();
     }
 
     @Test

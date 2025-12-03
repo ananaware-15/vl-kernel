@@ -54,7 +54,7 @@ public class SemanticSearchQueryConverterTest {
     private ConfigurationClient mockConfiguration;
 
     private TLCustomizationCache tlCustomizationCache;
-    private ClientSchemaManager clientSchemaManager;
+    private ClientSchemaManager vdbClientSchemaManager;
 
     private static final String SOLUTION_ID = "fe9e4c72-6a8e-4925-89d7-17ac266f26ab";
     private static final String SCHEMA_ID = "demo-motd:testPersisterEngine20";
@@ -87,12 +87,12 @@ public class SemanticSearchQueryConverterTest {
                 .thenReturn(Single.just(mockEmbeddings));
 
         // Loads the Elasticsearch schema into the ClientSchemaManager to simulate application startup behavior
-        clientSchemaManager = new ClientSchemaManager(SchemaType.VECTOR);
+        vdbClientSchemaManager = new ClientSchemaManager(SchemaType.VECTOR);
         List<String> schemas = new ArrayList<>();
         schemas.add(ResourceUtils.loadResource("/elasticsearch/schemas/demo-motd:testPersisterEngine20:v1.json"));
-        clientSchemaManager.loadSchema(clientSchemaManager.toRegistryInfoList(schemas).get());
+        vdbClientSchemaManager.loadSchema(vdbClientSchemaManager.toRegistryInfoList(schemas).get());
 
-        tlCustomizationCache = new TLCustomizationCache(null, clientSchemaManager);
+        tlCustomizationCache = new TLCustomizationCache(null, vdbClientSchemaManager);
 
         // Mock the static method RedisManager.createRedisManager()
         PowerMockito.mockStatic(RedisManager.class);
@@ -137,7 +137,7 @@ public class SemanticSearchQueryConverterTest {
 
             // Call the method and test
             TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
-                    clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                    vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
                     mockRedisClient, dnpContextRx).test();
 
             queryObjectObserver.assertComplete();
@@ -176,7 +176,7 @@ public class SemanticSearchQueryConverterTest {
 
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
-                clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
                 mockRedisClient, dnpContextRx).test();
 
         queryObjectObserver.assertComplete();
@@ -202,7 +202,7 @@ public class SemanticSearchQueryConverterTest {
         query.setSchemaId(null);
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
-                clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
                 mockRedisClient, dnpContextRx).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
@@ -219,7 +219,7 @@ public class SemanticSearchQueryConverterTest {
         query.setSchemaId("");
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
-                clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
                 mockRedisClient, dnpContextRx).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
@@ -236,7 +236,7 @@ public class SemanticSearchQueryConverterTest {
         query.getFtsInfo().setValue(null);
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
-                clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
                 mockRedisClient, dnpContextRx).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
@@ -253,7 +253,7 @@ public class SemanticSearchQueryConverterTest {
         query.getFtsInfo().setValue("");
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
-                clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
                 mockRedisClient, dnpContextRx).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
@@ -270,7 +270,7 @@ public class SemanticSearchQueryConverterTest {
         query.getFtsInfo().setVectorQuery(null);
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
-                clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
                 mockRedisClient, dnpContextRx).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
@@ -287,7 +287,7 @@ public class SemanticSearchQueryConverterTest {
         query.getFtsInfo().setVectorQuery("");
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
-                clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
                 mockRedisClient, dnpContextRx).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
@@ -305,7 +305,7 @@ public class SemanticSearchQueryConverterTest {
                 .thenReturn(Single.error(new RuntimeException("Embedding service unavailable")));
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
-                clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
                 mockRedisClient, dnpContextRx).test();
 
         queryObjectObserver.assertError(InternalServerErrorException.class);
@@ -322,7 +322,7 @@ public class SemanticSearchQueryConverterTest {
         query.setSchemaId(null);
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
-                clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
                 mockRedisClient, dnpContextRx).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
@@ -339,7 +339,7 @@ public class SemanticSearchQueryConverterTest {
         query.setSchemaId("");
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
-                clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
                 mockRedisClient, dnpContextRx).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
@@ -356,7 +356,7 @@ public class SemanticSearchQueryConverterTest {
         query.getFtsInfo().setValue(null);
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
-                clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
                 mockRedisClient, dnpContextRx).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
@@ -373,7 +373,7 @@ public class SemanticSearchQueryConverterTest {
         query.getFtsInfo().setValue("");
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
-                clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
                 mockRedisClient, dnpContextRx).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
@@ -390,7 +390,7 @@ public class SemanticSearchQueryConverterTest {
         query.getFtsInfo().setVectorQuery(null);
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
-                clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
                 mockRedisClient, dnpContextRx).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
@@ -407,7 +407,7 @@ public class SemanticSearchQueryConverterTest {
         query.getFtsInfo().setVectorQuery("");
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
-                clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
                 mockRedisClient, dnpContextRx).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
@@ -425,7 +425,7 @@ public class SemanticSearchQueryConverterTest {
                 .thenReturn(Single.error(new RuntimeException("Embedding service unavailable")));
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
-                clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
                 mockRedisClient, dnpContextRx).test();
 
         queryObjectObserver.assertError(InternalServerErrorException.class);

@@ -572,12 +572,23 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     }
 
     /**
+     * Search for documents matching given vector query
+     *
+     * @param indexType type of index. In this case VECTOR for vector specific search
+     * @param query     object that contains query details to search for documents
+     * @return ES response object {@code Single<{@link SearchResponse}>}
+     */
+    @Override
+    public Single<QueryObject> searchWithVectorQuery(ESIndexTypeEnum indexType, SemanticSearchQuery query) {
+        return translateVectorQuery(query);
+    }
+
+    /**
      * Translates the given lucene query into QueryObject that opensearch understands
      *
      * @param query object that contains lucene query
      * @return QueryObject that is in the format that opensearch understands
      */
-    @Override
     public Single<QueryObject> translateVectorQuery(SemanticSearchQuery query) {
         return Single.fromCallable(() -> {
             try {
@@ -588,7 +599,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         }).flatMap(solutionId ->
                 SemanticSearchQueryConverter.convertToQueryObject(
                         query,
-                        clientSchemaManager,
+                        vdbClientSchemaManager,
                         tlCustomizationCache,
                         solutionId,
                         this.redisClient.init().blockingGet(),

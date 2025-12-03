@@ -341,47 +341,6 @@ public class ElasticsearchClientJs {
     }
 
     /**
-     * Translate query to queryObject
-     *
-     * @param query Query object
-     * @return queryObject response for search action
-     * @throws BadRequestException BadRequestException
-     */
-    @JsFunction(description = "Translate query to queryObject",
-            parameters = {
-                    @JsParameter(
-                            type = Query.class,
-                            name = "query",
-                            description = "The query."
-                    )
-            },
-            returnType = @JsReturnType(type = Promise.class,
-                    genericType = JsQueryObject.class,
-                    description = "QueryObject"))
-    @HostAccess.Export
-    public Value translate(TLJsonObject query) throws BadRequestException {
-        //Will revert the code
-        var result = toVectorQuery(query)
-                .flatMap(vectorQuery -> {
-                    if (vectorQuery.getFtsInfo() != null
-                            && vectorQuery.getFtsInfo().getVectorQuery() != null
-                            && !vectorQuery.getFtsInfo().getVectorQuery().trim().isEmpty()) {
-                        return delegate.translateVectorQuery(vectorQuery);
-                    } else {
-                        return toLuceneQuery(query)
-                                .flatMap(delegate::translate);
-                    }
-                })
-                .onErrorResumeNext(throwable -> {
-                    // If toVectorQuery fails, try as regular query
-                    return toLuceneQuery(query)
-                            .flatMap(delegate::translate);
-                });
-
-        return jsJava.toAsyncObject(result);
-    }
-
-    /**
      * Translates a JSON object representing a query into a {@link Query} object.
      *
      * @param query The JSON object representing the query.

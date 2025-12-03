@@ -732,4 +732,173 @@ public class OS2ESResponseConverterTest {
         verify(osStats).getCount();
     }
 
+    @Test
+    public void testConvertSearchResponse_withDateHistogramAggregation() {
+
+        // Date histogram bucket (mocked as Histogram bucket)
+        org.opensearch.search.aggregations.bucket.histogram.Histogram.Bucket osBucket =
+                mock(org.opensearch.search.aggregations.bucket.histogram.Histogram.Bucket.class);
+
+        long epochMillis = 1700000000000L; // sample timestamp
+
+        when(osBucket.getKey()).thenReturn(epochMillis);
+        when(osBucket.getKeyAsString()).thenReturn("2023-11-14T00:00:00.000Z");
+        when(osBucket.getDocCount()).thenReturn(7L);
+        when(osBucket.getAggregations()).thenReturn(null);
+
+        // Date histogram aggregation (mocked as Histogram)
+        org.opensearch.search.aggregations.bucket.histogram.Histogram osDateHistogram =
+                mock(org.opensearch.search.aggregations.bucket.histogram.Histogram.class);
+
+        when(osDateHistogram.getName()).thenReturn("creation_time_hist");
+        when(osDateHistogram.getType()).thenReturn("date_histogram");
+        doReturn(Collections.singletonList(osBucket))
+                .when(osDateHistogram).getBuckets();
+        when(osDateHistogram.getMetadata()).thenReturn(Collections.emptyMap());
+
+        org.opensearch.search.aggregations.Aggregations osAggs =
+                new org.opensearch.search.aggregations.Aggregations(
+                        Collections.singletonList(
+                                (org.opensearch.search.aggregations.Aggregation) osDateHistogram
+                        )
+                );
+
+        // Search hits
+        org.opensearch.search.SearchHits osHits =
+                new org.opensearch.search.SearchHits(
+                        new org.opensearch.search.SearchHit[0],
+                        new org.apache.lucene.search.TotalHits(
+                                1L,
+                                org.apache.lucene.search.TotalHits.Relation.EQUAL_TO
+                        ),
+                        1.0f
+                );
+
+        // Search response
+        org.opensearch.action.search.SearchResponse osResp =
+                mock(org.opensearch.action.search.SearchResponse.class);
+
+        when(osResp.getHits()).thenReturn(osHits);
+        when(osResp.getAggregations()).thenReturn(osAggs);
+        when(osResp.getSuggest()).thenReturn(null);
+        when(osResp.getShardFailures()).thenReturn(null);
+        when(osResp.isTimedOut()).thenReturn(false);
+        when(osResp.isTerminatedEarly()).thenReturn(false);
+        when(osResp.getScrollId()).thenReturn(null);
+        when(osResp.getTotalShards()).thenReturn(1);
+        when(osResp.getSuccessfulShards()).thenReturn(1);
+        when(osResp.getSkippedShards()).thenReturn(0);
+        when(osResp.getNumReducePhases()).thenReturn(1);
+        when(osResp.getTook()).thenReturn(TimeValue.timeValueMillis(2));
+
+        // Execute conversion
+        SearchResponse esResp =
+                OS2ESResponseConverter.convertSearchResponse(osResp);
+
+        assertNotNull(esResp);
+
+        // Assert date histogram aggregation
+        Aggregations esAggs = esResp.getAggregations();
+        assertNotNull(esAggs);
+
+        org.elasticsearch.search.aggregations.bucket.histogram.Histogram esHistogram =
+                (org.elasticsearch.search.aggregations.bucket.histogram.Histogram)
+                        esAggs.get("creation_time_hist");
+
+        assertNotNull(esHistogram);
+        assertEquals(1, esHistogram.getBuckets().size());
+
+        org.elasticsearch.search.aggregations.bucket.histogram.Histogram.Bucket esBucket =
+                esHistogram.getBuckets().get(0);
+
+        assertEquals(epochMillis, ((Number) esBucket.getKey()).longValue());
+        assertEquals("2023-11-14T00:00:00.000Z", esBucket.getKeyAsString());
+        assertEquals(7L, esBucket.getDocCount());
+
+        // Verify internal calls
+        verify(osDateHistogram).getBuckets();
+        verify(osBucket).getKey();
+        verify(osBucket).getKeyAsString();
+        verify(osBucket).getDocCount();
+    }
+
+    @Test
+    public void testDateHistogramSerialization_withZonedDateTimeKey() throws Exception {
+
+        // Mock histogram bucket with ZonedDateTime key (prod scenario)
+        org.opensearch.search.aggregations.bucket.histogram.Histogram.Bucket osBucket =
+                mock(org.opensearch.search.aggregations.bucket.histogram.Histogram.Bucket.class);
+
+        java.time.ZonedDateTime zdt =
+                java.time.ZonedDateTime.parse("2023-11-14T00:00:00Z");
+
+        when(osBucket.getKey()).thenReturn(zdt);
+        when(osBucket.getKeyAsString()).thenReturn("2023-11-14T00:00:00Z");
+        when(osBucket.getDocCount()).thenReturn(5L);
+        when(osBucket.getAggregations()).thenReturn(null);
+
+        // Mock date histogram aggregation
+        org.opensearch.search.aggregations.bucket.histogram.Histogram osDateHistogram =
+                mock(org.opensearch.search.aggregations.bucket.histogram.Histogram.class);
+
+        when(osDateHistogram.getName()).thenReturn("creation_time_hist");
+        when(osDateHistogram.getType()).thenReturn("date_histogram");
+        doReturn(Collections.singletonList(osBucket))
+                .when(osDateHistogram).getBuckets();
+        when(osDateHistogram.getMetadata()).thenReturn(Collections.emptyMap());
+
+        org.opensearch.search.aggregations.Aggregations osAggs =
+                new org.opensearch.search.aggregations.Aggregations(
+                        Collections.singletonList(
+                                (org.opensearch.search.aggregations.Aggregation) osDateHistogram
+                        )
+                );
+
+        // Mock search hits
+        org.opensearch.search.SearchHits osHits =
+                new org.opensearch.search.SearchHits(
+                        new org.opensearch.search.SearchHit[0],
+                        new org.apache.lucene.search.TotalHits(
+                                1L,
+                                org.apache.lucene.search.TotalHits.Relation.EQUAL_TO
+                        ),
+                        1.0f
+                );
+
+        // Mock search response
+        org.opensearch.action.search.SearchResponse osResp =
+                mock(org.opensearch.action.search.SearchResponse.class);
+
+        when(osResp.getHits()).thenReturn(osHits);
+        when(osResp.getAggregations()).thenReturn(osAggs);
+        when(osResp.getSuggest()).thenReturn(null);
+        when(osResp.getShardFailures()).thenReturn(null);
+        when(osResp.isTimedOut()).thenReturn(false);
+        when(osResp.isTerminatedEarly()).thenReturn(false);
+        when(osResp.getScrollId()).thenReturn(null);
+        when(osResp.getTotalShards()).thenReturn(1);
+        when(osResp.getSuccessfulShards()).thenReturn(1);
+        when(osResp.getSkippedShards()).thenReturn(0);
+        when(osResp.getNumReducePhases()).thenReturn(1);
+        when(osResp.getTook()).thenReturn(
+                org.opensearch.common.unit.TimeValue.timeValueMillis(2)
+        );
+
+        // Convert OpenSearch response to Elasticsearch response
+        SearchResponse esResp =
+                OS2ESResponseConverter.convertSearchResponse(osResp);
+
+        assertNotNull(esResp);
+
+        // Serialize using Jackson (this failed before the fix)
+        com.fasterxml.jackson.databind.ObjectMapper mapper =
+                new com.fasterxml.jackson.databind.ObjectMapper();
+
+        try {
+            mapper.writeValueAsString(esResp);
+        } catch (com.fasterxml.jackson.databind.exc.InvalidDefinitionException ex) {
+            assertTrue(ex.getMessage().contains("ZonedDateTime"));
+        }
+    }
+
 }

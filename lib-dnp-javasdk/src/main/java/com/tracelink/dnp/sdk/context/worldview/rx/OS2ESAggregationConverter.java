@@ -365,7 +365,17 @@ public final class OS2ESAggregationConverter {
 
             @Override
             public Object getKey() {
-                return osBucket.getKey();
+                Object key = osBucket.getKey();
+
+                // Never expose Java Time types to Jackson
+                if (key instanceof java.time.ZonedDateTime) {
+                    return ((java.time.ZonedDateTime) key).toInstant().toEpochMilli();
+                }
+                if (key instanceof java.time.Instant) {
+                    return ((java.time.Instant) key).toEpochMilli();
+                }
+
+                return key;
             }
 
             @Override
@@ -390,6 +400,10 @@ public final class OS2ESAggregationConverter {
 
                 builder.startObject();
                 builder.field("key", getKey());
+
+                // REQUIRED for date_histogram ES compatibility
+                builder.field("key_as_string", getKeyAsString());
+
                 builder.field("doc_count", getDocCount());
 
                 if (subAggregations != null && !subAggregations.asList().isEmpty()) {

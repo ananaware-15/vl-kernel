@@ -18,7 +18,6 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ParallelSqsConsumer;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.SqsPartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -358,7 +357,10 @@ public class TLMessagePipelineManager {
         return tlMessagePipeline.start()
                 .doOnError(err -> contextLogger.error("Failed to start message pipeline {}",
                         tlMessagePipeline.getName(), err))
-                .doOnComplete(() -> messagePipelines.put(tlMessagePipeline.getName(), tlMessagePipeline));
+                .doOnComplete(() -> {
+                    System.out.println("messagePipelines: " + tlMessagePipeline.getName());
+                    messagePipelines.put(tlMessagePipeline.getName(), tlMessagePipeline);
+                });
     }
 
     /**
@@ -447,6 +449,7 @@ public class TLMessagePipelineManager {
                                 .flatMapCompletable(latestConfig -> {
                                     Pair<List<TLMessagePipeline>, List<TLMessagePipeline>> toBeCreatedUpdatedPair =
                                             getPipelinesToCreateAndUpdate(latestConfig);
+                                    System.out.println("ABCDEF");
                                     return modifyPipelineConfigs(getPipelineToDelete(latestConfig),
                                             toBeCreatedUpdatedPair.getLeft(), toBeCreatedUpdatedPair.getRight());
                                 })

@@ -754,9 +754,7 @@ public class TLMessagePipeline {
                 response = ensureAllConsumersAreResumed();
             }
         } else if (!getBypassHealthCheckConfigValue()) {
-            if (!areConsumersPaused) {
-                response = pauseAllConsumers(PauseType.HEALTH_CHECK);
-            }
+            response = pauseAllConsumers(PauseType.HEALTH_CHECK);
         } else {
             getLogger().info("Health check is failing, but message processing pause is bypassed");
             if (areConsumersPaused) {

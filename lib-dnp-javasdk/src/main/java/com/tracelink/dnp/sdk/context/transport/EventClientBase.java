@@ -568,6 +568,7 @@ public class EventClientBase {
 
     private Single<Pair<HeadersInternalResponseHeaderV2, String>> sendEvent(
             String eventTopic, JsonObject payload, VertxEvent event) {
+        logger.info("TRACE TX {} : {}", eventTopic, event.deliveryOptions().toJson().toString());
         return vertx.eventBus()
                 .rxRequest(eventTopic, io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
                 .observeOn(Schedulers.io())
@@ -579,10 +580,11 @@ public class EventClientBase {
     private Try<HeadersInternalResponseHeaderV2> transformExceptionOnError(HeadersInternalResponseHeaderV2 headers) {
         return Try.ofNullable(headers)
                 .filter(h -> !h.getIsErr())
-                .mapException(e -> errorUtils.convertHeaderToException(headers, logger));
+                .mapException(e -> errorUtils.convertHeaderToException(headers, logger, e));
     }
 
     private Single<Pair<HeadersInternalResponseHeaderV2, String>> getHeaderBodyFromMessage(Message<Object> msg) {
+        logger.info("TRACE RX {} : {}", msg.address(), msg.headers());
         return Json.decodeValue(msg.headers().get("headerJson"), HeadersInternalResponseHeaderV2.class)
                 .flatMap(this::transformExceptionOnError)
                 .map(header -> Pair.of(header, msg.body().toString()))

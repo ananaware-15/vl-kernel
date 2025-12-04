@@ -568,7 +568,9 @@ public class EventClientBase {
 
     private Single<Pair<HeadersInternalResponseHeaderV2, String>> sendEvent(
             String eventTopic, JsonObject payload, VertxEvent event) {
-        logger.info("TRACE TX {} : {}", eventTopic, event.deliveryOptions().toJson().toString());
+        logger.info(() -> String.format("EVENT TX %s : %s",
+                eventTopic, event.deliveryOptions().getHeaders().toString()));
+
         return vertx.eventBus()
                 .rxRequest(eventTopic, io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
                 .observeOn(Schedulers.io())
@@ -584,7 +586,7 @@ public class EventClientBase {
     }
 
     private Single<Pair<HeadersInternalResponseHeaderV2, String>> getHeaderBodyFromMessage(Message<Object> msg) {
-        logger.info("TRACE RX {} : {}", msg.address(), msg.headers());
+        logger.info(() -> String.format("EVENT RX %s : %s", msg.address(), msg.headers().toString()));
         return Json.decodeValue(msg.headers().get("headerJson"), HeadersInternalResponseHeaderV2.class)
                 .flatMap(this::transformExceptionOnError)
                 .map(header -> Pair.of(header, msg.body().toString()))

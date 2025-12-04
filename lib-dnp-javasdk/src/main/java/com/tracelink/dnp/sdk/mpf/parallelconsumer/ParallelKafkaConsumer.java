@@ -377,9 +377,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                 .flatMapCompletable(skipHealthCheck -> {
                     if (skipHealthCheck) {
                         return Completable.complete();
-                    } else if (mpfKafkaClient.isConsumerNull()
-                            && !messagePipeline.getPipelineManager().isPausedForStartup()
-                            && !messagePipeline.getPipelineManager().isPausedForSqsProcessing()) {
+                    } else if (mpfKafkaClient.isConsumerNull() && !messagePipeline.isPaused()) {
                         logger.warn("Kafka consumer is null. This MPF consumer has failed its"
                                         + " health check {} times in a row. Recreating the kafka consumer.",
                                 numConsecutiveHealthCheckFailures.incrementAndGet());

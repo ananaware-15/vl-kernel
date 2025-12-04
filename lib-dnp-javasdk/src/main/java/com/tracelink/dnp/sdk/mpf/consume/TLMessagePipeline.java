@@ -812,6 +812,17 @@ public class TLMessagePipeline {
     }
 
     /**
+     * Indicate if message processing is paused.
+     *
+     * @return true if it is paused, else false
+     */
+    public boolean isPaused() {
+        return pipelineManager.isPausedForStartup()
+                || pipelineManager.isPausedForSqsProcessing()
+                || !activePauseTypes.isEmpty();
+    }
+
+    /**
      * Return the set of opted out partition groups for a particular topic. If the set is empty, the entire topic is
      * opted out of throttling.
      *

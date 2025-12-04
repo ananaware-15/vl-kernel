@@ -461,8 +461,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 || (messagePipeline.getPipelineManager().isPausedForSqsProcessing() && !PropertiesUtils.isLocal())) {
             return Completable.complete();
         }
-        if (kafkaConsumer == null && !messagePipeline.getPipelineManager().isPausedForStartup()
-                && !messagePipeline.getPipelineManager().isPausedForSqsProcessing()) {
+        if (kafkaConsumer == null && !messagePipeline.isPaused()) {
             healthCheckFailureCounter.increment();
             numConsecutiveHealthCheckFailures++;
             contextLogger.warn("Kafka consumer is null. This MPF consumer has failed its"

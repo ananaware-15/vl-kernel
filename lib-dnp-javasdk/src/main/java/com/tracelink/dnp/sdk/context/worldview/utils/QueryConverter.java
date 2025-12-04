@@ -88,7 +88,8 @@ public class QueryConverter {
     public static Schema getSchema(ClientSchemaManager clientSchemaManager, String schemaId) throws Exception {
         LOGGER.debug("QueryConverter.getSchema schemaId : " + schemaId);
 
-        Schema schema = clientSchemaManager.getSchema(schemaId);
+        //Will revert
+        Schema schema = clientSchemaManager.getSchema(schemaId, 0).get();
         if (schema == null) {
             String schemaIdWithJson = schemaId.endsWith(".json") ? schemaId : schemaId + ".json";
             schema = clientSchemaManager.getSchema(schemaIdWithJson);

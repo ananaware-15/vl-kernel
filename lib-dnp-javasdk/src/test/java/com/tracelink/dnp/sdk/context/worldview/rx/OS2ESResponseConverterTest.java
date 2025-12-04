@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.get.MultiGetResponse;
 import org.elasticsearch.action.search.SearchResponse;
@@ -22,6 +23,8 @@ import static org.mockito.Mockito.*;
 @RunWith(PowerMockRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class OS2ESResponseConverterTest {
+
+    private final ContextLogger contextLogger = mock(ContextLogger.class);
 
     // Bulk response conversion
     @Test
@@ -60,7 +63,7 @@ public class OS2ESResponseConverterTest {
                 TimeValue.timeValueMillis(10)
         );
 
-        BulkResponse esBulk = OS2ESResponseConverter.convertBulkResponse(osBulk);
+        BulkResponse esBulk = OS2ESResponseConverter.convertBulkResponse(osBulk, contextLogger);
 
         assertNotNull(esBulk);
         assertEquals(1, esBulk.getItems().length);
@@ -97,7 +100,7 @@ public class OS2ESResponseConverterTest {
         );
 
         MultiGetResponse esResp =
-                OS2ESResponseConverter.convertMultiGetResponse(osResp);
+                OS2ESResponseConverter.convertMultiGetResponse(osResp, contextLogger);
 
         assertNotNull(esResp);
         assertEquals(1, esResp.getResponses().length);
@@ -188,7 +191,7 @@ public class OS2ESResponseConverterTest {
 
         // Execute conversion
         SearchResponse esResp =
-                OS2ESResponseConverter.convertSearchResponse(osResp);
+                OS2ESResponseConverter.convertSearchResponse(osResp, contextLogger);
 
         assertNotNull(esResp);
 
@@ -211,7 +214,7 @@ public class OS2ESResponseConverterTest {
         assertEquals("50.0", esAvg.getValueAsString());
 
         // Verify internal calls
-        verify(osTerms).getBuckets();
+        verify(osTerms, atLeastOnce()).getBuckets();
         verify(osBucket).getAggregations();
         verify(osAvg).getValue();
     }
@@ -299,7 +302,7 @@ public class OS2ESResponseConverterTest {
         );
         when(osBulk.getTook()).thenReturn(TimeValue.timeValueMillis(10));
 
-        BulkResponse esResp = OS2ESResponseConverter.convertBulkResponse(osBulk);
+        BulkResponse esResp = OS2ESResponseConverter.convertBulkResponse(osBulk, contextLogger);
 
         assertEquals(3, esResp.getItems().length);
         assertTrue(esResp.getItems()[0].isFailed());
@@ -329,7 +332,7 @@ public class OS2ESResponseConverterTest {
         );
 
         MultiGetResponse esResp =
-                OS2ESResponseConverter.convertMultiGetResponse(osResp);
+                OS2ESResponseConverter.convertMultiGetResponse(osResp, contextLogger);
 
         assertNotNull(esResp.getResponses()[0].getFailure());
     }
@@ -418,7 +421,7 @@ public class OS2ESResponseConverterTest {
 
         // Execute conversion
         SearchResponse esResp =
-                OS2ESResponseConverter.convertSearchResponse(osResp);
+                OS2ESResponseConverter.convertSearchResponse(osResp, contextLogger);
 
         assertNotNull(esResp);
 
@@ -543,7 +546,7 @@ public class OS2ESResponseConverterTest {
 
         // Execute conversion
         SearchResponse esResp =
-                OS2ESResponseConverter.convertSearchResponse(osResp);
+                OS2ESResponseConverter.convertSearchResponse(osResp, contextLogger);
 
         // Assert search hit
         assertEquals(1, esResp.getHits().getHits().length);
@@ -623,7 +626,7 @@ public class OS2ESResponseConverterTest {
 
         // Execute conversion
         SearchResponse esResp =
-                OS2ESResponseConverter.convertSearchResponse(osResp);
+                OS2ESResponseConverter.convertSearchResponse(osResp, contextLogger);
 
         assertNotNull(esResp);
 
@@ -647,7 +650,7 @@ public class OS2ESResponseConverterTest {
         assertEquals(19.0, ((Number) esBucket.getTo()).doubleValue(), 0.001);
 
         // Verify internal calls
-        verify(osRange).getBuckets();
+        verify(osRange, atLeastOnce()).getBuckets();
         verify(osBucket).getFrom();
         verify(osBucket).getTo();
     }
@@ -705,7 +708,7 @@ public class OS2ESResponseConverterTest {
 
         // Execute conversion
         SearchResponse esResp =
-                OS2ESResponseConverter.convertSearchResponse(osResp);
+                OS2ESResponseConverter.convertSearchResponse(osResp, contextLogger);
 
         assertNotNull(esResp);
 
@@ -793,7 +796,7 @@ public class OS2ESResponseConverterTest {
 
         // Execute conversion
         SearchResponse esResp =
-                OS2ESResponseConverter.convertSearchResponse(osResp);
+                OS2ESResponseConverter.convertSearchResponse(osResp, contextLogger);
 
         assertNotNull(esResp);
 
@@ -816,9 +819,9 @@ public class OS2ESResponseConverterTest {
         assertEquals(7L, esBucket.getDocCount());
 
         // Verify internal calls
-        verify(osDateHistogram).getBuckets();
+        verify(osDateHistogram, atLeastOnce()).getBuckets();
         verify(osBucket).getKey();
-        verify(osBucket).getKeyAsString();
+        verify(osBucket, atLeastOnce()).getKeyAsString();
         verify(osBucket).getDocCount();
     }
 
@@ -886,7 +889,7 @@ public class OS2ESResponseConverterTest {
 
         // Convert OpenSearch response to Elasticsearch response
         SearchResponse esResp =
-                OS2ESResponseConverter.convertSearchResponse(osResp);
+                OS2ESResponseConverter.convertSearchResponse(osResp, contextLogger);
 
         assertNotNull(esResp);
 

@@ -25,9 +25,6 @@ import java.util.Map;
  */
 public final class OS2ESAggregationConverter {
 
-    private static final ContextLogger LOGGER = DnpLoggerFactory
-            .builder().createLogger(OS2ESAggregationConverter.class);
-
     // Private constructor to prevent instantiation
     private OS2ESAggregationConverter() {
         throw new UnsupportedOperationException("Utility class");
@@ -38,19 +35,33 @@ public final class OS2ESAggregationConverter {
      * preserving aggregation type and nested bucket structure.
      *
      * @param osAggs the OpenSearch {@link org.opensearch.search.aggregations.Aggregations} to convert
+     * @param contextLogger contextLogger
      * @return converted Elasticsearch {@link Aggregations}, or {@code null} if the input is {@code null}
      */
-    public static Aggregations convertAggregations(org.opensearch.search.aggregations.Aggregations osAggs) {
+    public static Aggregations convertAggregations(org.opensearch.search.aggregations.Aggregations osAggs,
+                                                   ContextLogger contextLogger) {
         if (osAggs == null) {
+            contextLogger.debug("OS2ESAggregationConverter.convertAggregations called with null aggregations");
             return null;
         }
+
+        contextLogger.info("OS2ESAggregationConverter.convertAggregations started, aggCount={}",
+                osAggs.asList().size());
 
         List<Aggregation> esAggList = new ArrayList<>();
 
         for (org.opensearch.search.aggregations.Aggregation osAgg : osAggs) {
-            org.elasticsearch.search.aggregations.Aggregation esAgg = createTypedAggregationWrapper(osAgg);
+            contextLogger.debug("Converting aggregation name={}, type={}",
+                    osAgg.getName(), osAgg.getType());
+
+            org.elasticsearch.search.aggregations.Aggregation esAgg =
+                    createTypedAggregationWrapper(osAgg, contextLogger);
+
             esAggList.add(esAgg);
         }
+
+        contextLogger.info("OS2ESAggregationConverter.convertAggregations completed, convertedCount={}",
+                esAggList.size());
 
         return new Aggregations(esAggList);
     }
@@ -59,27 +70,32 @@ public final class OS2ESAggregationConverter {
      * Creates the appropriate wrapper based on the OpenSearch aggregation type
      */
     private static org.elasticsearch.search.aggregations.Aggregation createTypedAggregationWrapper(
-            org.opensearch.search.aggregations.Aggregation osAgg) {
+            org.opensearch.search.aggregations.Aggregation osAgg,
+            ContextLogger contextLogger) {
 
         String className = osAgg.getClass().getSimpleName();
+        contextLogger.debug("Resolving aggregation wrapper for class={}", className);
 
         // Handle Terms aggregations
         if (className.contains("Terms") || osAgg instanceof org.opensearch.search.aggregations.bucket.terms.Terms) {
-            return new TermsAggregationWrapper((org.opensearch.search.aggregations.bucket.terms.Terms) osAgg);
+            return new TermsAggregationWrapper((org.opensearch.search.aggregations.bucket.terms.Terms) osAgg,
+                    contextLogger);
         }
 
         // Handle Histogram aggregations
         if (className.contains("Histogram")
                 || osAgg instanceof org.opensearch.search.aggregations.bucket.histogram.Histogram) {
-            return new HistogramAggregationWrapper((org.opensearch.search.aggregations.bucket.histogram.Histogram)
-                    osAgg);
+            return new HistogramAggregationWrapper(
+                    (org.opensearch.search.aggregations.bucket.histogram.Histogram) osAgg,
+                    contextLogger);
         }
 
         // Handle Range aggregations
         if (className.contains("Range")
                 || osAgg instanceof org.opensearch.search.aggregations.bucket.range.Range) {
             return new RangeAggregationWrapper(
-                    (org.opensearch.search.aggregations.bucket.range.Range) osAgg);
+                    (org.opensearch.search.aggregations.bucket.range.Range) osAgg,
+                    contextLogger);
         }
 
         // Handle specific metric aggregations
@@ -105,6 +121,7 @@ public final class OS2ESAggregationConverter {
             return new StatsAggregationWrapper(osAgg);
         }
 
+        contextLogger.debug("Falling back to GenericAggregationWrapper for class={}", className);
         // Fallback to generic wrapper
         return new GenericAggregationWrapper(osAgg);
     }
@@ -184,10 +201,13 @@ public final class OS2ESAggregationConverter {
         private final org.opensearch.search.aggregations.bucket.terms.Terms osTerms;
         private final List<? extends Terms.Bucket> buckets;
 
-        public TermsAggregationWrapper(org.opensearch.search.aggregations.bucket.terms.Terms osTerms) {
+        public TermsAggregationWrapper(org.opensearch.search.aggregations.bucket.terms.Terms osTerms,
+                                       ContextLogger contextLogger) {
             super(osTerms);
+            contextLogger.debug("Creating TermsAggregationWrapper, bucketCount={}",
+                    osTerms.getBuckets().size());
             this.osTerms = osTerms;
-            this.buckets = convertTermsBuckets(osTerms.getBuckets());
+            this.buckets = convertTermsBuckets(osTerms.getBuckets(), contextLogger);
         }
 
         @Override
@@ -229,11 +249,14 @@ public final class OS2ESAggregationConverter {
         }
 
         private List<Terms.Bucket> convertTermsBuckets(
-                List<? extends org.opensearch.search.aggregations.bucket.terms.Terms.Bucket> osBuckets) {
+                List<? extends org.opensearch.search.aggregations.bucket.terms.Terms.Bucket> osBuckets,
+                ContextLogger contextLogger) {
+
+            contextLogger.debug("Converting Terms buckets, count={}", osBuckets.size());
 
             List<Terms.Bucket> esBuckets = new ArrayList<>();
             for (org.opensearch.search.aggregations.bucket.terms.Terms.Bucket osBucket : osBuckets) {
-                esBuckets.add(new TermsBucketWrapper(osBucket));
+                esBuckets.add(new TermsBucketWrapper(osBucket, contextLogger));
             }
             return esBuckets;
         }
@@ -245,9 +268,11 @@ public final class OS2ESAggregationConverter {
             private final org.opensearch.search.aggregations.bucket.terms.Terms.Bucket osBucket;
             private final Aggregations subAggregations;
 
-            public TermsBucketWrapper(org.opensearch.search.aggregations.bucket.terms.Terms.Bucket osBucket) {
+            public TermsBucketWrapper(org.opensearch.search.aggregations.bucket.terms.Terms.Bucket osBucket,
+                                      ContextLogger contextLogger) {
                 this.osBucket = osBucket;
-                this.subAggregations = convertAggregations(osBucket.getAggregations());
+                contextLogger.debug("Converting Terms bucket key={}", osBucket.getKeyAsString());
+                this.subAggregations = convertAggregations(osBucket.getAggregations(), contextLogger);
             }
 
             @Override
@@ -317,10 +342,14 @@ public final class OS2ESAggregationConverter {
         private final org.opensearch.search.aggregations.bucket.histogram.Histogram osHistogram;
         private final List<? extends Histogram.Bucket> buckets;
 
-        public HistogramAggregationWrapper(org.opensearch.search.aggregations.bucket.histogram.Histogram osHistogram) {
+        public HistogramAggregationWrapper(
+                org.opensearch.search.aggregations.bucket.histogram.Histogram osHistogram,
+                ContextLogger contextLogger) {
             super(osHistogram);
+            contextLogger.debug("Creating HistogramAggregationWrapper, bucketCount={}",
+                    osHistogram.getBuckets().size());
             this.osHistogram = osHistogram;
-            this.buckets = convertHistogramBuckets(osHistogram.getBuckets());
+            this.buckets = convertHistogramBuckets(osHistogram.getBuckets(), contextLogger);
         }
 
         @Override
@@ -341,11 +370,14 @@ public final class OS2ESAggregationConverter {
         }
 
         private List<Histogram.Bucket> convertHistogramBuckets(
-                List<? extends org.opensearch.search.aggregations.bucket.histogram.Histogram.Bucket> osBuckets) {
+                List<? extends org.opensearch.search.aggregations.bucket.histogram.Histogram.Bucket> osBuckets,
+                ContextLogger contextLogger) {
+
+            contextLogger.debug("Converting Histogram buckets, count={}", osBuckets.size());
 
             List<Histogram.Bucket> esBuckets = new ArrayList<>();
             for (org.opensearch.search.aggregations.bucket.histogram.Histogram.Bucket osBucket : osBuckets) {
-                esBuckets.add(new HistogramBucketWrapper(osBucket));
+                esBuckets.add(new HistogramBucketWrapper(osBucket, contextLogger));
             }
             return esBuckets;
         }
@@ -357,10 +389,12 @@ public final class OS2ESAggregationConverter {
             private final org.opensearch.search.aggregations.bucket.histogram.Histogram.Bucket osBucket;
             private final Aggregations subAggregations;
 
-            public HistogramBucketWrapper(org.opensearch.search.aggregations.bucket.histogram.Histogram.Bucket
-                                                  osBucket) {
+            public HistogramBucketWrapper(
+                    org.opensearch.search.aggregations.bucket.histogram.Histogram.Bucket osBucket,
+                    ContextLogger contextLogger) {
                 this.osBucket = osBucket;
-                this.subAggregations = convertAggregations(osBucket.getAggregations());
+                contextLogger.debug("Converting Histogram bucket key={}", osBucket.getKeyAsString());
+                this.subAggregations = convertAggregations(osBucket.getAggregations(), contextLogger);
             }
 
             @Override
@@ -425,10 +459,13 @@ public final class OS2ESAggregationConverter {
         private final List<? extends Range.Bucket> buckets;
 
         public RangeAggregationWrapper(
-                org.opensearch.search.aggregations.bucket.range.Range osRange) {
+                org.opensearch.search.aggregations.bucket.range.Range osRange,
+                ContextLogger contextLogger) {
             super(osRange);
+            contextLogger.debug("Creating RangeAggregationWrapper, bucketCount={}",
+                    osRange.getBuckets().size());
             this.osRange = osRange;
-            this.buckets = convertRangeBuckets(osRange.getBuckets());
+            this.buckets = convertRangeBuckets(osRange.getBuckets(), contextLogger);
         }
 
         @Override
@@ -449,11 +486,14 @@ public final class OS2ESAggregationConverter {
         }
 
         private List<Range.Bucket> convertRangeBuckets(
-                List<? extends org.opensearch.search.aggregations.bucket.range.Range.Bucket> osBuckets) {
+                List<? extends org.opensearch.search.aggregations.bucket.range.Range.Bucket> osBuckets,
+                ContextLogger contextLogger) {
+
+            contextLogger.debug("Converting Range buckets, count={}", osBuckets.size());
 
             List<Range.Bucket> esBuckets = new ArrayList<>();
             for (org.opensearch.search.aggregations.bucket.range.Range.Bucket osBucket : osBuckets) {
-                esBuckets.add(new RangeBucketWrapper(osBucket));
+                esBuckets.add(new RangeBucketWrapper(osBucket, contextLogger));
             }
             return esBuckets;
         }
@@ -467,9 +507,11 @@ public final class OS2ESAggregationConverter {
             private final Aggregations subAggregations;
 
             public RangeBucketWrapper(
-                    org.opensearch.search.aggregations.bucket.range.Range.Bucket osBucket) {
+                    org.opensearch.search.aggregations.bucket.range.Range.Bucket osBucket,
+                    ContextLogger contextLogger) {
                 this.osBucket = osBucket;
-                this.subAggregations = convertAggregations(osBucket.getAggregations());
+                contextLogger.debug("Converting Range bucket key={}", osBucket.getKeyAsString());
+                this.subAggregations = convertAggregations(osBucket.getAggregations(), contextLogger);
             }
 
             @Override

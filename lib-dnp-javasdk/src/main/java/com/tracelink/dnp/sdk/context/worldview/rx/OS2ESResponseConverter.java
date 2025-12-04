@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.get.MultiGetItemResponse;
@@ -23,7 +22,6 @@ import org.apache.lucene.search.TotalHits;
 import org.elasticsearch.search.aggregations.Aggregations;
 import org.elasticsearch.search.suggest.Suggest;
 
-import java.util.ArrayList;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.Collections;
@@ -33,9 +31,6 @@ import java.util.Collections;
  * using direct field mapping with optimized memory and CPU usage.
  */
 public final class OS2ESResponseConverter {
-
-    private static final ContextLogger LOGGER = DnpLoggerFactory
-            .builder().createLogger(OS2ESResponseConverter.class);
 
     // Constants to avoid repeated string allocations
     private static final String DEFAULT_TYPE = "_doc";
@@ -56,55 +51,68 @@ public final class OS2ESResponseConverter {
      * {@link org.elasticsearch.action.bulk.BulkResponse}.
      *
      * @param osResp the OpenSearch BulkResponse to be converted
+     * @param contextLogger contextLogger
      * @return the equivalent Elasticsearch BulkResponse
      */
-    public static BulkResponse convertBulkResponse(org.opensearch.action.bulk.BulkResponse osResp) {
+    public static BulkResponse convertBulkResponse(org.opensearch.action.bulk.BulkResponse osResp,
+                                                   ContextLogger contextLogger) {
+        contextLogger.info("OS2ES convertBulkResponse started");
         final org.opensearch.action.bulk.BulkItemResponse[] osItems = osResp.getItems();
         final BulkItemResponse[] esItems = new BulkItemResponse[osItems.length];
 
         for (int i = 0; i < osItems.length; i++) {
-            esItems[i] = convertBulkItem(osItems[i]);
+            esItems[i] = convertBulkItem(osItems[i], contextLogger);
         }
 
+        contextLogger.info("OS2ES convertBulkResponse completed, itemCount={}", esItems.length);
         return new BulkResponse(esItems, osResp.getTook().millis());
     }
 
-    private static BulkItemResponse convertBulkItem(org.opensearch.action.bulk.BulkItemResponse osItem) {
+    private static BulkItemResponse convertBulkItem(org.opensearch.action.bulk.BulkItemResponse osItem,
+                                                    ContextLogger contextLogger) {
+        contextLogger.debug("OS2ES convertBulkItem started, index={}, id={}", osItem.getIndex(), osItem.getId());
+
         if (osItem.isFailed()) {
+            contextLogger.debug("OS2ES convertBulkItem failed, index={}, id={}", osItem.getIndex(), osItem.getId());
             final BulkItemResponse.Failure failure = new BulkItemResponse.Failure(
                     osItem.getIndex(),
                     DEFAULT_TYPE,
                     osItem.getId(),
                     osItem.getFailure().getCause(),
-                    convertRestStatus(osItem.getFailure().getStatus())
+                    convertRestStatus(osItem.getFailure().getStatus(), contextLogger)
             );
-            return new BulkItemResponse(osItem.getItemId(), convertOpType(osItem.getOpType()), failure);
+            return new BulkItemResponse(osItem.getItemId(), convertOpType(osItem.getOpType(), contextLogger), failure);
         }
 
         final org.opensearch.action.DocWriteResponse osResp = osItem.getResponse();
-        final DocWriteResponse esResp = convertDocWriteResponse(osResp);
-        return new BulkItemResponse(osItem.getItemId(), convertOpType(osItem.getOpType()), esResp);
+        final DocWriteResponse esResp = convertDocWriteResponse(osResp, contextLogger);
+        return new BulkItemResponse(osItem.getItemId(), convertOpType(osItem.getOpType(), contextLogger), esResp);
     }
 
-    private static org.elasticsearch.rest.RestStatus convertRestStatus(org.opensearch.core.rest.RestStatus osStatus) {
+    private static org.elasticsearch.rest.RestStatus convertRestStatus(
+            org.opensearch.core.rest.RestStatus osStatus, ContextLogger contextLogger) {
+        contextLogger.debug("OS2ES convertRestStatus called, status={}", osStatus);
         // Convert OpenSearch RestStatus to Elasticsearch RestStatus
         return org.elasticsearch.rest.RestStatus.fromCode(osStatus.getStatus());
     }
 
-    private static DocWriteResponse convertDocWriteResponse(org.opensearch.action.DocWriteResponse osResp) {
+    private static DocWriteResponse convertDocWriteResponse(
+            org.opensearch.action.DocWriteResponse osResp, ContextLogger contextLogger) {
+
+        contextLogger.debug("OS2ES convertDocWriteResponse called, type={}", osResp.getClass().getSimpleName());
+
         if (osResp instanceof IndexResponse) {
             final IndexResponse ir = (IndexResponse) osResp;
             final org.elasticsearch.action.index.IndexResponse esResp =
                     new org.elasticsearch.action.index.IndexResponse(
-                    createShardId(ir.getIndex()),
-                    DEFAULT_TYPE,
-                    ir.getId(),
-                    ir.getSeqNo(),
-                    ir.getPrimaryTerm(),
-                    ir.getVersion(),
-                    ir.getResult() == org.opensearch.action.DocWriteResponse.Result.CREATED
-            );
-            // Set forced refresh if available
+                            createShardId(ir.getIndex(), contextLogger),
+                            DEFAULT_TYPE,
+                            ir.getId(),
+                            ir.getSeqNo(),
+                            ir.getPrimaryTerm(),
+                            ir.getVersion(),
+                            ir.getResult() == org.opensearch.action.DocWriteResponse.Result.CREATED
+                    );
             if (ir.forcedRefresh()) {
                 esResp.setForcedRefresh(true);
             }
@@ -115,14 +123,14 @@ public final class OS2ESResponseConverter {
             final DeleteResponse dr = (DeleteResponse) osResp;
             final org.elasticsearch.action.delete.DeleteResponse esResp =
                     new org.elasticsearch.action.delete.DeleteResponse(
-                    createShardId(dr.getIndex()),
-                    DEFAULT_TYPE,
-                    dr.getId(),
-                    dr.getSeqNo(),
-                    dr.getPrimaryTerm(),
-                    dr.getVersion(),
-                    dr.getResult() == org.opensearch.action.DocWriteResponse.Result.DELETED
-            );
+                            createShardId(dr.getIndex(), contextLogger),
+                            DEFAULT_TYPE,
+                            dr.getId(),
+                            dr.getSeqNo(),
+                            dr.getPrimaryTerm(),
+                            dr.getVersion(),
+                            dr.getResult() == org.opensearch.action.DocWriteResponse.Result.DELETED
+                    );
             if (dr.forcedRefresh()) {
                 esResp.setForcedRefresh(true);
             }
@@ -133,17 +141,17 @@ public final class OS2ESResponseConverter {
             final UpdateResponse ur = (UpdateResponse) osResp;
             final org.elasticsearch.action.update.UpdateResponse esUpdateResp =
                     new org.elasticsearch.action.update.UpdateResponse(
-                            createShardId(ur.getIndex()),
+                            createShardId(ur.getIndex(), contextLogger),
                             DEFAULT_TYPE,
                             ur.getId(),
                             ur.getSeqNo(),
                             ur.getPrimaryTerm(),
                             ur.getVersion(),
-                            convertResult(ur.getResult())
+                            convertResult(ur.getResult(), contextLogger)
                     );
 
             if (ur.getGetResult() != null) {
-                esUpdateResp.setGetResult(convertGetResult(ur.getGetResult()));
+                esUpdateResp.setGetResult(convertGetResult(ur.getGetResult(), contextLogger));
             }
             if (ur.forcedRefresh()) {
                 esUpdateResp.setForcedRefresh(true);
@@ -151,15 +159,18 @@ public final class OS2ESResponseConverter {
             return esUpdateResp;
         }
 
+        contextLogger.error("OS2ES unsupported bulk response type={}", osResp.getClass());
         throw new IllegalStateException("Unsupported OS bulk item response: " + osResp.getClass());
     }
 
-    private static ShardId createShardId(String index) {
+    private static ShardId createShardId(String index, ContextLogger contextLogger) {
+        contextLogger.debug("OS2ES createShardId called, index={}", index);
         return new ShardId(index, DEFAULT_UUID, 0);
     }
 
     private static org.elasticsearch.action.DocWriteRequest.OpType convertOpType(
-            org.opensearch.action.DocWriteRequest.OpType osOpType) {
+            org.opensearch.action.DocWriteRequest.OpType osOpType, ContextLogger contextLogger) {
+        contextLogger.debug("OS2ES convertOpType called, opType={}", osOpType);
         switch (osOpType) {
             case INDEX: return org.elasticsearch.action.DocWriteRequest.OpType.INDEX;
             case CREATE: return org.elasticsearch.action.DocWriteRequest.OpType.CREATE;
@@ -169,7 +180,9 @@ public final class OS2ESResponseConverter {
         }
     }
 
-    private static DocWriteResponse.Result convertResult(org.opensearch.action.DocWriteResponse.Result osResult) {
+    private static DocWriteResponse.Result convertResult(
+            org.opensearch.action.DocWriteResponse.Result osResult, ContextLogger contextLogger) {
+        contextLogger.debug("OS2ES convertResult called, result={}", osResult);
         switch (osResult) {
             case CREATED: return DocWriteResponse.Result.CREATED;
             case UPDATED: return DocWriteResponse.Result.UPDATED;
@@ -180,12 +193,17 @@ public final class OS2ESResponseConverter {
         }
     }
 
-    private static GetResult convertGetResult(org.opensearch.index.get.GetResult osGetResult) {
+    private static GetResult convertGetResult(org.opensearch.index.get.GetResult osGetResult,
+                                              ContextLogger contextLogger) {
+
+        contextLogger.debug("OS2ES convertGetResult(Index) called, index={}, id={}",
+                osGetResult.getIndex(), osGetResult.getId());
+
         final Map<String, org.opensearch.common.document.DocumentField> osFields = osGetResult.getFields();
         final Map<String, DocumentField> fields = osFields.isEmpty()
-                ? EMPTY_FIELDS : convertDocumentFields(osFields);
+                ? EMPTY_FIELDS : convertDocumentFields(osFields, contextLogger);
 
-        final BytesReference esSourceRef = convertBytesReference(osGetResult.internalSourceRef());
+        final BytesReference esSourceRef = convertBytesReference(osGetResult.internalSourceRef(), contextLogger);
 
         return new GetResult(
                 osGetResult.getIndex(),
@@ -197,16 +215,21 @@ public final class OS2ESResponseConverter {
                 osGetResult.isExists(),
                 esSourceRef,
                 fields,
-                null // metadata fields - could be added if needed
+                null
         );
     }
 
-    private static GetResult convertGetResult(org.opensearch.action.get.GetResponse osGet) {
+    private static GetResult convertGetResult(org.opensearch.action.get.GetResponse osGet,
+                                              ContextLogger contextLogger) {
+
+        contextLogger.debug("OS2ES convertGetResult(GetResponse) called, index={}, id={}",
+                osGet.getIndex(), osGet.getId());
+
         final Map<String, org.opensearch.common.document.DocumentField> osFields = osGet.getFields();
         final Map<String, DocumentField> fields = osFields.isEmpty()
-                ? EMPTY_FIELDS : convertDocumentFields(osFields);
+                ? EMPTY_FIELDS : convertDocumentFields(osFields, contextLogger);
 
-        final BytesReference esSourceRef = convertBytesReference(osGet.getSourceInternal());
+        final BytesReference esSourceRef = convertBytesReference(osGet.getSourceInternal(), contextLogger);
 
         return new GetResult(
                 osGet.getIndex(),
@@ -223,7 +246,10 @@ public final class OS2ESResponseConverter {
     }
 
     private static Map<String, DocumentField> convertDocumentFields(
-            Map<String, org.opensearch.common.document.DocumentField> osFields) {
+            Map<String, org.opensearch.common.document.DocumentField> osFields,
+            ContextLogger contextLogger) {
+
+        contextLogger.debug("OS2ES convertDocumentFields called, fieldCount={}", osFields.size());
         final Map<String, DocumentField> fields = new HashMap<>(osFields.size());
         for (Map.Entry<String, org.opensearch.common.document.DocumentField> entry : osFields.entrySet()) {
             fields.put(entry.getKey(), new DocumentField(entry.getKey(), entry.getValue().getValues()));
@@ -236,20 +262,29 @@ public final class OS2ESResponseConverter {
      * {@link org.elasticsearch.action.get.MultiGetResponse}.
      *
      * @param osResp the OpenSearch MultiGetResponse to be converted
+     * @param contextLogger contextLogger
      * @return the equivalent Elasticsearch MultiGetResponse
      */
-    public static MultiGetResponse convertMultiGetResponse(org.opensearch.action.get.MultiGetResponse osResp) {
+    public static MultiGetResponse convertMultiGetResponse(org.opensearch.action.get.MultiGetResponse osResp,
+                                                           ContextLogger contextLogger) {
+        contextLogger.info("OS2ES convertMultiGetResponse started");
         final org.opensearch.action.get.MultiGetItemResponse[] osItems = osResp.getResponses();
         final MultiGetItemResponse[] esItems = new MultiGetItemResponse[osItems.length];
 
         for (int i = 0; i < osItems.length; i++) {
-            esItems[i] = convertMultiGetItem(osItems[i]);
+            esItems[i] = convertMultiGetItem(osItems[i], contextLogger);
         }
 
+        contextLogger.info("OS2ES convertMultiGetResponse completed, itemCount={}", esItems.length);
         return new MultiGetResponse(esItems);
     }
 
-    private static MultiGetItemResponse convertMultiGetItem(org.opensearch.action.get.MultiGetItemResponse osItem) {
+    private static MultiGetItemResponse convertMultiGetItem(
+            org.opensearch.action.get.MultiGetItemResponse osItem,
+            ContextLogger contextLogger) {
+
+        contextLogger.debug("OS2ES convertMultiGetItem called");
+
         if (osItem.isFailed()) {
             final org.opensearch.action.get.MultiGetResponse.Failure osFailure = osItem.getFailure();
             final MultiGetResponse.Failure esFailure = new MultiGetResponse.Failure(
@@ -262,7 +297,7 @@ public final class OS2ESResponseConverter {
         }
 
         final org.opensearch.action.get.GetResponse osGet = osItem.getResponse();
-        final GetResult getResult = convertGetResult(osGet);
+        final GetResult getResult = convertGetResult(osGet, contextLogger);
         final GetResponse esGet = new GetResponse(getResult);
         return new MultiGetItemResponse(esGet, null);
     }
@@ -272,14 +307,17 @@ public final class OS2ESResponseConverter {
      * {@link org.elasticsearch.action.search.SearchResponse}.
      *
      * @param osResp the OpenSearch SearchResponse to be converted
+     * @param contextLogger contextLogger
      * @return the equivalent Elasticsearch SearchResponse
      */
-    public static SearchResponse convertSearchResponse(org.opensearch.action.search.SearchResponse osResp) {
+    public static SearchResponse convertSearchResponse(org.opensearch.action.search.SearchResponse osResp,
+                                                       ContextLogger contextLogger) {
+        contextLogger.info("OS2ES convertSearchResponse started");
         final org.opensearch.search.SearchHit[] osHits = osResp.getHits().getHits();
         final SearchHit[] esHits = new SearchHit[osHits.length];
 
         for (int i = 0; i < osHits.length; i++) {
-            esHits[i] = convertSearchHit(osHits[i]);
+            esHits[i] = convertSearchHit(osHits[i], contextLogger);
         }
 
         final TotalHits totalHits = new TotalHits(
@@ -294,10 +332,10 @@ public final class OS2ESResponseConverter {
         );
 
         // Convert aggregations if present
-        final Aggregations aggregations = convertAggregations(osResp.getAggregations());
+        final Aggregations aggregations = convertAggregations(osResp.getAggregations(), contextLogger);
 
         // Convert suggestions if present
-        final Suggest suggest = convertSuggest(osResp.getSuggest());
+        final Suggest suggest = convertSuggest(osResp.getSuggest(), contextLogger);
 
         final SearchResponseSections sections = new SearchResponseSections(
                 searchHits,
@@ -310,8 +348,9 @@ public final class OS2ESResponseConverter {
         );
 
         final org.elasticsearch.action.search.ShardSearchFailure[] esShardFailures =
-                convertShardFailures(osResp.getShardFailures());
+                convertShardFailures(osResp.getShardFailures(), contextLogger);
 
+        contextLogger.info("OS2ES convertSearchResponse completed, hitCount={}", esHits.length);
         return new SearchResponse(
                 sections,
                 osResp.getScrollId(),
@@ -324,26 +363,33 @@ public final class OS2ESResponseConverter {
         );
     }
 
-    private static Aggregations convertAggregations(org.opensearch.search.aggregations.Aggregations osAggs) {
+    private static Aggregations convertAggregations(
+            org.opensearch.search.aggregations.Aggregations osAggs,
+            ContextLogger contextLogger) {
+
         if (osAggs == null) {
             return null;
         }
-
+        contextLogger.debug("OS2ES convertAggregations called");
         // Delegate to the aggregation converter class
-        return OS2ESAggregationConverter.convertAggregations(osAggs);
+        return OS2ESAggregationConverter.convertAggregations(osAggs, contextLogger);
     }
 
-    private static Suggest convertSuggest(org.opensearch.search.suggest.Suggest osSuggest) {
+    private static Suggest convertSuggest(org.opensearch.search.suggest.Suggest osSuggest,
+                                          ContextLogger contextLogger) {
         if (osSuggest == null) {
             return null;
         }
+        contextLogger.debug("OS2ES convertSuggest called");
         // For now, return null - full suggestion conversion would require extensive mapping
         // This could be implemented if suggestions are needed
         return null;
     }
 
     private static org.elasticsearch.action.search.ShardSearchFailure[] convertShardFailures(
-            org.opensearch.action.search.ShardSearchFailure[] osFailures) {
+            org.opensearch.action.search.ShardSearchFailure[] osFailures,
+            ContextLogger contextLogger) {
+
         if (osFailures == null || osFailures.length == 0) {
             return EMPTY_SHARD_FAILURES;
         }
@@ -352,14 +398,18 @@ public final class OS2ESResponseConverter {
                 new org.elasticsearch.action.search.ShardSearchFailure[osFailures.length];
 
         for (int i = 0; i < osFailures.length; i++) {
-            esFailures[i] = convertShardFailure(osFailures[i]);
+            esFailures[i] = convertShardFailure(osFailures[i], contextLogger);
         }
 
         return esFailures;
     }
 
     private static org.elasticsearch.action.search.ShardSearchFailure convertShardFailure(
-            org.opensearch.action.search.ShardSearchFailure osFailure) {
+            org.opensearch.action.search.ShardSearchFailure osFailure,
+            ContextLogger contextLogger) {
+
+        contextLogger.debug("OS2ES convertShardFailure called");
+
         final org.opensearch.search.SearchShardTarget osShard = osFailure.shard();
         final org.opensearch.core.index.shard.ShardId osShardId = osShard.getShardId();
 
@@ -383,7 +433,11 @@ public final class OS2ESResponseConverter {
         return new org.elasticsearch.action.search.ShardSearchFailure(exception, esShard);
     }
 
-    private static SearchHit convertSearchHit(org.opensearch.search.SearchHit osHit) {
+    private static SearchHit convertSearchHit(org.opensearch.search.SearchHit osHit,
+                                              ContextLogger contextLogger) {
+
+        contextLogger.debug("OS2ES convertSearchHit called, id={}", osHit.getId());
+
         final SearchHit esHit = new SearchHit(
                 osHit.docId(),
                 osHit.getId(),
@@ -392,7 +446,7 @@ public final class OS2ESResponseConverter {
                 null
         );
 
-        final BytesReference esSourceRef = convertBytesReference(osHit.getSourceRef());
+        final BytesReference esSourceRef = convertBytesReference(osHit.getSourceRef(), contextLogger);
         if (esSourceRef != null) {
             esHit.sourceRef(esSourceRef);
         }
@@ -404,7 +458,7 @@ public final class OS2ESResponseConverter {
         // Convert fields if present
         final Map<String, org.opensearch.common.document.DocumentField> osFields = osHit.getFields();
         if (!osFields.isEmpty()) {
-            final Map<String, DocumentField> fields = convertDocumentFields(osFields);
+            final Map<String, DocumentField> fields = convertDocumentFields(osFields, contextLogger);
             for (Map.Entry<String, DocumentField> entry : fields.entrySet()) {
                 esHit.setDocumentField(entry.getKey(), entry.getValue());
             }
@@ -418,7 +472,7 @@ public final class OS2ESResponseConverter {
                     new HashMap<>(osHighlights.size());
             for (Map.Entry<String, org.opensearch.search.fetch.subphase.highlight.HighlightField> entry
                     : osHighlights.entrySet()) {
-                esHighlights.put(entry.getKey(), convertHighlightField(entry.getValue()));
+                esHighlights.put(entry.getKey(), convertHighlightField(entry.getValue(), contextLogger));
             }
             esHit.highlightFields(esHighlights);
         }
@@ -439,7 +493,11 @@ public final class OS2ESResponseConverter {
     }
 
     private static org.elasticsearch.search.fetch.subphase.highlight.HighlightField convertHighlightField(
-            org.opensearch.search.fetch.subphase.highlight.HighlightField osHighlight) {
+            org.opensearch.search.fetch.subphase.highlight.HighlightField osHighlight,
+            ContextLogger contextLogger) {
+
+        contextLogger.debug("OS2ES convertHighlightField called, field={}", osHighlight.name());
+
         final org.elasticsearch.common.text.Text[] fragments =
                 new org.elasticsearch.common.text.Text[osHighlight.fragments().length];
         for (int i = 0; i < osHighlight.fragments().length; i++) {
@@ -449,7 +507,12 @@ public final class OS2ESResponseConverter {
                 osHighlight.name(), fragments);
     }
 
-    private static BytesReference convertBytesReference(org.opensearch.core.common.bytes.BytesReference osSourceRef) {
+    private static BytesReference convertBytesReference(
+            org.opensearch.core.common.bytes.BytesReference osSourceRef,
+            ContextLogger contextLogger) {
+
+        contextLogger.debug("OS2ES convertBytesReference called, isNull={}", osSourceRef == null);
+
         if (osSourceRef == null) {
             return null;
         }

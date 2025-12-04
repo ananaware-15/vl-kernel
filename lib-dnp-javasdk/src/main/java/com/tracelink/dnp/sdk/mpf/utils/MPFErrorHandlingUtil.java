@@ -500,13 +500,10 @@ public class MPFErrorHandlingUtil {
                             : JsonObject.fromJson(schemaWeWant).toSingle();
                 })
                 .flatMapCompletable(schemaJson -> {
-                    if (Objects.nonNull(schemaJson.at("definitions.transactionDetails.properties.errorMessage.type",
-                            String.class))) {
-                        if (StringUtils.isEmpty(transactionDetails.getString(ERROR_MESSAGE))) {
-                            logger.debug("Error message info for transaction will be populated");
-                            transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] "
-                                    + error.getMessage());
-                        }
+                    if (StringUtils.isEmpty(transactionDetails.getString(ERROR_MESSAGE))) {
+                        logger.debug("Error message info for transaction will be populated");
+                        transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] "
+                                + error.getMessage());
                     }
                     TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
                     if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {
@@ -559,14 +556,14 @@ public class MPFErrorHandlingUtil {
                 });
     }
 
-    /**
-     * Get the correct workflow status based on error type and number of retries.
-     *
-     * @param messageInError    Message that resulted in error
-     * @param moduleContext     Module Context
-     * @param error             Encountered error
-     * @return TransactionProcessStatus
-     */
+     /**
+      * Get the correct workflow status based on error type and number of retries.
+      *
+      * @param messageInError    Message that resulted in error
+      * @param moduleContext     Module Context
+      * @param error             Encountered error
+      * @return TransactionProcessStatus
+      */
     private static TransactionProcessStatus getWorkflowStatus(Message messageInError, ModuleContext moduleContext,
                                                               Throwable error) {
         return !shouldFailImmediately(error, moduleContext)

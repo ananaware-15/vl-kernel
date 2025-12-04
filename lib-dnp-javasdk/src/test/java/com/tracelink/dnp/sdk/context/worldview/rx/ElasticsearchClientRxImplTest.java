@@ -160,9 +160,12 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTes
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_USERNAME;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.COMPLEX_RFT_PROPERTIES_PATTERN;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_23634_STRIP_OFF_NON_INDEXED_FIELDS;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_4717_OPENSEARCH_BATCH_PROCESSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_CREATE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_UPDATE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -376,8 +379,13 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Mockito.when(dnpContextRx.transport()).thenReturn(transportClientRxMock);
         PowerMockito.mockStatic(FeatureToggleClient.class);
         PowerMockito.when(
-                FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
+                FeatureToggleClient.check(eq(TL_4717_OPENSEARCH_BATCH_PROCESSING), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(false);
+        PowerMockito.when(
+                FeatureToggleClient.check(eq(TL_23634_STRIP_OFF_NON_INDEXED_FIELDS), anyBoolean(), any(DnpContextRx.class)))
+                .thenReturn(true);
+
+
 
         redisClientMock = Mockito.mock(RedisClient.class);
         Mockito.when(redisClientMock.init()).thenReturn(Single.just(mock(TLRedisClient.class)));
@@ -453,18 +461,16 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Mockito.when(mockedSchemaRepo.getESMappingsWithSchemaInfo(defaultAppName)).thenReturn(List.of(
                 Triple.of("dnpPlayer_withMultiplePartners", 1,
                         ResourceUtils.loadResource("/elasticsearch/mappings/dnpPlayer_withMultiplePartners.mapping.json")),
-                Triple.of("dnpUser", 1,
-                        ResourceUtils.loadResource("elasticsearch/mappings/dnpUser.mapping.json")),
+                Triple.of("tlqe:dnpUser", 1,
+                        ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json")),
                 Triple.of("dnpPlayer", 1,
-                        ResourceUtils.loadResource("elasticsearch/mappings/dnpPlayer.mapping.json")),
+                        ResourceUtils.loadResource("/elasticsearch/mappings/dnpPlayer.mapping.json")),
                 Triple.of("dnpPlayer", 2,
-                        ResourceUtils.loadResource("elasticsearch/mappings/dnpPlayer.mapping.json")),
+                        ResourceUtils.loadResource("/elasticsearch/mappings/dnpPlayer.mapping.json")),
                 Triple.of("dnpCity", 1,
-                        ResourceUtils.loadResource("elasticsearch/mappings/dnpCity.mapping.json")),
+                        ResourceUtils.loadResource("/elasticsearch/mappings/dnpCity.mapping.json")),
                 Triple.of("tlqe:dnpHike", 1,
                         ResourceUtils.loadResource("elasticsearch/mappings/dnpHike.mapping.json")),
-                Triple.of("tlqe:dnpUser", 1,
-                        ResourceUtils.loadResource("elasticsearch/mappings/dnpUserSubType.mapping.json")),
                 Triple.of("demo-motd:testPersisterEngine20", 1,
                         ResourceUtils.loadResource("elasticsearch/vdbMappings/testPersisterEngine20.mapping.json"))
                 )
@@ -478,14 +484,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         GetMappingsRequest getMappingsRequest = new GetMappingsRequest().indices(BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE));
         GetMappingsResponse getMappingsResponse = restHighLevelClient.indices().getMapping(getMappingsRequest, RequestOptions.DEFAULT);
         assertEquals(1, getMappingsResponse.mappings().size());
-    }
-
-    @Before
-    public void setupFeatureClient(){
-        PowerMockito.mockStatic(FeatureToggleClient.class);
-        PowerMockito.when(
-                FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
-                .thenReturn(false);
     }
 
     @Before
@@ -608,7 +606,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         List<String> payload = List.of(dnpUserData);
         PowerMockito.mockStatic(FeatureToggleClient.class);
         PowerMockito.when(
-                FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
+                FeatureToggleClient.check(eq(TL_4717_OPENSEARCH_BATCH_PROCESSING), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(true);
         Single<BulkResponse> indexResponse = defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
         TransportClientRxImpl transportClientRx = mock(TransportClientRxImpl.class);
@@ -2681,7 +2679,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     @Test
     public void testUpdateFailsWhenDocumentIsMissing() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
-
+        PowerMockito.mockStatic(FeatureToggleClient.class);
         PowerMockito.when(FeatureToggleClient.check(
                                 eq(TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_UPDATE),
                                 anyBoolean(), (DnpContextRx) any()))
@@ -2712,7 +2710,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     @Test
     public void testCreateFailsWhenDocumentAlreadyExists() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
-
+        PowerMockito.mockStatic(FeatureToggleClient.class);
         PowerMockito.when(FeatureToggleClient.check(
                                 eq(TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_CREATE),
                                 anyBoolean(), (DnpContextRx) any()))
@@ -3255,7 +3253,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     @Test
     public void testDeleteWithMPF() throws Exception {
         PowerMockito.mockStatic(FeatureToggleClient.class);
-        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
+        PowerMockito.when(FeatureToggleClient.check(eq(TL_4717_OPENSEARCH_BATCH_PROCESSING), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(true);
         PowerMockito.doReturn(Map.of("dummyPayload1", "index1", "dummyPayload2", "index2"))
                 .when((BaseElasticsearchClient) defaultElasticsearchClientRx, "validateKeysAndAccessControl",
@@ -3281,7 +3279,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     @Test
     public void testSendBulkRequest() {
         PowerMockito.mockStatic(FeatureToggleClient.class);
-        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
+        PowerMockito.when(FeatureToggleClient.check(eq(TL_4717_OPENSEARCH_BATCH_PROCESSING), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(true);
 
         var transportClientRxMock = mock(TransportClientRx.class);
@@ -3433,7 +3431,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         // To mock static check method of FeatureToggleClient class
         PowerMockito.mockStatic(FeatureToggleClient.class);
-        PowerMockito.when(FeatureToggleClient.check(any(String.class), any(Boolean.class), any(DnpContextRx.class)))
+        PowerMockito.when(FeatureToggleClient.check(eq(TL_4717_OPENSEARCH_BATCH_PROCESSING), any(Boolean.class), any(DnpContextRx.class)))
                 .thenReturn(true);
 
         // To mock the publishFact on MessageClientRx
@@ -4280,6 +4278,12 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
                 .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
                         anyString(), anyString(), anyString(), any(), any());
+        PowerMockito.mockStatic(FeatureToggleClient.class);
+        PowerMockito.when(
+                        FeatureToggleClient.check(eq(TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING),
+                                anyBoolean(),
+                                any(DnpContextRx.class)))
+                .thenReturn(true);
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_1.data.json",
                 "/elasticsearch/data/dnpUserSubType_2.data.json"));
 

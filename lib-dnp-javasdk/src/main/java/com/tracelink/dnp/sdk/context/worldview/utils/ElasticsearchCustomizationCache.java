@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -655,7 +656,7 @@ public class ElasticsearchCustomizationCache {
                                                     ContextLogger contextLogger,
                                                     Boolean enableStripOffNonIndexedFields) {
 
-        final AtomicInteger maxVersion = new AtomicInteger(0);
+        final ConcurrentMap<String, AtomicInteger> maxVersionsBySchemaId = new ConcurrentHashMap<>();
         return Observable.fromIterable(SchemasRepo.getInstance(null, contextLogger)
                         .getESMappingsWithSchemaInfo(appName))
                 .map(esMappingEntry -> {
@@ -675,13 +676,22 @@ public class ElasticsearchCustomizationCache {
                     contextLogger.debug("OS_SUBTYPE: Adding base type {} to ElasticSearchMappingCache"
                                     + " with stored field set: {} and mapping: {}",
                             triple.getLeft(), baseEntry.getMappingFieldsSet(), baseEntry.getEsMapping());
-                    if (triple.getRight() > maxVersion.get()) {
-                        esBaseCacheMap.put(triple.getLeft().substring(0, triple.getLeft().lastIndexOf(':')),
+                    String cacheKey = triple.getLeft();
+                    int firstColonIndex = cacheKey.indexOf(':');
+                    int lastColonIndex = cacheKey.lastIndexOf(':');
+                    String schemaId = cacheKey.substring(firstColonIndex + 1, lastColonIndex);
+
+                    Integer schemaVersion = triple.getRight();
+                    AtomicInteger maxVersionForSchemaId = maxVersionsBySchemaId.computeIfAbsent(
+                            schemaId, k -> new AtomicInteger(0));
+
+                    if (schemaVersion > maxVersionForSchemaId.get()) {
+                        esBaseCacheMap.put(cacheKey.substring(0, triple.getLeft().lastIndexOf(':')),
                                 baseEntry);
-                        maxVersion.getAndSet(triple.getRight());
+                        maxVersionForSchemaId.set(schemaVersion);
                     }
 
-                    esBaseMappingMap.put(triple.getLeft(), baseEntry);
+                    esBaseMappingMap.put(cacheKey, baseEntry);
                 })
                 .ignoreElements();
     }

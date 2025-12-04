@@ -1056,14 +1056,16 @@ public class ElasticsearchUtils {
                         fieldIterator.remove();
                     }
 
+                    if (isIndexed) {
+                        fieldTypes.put(fieldName, dataType);
+                    }
+
                     if (isStrpOffNonIndxdFld) {
                         if (isIndexed || isStored) {
                             mappingFields.add(Pair.of(fieldName, true));
-                            fieldTypes.put(fieldName, dataType);
                         }
                     } else {
                         mappingFields.add(Pair.of(fieldName, isStored || isIndexed));
-                        fieldTypes.put(fieldName, dataType);
                     }
                 }
             }
@@ -1116,14 +1118,16 @@ public class ElasticsearchUtils {
                     nestedFieldIterator.remove();
                 }
 
+                if (isIndexed) {
+                    fieldTypes.put(fullFieldName, dataType);
+                }
+
                 if (enableStripOffNonIndexedFields) {
                     if (isIndexed || isStored) {
                         mappingFields.add(Pair.of(fullFieldName, true));
-                        fieldTypes.put(fullFieldName, dataType);
                     }
                 } else {
                     mappingFields.add(Pair.of(fullFieldName, isStored || isIndexed));
-                    fieldTypes.put(fullFieldName, dataType);
                 }
             }
         }

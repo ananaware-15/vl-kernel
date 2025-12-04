@@ -104,7 +104,10 @@ public class QueryStringQueryToDSLConverter {
             List<String> matchingFields = new ArrayList<>();
             for (String fieldName : fieldTypes.keySet()) {
                 if (fieldName.startsWith(prefix)) {
-                    matchingFields.add(fieldName);
+                    String fieldType = fieldTypes.get(fieldName);
+                    if ("keyword".equals(fieldType) || "text".equals(fieldType)) {
+                        matchingFields.add(fieldName);
+                    }
                 }
             }
             return matchingFields;
@@ -578,9 +581,9 @@ public class QueryStringQueryToDSLConverter {
                     // Create a bool query with should clauses for each field
                     return createWildcardObjectQuery(matchingFields, rawValue);
                 } else {
-                    // No matching fields found, fall back to regular field query
-                    // This could happen if the mapping isn't loaded or the object doesn't exist
-                    field = objectPrefix; // Remove the .* and treat as regular field
+                    // No matching fields found, use query_string with the original pattern
+                    // This allows the query to be passed as-is to OpenSearch
+                    return createQueryStringQuery(field + ":" + rawValue);
                 }
             }
 

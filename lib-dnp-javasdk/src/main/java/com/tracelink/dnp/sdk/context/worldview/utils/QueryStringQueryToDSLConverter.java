@@ -36,6 +36,9 @@ public class QueryStringQueryToDSLConverter {
     // Pattern explanation: Match word chars, dots, dashes, hashes, or (\:) then an unescaped : then range syntax
     private static final Pattern RANGE_QUERY = Pattern.compile(
             "((?:[\\w.\\-#]|\\\\:)+):([\\[{])(.*?)\\s+TO\\s+(.*?)([\\]}])");
+    // Comparison operators for one-sided ranges: >, >=, <, <=
+    private static final Pattern COMPARISON_QUERY = Pattern.compile(
+            "((?:[\\w.\\-#]|\\\\:)+):(>=|>|<=|<)(.+)");
     private static final Pattern IN_QUERY = Pattern.compile(
             "((?:[\\w.\\-#]|\\\\:)+)\\s+IN\\s+\\(([^)]+)\\)", Pattern.CASE_INSENSITIVE);
     private static final Pattern FUZZY_QUERY = Pattern.compile("((?:[\\w.\\-#]|\\\\:)+)~(\\d*)");
@@ -185,19 +188,20 @@ public class QueryStringQueryToDSLConverter {
     private Map<String, Object> parseExpression(String query) {
         query = query.trim();
 
-        // Handle +/- prefix operators
-        if (hasPrefixOperators(query)) {
-            return parsePrefixOperators(query);
-        }
-
-        // Check for top-level operators BEFORE stripping parentheses
-        // This handles cases like: (A AND B) OR (C AND D)
+        // Check for top-level explicit operators FIRST (BEFORE prefix operators)
+        // This ensures that explicit AND/OR/NOT have higher priority than +/- prefix operators
+        // This handles cases like: (A AND B) OR (C AND D) or (+A AND B)
         if (containsTopLevelOperator(query, " OR ")) {
             return parseBooleanQuery(query, "OR");
         } else if (containsTopLevelOperator(query, " AND ")) {
             return parseBooleanQuery(query, "AND");
         } else if (query.startsWith("NOT ") || containsTopLevelOperator(query, " NOT ")) {
             return parseNotQuery(query);
+        }
+
+        // Handle +/- prefix operators (only if no explicit boolean operators found)
+        if (hasPrefixOperators(query)) {
+            return parsePrefixOperators(query);
         }
 
         // Strip outer parentheses and recursively parse
@@ -549,6 +553,15 @@ public class QueryStringQueryToDSLConverter {
             String to = rangeMatcher.group(4);
             String closeBracket = rangeMatcher.group(5);
             return createRangeQuery(field, from, to, openBracket.equals("["), closeBracket.equals("]"));
+        }
+
+        // Comparison operators: field:>value, field:>=value, field:<value, field:<=value
+        Matcher comparisonMatcher = COMPARISON_QUERY.matcher(query);
+        if (comparisonMatcher.matches()) {
+            String field = unescapeFieldName(comparisonMatcher.group(1));
+            String operator = comparisonMatcher.group(2);
+            String value = comparisonMatcher.group(3).trim();
+            return createComparisonQuery(field, operator, value);
         }
 
         // Field-specific query: field:value or field:"phrase" or field:("phrase")
@@ -913,6 +926,55 @@ public class QueryStringQueryToDSLConverter {
         }
         if (!to.equals("*")) {
             fieldRange.put(toInclusive ? "lte" : "lt", to);
+        }
+
+        range.put(field, fieldRange);
+        return Collections.singletonMap("range", range);
+    }
+
+    /**
+     * Creates a range query for comparison operators (>, >=, <, <=)
+     *
+     * @param field     Field name
+     * @param operator  Comparison operator (>, >=, <, <=)
+     * @param value     Value to compare against
+     * @return Range query map
+     */
+    private static Map<String, Object> createComparisonQuery(String field, String operator, String value) {
+        Map<String, Object> range = new HashMap<>();
+        Map<String, Object> fieldRange = new HashMap<>();
+
+        // Convert value to appropriate type (try numeric first, fall back to string)
+        Object typedValue;
+        try {
+            // Try integer first
+            typedValue = Integer.parseInt(value);
+        } catch (NumberFormatException e1) {
+            try {
+                // Try double
+                typedValue = Double.parseDouble(value);
+            } catch (NumberFormatException e2) {
+                // Keep as string
+                typedValue = value;
+            }
+        }
+
+        // Map operator to OpenSearch range parameter
+        switch (operator) {
+            case ">":
+                fieldRange.put("gt", typedValue);
+                break;
+            case ">=":
+                fieldRange.put("gte", typedValue);
+                break;
+            case "<":
+                fieldRange.put("lt", typedValue);
+                break;
+            case "<=":
+                fieldRange.put("lte", typedValue);
+                break;
+            default:
+                throw new IllegalArgumentException("Unknown comparison operator: " + operator);
         }
 
         range.put(field, fieldRange);

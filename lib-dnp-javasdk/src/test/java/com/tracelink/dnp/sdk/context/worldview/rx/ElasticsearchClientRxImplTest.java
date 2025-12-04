@@ -384,8 +384,9 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         PowerMockito.when(
                 FeatureToggleClient.check(eq(TL_23634_STRIP_OFF_NON_INDEXED_FIELDS), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(true);
-
-
+        PowerMockito.when(
+                FeatureToggleClient.check(eq(TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING), anyBoolean(), any(DnpContextRx.class)))
+                .thenReturn(true);
 
         redisClientMock = Mockito.mock(RedisClient.class);
         Mockito.when(redisClientMock.init()).thenReturn(Single.just(mock(TLRedisClient.class)));
@@ -4255,7 +4256,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 "/elasticsearch/data/dnpUserSubType_2.data.json"));
 
         Query query = new Query();
-        query.setQueryStringQuery("subType:ext_custom_1 AND tlqe\\:dnpUser.ext_CustAttr:\"cust\"");
+        query.setQueryStringQuery("subType:ext_custom_1 AND tlqe\\:dnpUser.ext_CustAttr:\"cust\" AND tlqe\\:dnpUser.address.state:MA");
         QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
                 .withQuery(query)
                 .build();
@@ -4278,12 +4279,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
                 .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
                         anyString(), anyString(), anyString(), any(), any());
-        PowerMockito.mockStatic(FeatureToggleClient.class);
-        PowerMockito.when(
-                        FeatureToggleClient.check(eq(TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING),
-                                anyBoolean(),
-                                any(DnpContextRx.class)))
-                .thenReturn(true);
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_1.data.json",
                 "/elasticsearch/data/dnpUserSubType_2.data.json"));
 

@@ -26,6 +26,7 @@ class QueryStringQueryParserTest {
 
     @BeforeAll
     static void setUp() {
+        System.out.println("\n========== TEST: setUp ==========");
         moduleContext = Mockito.mock(ModuleContext.class);
         contextLogger = Utils.createStartUpLogger(QueryStringQueryParserTest.class, moduleContext);
 
@@ -72,6 +73,21 @@ class QueryStringQueryParserTest {
                 + "      \"score\": { \"type\": \"integer\" },"
                 + "      \"content\": { \"type\": \"text\" }"
                 + "    }"
+                + "  },"
+                + "  \"tlqe-jswvtestapp:tlqeS3OS\": {"
+                + "    \"properties\": {"
+                + "      \"tlqeESLevel\": { \"type\": \"keyword\" },"
+                + "      \"tlqeESStudentName\": {"
+                + "        \"properties\": {"
+                + "          \"tlqeESFname\": { \"type\": \"keyword\" }"
+                + "        }"
+                + "      },"
+                + "      \"tlqeESAddress\": {"
+                + "        \"properties\": {"
+                + "          \"tlqeESCity\": { \"type\": \"keyword\" }"
+                + "        }"
+                + "      }"
+                + "    }"
                 + "  }"
                 + "}"
                 + "}";
@@ -86,9 +102,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: status:active AND age:[25 TO 35]")
     void testStatusAndAgeRange() {
+        System.out.println("\n========== TEST: testStatusAndAgeRange ==========");
         String query = "status:active AND age:[25 TO 35]";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"must\""), "Should contain must clause");
@@ -106,9 +125,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: (status:active)")
     void testSimpleParenthesis() {
+        System.out.println("\n========== TEST: testSimpleParenthesis ==========");
         String query = "(status:active)";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"term\""), "Should contain term query");
         assertTrue(json.contains("\"status\""), "Should query status field");
@@ -118,9 +140,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: (status:active AND age:[25 TO 35])")
     void testParenthesisWithAndOperator() {
+        System.out.println("\n========== TEST: testParenthesisWithAndOperator ==========");
         String query = "(status:active AND age:[25 TO 35])";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"must\""), "Should contain must clause for AND");
@@ -131,9 +156,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: ((status:active))")
     void testNestedParenthesis() {
+        System.out.println("\n========== TEST: testNestedParenthesis ==========");
         String query = "((status:active))";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"term\""), "Should contain term query");
         assertTrue(json.contains("\"status\""), "Should query status field");
@@ -143,9 +171,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: (metadata.source:api)")
     void testNestedFieldQuery() {
+        System.out.println("\n========== TEST: testNestedFieldQuery ==========");
         String query = "(metadata.source:api)";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"term\""), "Should contain term query");
         assertTrue(json.contains("\"metadata.source\""), "Should query nested field");
@@ -155,9 +186,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: name:\"john\" OR (name:\"jane\" AND status:active)")
     void testComplexOrWithParenthesis() {
+        System.out.println("\n========== TEST: testComplexOrWithParenthesis ==========");
         String query = "name:\"john\" OR (name:\"jane\" AND status:active)";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"should\""), "Should contain should clause for OR");
@@ -170,9 +204,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: ((name:\"john\" AND status:active) OR (name:\"jane\" AND status:active))")
     void testNestedBooleanWithParenthesis() {
+        System.out.println("\n========== TEST: testNestedBooleanWithParenthesis ==========");
         String query = "((name:\"john\" AND status:active) OR (name:\"jane\" AND status:active))";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"should\""), "Should contain should clause for OR");
@@ -182,9 +219,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: field\\:with\\:colons:value - Escaped colons in field name")
     void testEscapedColonsInFieldName() {
+        System.out.println("\n========== TEST: testEscapedColonsInFieldName ==========");
         String query = "field\\:with\\:colons:value";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"field:with:colons\""), "Should unescape field name to field:with:colons");
         assertTrue(json.contains("\"value\""), "Should search for value");
@@ -193,9 +233,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: my\\:special\\:field:\"test value\" - Escaped colons with phrase")
     void testEscapedColonsWithPhrase() {
+        System.out.println("\n========== TEST: testEscapedColonsWithPhrase ==========");
         String query = "my\\:special\\:field:\"test value\"";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"my:special:field\""), "Should unescape field name");
         assertTrue(json.contains("\"test value\""), "Should preserve phrase");
@@ -206,9 +249,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: field-with-dashes:value")
     void testFieldWithDashes() {
+        System.out.println("\n========== TEST: testFieldWithDashes ==========");
         String query = "field-with-dashes:value";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"field-with-dashes\""), "Should preserve field name with dashes");
         assertTrue(json.contains("\"value\""), "Should search for value");
@@ -217,9 +263,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: my-custom-field:123")
     void testDashedFieldWithNumber() {
+        System.out.println("\n========== TEST: testDashedFieldWithNumber ==========");
         String query = "my-custom-field:123";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"my-custom-field\""), "Should preserve field name");
         assertTrue(json.contains("123"), "Should preserve numeric value");
@@ -228,9 +277,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: field-name.sub-field:\"test\"")
     void testComplexFieldName() {
+        System.out.println("\n========== TEST: testComplexFieldName ==========");
         String query = "field-name.sub-field:\"test\"";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"field-name.sub-field\""), "Should preserve complex field name");
         assertTrue(json.contains("\"test\""), "Should preserve value");
@@ -239,9 +291,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: field#with#hashtags:value")
     void testFieldWithHashtags() {
+        System.out.println("\n========== TEST: testFieldWithHashtags ==========");
         String query = "field#with#hashtags:value";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"field#with#hashtags\""), "Should preserve hashtags in field name");
         assertTrue(json.contains("\"value\""), "Should search for value");
@@ -250,9 +305,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: my#special#field:\"test\"")
     void testHashtagFieldWithPhrase() {
+        System.out.println("\n========== TEST: testHashtagFieldWithPhrase ==========");
         String query = "my#special#field:\"test\"";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"my#special#field\""), "Should preserve field name");
         assertTrue(json.contains("\"test\""), "Should preserve value");
@@ -261,9 +319,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: field#name.sub-field#nested:123")
     void testComplexFieldWithMultipleSpecialChars() {
+        System.out.println("\n========== TEST: testComplexFieldWithMultipleSpecialChars ==========");
         String query = "field#name.sub-field#nested:123";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"field#name.sub-field#nested\""), "Should preserve complex field name");
         assertTrue(json.contains("123"), "Should preserve numeric value");
@@ -272,9 +333,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: metadata.source:api AND metadata.version:2")
     void testMultipleNestedFields() {
+        System.out.println("\n========== TEST: testMultipleNestedFields ==========");
         String query = "metadata.source:api AND metadata.version:2";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"must\""), "Should contain must clause");
@@ -285,9 +349,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: title:elasticsearch AND status:published")
     void testTextAndKeywordFields() {
+        System.out.println("\n========== TEST: testTextAndKeywordFields ==========");
         String query = "title:elasticsearch AND status:published";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"match\""), "Should use match for text field");
@@ -297,9 +364,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: description:search AND category:tech")
     void testMultipleTextQueries() {
+        System.out.println("\n========== TEST: testMultipleTextQueries ==========");
         String query = "description:search AND category:tech";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"must\""), "Should contain must clause");
@@ -308,9 +378,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: comments.author:john AND comments.rating:[4 TO 5]")
     void testNestedFieldsWithRange() {
+        System.out.println("\n========== TEST: testNestedFieldsWithRange ==========");
         String query = "comments.author:john AND comments.rating:[4 TO 5]";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"comments.author\""), "Should query nested author");
@@ -321,9 +394,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: reviews.score:5 AND reviews.reviewer_name:alice")
     void testNestedReviewFields() {
+        System.out.println("\n========== TEST: testNestedReviewFields ==========");
         String query = "reviews.score:5 AND reviews.reviewer_name:alice";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"reviews.score\""), "Should query score field");
@@ -333,9 +409,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: +user_id:123 -archived:true")
     void testPrefixOperators() {
+        System.out.println("\n========== TEST: testPrefixOperators ==========");
         String query = "+user_id:123 -archived:true";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"must\""), "Should contain must clause for +");
@@ -347,9 +426,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: priority:high AND price:[10.0 TO *]")
     void testUnboundedRange() {
+        System.out.println("\n========== TEST: testUnboundedRange ==========");
         String query = "priority:high AND price:[10.0 TO *]";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"range\""), "Should contain range query");
@@ -360,9 +442,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: field:(\"singleValue\")")
     void testFieldWithParenthesizedQuotedValue() {
+        System.out.println("\n========== TEST: testFieldWithParenthesizedQuotedValue ==========");
         String query = "field:(\"singleValue\")";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"singleValue\""), "Should extract value from parentheses and quotes");
     }
@@ -370,9 +455,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: status:(\"active\") AND category:(\"tech\")")
     void testMultipleParenthesizedQuotedValues() {
+        System.out.println("\n========== TEST: testMultipleParenthesizedQuotedValues ==========");
         String query = "status:(\"active\") AND category:(\"tech\")";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"must\""), "Should contain must clause");
@@ -383,9 +471,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: name:('john') OR name:('jane')")
     void testSingleQuotedValues() {
+        System.out.println("\n========== TEST: testSingleQuotedValues ==========");
         String query = "name:('john') OR name:('jane')";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"should\""), "Should contain should clause for OR");
@@ -396,9 +487,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: (status:(\"active\") AND priority:(\"high\"))")
     void testNestedParenthesizedQuotedValues() {
+        System.out.println("\n========== TEST: testNestedParenthesizedQuotedValues ==========");
         String query = "(status:(\"active\") AND priority:(\"high\"))";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"must\""), "Should contain must clause");
@@ -409,9 +503,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: subType:null - Special null handling for subType field")
     void testSubTypeNull() {
+        System.out.println("\n========== TEST: testSubTypeNull ==========");
         String query = "subType:null";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"must_not\""), "Should contain must_not clause");
@@ -422,9 +519,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: otherField:null - Regular null value for non-subType field")
     void testOtherFieldNull() {
+        System.out.println("\n========== TEST: testOtherFieldNull ==========");
         String query = "otherField:null";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"otherField\""), "Should query otherField");
         assertTrue(json.contains("\"null\""), "Should treat null as regular value");
@@ -433,9 +533,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: status:active AND subType:null")
     void testCombinedWithSubTypeNull() {
+        System.out.println("\n========== TEST: testCombinedWithSubTypeNull ==========");
         String query = "status:active AND subType:null";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"must\""), "Should contain must clause");
@@ -446,9 +549,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Test: subType:null OR subType:null")
     void testMultipleSubTypeNull() {
+        System.out.println("\n========== TEST: testMultipleSubTypeNull ==========");
         String query = "subType:null OR subType:null";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"subType\""), "Should reference subType field");
@@ -459,9 +565,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: search term - Simple text search")
     void testSimpleSearchTerm() {
+        System.out.println("\n========== TEST: testSimpleSearchTerm ==========");
         String query = "search term";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"multi_match\""), "Should use multi_match for simple terms");
         assertTrue(json.contains("\"search term\""), "Should search for the term");
@@ -470,9 +579,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: \"exact phrase\" - Phrase search")
     void testExactPhrase() {
+        System.out.println("\n========== TEST: testExactPhrase ==========");
         String query = "\"exact phrase\"";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"multi_match\""), "Should use multi_match");
         assertTrue(json.contains("\"exact phrase\""), "Should search for exact phrase");
@@ -481,9 +593,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: title:elasticsearch - Field-specific search")
     void testFieldSpecificSearch() {
+        System.out.println("\n========== TEST: testFieldSpecificSearch ==========");
         String query = "title:elasticsearch";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"match\""), "Should use match for text field");
         assertTrue(json.contains("\"title\""), "Should query title field");
@@ -493,9 +608,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: status:active - Keyword field search")
     void testKeywordFieldSearch() {
+        System.out.println("\n========== TEST: testKeywordFieldSearch ==========");
         String query = "status:active";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"term\""), "Should use term for keyword field");
         assertTrue(json.contains("\"status\""), "Should query status field");
@@ -505,9 +623,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: name:john~ - Fuzzy search with auto fuzziness")
     void testFuzzySearchAuto() {
+        System.out.println("\n========== TEST: testFuzzySearchAuto ==========");
         String query = "name:john~";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"fuzzy\""), "Should use fuzzy query");
         assertTrue(json.contains("\"name\""), "Should query name field");
@@ -517,9 +638,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: title:test~1 - Fuzzy search with edit distance")
     void testFuzzySearchWithDistance() {
+        System.out.println("\n========== TEST: testFuzzySearchWithDistance ==========");
         String query = "title:test~1";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"fuzzy\""), "Should use fuzzy query");
         assertTrue(json.contains("\"title\""), "Should query title field");
@@ -530,9 +654,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: name:john* - Wildcard search")
     void testWildcardSearch() {
+        System.out.println("\n========== TEST: testWildcardSearch ==========");
         String query = "name:john*";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"wildcard\""), "Should use wildcard query");
         assertTrue(json.contains("\"name\""), "Should query name field");
@@ -542,9 +669,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: email:*@example.com - Wildcard with email")
     void testWildcardEmail() {
+        System.out.println("\n========== TEST: testWildcardEmail ==========");
         String query = "email:*@example.com";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"wildcard\""), "Should use wildcard query");
         assertTrue(json.contains("\"email\""), "Should query email field");
@@ -553,9 +683,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: +title:required - Must be present")
     void testMustOperator() {
+        System.out.println("\n========== TEST: testMustOperator ==========");
         String query = "+title:required";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"must\""), "Should contain must clause");
@@ -565,9 +698,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: -status:archived - Must not be present")
     void testMustNotOperator() {
+        System.out.println("\n========== TEST: testMustNotOperator ==========");
         String query = "-status:archived";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"must_not\""), "Should contain must_not clause");
@@ -578,9 +714,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: +title:important -status:draft - Combined prefix operators")
     void testCombinedPrefixOperators() {
+        System.out.println("\n========== TEST: testCombinedPrefixOperators ==========");
         String query = "+title:important -status:draft";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"must\""), "Should contain must clause");
@@ -592,9 +731,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: status IN (active, pending, draft) - IN clause")
     void testInClause() {
+        System.out.println("\n========== TEST: testInClause ==========");
         String query = "status IN (active, pending, draft)";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"terms\""), "Should use terms query for IN");
         assertTrue(json.contains("\"status\""), "Should query status field");
@@ -606,9 +748,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: age:[25 TO 35] - Inclusive range")
     void testInclusiveRange() {
+        System.out.println("\n========== TEST: testInclusiveRange ==========");
         String query = "age:[25 TO 35]";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"range\""), "Should use range query");
         assertTrue(json.contains("\"age\""), "Should query age field");
@@ -621,9 +766,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: age:{20 TO 30} - Exclusive range")
     void testExclusiveRange() {
+        System.out.println("\n========== TEST: testExclusiveRange ==========");
         String query = "age:{20 TO 30}";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"range\""), "Should use range query");
         assertTrue(json.contains("\"age\""), "Should query age field");
@@ -636,9 +784,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: age:[25 TO *] - Unbounded upper range")
     void testUnboundedUpperRange() {
+        System.out.println("\n========== TEST: testUnboundedUpperRange ==========");
         String query = "age:[25 TO *]";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"range\""), "Should use range query");
         assertTrue(json.contains("\"age\""), "Should query age field");
@@ -649,9 +800,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: price:{10.0 TO *] - Mixed range brackets")
     void testMixedRangeBrackets() {
+        System.out.println("\n========== TEST: testMixedRangeBrackets ==========");
         String query = "price:{10.0 TO *]";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"range\""), "Should use range query");
         assertTrue(json.contains("\"price\""), "Should query price field");
@@ -662,9 +816,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: (title:foo OR title:bar) - OR in parentheses")
     void testOrInParentheses() {
+        System.out.println("\n========== TEST: testOrInParentheses ==========");
         String query = "(title:foo OR title:bar)";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"should\""), "Should contain should clause for OR");
@@ -676,9 +833,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: (title:foo OR title:bar) AND status:active - Complex boolean")
     void testComplexBooleanQuery() {
+        System.out.println("\n========== TEST: testComplexBooleanQuery ==========");
         String query = "(title:foo OR title:bar) AND status:active";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"must\""), "Should contain must clause for AND");
@@ -690,9 +850,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: status IN (active, pending) AND priority:high - IN with AND")
     void testInClauseWithAnd() {
+        System.out.println("\n========== TEST: testInClauseWithAnd ==========");
         String query = "status IN (active, pending) AND priority:high";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"must\""), "Should contain must clause");
@@ -703,9 +866,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: title:elsticsearch~ AND category:tech - Fuzzy with AND")
     void testFuzzyWithAnd() {
+        System.out.println("\n========== TEST: testFuzzyWithAnd ==========");
         String query = "title:elsticsearch~ AND category:tech";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"must\""), "Should contain must clause");
@@ -715,9 +881,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: field:(\"singleQuotedValue\") - Single quoted in parentheses")
     void testSingleQuotedInParentheses() {
+        System.out.println("\n========== TEST: testSingleQuotedInParentheses ==========");
         String query = "field:(\"singleQuotedValue\")";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"singleQuotedValue\""), "Should extract value");
     }
@@ -725,9 +894,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: status:(\"active\") AND priority:(\"high\") - Multiple quoted in parentheses")
     void testMultipleQuotedInParentheses() {
+        System.out.println("\n========== TEST: testMultipleQuotedInParentheses ==========");
         String query = "status:(\"active\") AND priority:(\"high\")";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"must\""), "Should contain must clause");
@@ -738,9 +910,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: Complex OR with nested AND - Deep nesting")
     void testDeepNestedBoolean() {
+        System.out.println("\n========== TEST: testDeepNestedBoolean ==========");
         String query = "(name:\"john\" OR (name:\"jane\" AND status:active))";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"should\""), "Should contain should clause");
@@ -750,9 +925,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: Deeply nested parentheses with multiple conditions")
     void testVeryDeepNesting() {
+        System.out.println("\n========== TEST: testVeryDeepNesting ==========");
         String query = "((name:\"john\" AND status:\"active\") OR (name:\"jane\" AND status:\"active\"))";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"should\""), "Should contain should clause for top-level OR");
@@ -762,9 +940,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: Complex ID with escaped backslash and colon")
     void testComplexIdWithEscapedBackslashAndColon() {
+        System.out.println("\n========== TEST: testComplexIdWithEscapedBackslashAndColon ==========");
         String query = "id:27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11_tlqe-jswvtestapp_default_tlqe-jswvtestapp\\\\:tlqeOSSubtype_01724421-caf1-11f0-9aef-afe39fc1ecf2";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"id\""), "Should query id field");
         assertTrue(json.contains("\"term\""), "Should use term query for keyword field");
@@ -775,9 +956,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Feature: Complex ID with unescaped colon - should split at first colon")
     void testComplexIdWithUnescapedColon() {
+        System.out.println("\n========== TEST: testComplexIdWithUnescapedColon ==========");
         String query = "id:27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11_tlqe-jswvtestapp_default_tlqe-jswvtestapp:tlqeOSSubtype_01724421-caf1-11f0-9aef-afe39fc1ecf2";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"id\""), "Should query id field");
         assertTrue(json.contains("\"term\""), "Should use term query for keyword field");
@@ -791,9 +975,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Wildcard Object: metadata.*:api - Basic wildcard object expansion")
     void testWildcardObjectBasic() {
+        System.out.println("\n========== TEST: testWildcardObjectBasic ==========");
         String query = "metadata.*:api";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"should\""), "Should contain should clause");
@@ -805,9 +992,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Wildcard Object: metadata.*:\"search term\" - Phrase search across object")
     void testWildcardObjectPhrase() {
+        System.out.println("\n========== TEST: testWildcardObjectPhrase ==========");
         String query = "metadata.*:\"search term\"";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"should\""), "Should contain should clause");
@@ -820,9 +1010,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Wildcard Object: metadata.*:value* - Wildcard value with wildcard object")
     void testWildcardObjectWithWildcardValue() {
+        System.out.println("\n========== TEST: testWildcardObjectWithWildcardValue ==========");
         String query = "metadata.*:api*";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"should\""), "Should contain should clause");
@@ -833,9 +1026,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Wildcard Object: metadata.*:term~ - Fuzzy search across object")
     void testWildcardObjectWithFuzzy() {
+        System.out.println("\n========== TEST: testWildcardObjectWithFuzzy ==========");
         String query = "metadata.*:api~";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"should\""), "Should contain should clause");
@@ -845,9 +1041,12 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Wildcard Object: metadata.* AND status:active - With boolean operator")
     void testWildcardObjectWithAndOperator() {
+        System.out.println("\n========== TEST: testWildcardObjectWithAndOperator ==========");
         String query = "metadata.*:api AND status:active";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"must\""), "Should contain must clause for AND");
@@ -859,14 +1058,306 @@ class QueryStringQueryParserTest {
     @Test
     @DisplayName("Wildcard Object: metadata.* OR comments.author:john - Multiple wildcards with OR")
     void testMultipleWildcardObjectsWithOr() {
+        System.out.println("\n========== TEST: testMultipleWildcardObjectsWithOr ==========");
         String query = "metadata.*:api OR comments.author:john";
+        System.out.println("Input Query: " + query);
         Map<String, Object> result = parser.parse(query);
         String json = toJson(result);
+        System.out.println("Output JSON: " + json);
 
         assertTrue(json.contains("\"bool\""), "Should contain bool query");
         assertTrue(json.contains("\"should\""), "Should contain should clause for OR");
         assertTrue(json.contains("\"metadata.source\""), "Should expand metadata fields");
         assertTrue(json.contains("\"comments.author\""), "Should query comments.author");
+    }
+
+    @Test
+    @DisplayName("Test: (+field:value AND other:value) - Prefix operator with AND should prioritize AND")
+    void testPrefixOperatorWithAND() {
+        System.out.println("\n========== TEST: testPrefixOperatorWithAND ==========");
+        String query = "(+status:active AND age:25)";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"must\""), "Should contain must clause for AND");
+        assertTrue(json.contains("\"status\""), "Should query status field");
+        assertTrue(json.contains("\"active\""), "Should search for active");
+        assertTrue(json.contains("\"age\""), "Should query age field");
+        assertTrue(json.contains("25"), "Should search for 25");
+        assertFalse(json.contains("\"query\":\"AND\""), "AND should not be treated as search term");
+    }
+
+    @Test
+    @DisplayName("Test: Complex query with prefix, AND, OR, NOT - Bug fix verification")
+    void testComplexPrefixWithBooleanOperators() {
+        System.out.println("\n========== TEST: testComplexPrefixWithBooleanOperators ==========");
+        String query = "(+field\\:level:beginner AND (field\\:name:John OR field\\:name:Jane)) AND NOT field\\:city:Mumbai";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // Should NOT contain malformed structures
+        assertFalse(json.contains("\"query\":\"AND\""), "AND should not be treated as search term");
+        assertFalse(json.contains("John OR"), "OR should be parsed as operator, not part of value");
+        assertFalse(json.contains("\"(field:"), "Parentheses should be stripped from field names");
+
+        // Should contain correct structure
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"must\""), "Should contain must clause");
+        assertTrue(json.contains("\"should\""), "Should contain should clause for OR");
+        assertTrue(json.contains("\"must_not\""), "Should contain must_not clause for NOT");
+        assertTrue(json.contains("\"minimum_should_match\""), "Should have minimum_should_match for OR");
+
+        // Should contain correct fields (after unescaping)
+        assertTrue(json.contains("field:level"), "Should have unescaped field:level");
+        assertTrue(json.contains("field:name"), "Should have unescaped field:name");
+        assertTrue(json.contains("field:city"), "Should have unescaped field:city");
+
+        // Should contain correct values
+        assertTrue(json.contains("beginner"), "Should search for beginner");
+        assertTrue(json.contains("John"), "Should search for John");
+        assertTrue(json.contains("Jane"), "Should search for Jane");
+        assertTrue(json.contains("Mumbai"), "Should exclude Mumbai");
+    }
+
+    @Test
+    @DisplayName("Test: +field:value OR other:value - Prefix operator with OR")
+    void testPrefixOperatorWithOR() {
+        System.out.println("\n========== TEST: testPrefixOperatorWithOR ==========");
+        String query = "+status:active OR status:pending";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"should\""), "Should contain should clause for OR");
+        assertTrue(json.contains("\"status\""), "Should query status field");
+        assertTrue(json.contains("\"active\""), "Should search for active");
+        assertTrue(json.contains("\"pending\""), "Should search for pending");
+        assertFalse(json.contains("\"query\":\"OR\""), "OR should not be treated as search term");
+    }
+
+    @Test
+    @DisplayName("Test: Real-world complex query with escaped colons and nested structure")
+    void testRealWorldComplexQuery() {
+        System.out.println("\n========== TEST: testRealWorldComplexQuery ==========");
+        String query = "(+tlqe-jswvtestapp\\:tlqeS3OS.tlqeESLevel:beginner AND " +
+                "(tlqe-jswvtestapp\\:tlqeS3OS.tlqeESStudentName.tlqeESFname:John " +
+                "OR tlqe-jswvtestapp\\:tlqeS3OS.tlqeESStudentName.tlqeESFname:Jane)) " +
+                "AND NOT tlqe-jswvtestapp\\:tlqeS3OS.tlqeESAddress.tlqeESCity:Mumbai";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // Validate structure - should NOT contain malformed output
+        assertFalse(json.contains("\"query\":\"AND\""), "AND should not be treated as search term");
+        assertFalse(json.contains("\"query\":\"OR\""), "OR should not be treated as search term");
+        assertFalse(json.contains("John OR"), "OR should be parsed as operator, not part of value");
+        assertFalse(json.contains("\"(tlqe-jswvtestapp:"), "Parentheses should be stripped from field names");
+        assertFalse(json.contains("tlqe-jswvtestapp\\\\:"), "Escaped colons should be unescaped in output");
+
+        // Validate correct bool structure
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"must\""), "Should contain must clause for AND");
+        assertTrue(json.contains("\"should\""), "Should contain should clause for OR");
+        assertTrue(json.contains("\"must_not\""), "Should contain must_not clause for NOT");
+        assertTrue(json.contains("\"minimum_should_match\""), "Should have minimum_should_match for OR");
+
+        // Validate fields are unescaped correctly
+        assertTrue(json.contains("tlqe-jswvtestapp:tlqeS3OS.tlqeESLevel"),
+                "Should have unescaped field: tlqe-jswvtestapp:tlqeS3OS.tlqeESLevel");
+        assertTrue(json.contains("tlqe-jswvtestapp:tlqeS3OS.tlqeESStudentName.tlqeESFname"),
+                "Should have unescaped field: tlqe-jswvtestapp:tlqeS3OS.tlqeESStudentName.tlqeESFname");
+        assertTrue(json.contains("tlqe-jswvtestapp:tlqeS3OS.tlqeESAddress.tlqeESCity"),
+                "Should have unescaped field: tlqe-jswvtestapp:tlqeS3OS.tlqeESAddress.tlqeESCity");
+
+        // Validate values
+        assertTrue(json.contains("beginner"), "Should search for beginner");
+        assertTrue(json.contains("John"), "Should search for John");
+        assertTrue(json.contains("Jane"), "Should search for Jane");
+        assertTrue(json.contains("Mumbai"), "Should exclude Mumbai");
+
+        // Validate it's using term queries for keyword fields
+        assertTrue(json.contains("\"term\""), "Should use term query for keyword fields");
+
+        // Count the number of must clauses (should be 2: level and the OR clause)
+        int mustCount = json.split("\"must\"").length - 1;
+        assertTrue(mustCount >= 1, "Should have at least one must clause");
+
+        // Count the number of should clauses (should be 2: John and Jane)
+        int shouldCount = json.split("\"should\"").length - 1;
+        assertTrue(shouldCount >= 1, "Should have at least one should clause");
+
+        // Verify the structure doesn't have nested multi_match with "AND" as query
+        assertFalse(json.contains("\"multi_match\""), "Should not have multi_match queries");
+    }
+
+    // ========== COMPARISON OPERATOR TESTS ==========
+
+    @Test
+    @DisplayName("Test: age:>10 - Greater than comparison")
+    void testGreaterThanComparison() {
+        System.out.println("\n========== TEST: testGreaterThanComparison ==========");
+        String query = "age:>10";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"range\""), "Should contain range query");
+        assertTrue(json.contains("\"age\""), "Should query age field");
+        assertTrue(json.contains("\"gt\""), "Should use gt (greater than)");
+        assertTrue(json.contains("10"), "Should have value 10");
+        assertFalse(json.contains("\"gte\""), "Should not use gte");
+    }
+
+    @Test
+    @DisplayName("Test: age:>=10 - Greater than or equal comparison")
+    void testGreaterThanOrEqualComparison() {
+        System.out.println("\n========== TEST: testGreaterThanOrEqualComparison ==========");
+        String query = "age:>=10";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"range\""), "Should contain range query");
+        assertTrue(json.contains("\"age\""), "Should query age field");
+        assertTrue(json.contains("\"gte\""), "Should use gte (greater than or equal)");
+        assertTrue(json.contains("10"), "Should have value 10");
+        assertFalse(json.contains("\"gt\"") || json.contains("\"gt\":"), "Should not use gt alone");
+    }
+
+    @Test
+    @DisplayName("Test: age:<10 - Less than comparison")
+    void testLessThanComparison() {
+        System.out.println("\n========== TEST: testLessThanComparison ==========");
+        String query = "age:<10";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"range\""), "Should contain range query");
+        assertTrue(json.contains("\"age\""), "Should query age field");
+        assertTrue(json.contains("\"lt\""), "Should use lt (less than)");
+        assertTrue(json.contains("10"), "Should have value 10");
+        assertFalse(json.contains("\"lte\""), "Should not use lte");
+    }
+
+    @Test
+    @DisplayName("Test: age:<=10 - Less than or equal comparison")
+    void testLessThanOrEqualComparison() {
+        System.out.println("\n========== TEST: testLessThanOrEqualComparison ==========");
+        String query = "age:<=10";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"range\""), "Should contain range query");
+        assertTrue(json.contains("\"age\""), "Should query age field");
+        assertTrue(json.contains("\"lte\""), "Should use lte (less than or equal)");
+        assertTrue(json.contains("10"), "Should have value 10");
+        assertFalse(json.contains("\"lt\"") || json.contains("\"lt\":"), "Should not use lt alone");
+    }
+
+    @Test
+    @DisplayName("Test: price:>99.99 - Comparison with decimal number")
+    void testComparisonWithDecimal() {
+        System.out.println("\n========== TEST: testComparisonWithDecimal ==========");
+        String query = "price:>99.99";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"range\""), "Should contain range query");
+        assertTrue(json.contains("\"price\""), "Should query price field");
+        assertTrue(json.contains("\"gt\""), "Should use gt");
+        assertTrue(json.contains("99.99"), "Should have value 99.99");
+    }
+
+    @Test
+    @DisplayName("Test: age:>10 AND age:<20 - Combined comparisons")
+    void testCombinedComparisons() {
+        System.out.println("\n========== TEST: testCombinedComparisons ==========");
+        String query = "age:>10 AND age:<20";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"must\""), "Should contain must clause for AND");
+        assertTrue(json.contains("\"range\""), "Should contain range query");
+        assertTrue(json.contains("\"gt\""), "Should use gt for >10");
+        assertTrue(json.contains("\"lt\""), "Should use lt for <20");
+        assertTrue(json.contains("10"), "Should have value 10");
+        assertTrue(json.contains("20"), "Should have value 20");
+    }
+
+    @Test
+    @DisplayName("Test: age:>=18 OR status:active - Comparison with OR")
+    void testComparisonWithOR() {
+        System.out.println("\n========== TEST: testComparisonWithOR ==========");
+        String query = "age:>=18 OR status:active";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"should\""), "Should contain should clause for OR");
+        assertTrue(json.contains("\"range\""), "Should contain range query");
+        assertTrue(json.contains("\"gte\""), "Should use gte");
+        assertTrue(json.contains("18"), "Should have value 18");
+        assertTrue(json.contains("\"status\""), "Should query status field");
+        assertTrue(json.contains("\"active\""), "Should search for active");
+    }
+
+    @Test
+    @DisplayName("Test: field\\:with\\:colons:>100 - Comparison with escaped colons")
+    void testComparisonWithEscapedColons() {
+        System.out.println("\n========== TEST: testComparisonWithEscapedColons ==========");
+        String query = "field\\:with\\:colons:>100";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"range\""), "Should contain range query");
+        assertTrue(json.contains("\"field:with:colons\""), "Should unescape field name");
+        assertTrue(json.contains("\"gt\""), "Should use gt");
+        assertTrue(json.contains("100"), "Should have value 100");
+    }
+
+    @Test
+    @DisplayName("Test: (age:>=21 AND status:active) OR priority:high - Complex query with comparisons")
+    void testComplexQueryWithComparisons() {
+        System.out.println("\n========== TEST: testComplexQueryWithComparisons ==========");
+        String query = "(age:>=21 AND status:active) OR priority:high";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"should\""), "Should contain should clause for OR");
+        assertTrue(json.contains("\"must\""), "Should contain must clause for AND");
+        assertTrue(json.contains("\"range\""), "Should contain range query");
+        assertTrue(json.contains("\"gte\""), "Should use gte");
+        assertTrue(json.contains("21"), "Should have value 21");
+        assertTrue(json.contains("\"status\""), "Should query status field");
+        assertTrue(json.contains("\"active\""), "Should search for active");
+        assertTrue(json.contains("\"priority\""), "Should query priority field");
+        assertTrue(json.contains("\"high\""), "Should search for high");
     }
 
     // ========== HELPER METHODS ==========
@@ -875,6 +1366,7 @@ class QueryStringQueryParserTest {
      * Helper method to print test results for debugging
      */
     private void printTestResult(String query, Map<String, Object> result) {
+        System.out.println("\n========== TEST: printTestResult ==========");
         System.out.println("\n" + "=".repeat(80));
         System.out.println("Query: " + query);
         System.out.println("Result: " + result);

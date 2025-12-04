@@ -611,14 +611,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     toDate);
 
             // Build inner boolean query builder
-            Single<BoolQueryBuilder> singleInnerBoolQueryBuilder = buildInnerBoolQueryBuilder(
+            Single<QueryBuilder> singleInnerQueryBuilder = buildInnerBoolQueryBuilder(
                     queryObject, subTypeNameToSubstitute, isProviderNameSet,
                     fieldDataTypesProviders, isDslBasedQueryStringParsingEnabled);
 
             Single<BoolQueryBuilder> singleTypeAheadQueryBuilder = buildTypeAheadQueryBuilder(
                     queryObject);
 
-            return Single.zip(singleAclQueryBuilder, singleInnerBoolQueryBuilder,
+            return Single.zip(singleAclQueryBuilder, singleInnerQueryBuilder,
                     singleTypeAheadQueryBuilder, singleDateRangeQueryBuilder,
                     (aclQueryBuilder, innerBoolQueryBuilder, typeAheadQueryBuilder, dateRangeQueryBuilder) -> {
                         BoolQueryBuilder boolQueryBuilder = QueryBuilders.boolQuery().must(aclQueryBuilder);
@@ -834,13 +834,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param queryObject The {@link QueryObject} for which the {@link BoolQueryBuilder} needs to be constructed
      * @return The constructed Inner Boolean Query {@link BoolQueryBuilder}
      */
-    private Single<BoolQueryBuilder> buildInnerBoolQueryBuilder(QueryObject queryObject,
-                                                                String subTypeNameToSubstitute,
-                                                                Boolean isProviderNameSet,
-                                                                List<QueryStringQueryToDSLConverter
-                                                                        .FieldDataTypeProvider>
-                                                                        fieldDataTypeProviders,
-                                                                boolean isDslBasedQueryStringParsingEnabled) {
+    private Single<QueryBuilder> buildInnerBoolQueryBuilder(QueryObject queryObject,
+                                                            String subTypeNameToSubstitute,
+                                                            Boolean isProviderNameSet,
+                                                            List<QueryStringQueryToDSLConverter
+                                                                    .FieldDataTypeProvider>
+                                                                    fieldDataTypeProviders,
+                                                            boolean isDslBasedQueryStringParsingEnabled) {
         return Single.fromCallable(() -> {
             /***
              Regex Explanation:
@@ -879,12 +879,18 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             if (queryObject.getQuery() != null) {
                 var logicalOperator = queryObject.getQuery().getLogicalOperator();
                 var nestedQueryString = queryObject.getQuery().getNestedQuery();
-                if (!isEmpty(queryObject.getQuery().getQueryStringQuery())) {
+                var queryStringQuery = queryObject.getQuery().getQueryStringQuery();
+
+                boolean hasQueryStringQuery = !isEmpty(queryStringQuery);
+                boolean hasNestedQueryString = (null != nestedQueryString && !nestedQueryString.isEmpty());
+
+                // If both are present, use innerBoolQueryBuilder
+                if (hasQueryStringQuery && hasNestedQueryString) {
                     String updatedQueryStringQuery = performCommonCustomAttributeSubstitution(contextLogger,
                             customAttributeRegex,
                             getProcessNetworkIdToSubstitute(contextLogger),
                             subTypeNameToSubstitute,
-                            queryObject.getQuery().getQueryStringQuery(),
+                            queryStringQuery,
                             true,
                             isProviderNameSet);
                     QueryBuilder innerQueryStringBuilder;
@@ -902,15 +908,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     } else {
                         innerBoolQueryBuilder.must(innerQueryStringBuilder);
                     }
-                }
-                if (null != nestedQueryString && !nestedQueryString.isEmpty()) {
+
                     String updatedNestedQuery = performCommonCustomAttributeSubstitution(contextLogger,
-                                    customAttributeRegex,
-                                    getProcessNetworkIdToSubstitute(contextLogger),
-                                    subTypeNameToSubstitute,
-                                    nestedQueryString,
-                                    true,
-                                    isProviderNameSet);
+                            customAttributeRegex,
+                            getProcessNetworkIdToSubstitute(contextLogger),
+                            subTypeNameToSubstitute,
+                            nestedQueryString,
+                            true,
+                            isProviderNameSet);
                     return buildNestedQuery(updatedNestedQuery)
                             .flatMap(nestedQueryBuilder -> {
                                 if (logicalOperator == ESLogicalOperatorEnum.OR) {
@@ -918,8 +923,43 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 } else {
                                     innerBoolQueryBuilder.must(nestedQueryBuilder);
                                 }
+                                contextLogger.debug("Elasticsearch inner bool query : "
+                                        + innerBoolQueryBuilder.toString());
                                 return Single.just(innerBoolQueryBuilder);
                             });
+                } else if (hasNestedQueryString) {
+                    // If only nestedQueryString is present, return nestedQueryBuilder
+                    String updatedNestedQuery = performCommonCustomAttributeSubstitution(contextLogger,
+                            customAttributeRegex,
+                            getProcessNetworkIdToSubstitute(contextLogger),
+                            subTypeNameToSubstitute,
+                            nestedQueryString,
+                            true,
+                            isProviderNameSet);
+                    return buildNestedQuery(updatedNestedQuery)
+                            .doOnSuccess(nestedQueryBuilder ->
+                                    contextLogger.debug("Elasticsearch nested query : "
+                                            + nestedQueryBuilder.toString()));
+                } else if (hasQueryStringQuery) {
+                    // If only queryStringQuery is present, return innerQueryStringBuilder
+                    String updatedQueryStringQuery = performCommonCustomAttributeSubstitution(contextLogger,
+                            customAttributeRegex,
+                            getProcessNetworkIdToSubstitute(contextLogger),
+                            subTypeNameToSubstitute,
+                            queryStringQuery,
+                            true,
+                            isProviderNameSet);
+                    QueryBuilder innerQueryStringBuilder;
+                    if (isDslBasedQueryStringParsingEnabled) {
+                        innerQueryStringBuilder = QueryStringQueryToDSLConverter.buildQueryBuilder(qsqConverter
+                                .parse(updatedQueryStringQuery));
+                    } else {
+                        updatedQueryStringQuery = handleExplicitNullInQuery(updatedQueryStringQuery);
+                        innerQueryStringBuilder = constructQueryStringParams(
+                                QueryBuilders.queryStringQuery(" (" + updatedQueryStringQuery + ")"), queryObject);
+                    }
+                    contextLogger.debug("Elasticsearch query string query : " + innerQueryStringBuilder.toString());
+                    return Single.just(innerQueryStringBuilder);
                 }
             } else {
                 if (!isEmpty(queryObject.getQueryStringQuery())) {

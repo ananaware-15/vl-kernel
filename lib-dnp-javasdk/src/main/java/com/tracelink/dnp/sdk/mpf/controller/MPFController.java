@@ -156,7 +156,7 @@ public class MPFController {
         if (Objects.isNull(applicationType)) {
             return false;
         }
-        return allowPrometheusFallbackTypes.contains(pipelineManager.getApplicationType());
+        return allowPrometheusFallbackTypes.contains(applicationType);
     }
 
     /**

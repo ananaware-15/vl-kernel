@@ -568,7 +568,7 @@ public class EventClientBase {
 
     private Single<Pair<HeadersInternalResponseHeaderV2, String>> sendEvent(
             String eventTopic, JsonObject payload, VertxEvent event) {
-        logger.info(() -> String.format("EVENT TX %s : headers:[%s]",
+        logger.trace(() -> String.format("EVENT TX %s : headers:[%s]",
                 eventTopic, event.deliveryOptions().getHeaders().toString()));
 
         return vertx.eventBus()
@@ -586,7 +586,7 @@ public class EventClientBase {
     }
 
     private Single<Pair<HeadersInternalResponseHeaderV2, String>> getHeaderBodyFromMessage(Message<Object> msg) {
-        logger.info(() -> String.format("EVENT RX %s : headers:[%s]", msg.address(), msg.headers().toString()));
+        logger.trace(() -> String.format("EVENT RX %s : headers:[%s]", msg.address(), msg.headers().toString()));
         return Json.decodeValue(msg.headers().get("headerJson"), HeadersInternalResponseHeaderV2.class)
                 .flatMap(hdr -> {
                     if (hdr == null || !Objects.equals(hdr.getHeaderVersion(),

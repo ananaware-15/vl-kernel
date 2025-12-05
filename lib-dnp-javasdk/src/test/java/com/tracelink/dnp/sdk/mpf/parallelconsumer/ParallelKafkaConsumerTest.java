@@ -104,6 +104,7 @@ public class ParallelKafkaConsumerTest {
     private ParallelKafkaConsumer spiedParallelKafkaConsumer;
     private PartitionQueueManager partitionQueueManager;
     private TLMessagePipelineManager pipelineManager;
+    private TLMessagePipeline messagePipeline;
     private MPFKafkaClient mpfKafkaClient;
     private Vertx vertx;
     private ActionFetchAppMessageInfoMessagePipelineTypeDef config;
@@ -155,7 +156,7 @@ public class ParallelKafkaConsumerTest {
         config = getConfig();
         pipelineManager = mock(TLMessagePipelineManager.class);
         when(pipelineManager.getVertx()).thenReturn(vertx);
-        TLMessagePipeline messagePipeline = mock(TLMessagePipeline.class);
+        messagePipeline = mock(TLMessagePipeline.class);
         when(messagePipeline.getPipelineManager()).thenReturn(pipelineManager);
         when(messagePipeline.getMpfKafkaConfig()).thenReturn(new MPFKafkaConfig());
         mpfKafkaClient = mock(MPFKafkaClient.class);
@@ -730,19 +731,8 @@ public class ParallelKafkaConsumerTest {
     }
 
     @Test
-    public void testHealthCheckPausedForStartup() throws Exception {
-        when(pipelineManager.isPausedForStartup()).thenReturn(true);
-        ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "checkConsumerPollingHealth"))
-                .test().assertNoErrors();
-        verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("init");
-        verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("startPoll", anyBoolean());
-        verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("closeKafkaConsumer");
-        verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("recreateKafkaConsumer");
-    }
-
-    @Test
-    public void testHealthCheckPausedForSqs() throws Exception {
-        when(pipelineManager.isPausedForSqsProcessing()).thenReturn(true);
+    public void testHealthCheckPauseExists() throws Exception {
+        when(messagePipeline.isPaused()).thenReturn(true);
         ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "checkConsumerPollingHealth"))
                 .test().assertNoErrors();
         verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("init");

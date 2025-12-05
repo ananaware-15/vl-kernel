@@ -457,8 +457,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Completable checkConsumerPollingHealth() {
         if (shuttingDown || isPodShuttingDown()
-                || (messagePipeline.getPipelineManager().isPausedForStartup() && !PropertiesUtils.isLocal())
-                || (messagePipeline.getPipelineManager().isPausedForSqsProcessing() && !PropertiesUtils.isLocal())) {
+                || (messagePipeline.isPaused() && !PropertiesUtils.isLocal())) {
             return Completable.complete();
         }
         if (kafkaConsumer == null && !messagePipeline.isPaused()) {

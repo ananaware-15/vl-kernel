@@ -413,9 +413,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
      * @return boolean indicating whether health check should be skipped or not
      */
     private boolean shouldSkipHealthCheck() {
-        return isShuttingDown() || isPodShuttingDown()
-                || (messagePipeline.getPipelineManager().isPausedForStartup() && !PropertiesUtils.isLocal())
-                || (messagePipeline.getPipelineManager().isPausedForSqsProcessing() && !PropertiesUtils.isLocal());
+        return isShuttingDown() || isPodShuttingDown() || (messagePipeline.isPaused() && !PropertiesUtils.isLocal());
     }
 
     /**

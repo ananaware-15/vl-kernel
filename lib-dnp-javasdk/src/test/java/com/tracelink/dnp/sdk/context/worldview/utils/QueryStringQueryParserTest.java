@@ -7,6 +7,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.DisplayName;
 import org.mockito.Mockito;
+import org.opensearch.index.query.QueryBuilder;
+import org.opensearch.index.query.MultiMatchQueryBuilder;
 
 import java.util.Map;
 
@@ -84,7 +86,7 @@ class QueryStringQueryParserTest {
                 + "      },"
                 + "      \"tlqeESAddress\": {"
                 + "        \"properties\": {"
-                + "          \"tlqeESCity\": { \"type\": \"keyword\" }"
+                + "          \"tlqeESCity\": { \"type\": \"search_as_you_type\" }"
                 + "        }"
                 + "      }"
                 + "    }"
@@ -1189,8 +1191,11 @@ class QueryStringQueryParserTest {
         assertTrue(json.contains("Jane"), "Should search for Jane");
         assertTrue(json.contains("Mumbai"), "Should exclude Mumbai");
 
-        // Validate it's using term queries for keyword fields
-        assertTrue(json.contains("\"term\""), "Should use term query for keyword fields");
+        // Validate it's using term queries for keyword fields (level and name)
+        assertTrue(json.contains("\"term\""), "Should use term query for keyword fields (level, fname)");
+
+        // Validate it's using multi_match for search_as_you_type field (city)
+        assertTrue(json.contains("\"multi_match\""), "Should use multi_match for search_as_you_type field (city)");
 
         // Count the number of must clauses (should be 2: level and the OR clause)
         int mustCount = json.split("\"must\"").length - 1;
@@ -1199,9 +1204,38 @@ class QueryStringQueryParserTest {
         // Count the number of should clauses (should be 2: John and Jane)
         int shouldCount = json.split("\"should\"").length - 1;
         assertTrue(shouldCount >= 1, "Should have at least one should clause");
+    }
 
-        // Verify the structure doesn't have nested multi_match with "AND" as query
-        assertFalse(json.contains("\"multi_match\""), "Should not have multi_match queries");
+    @Test
+    @DisplayName("Test: tlqe-jswvtestapp\\:tlqeS3OS.tlqeESAddress.tlqeESCity:Sydney - search_as_you_type field with escaped colons")
+    void testSearchAsYouTypeWithEscapedColons() {
+        System.out.println("\n========== TEST: testSearchAsYouTypeWithEscapedColons ==========");
+        String query = "tlqe-jswvtestapp\\:tlqeS3OS.tlqeESAddress.tlqeESCity:Sydney";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // Should use multi_match query for search_as_you_type field
+        assertTrue(json.contains("\"multi_match\""), "Should use multi_match query for search_as_you_type field");
+        assertTrue(json.contains("\"type\": \"bool_prefix\""), "Should use bool_prefix type for unquoted value");
+
+        // Field name should be unescaped
+        assertTrue(json.contains("\"tlqe-jswvtestapp:tlqeS3OS.tlqeESAddress.tlqeESCity\""),
+                "Should have unescaped field name");
+        assertFalse(json.contains("tlqe-jswvtestapp\\\\:"), "Should not contain escaped colons in output");
+
+        // Should include ngram subfields
+        assertTrue(json.contains("\"tlqe-jswvtestapp:tlqeS3OS.tlqeESAddress.tlqeESCity._2gram\""),
+                "Should include _2gram subfield");
+        assertTrue(json.contains("\"tlqe-jswvtestapp:tlqeS3OS.tlqeESAddress.tlqeESCity._3gram\""),
+                "Should include _3gram subfield");
+
+        // Should search for Sydney
+        assertTrue(json.contains("\"Sydney\""), "Should search for Sydney");
+
+        // Should NOT use term query
+        assertFalse(json.contains("\"term\""), "Should NOT use term query for search_as_you_type field");
     }
 
     // ========== COMPARISON OPERATOR TESTS ==========
@@ -2010,6 +2044,105 @@ class QueryStringQueryParserTest {
         assertTrue(json.contains("\"wildcard\""), "Should use wildcard query");
         assertTrue(json.contains("\"unknown_field\""), "Should query unknown_field");
         assertTrue(json.contains("\"*test*\""), "Should search for wildcard pattern");
+    }
+
+    // ========== QUERYBUILDER CREATION TESTS ==========
+
+    @Test
+    @DisplayName("Test: QueryBuilder creation for search_as_you_type with bool_prefix")
+    void testQueryBuilderSearchAsYouTypeBoolPrefix() {
+        System.out.println("\n========== TEST: testQueryBuilderSearchAsYouTypeBoolPrefix ==========");
+        String query = "autocomplete_field:hello";
+        System.out.println("Input Query: " + query);
+
+        Map<String, Object> dsl = parser.parse(query);
+        String json = toJson(dsl);
+        System.out.println("DSL JSON: " + json);
+
+        // Build QueryBuilder from DSL
+        QueryBuilder queryBuilder = QueryStringQueryToDSLConverter.buildQueryBuilder(dsl);
+        assertNotNull(queryBuilder, "QueryBuilder should not be null");
+
+        // Verify it's a MultiMatchQueryBuilder
+        assertTrue(queryBuilder instanceof MultiMatchQueryBuilder,
+                "Should be MultiMatchQueryBuilder");
+
+        MultiMatchQueryBuilder multiMatch = (MultiMatchQueryBuilder) queryBuilder;
+
+        // Verify the query string
+        String queryBuilderString = multiMatch.toString();
+        System.out.println("QueryBuilder toString: " + queryBuilderString);
+
+        assertTrue(queryBuilderString.contains("hello"), "Should contain query value 'hello'");
+        assertTrue(queryBuilderString.contains("bool_prefix"), "Should use bool_prefix type");
+        assertTrue(queryBuilderString.contains("autocomplete_field"), "Should contain field name");
+        assertTrue(queryBuilderString.contains("_2gram"), "Should contain _2gram subfield");
+        assertTrue(queryBuilderString.contains("_3gram"), "Should contain _3gram subfield");
+    }
+
+    @Test
+    @DisplayName("Test: QueryBuilder creation for search_as_you_type with phrase_prefix")
+    void testQueryBuilderSearchAsYouTypePhrasePrefix() {
+        System.out.println("\n========== TEST: testQueryBuilderSearchAsYouTypePhrasePrefix ==========");
+        String query = "product_name:\"java programming\"";
+        System.out.println("Input Query: " + query);
+
+        Map<String, Object> dsl = parser.parse(query);
+        String json = toJson(dsl);
+        System.out.println("DSL JSON: " + json);
+
+        // Build QueryBuilder from DSL
+        QueryBuilder queryBuilder = QueryStringQueryToDSLConverter.buildQueryBuilder(dsl);
+        assertNotNull(queryBuilder, "QueryBuilder should not be null");
+
+        // Verify it's a MultiMatchQueryBuilder
+        assertTrue(queryBuilder instanceof MultiMatchQueryBuilder,
+                "Should be MultiMatchQueryBuilder");
+
+        MultiMatchQueryBuilder multiMatch = (MultiMatchQueryBuilder) queryBuilder;
+
+        // Verify the query string
+        String queryBuilderString = multiMatch.toString();
+        System.out.println("QueryBuilder toString: " + queryBuilderString);
+
+        assertTrue(queryBuilderString.contains("java programming"), "Should contain query phrase");
+        assertTrue(queryBuilderString.contains("phrase_prefix"), "Should use phrase_prefix type");
+        assertTrue(queryBuilderString.contains("product_name"), "Should contain field name");
+        assertTrue(queryBuilderString.contains("_2gram"), "Should contain _2gram subfield");
+        assertTrue(queryBuilderString.contains("_3gram"), "Should contain _3gram subfield");
+    }
+
+    @Test
+    @DisplayName("Test: QueryBuilder creation for escaped colons with search_as_you_type")
+    void testQueryBuilderEscapedColonsSearchAsYouType() {
+        System.out.println("\n========== TEST: testQueryBuilderEscapedColonsSearchAsYouType ==========");
+        String query = "tlqe-jswvtestapp\\:tlqeS3OS.tlqeESAddress.tlqeESCity:Sydney";
+        System.out.println("Input Query: " + query);
+
+        Map<String, Object> dsl = parser.parse(query);
+        String json = toJson(dsl);
+        System.out.println("DSL JSON: " + json);
+
+        // Build QueryBuilder from DSL
+        QueryBuilder queryBuilder = QueryStringQueryToDSLConverter.buildQueryBuilder(dsl);
+        assertNotNull(queryBuilder, "QueryBuilder should not be null");
+
+        // Verify it's a MultiMatchQueryBuilder
+        assertTrue(queryBuilder instanceof MultiMatchQueryBuilder,
+                "Should be MultiMatchQueryBuilder");
+
+        MultiMatchQueryBuilder multiMatch = (MultiMatchQueryBuilder) queryBuilder;
+
+        // Verify the query string
+        String queryBuilderString = multiMatch.toString();
+        System.out.println("QueryBuilder toString: " + queryBuilderString);
+
+        assertTrue(queryBuilderString.contains("Sydney"), "Should contain query value");
+        assertTrue(queryBuilderString.contains("bool_prefix"), "Should use bool_prefix type");
+        assertTrue(queryBuilderString.contains("tlqe-jswvtestapp:tlqeS3OS.tlqeESAddress.tlqeESCity"),
+                "Should contain unescaped field name");
+        assertTrue(queryBuilderString.contains("_2gram"), "Should contain _2gram subfield");
+        assertTrue(queryBuilderString.contains("_3gram"), "Should contain _3gram subfield");
     }
 
     // ========== HELPER METHODS ==========

@@ -1363,6 +1363,8 @@ public class QueryStringQueryToDSLConverter {
             String type = String.valueOf(map.get("type"));
 
             MultiMatchQueryBuilder builder = QueryBuilders.multiMatchQuery(query);
+
+            // Set the multi_match type
             if (type != null && !type.equals("null")) {
                 switch (type.toLowerCase()) {
                     case "best_fields":
@@ -1370,6 +1372,12 @@ public class QueryStringQueryToDSLConverter {
                         break;
                     case "phrase":
                         builder.type(MultiMatchQueryBuilder.Type.PHRASE);
+                        break;
+                    case "phrase_prefix":
+                        builder.type(MultiMatchQueryBuilder.Type.PHRASE_PREFIX);
+                        break;
+                    case "bool_prefix":
+                        builder.type(MultiMatchQueryBuilder.Type.BOOL_PREFIX);
                         break;
                     case "most_fields":
                         builder.type(MultiMatchQueryBuilder.Type.MOST_FIELDS);
@@ -1381,6 +1389,16 @@ public class QueryStringQueryToDSLConverter {
                         builder.type(MultiMatchQueryBuilder.DEFAULT_TYPE);
                 }
             }
+
+            // Add fields if present
+            Object fieldsObj = map.get("fields");
+            if (fieldsObj instanceof List) {
+                List<?> fieldsList = (List<?>) fieldsObj;
+                for (Object field : fieldsList) {
+                    builder.field(String.valueOf(field));
+                }
+            }
+
             return builder;
         }
         throw new IllegalArgumentException("Invalid multi_match query parameters");

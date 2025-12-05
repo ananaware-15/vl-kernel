@@ -831,6 +831,7 @@ public class TLMessagePipeline {
      * Useful when there is a change in pipeline manager that can affect this value
      */
     public void updateAllowPrometheusFallback() {
+        System.out.println("pipeline updateAllowPrometheusFallback");
         controller.updateAllowPrometheusFallback();
     }
 

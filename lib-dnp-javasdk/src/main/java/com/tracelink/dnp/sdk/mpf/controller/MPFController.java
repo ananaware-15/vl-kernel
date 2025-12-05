@@ -1312,6 +1312,7 @@ public class MPFController {
      * Useful when there is a change in pipeline manager that can affect this value
      */
     public void updateAllowPrometheusFallback() {
+        System.out.println("MPFController updateAllowPrometheusFallback");
         this.allowPrometheusFallback = allowPrometheusFallback();
     }
 }

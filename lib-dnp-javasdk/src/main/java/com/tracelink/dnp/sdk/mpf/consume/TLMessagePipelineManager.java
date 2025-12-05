@@ -358,7 +358,6 @@ public class TLMessagePipelineManager {
                 .doOnError(err -> contextLogger.error("Failed to start message pipeline {}",
                         tlMessagePipeline.getName(), err))
                 .doOnComplete(() -> {
-                    System.out.println("messagePipelines: " + tlMessagePipeline.getName());
                     messagePipelines.put(tlMessagePipeline.getName(), tlMessagePipeline);
                 });
     }
@@ -449,7 +448,6 @@ public class TLMessagePipelineManager {
                                 .flatMapCompletable(latestConfig -> {
                                     Pair<List<TLMessagePipeline>, List<TLMessagePipeline>> toBeCreatedUpdatedPair =
                                             getPipelinesToCreateAndUpdate(latestConfig);
-                                    System.out.println("ABCDEF");
                                     return modifyPipelineConfigs(getPipelineToDelete(latestConfig),
                                             toBeCreatedUpdatedPair.getLeft(), toBeCreatedUpdatedPair.getRight());
                                 })
@@ -480,6 +478,7 @@ public class TLMessagePipelineManager {
     private Completable updateAllowPrometheusFallback() {
         return Completable.fromAction(() -> {
             for (TLMessagePipeline messagePipeline : messagePipelines.values()) {
+                System.out.println("pipelineManager updateAllowPrometheusFallback");
                 messagePipeline.updateAllowPrometheusFallback();
             }
         });

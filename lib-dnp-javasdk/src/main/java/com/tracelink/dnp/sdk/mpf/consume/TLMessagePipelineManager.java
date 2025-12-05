@@ -478,7 +478,6 @@ public class TLMessagePipelineManager {
     private Completable updateAllowPrometheusFallback() {
         return Completable.fromAction(() -> {
             for (TLMessagePipeline messagePipeline : messagePipelines.values()) {
-                System.out.println("pipelineManager updateAllowPrometheusFallback");
                 messagePipeline.updateAllowPrometheusFallback();
             }
         });

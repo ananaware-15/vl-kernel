@@ -588,6 +588,16 @@ public class EventClientBase {
     private Single<Pair<HeadersInternalResponseHeaderV2, String>> getHeaderBodyFromMessage(Message<Object> msg) {
         logger.info(() -> String.format("EVENT RX %s : %s", msg.address(), msg.headers().toString()));
         return Json.decodeValue(msg.headers().get("headerJson"), HeadersInternalResponseHeaderV2.class)
+                .flatMap(hdr -> {
+                    if (hdr == null || !Objects.equals(hdr.getHeaderVersion(),
+                            new HeadersInternalRequestHeaderV2().getHeaderVersion())) {
+                        String logMsg = "Response message header missing or corrupt";
+                        logger.error(logMsg + ", headers = {" + msg.headers().toString() + "}");
+                        return Try.failure(new InternalServerErrorException(logMsg));
+                    } else {
+                        return Try.success(hdr);
+                    }
+                })
                 .flatMap(this::transformExceptionOnError)
                 .map(header -> Pair.of(header, msg.body().toString()))
                 .map(Single::just)

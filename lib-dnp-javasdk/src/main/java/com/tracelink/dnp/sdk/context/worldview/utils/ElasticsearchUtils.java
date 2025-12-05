@@ -1072,13 +1072,15 @@ public class ElasticsearchUtils {
 
             // Serialize updated JSON back to string
             String updatedEsMapping = mapper.writerWithDefaultPrettyPrinter().writeValueAsString(root);
+            String esMappingWithoutTopLevel = SchemasRepo.removeTopLevelFields(updatedEsMapping);
 
             contextLogger.debug("parseESMapping schemaName: {}", schemaName);
             contextLogger.debug("parseESMapping Mapping Fields: {}", mappingFields);
             contextLogger.debug("parseESMapping Mapping Fields total: {}", mappingFields.size());
-            contextLogger.debug("parseESMapping Updated ES Mapping: {}", updatedEsMapping);
+            contextLogger.debug("parseESMapping Updated ES Mapping: {}", esMappingWithoutTopLevel);
 
-            return Triple.of(schemaName, updatedEsMapping, Pair.of(Collections.unmodifiableSet(mappingFields),
+            return Triple.of(schemaName, esMappingWithoutTopLevel,
+                    Pair.of(Collections.unmodifiableSet(mappingFields),
                     Collections.unmodifiableMap(fieldTypes)));
         } catch (JsonProcessingException | ElasticsearchMappingParsingException e) {
             throw new ElasticsearchMappingParsingException("Error while parsing the ES Mapping", e);

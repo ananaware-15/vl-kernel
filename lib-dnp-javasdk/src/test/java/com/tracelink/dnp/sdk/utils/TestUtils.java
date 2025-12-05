@@ -59,7 +59,9 @@ public class TestUtils {
 
     public static <T> T assertTry(Try<T> theTry) {
         if (theTry.isFailure()) {
-            theTry.getCause().printStackTrace();
+            System.out.println("Expecting Try.isSuccess(), instead: " + theTry.getCause().getMessage());
+            theTry.getCause().printStackTrace(System.out);
+            TestUtils.sleep(100);
             Assert.fail("Expecting Try.isSuccess()");
         }
         return theTry.get();

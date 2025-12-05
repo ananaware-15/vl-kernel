@@ -566,7 +566,8 @@ public class ElasticsearchCustomizationCache {
                     redisEntry.setEsSchema(vdbSchema);
 
                     esMappingAndMappingFieldsMap.put(baseTypeCacheKey, redisEntry);
-                    return Maybe.just(esMappingAndMappingFieldsMap.getOrDefault(baseTypeCacheKey, new ElasticSearchCacheEntry()));
+                    return Maybe.just(esMappingAndMappingFieldsMap
+                            .getOrDefault(baseTypeCacheKey, new ElasticSearchCacheEntry()));
                 });
 
     }

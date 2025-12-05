@@ -99,7 +99,7 @@ public class QueryStringQueryToDSLConverter {
 
         @Override
         public String getFieldType(String fieldName) {
-            return fieldTypes.getOrDefault(fieldName, "text");
+            return fieldTypes.get(fieldName);  // Returns null if not in map
         }
 
         @Override
@@ -145,13 +145,13 @@ public class QueryStringQueryToDSLConverter {
             // Check each provider in order, return first non-null result
             for (FieldDataTypeProvider provider : providers) {
                 String type = provider.getFieldType(fieldName);
-                if (type != null && !type.equals("text")) {
-                    // If we found a specific type (not the default "text"), return it
+                if (type != null) {
                     return type;
                 }
             }
-            // Default to text if no provider has this field
-            return "text";
+            // Return null if no provider has this field (unmapped field)
+            // This allows unmapped fields to default to term query behavior
+            return null;
         }
 
         @Override
@@ -600,6 +600,67 @@ public class QueryStringQueryToDSLConverter {
                 }
             }
 
+            // Check for terms query pattern: field:("value1" OR "value2" OR "value3")
+            // This is optimized for non-text fields with multiple values using OR
+            if (rawValue.startsWith("(") && rawValue.endsWith(")") && rawValue.contains(" OR ")) {
+                String innerValue = rawValue.substring(1, rawValue.length() - 1).trim();
+
+                // Check if this is a simple OR pattern (no AND, NOT, or nested parentheses)
+                if (!innerValue.contains(" AND ") && !innerValue.contains(" NOT ")
+                        && !innerValue.contains("(") && !innerValue.contains(")")) {
+
+                    // Get field type to determine if we should use terms query
+                    String fieldType = mappingProvider.getFieldType(field);
+
+                    // Split by OR and extract values
+                    String[] values = innerValue.split("\\s+OR\\s+");
+
+                    if (!isTextField(fieldType) && !isSearchAsYouTypeField(fieldType)) {
+                        // For non-text fields: use terms query (optimized)
+                        List<Object> termValues = new ArrayList<>();
+
+                        for (String val : values) {
+                            // Remove quotes from each value
+                            String cleanValue = val.trim().replaceAll("^[\"']|[\"']$", "");
+                            // Unescape colons
+                            cleanValue = unescapeFieldName(cleanValue);
+                            // Convert to appropriate type
+                            termValues.add(convertValue(cleanValue, fieldType));
+                        }
+
+                        // Create terms query with all values
+                        return createTermsQuery(field, termValues);
+                    } else {
+                        // For text fields: use bool query with should clauses containing match queries
+                        List<Map<String, Object>> shouldClauses = new ArrayList<>();
+
+                        for (String val : values) {
+                            // Remove quotes from each value
+                            String cleanValue = val.trim().replaceAll("^[\"']|[\"']$", "");
+                            // Unescape colons
+                            cleanValue = unescapeFieldName(cleanValue);
+
+                            // Check if value is quoted in original (for phrase vs term matching)
+                            boolean wasQuoted = val.trim().startsWith("\"") || val.trim().startsWith("'");
+
+                            if (wasQuoted) {
+                                // Quoted text → match_phrase
+                                shouldClauses.add(createMatchPhraseQuery(field, cleanValue));
+                            } else {
+                                // Unquoted text → match
+                                shouldClauses.add(createMatchQuery(field, cleanValue));
+                            }
+                        }
+
+                        // Create bool query with should clauses
+                        Map<String, Object> bool = new HashMap<>();
+                        bool.put("should", shouldClauses);
+                        bool.put("minimum_should_match", 1);
+                        return Collections.singletonMap("bool", bool);
+                    }
+                }
+            }
+
             // Remove outer parentheses: ("value") -> "value" or ('value') -> 'value'
             while (rawValue.startsWith("(") && rawValue.endsWith(")")) {
                 String inner = rawValue.substring(1, rawValue.length() - 1).trim();
@@ -640,12 +701,24 @@ public class QueryStringQueryToDSLConverter {
                 return createFuzzyQuery(field, fuzzyMatcher.group(1), fuzzyMatcher.group(2));
             }
 
+            // Handle search_as_you_type fields with specialized queries
+            if (isSearchAsYouTypeField(fieldType)) {
+                // Use phrase_prefix for quoted values, bool_prefix for unquoted
+                if (rawValue.startsWith("\"") && rawValue.endsWith("\"")) {
+                    return createSearchAsYouTypePhraseQuery(field, value);
+                } else {
+                    return createSearchAsYouTypeQuery(field, value);
+                }
+            }
+
             // Use term query for non-text fields (keyword, integer, long, date, boolean, etc.)
+            // This includes quoted values for keyword fields
             if (!isTextField(fieldType)) {
                 return createTermQuery(field, convertValue(value, fieldType));
             }
 
-            // Text fields: use match or match_phrase
+            // Text fields: use match or match_phrase based on quotes
+            // Only text fields should use match_phrase for quoted values
             if (rawValue.startsWith("\"") && rawValue.endsWith("\"")) {
                 return createMatchPhraseQuery(field, value);
             } else {
@@ -795,8 +868,19 @@ public class QueryStringQueryToDSLConverter {
 
     // Field Type Helpers
 
+    /**
+     * Checks if a field is a text field.
+     * Returns false for unmapped fields (null) - they will use term query by default.
+     *
+     * @param fieldType The field type from mapping
+     * @return true if the field is a text field, false otherwise
+     */
     private boolean isTextField(String fieldType) {
-        return "text".equals(fieldType) || fieldType == null;
+        return "text".equals(fieldType);
+    }
+
+    private boolean isSearchAsYouTypeField(String fieldType) {
+        return "search_as_you_type".equals(fieldType);
     }
 
     private boolean isKeywordSubfield(String fieldName) {
@@ -850,6 +934,22 @@ public class QueryStringQueryToDSLConverter {
         return Collections.singletonMap("term", term);
     }
 
+    /**
+     * Creates a terms query for matching multiple values in a single field.
+     * This is more efficient than multiple term queries combined with OR.
+     *
+     * Example: field:("A" OR "B" OR "C") → {"terms": {"field": ["A", "B", "C"]}}
+     *
+     * @param field The field name
+     * @param values List of values to match
+     * @return A map representing the terms query
+     */
+    private static Map<String, Object> createTermsQuery(String field, List<Object> values) {
+        Map<String, Object> terms = new HashMap<>();
+        terms.put(field, values);
+        return Collections.singletonMap("terms", terms);
+    }
+
     private Map<String, Object> createInQuery(String field, String valuesStr) {
         // Parse comma-separated values
         String[] valueArray = valuesStr.split(",");
@@ -892,6 +992,65 @@ public class QueryStringQueryToDSLConverter {
         Map<String, Object> multiMatch = new HashMap<>();
         multiMatch.put("query", phrase);
         multiMatch.put("type", "phrase");
+        return Collections.singletonMap("multi_match", multiMatch);
+    }
+
+    /**
+     * Creates a multi_match query optimized for search_as_you_type fields.
+     * Uses bool_prefix type which matches terms in any order and supports prefix matching on the last term.
+     * This is ideal for autocomplete and search-as-you-type functionality.
+     *
+     * search_as_you_type fields automatically create subfields for different ngram sizes:
+     * - field (root field)
+     * - field._2gram (bigrams)
+     * - field._3gram (trigrams)
+     *
+     * By querying all these subfields, we get optimal prefix matching behavior.
+     *
+     * @param field The search_as_you_type field name
+     * @param value The search value
+     * @return A map representing the multi_match query
+     */
+    private static Map<String, Object> createSearchAsYouTypeQuery(String field, String value) {
+        Map<String, Object> multiMatch = new HashMap<>();
+        multiMatch.put("query", value);
+        multiMatch.put("type", "bool_prefix");
+
+        // Include the base field and its ngram subfields
+        List<String> fields = new ArrayList<>();
+        fields.add(field);
+        fields.add(field + "._2gram");
+        fields.add(field + "._3gram");
+
+        multiMatch.put("fields", fields);
+        return Collections.singletonMap("multi_match", multiMatch);
+    }
+
+    /**
+     * Creates a multi_match phrase query for search_as_you_type fields.
+     * Uses phrase_prefix type for phrase matching with prefix on the last term.
+     *
+     * search_as_you_type fields automatically create subfields for different ngram sizes:
+     * - field (root field)
+     * - field._2gram (bigrams)
+     * - field._3gram (trigrams)
+     *
+     * @param field The search_as_you_type field name
+     * @param phrase The search phrase
+     * @return A map representing the multi_match query
+     */
+    private static Map<String, Object> createSearchAsYouTypePhraseQuery(String field, String phrase) {
+        Map<String, Object> multiMatch = new HashMap<>();
+        multiMatch.put("query", phrase);
+        multiMatch.put("type", "phrase_prefix");
+
+        // Include the base field and its ngram subfields
+        List<String> fields = new ArrayList<>();
+        fields.add(field);
+        fields.add(field + "._2gram");
+        fields.add(field + "._3gram");
+
+        multiMatch.put("fields", fields);
         return Collections.singletonMap("multi_match", multiMatch);
     }
 
@@ -1055,6 +1214,13 @@ public class QueryStringQueryToDSLConverter {
             } else if (hasWildcard) {
                 // Wildcard query
                 fieldQuery = createWildcardQuery(field, value);
+            } else if (isSearchAsYouTypeField(fieldType)) {
+                // search_as_you_type field: use multi_match with bool_prefix or phrase_prefix
+                if (isPhrase) {
+                    fieldQuery = createSearchAsYouTypePhraseQuery(field, value);
+                } else {
+                    fieldQuery = createSearchAsYouTypeQuery(field, value);
+                }
             } else if (!isTextField(fieldType)) {
                 // Non-text field: use term query
                 fieldQuery = createTermQuery(field, convertValue(value, fieldType));

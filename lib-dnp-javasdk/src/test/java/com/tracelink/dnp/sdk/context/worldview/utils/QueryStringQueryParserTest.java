@@ -88,7 +88,13 @@ class QueryStringQueryParserTest {
                 + "        }"
                 + "      }"
                 + "    }"
-                + "  }"
+                + "  },"
+                + "  \"autocomplete_field\": { \"type\": \"search_as_you_type\" },"
+                + "  \"product_name\": { \"type\": \"search_as_you_type\" },"
+                + "  \"search_text\": { \"type\": \"search_as_you_type\" },"
+                + "  \"fkPartnerNetworkNodeIds\": { \"type\": \"keyword\" },"
+                + "  \"user_ids\": { \"type\": \"keyword\" },"
+                + "  \"codes\": { \"type\": \"keyword\" }"
                 + "}"
                 + "}";
 
@@ -1358,6 +1364,652 @@ class QueryStringQueryParserTest {
         assertTrue(json.contains("\"active\""), "Should search for active");
         assertTrue(json.contains("\"priority\""), "Should query priority field");
         assertTrue(json.contains("\"high\""), "Should search for high");
+    }
+
+    // ========== QUOTED VALUES WITH KEYWORD FIELDS TESTS ==========
+
+    @Test
+    @DisplayName("Test: status:\"active\" - Quoted value with keyword field should use term query")
+    void testQuotedValueKeywordField() {
+        System.out.println("\n========== TEST: testQuotedValueKeywordField ==========");
+        String query = "status:\"active\"";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"term\""), "Should use term query for keyword field");
+        assertTrue(json.contains("\"status\""), "Should query status field");
+        assertTrue(json.contains("\"active\""), "Should search for active");
+        assertFalse(json.contains("\"match_phrase\""), "Should NOT use match_phrase for keyword field");
+        assertFalse(json.contains("\"match\"") || json.contains("\"match\":"), "Should NOT use match for keyword field");
+    }
+
+    @Test
+    @DisplayName("Test: title:\"hello world\" - Quoted value with text field should use match_phrase query")
+    void testQuotedValueTextField() {
+        System.out.println("\n========== TEST: testQuotedValueTextField ==========");
+        String query = "title:\"hello world\"";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"match_phrase\""), "Should use match_phrase for text field with quotes");
+        assertTrue(json.contains("\"title\""), "Should query title field");
+        assertTrue(json.contains("\"hello world\""), "Should search for hello world");
+        assertFalse(json.contains("\"term\""), "Should NOT use term for text field");
+    }
+
+    @Test
+    @DisplayName("Test: email:\"john@example.com\" - Quoted email with keyword field")
+    void testQuotedEmailKeywordField() {
+        System.out.println("\n========== TEST: testQuotedEmailKeywordField ==========");
+        String query = "email:\"john@example.com\"";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"term\""), "Should use term query for email (keyword) field");
+        assertTrue(json.contains("\"email\""), "Should query email field");
+        assertTrue(json.contains("\"john@example.com\""), "Should search for john@example.com");
+        assertFalse(json.contains("\"match_phrase\""), "Should NOT use match_phrase for keyword field");
+    }
+
+    @Test
+    @DisplayName("Test: status:\"pending review\" - Quoted phrase with keyword field (spaces in value)")
+    void testQuotedPhraseKeywordField() {
+        System.out.println("\n========== TEST: testQuotedPhraseKeywordField ==========");
+        String query = "status:\"pending review\"";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"term\""), "Should use term query for keyword field even with spaces");
+        assertTrue(json.contains("\"status\""), "Should query status field");
+        assertTrue(json.contains("\"pending review\""), "Should search for 'pending review' as exact term");
+        assertFalse(json.contains("\"match_phrase\""), "Should NOT use match_phrase for keyword field");
+    }
+
+    @Test
+    @DisplayName("Test: category:\"books\" AND title:\"java programming\" - Mixed keyword and text quoted values")
+    void testMixedQuotedValues() {
+        System.out.println("\n========== TEST: testMixedQuotedValues ==========");
+        String query = "category:\"books\" AND title:\"java programming\"";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"must\""), "Should contain must clause for AND");
+        assertTrue(json.contains("\"term\""), "Should use term query for category (keyword)");
+        assertTrue(json.contains("\"match_phrase\""), "Should use match_phrase for title (text)");
+        assertTrue(json.contains("\"category\""), "Should query category field");
+        assertTrue(json.contains("\"books\""), "Should search for books");
+        assertTrue(json.contains("\"title\""), "Should query title field");
+        assertTrue(json.contains("\"java programming\""), "Should search for java programming");
+    }
+
+    @Test
+    @DisplayName("Test: id:\"12345\" - Quoted numeric-looking value with keyword field")
+    void testQuotedNumericKeywordField() {
+        System.out.println("\n========== TEST: testQuotedNumericKeywordField ==========");
+        String query = "id:\"12345\"";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"term\""), "Should use term query for id (keyword) field");
+        assertTrue(json.contains("\"id\""), "Should query id field");
+        assertTrue(json.contains("\"12345\""), "Should search for 12345 as string");
+        assertFalse(json.contains("\"match_phrase\""), "Should NOT use match_phrase");
+    }
+
+    @Test
+    @DisplayName("Test: field\\:name:\"value with spaces\" - Quoted value with escaped colons and keyword field")
+    void testQuotedValueEscapedColonsKeywordField() {
+        System.out.println("\n========== TEST: testQuotedValueEscapedColonsKeywordField ==========");
+        String query = "field\\:name:\"value with spaces\"";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"term\""), "Should use term query (field:name is not in mapping, defaults to term query)");
+        assertTrue(json.contains("\"field:name\""), "Should unescape field name");
+        assertTrue(json.contains("\"value with spaces\""), "Should search for value with spaces");
+        assertFalse(json.contains("\"match\""), "Should NOT use match query for unmapped field");
+    }
+
+    // ========== SEARCH_AS_YOU_TYPE FIELD TESTS ==========
+
+    @Test
+    @DisplayName("Test: autocomplete_field:hello - search_as_you_type field without quotes")
+    void testSearchAsYouTypeField() {
+        System.out.println("\n========== TEST: testSearchAsYouTypeField ==========");
+        String query = "autocomplete_field:hello";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"multi_match\""), "Should use multi_match query for search_as_you_type");
+        assertTrue(json.contains("\"type\": \"bool_prefix\""), "Should use bool_prefix type");
+        assertTrue(json.contains("\"autocomplete_field\""), "Should query autocomplete_field");
+        assertTrue(json.contains("\"autocomplete_field._2gram\""), "Should include _2gram subfield");
+        assertTrue(json.contains("\"autocomplete_field._3gram\""), "Should include _3gram subfield");
+        assertTrue(json.contains("\"hello\""), "Should search for hello");
+        assertFalse(json.contains("\"match\"") && !json.contains("\"multi_match\""),
+                "Should not use plain match query");
+    }
+
+    @Test
+    @DisplayName("Test: autocomplete_field:\"hello world\" - search_as_you_type field with quotes")
+    void testSearchAsYouTypeFieldWithQuotes() {
+        System.out.println("\n========== TEST: testSearchAsYouTypeFieldWithQuotes ==========");
+        String query = "autocomplete_field:\"hello world\"";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"multi_match\""), "Should use multi_match query for search_as_you_type");
+        assertTrue(json.contains("\"type\": \"phrase_prefix\""), "Should use phrase_prefix type for quoted phrase");
+        assertTrue(json.contains("\"autocomplete_field\""), "Should query autocomplete_field");
+        assertTrue(json.contains("\"autocomplete_field._2gram\""), "Should include _2gram subfield");
+        assertTrue(json.contains("\"autocomplete_field._3gram\""), "Should include _3gram subfield");
+        assertTrue(json.contains("\"hello world\""), "Should search for hello world");
+        assertFalse(json.contains("\"match_phrase\""), "Should not use match_phrase for search_as_you_type");
+    }
+
+    @Test
+    @DisplayName("Test: product_name:java - search_as_you_type with single word")
+    void testSearchAsYouTypeSingleWord() {
+        System.out.println("\n========== TEST: testSearchAsYouTypeSingleWord ==========");
+        String query = "product_name:java";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"multi_match\""), "Should use multi_match query");
+        assertTrue(json.contains("\"type\": \"bool_prefix\""), "Should use bool_prefix type");
+        assertTrue(json.contains("\"product_name\""), "Should query product_name");
+        assertTrue(json.contains("\"java\""), "Should search for java");
+    }
+
+    @Test
+    @DisplayName("Test: product_name:\"java pro\" - search_as_you_type partial phrase")
+    void testSearchAsYouTypePartialPhrase() {
+        System.out.println("\n========== TEST: testSearchAsYouTypePartialPhrase ==========");
+        String query = "product_name:\"java pro\"";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"multi_match\""), "Should use multi_match query");
+        assertTrue(json.contains("\"type\": \"phrase_prefix\""), "Should use phrase_prefix for autocomplete phrases");
+        assertTrue(json.contains("\"product_name\""), "Should query product_name");
+        assertTrue(json.contains("\"java pro\""), "Should search for java pro");
+    }
+
+    @Test
+    @DisplayName("Test: search_text:quick AND status:active - search_as_you_type with AND")
+    void testSearchAsYouTypeWithAND() {
+        System.out.println("\n========== TEST: testSearchAsYouTypeWithAND ==========");
+        String query = "search_text:quick AND status:active";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"must\""), "Should contain must clause for AND");
+        assertTrue(json.contains("\"multi_match\""), "Should use multi_match for search_as_you_type");
+        assertTrue(json.contains("\"type\": \"bool_prefix\""), "Should use bool_prefix type");
+        assertTrue(json.contains("\"term\""), "Should use term query for keyword field");
+        assertTrue(json.contains("\"search_text\""), "Should query search_text");
+        assertTrue(json.contains("\"status\""), "Should query status");
+        assertTrue(json.contains("\"quick\""), "Should search for quick");
+        assertTrue(json.contains("\"active\""), "Should search for active");
+    }
+
+    @Test
+    @DisplayName("Test: autocomplete_field:hello OR product_name:world - Multiple search_as_you_type fields")
+    void testMultipleSearchAsYouTypeFields() {
+        System.out.println("\n========== TEST: testMultipleSearchAsYouTypeFields ==========");
+        String query = "autocomplete_field:hello OR product_name:world";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"should\""), "Should contain should clause for OR");
+        assertTrue(json.contains("\"multi_match\""), "Should use multi_match queries");
+        assertTrue(json.contains("\"type\": \"bool_prefix\""), "Should use bool_prefix type");
+        assertTrue(json.contains("\"autocomplete_field\""), "Should query autocomplete_field");
+        assertTrue(json.contains("\"product_name\""), "Should query product_name");
+        assertTrue(json.contains("\"hello\""), "Should search for hello");
+        assertTrue(json.contains("\"world\""), "Should search for world");
+    }
+
+    @Test
+    @DisplayName("Test: (autocomplete_field:\"java programming\" AND status:active) OR priority:high")
+    void testSearchAsYouTypeComplexQuery() {
+        System.out.println("\n========== TEST: testSearchAsYouTypeComplexQuery ==========");
+        String query = "(autocomplete_field:\"java programming\" AND status:active) OR priority:high";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"should\""), "Should contain should clause for OR");
+        assertTrue(json.contains("\"must\""), "Should contain must clause for AND");
+        assertTrue(json.contains("\"multi_match\""), "Should use multi_match for search_as_you_type");
+        assertTrue(json.contains("\"type\": \"phrase_prefix\""), "Should use phrase_prefix for quoted phrase");
+        assertTrue(json.contains("\"autocomplete_field\""), "Should query autocomplete_field");
+        assertTrue(json.contains("\"java programming\""), "Should search for java programming");
+        assertTrue(json.contains("\"status\""), "Should query status");
+        assertTrue(json.contains("\"priority\""), "Should query priority");
+    }
+
+    @Test
+    @DisplayName("Test: search_text:jav - Partial word in search_as_you_type")
+    void testSearchAsYouTypePartialWord() {
+        System.out.println("\n========== TEST: testSearchAsYouTypePartialWord ==========");
+        String query = "search_text:jav";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"multi_match\""), "Should use multi_match query");
+        assertTrue(json.contains("\"type\": \"bool_prefix\""), "Should use bool_prefix (supports prefix matching)");
+        assertTrue(json.contains("\"search_text\""), "Should query search_text");
+        assertTrue(json.contains("\"jav\""), "Should search for jav (will match java, javascript, etc.)");
+    }
+
+    @Test
+    @DisplayName("Test: title:hello vs autocomplete_field:hello - Different field types")
+    void testTextVsSearchAsYouType() {
+        System.out.println("\n========== TEST: testTextVsSearchAsYouType ==========");
+
+        // Text field
+        String textQuery = "title:hello";
+        System.out.println("Input Query (text): " + textQuery);
+        Map<String, Object> textResult = parser.parse(textQuery);
+        String textJson = toJson(textResult);
+        System.out.println("Output JSON (text): " + textJson);
+
+        // search_as_you_type field
+        String saytQuery = "autocomplete_field:hello";
+        System.out.println("Input Query (search_as_you_type): " + saytQuery);
+        Map<String, Object> saytResult = parser.parse(saytQuery);
+        String saytJson = toJson(saytResult);
+        System.out.println("Output JSON (search_as_you_type): " + saytJson);
+
+        // Text field should use match
+        assertTrue(textJson.contains("\"match\""), "Text field should use match query");
+        assertFalse(textJson.contains("\"multi_match\""), "Text field should NOT use multi_match");
+
+        // search_as_you_type should use multi_match with bool_prefix
+        assertTrue(saytJson.contains("\"multi_match\""), "search_as_you_type should use multi_match");
+        assertTrue(saytJson.contains("\"type\": \"bool_prefix\""), "search_as_you_type should use bool_prefix");
+    }
+
+    @Test
+    @DisplayName("Test: Verify ngram subfields structure - product_name:gre gat")
+    void testSearchAsYouTypeNgramSubfields() {
+        System.out.println("\n========== TEST: testSearchAsYouTypeNgramSubfields ==========");
+        String query = "product_name:\"gre gat\"";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // Verify the structure matches the expected format
+        assertTrue(json.contains("\"multi_match\""), "Should contain multi_match");
+        assertTrue(json.contains("\"query\": \"gre gat\""), "Should contain the query value");
+        assertTrue(json.contains("\"type\": \"phrase_prefix\""), "Should use phrase_prefix for quoted phrase");
+
+        // Verify all three fields are present
+        assertTrue(json.contains("\"product_name\""), "Should include base field");
+        assertTrue(json.contains("\"product_name._2gram\""), "Should include _2gram subfield");
+        assertTrue(json.contains("\"product_name._3gram\""), "Should include _3gram subfield");
+
+        // Verify fields array structure
+        assertTrue(json.contains("\"fields\": ["), "Should have fields array");
+
+        // Count the number of fields (should be 3)
+        int fieldCount = json.split("\"product_name").length - 1;
+        assertEquals(3, fieldCount, "Should have exactly 3 field references (base + _2gram + _3gram)");
+    }
+
+    // ========== TERMS QUERY TESTS (OR PATTERN) ==========
+
+    @Test
+    @DisplayName("Test: fkPartnerNetworkNodeIds:(\"A\" OR \"B\" OR \"C\") - Terms query for multiple values")
+    void testTermsQueryWithOR() {
+        System.out.println("\n========== TEST: testTermsQueryWithOR ==========");
+        String query = "fkPartnerNetworkNodeIds:(\"A\" OR \"B\" OR \"C\")";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"terms\""), "Should use terms query");
+        assertTrue(json.contains("\"fkPartnerNetworkNodeIds\""), "Should query fkPartnerNetworkNodeIds field");
+        assertTrue(json.contains("\"A\""), "Should include value A");
+        assertTrue(json.contains("\"B\""), "Should include value B");
+        assertTrue(json.contains("\"C\""), "Should include value C");
+        assertFalse(json.contains("\"bool\""), "Should NOT use bool query");
+        assertFalse(json.contains("\"should\""), "Should NOT use should clause");
+    }
+
+    @Test
+    @DisplayName("Test: status:(\"active\" OR \"pending\") - Terms query with two values")
+    void testTermsQueryTwoValues() {
+        System.out.println("\n========== TEST: testTermsQueryTwoValues ==========");
+        String query = "status:(\"active\" OR \"pending\")";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"terms\""), "Should use terms query");
+        assertTrue(json.contains("\"status\""), "Should query status field");
+        assertTrue(json.contains("\"active\""), "Should include value active");
+        assertTrue(json.contains("\"pending\""), "Should include value pending");
+        assertFalse(json.contains("\"bool\""), "Should NOT use bool query");
+    }
+
+    @Test
+    @DisplayName("Test: user_ids:(\"123\" OR \"456\" OR \"789\") - Terms query with numeric strings")
+    void testTermsQueryNumericStrings() {
+        System.out.println("\n========== TEST: testTermsQueryNumericStrings ==========");
+        String query = "user_ids:(\"123\" OR \"456\" OR \"789\")";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"terms\""), "Should use terms query");
+        assertTrue(json.contains("\"user_ids\""), "Should query user_ids field");
+        assertTrue(json.contains("\"123\""), "Should include value 123");
+        assertTrue(json.contains("\"456\""), "Should include value 456");
+        assertTrue(json.contains("\"789\""), "Should include value 789");
+    }
+
+    @Test
+    @DisplayName("Test: codes:(A OR B OR C) - Terms query without quotes")
+    void testTermsQueryNoQuotes() {
+        System.out.println("\n========== TEST: testTermsQueryNoQuotes ==========");
+        String query = "codes:(A OR B OR C)";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"terms\""), "Should use terms query");
+        assertTrue(json.contains("\"codes\""), "Should query codes field");
+        assertTrue(json.contains("\"A\""), "Should include value A");
+        assertTrue(json.contains("\"B\""), "Should include value B");
+        assertTrue(json.contains("\"C\""), "Should include value C");
+    }
+
+    @Test
+    @DisplayName("Test: fkPartnerNetworkNodeIds:(\"A\" OR \"B\") AND status:active - Terms query with AND")
+    void testTermsQueryWithAND() {
+        System.out.println("\n========== TEST: testTermsQueryWithAND ==========");
+        String query = "fkPartnerNetworkNodeIds:(\"A\" OR \"B\") AND status:active";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query for AND");
+        assertTrue(json.contains("\"must\""), "Should contain must clause");
+        assertTrue(json.contains("\"terms\""), "Should use terms query for fkPartnerNetworkNodeIds");
+        assertTrue(json.contains("\"term\""), "Should use term query for status");
+        assertTrue(json.contains("\"fkPartnerNetworkNodeIds\""), "Should query fkPartnerNetworkNodeIds");
+        assertTrue(json.contains("\"status\""), "Should query status");
+        assertTrue(json.contains("\"A\""), "Should include value A");
+        assertTrue(json.contains("\"B\""), "Should include value B");
+        assertTrue(json.contains("\"active\""), "Should include value active");
+    }
+
+    @Test
+    @DisplayName("Test: status:(\"active\" OR \"pending\") OR priority:high - Terms query in OR context")
+    void testTermsQueryInORContext() {
+        System.out.println("\n========== TEST: testTermsQueryInORContext ==========");
+        String query = "status:(\"active\" OR \"pending\") OR priority:high";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"should\""), "Should contain should clause for OR");
+        assertTrue(json.contains("\"terms\""), "Should use terms query");
+        assertTrue(json.contains("\"term\""), "Should use term query for priority");
+        assertTrue(json.contains("\"status\""), "Should query status");
+        assertTrue(json.contains("\"active\""), "Should include value active");
+        assertTrue(json.contains("\"pending\""), "Should include value pending");
+    }
+
+    @Test
+    @DisplayName("Test: title:(\"hello\" OR \"world\") - Text field should use bool query with match queries")
+    void testTextFieldWithORPattern() {
+        System.out.println("\n========== TEST: testTextFieldWithORPattern ==========");
+        String query = "title:(\"hello\" OR \"world\")";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // Text fields should use bool + should with match_phrase queries (because values are quoted)
+        assertTrue(json.contains("\"bool\""), "Should use bool query for text fields");
+        assertTrue(json.contains("\"should\""), "Should use should clause");
+        assertTrue(json.contains("\"match_phrase\""), "Should use match_phrase for quoted values");
+        assertTrue(json.contains("\"title\""), "Should query title field");
+        assertTrue(json.contains("\"hello\""), "Should include hello");
+        assertTrue(json.contains("\"world\""), "Should include world");
+        assertTrue(json.contains("\"minimum_should_match\": 1"), "Should have minimum_should_match");
+        assertFalse(json.contains("\"terms\""), "Should NOT use terms query for text field");
+    }
+
+    @Test
+    @DisplayName("Test: title:(hello OR world) - Text field with unquoted values should use match queries")
+    void testTextFieldWithORPatternUnquoted() {
+        System.out.println("\n========== TEST: testTextFieldWithORPatternUnquoted ==========");
+        String query = "title:(hello OR world)";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // Text fields with unquoted values should use bool + should with match queries
+        assertTrue(json.contains("\"bool\""), "Should use bool query for text fields");
+        assertTrue(json.contains("\"should\""), "Should use should clause");
+        assertTrue(json.contains("\"match\""), "Should use match for unquoted values");
+        assertFalse(json.contains("\"match_phrase\""), "Should NOT use match_phrase for unquoted values");
+        assertTrue(json.contains("\"title\""), "Should query title field");
+        assertTrue(json.contains("\"hello\""), "Should include hello");
+        assertTrue(json.contains("\"world\""), "Should include world");
+        assertTrue(json.contains("\"minimum_should_match\": 1"), "Should have minimum_should_match");
+        assertFalse(json.contains("\"terms\""), "Should NOT use terms query for text field");
+    }
+
+    @Test
+    @DisplayName("Test: description:(\"quick brown\" OR \"lazy dog\") - Text field with phrases")
+    void testTextFieldWithPhrases() {
+        System.out.println("\n========== TEST: testTextFieldWithPhrases ==========");
+        String query = "description:(\"quick brown\" OR \"lazy dog\")";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should use bool query");
+        assertTrue(json.contains("\"should\""), "Should use should clause");
+        assertTrue(json.contains("\"match_phrase\""), "Should use match_phrase for quoted phrases");
+        assertTrue(json.contains("\"description\""), "Should query description field");
+        assertTrue(json.contains("\"quick brown\""), "Should include quick brown phrase");
+        assertTrue(json.contains("\"lazy dog\""), "Should include lazy dog phrase");
+        assertFalse(json.contains("\"terms\""), "Should NOT use terms query");
+    }
+
+    @Test
+    @DisplayName("Test: status:(\"active\" OR \"pending\" OR \"completed\" OR \"cancelled\") - Terms query with many values")
+    void testTermsQueryManyValues() {
+        System.out.println("\n========== TEST: testTermsQueryManyValues ==========");
+        String query = "status:(\"active\" OR \"pending\" OR \"completed\" OR \"cancelled\")";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"terms\""), "Should use terms query");
+        assertTrue(json.contains("\"status\""), "Should query status field");
+        assertTrue(json.contains("\"active\""), "Should include value active");
+        assertTrue(json.contains("\"pending\""), "Should include value pending");
+        assertTrue(json.contains("\"completed\""), "Should include value completed");
+        assertTrue(json.contains("\"cancelled\""), "Should include value cancelled");
+
+        // Count the number of status values (should be 4)
+        int valueCount = 0;
+        if (json.contains("\"active\"")) valueCount++;
+        if (json.contains("\"pending\"")) valueCount++;
+        if (json.contains("\"completed\"")) valueCount++;
+        if (json.contains("\"cancelled\"")) valueCount++;
+        assertEquals(4, valueCount, "Should have 4 different values");
+    }
+
+    @Test
+    @DisplayName("Test: field\\:with\\:colons:(\"A\" OR \"B\") - Terms query with escaped colons")
+    void testTermsQueryEscapedColons() {
+        System.out.println("\n========== TEST: testTermsQueryEscapedColons ==========");
+        String query = "field\\:with\\:colons:(\"A\" OR \"B\")";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // Field name is not in mapping, should use terms query (since unmapped fields default to term/terms)
+        assertTrue(json.contains("\"terms\""), "Should use terms query for unmapped field");
+        assertTrue(json.contains("\"field:with:colons\""), "Should unescape field name");
+        assertTrue(json.contains("\"A\""), "Should include value A");
+        assertTrue(json.contains("\"B\""), "Should include value B");
+    }
+
+    // ========== UNMAPPED FIELD TESTS (DEFAULT TO TERM QUERY) ==========
+
+    @Test
+    @DisplayName("Test: unmapped_field:value - Unmapped field should use term query")
+    void testUnmappedFieldSimple() {
+        System.out.println("\n========== TEST: testUnmappedFieldSimple ==========");
+        String query = "unmapped_field:value";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"term\""), "Unmapped field should use term query");
+        assertTrue(json.contains("\"unmapped_field\""), "Should query unmapped_field");
+        assertTrue(json.contains("\"value\""), "Should search for value");
+        assertFalse(json.contains("\"match\""), "Should NOT use match query");
+        assertFalse(json.contains("\"query_string\""), "Should NOT fall back to query_string");
+    }
+
+    @Test
+    @DisplayName("Test: unknown_field:\"quoted value\" - Unmapped field with quoted value should use term query")
+    void testUnmappedFieldQuoted() {
+        System.out.println("\n========== TEST: testUnmappedFieldQuoted ==========");
+        String query = "unknown_field:\"quoted value\"";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"term\""), "Unmapped field should use term query even with quotes");
+        assertTrue(json.contains("\"unknown_field\""), "Should query unknown_field");
+        assertTrue(json.contains("\"quoted value\""), "Should search for quoted value");
+        assertFalse(json.contains("\"match_phrase\""), "Should NOT use match_phrase for unmapped field");
+    }
+
+    @Test
+    @DisplayName("Test: new_field:(\"A\" OR \"B\" OR \"C\") - Unmapped field with OR pattern should use terms query")
+    void testUnmappedFieldWithORPattern() {
+        System.out.println("\n========== TEST: testUnmappedFieldWithORPattern ==========");
+        String query = "new_field:(\"A\" OR \"B\" OR \"C\")";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"terms\""), "Unmapped field with OR should use terms query");
+        assertTrue(json.contains("\"new_field\""), "Should query new_field");
+        assertTrue(json.contains("\"A\""), "Should include value A");
+        assertTrue(json.contains("\"B\""), "Should include value B");
+        assertTrue(json.contains("\"C\""), "Should include value C");
+        assertFalse(json.contains("\"bool\""), "Should NOT use bool query for unmapped field");
+    }
+
+    @Test
+    @DisplayName("Test: custom_field:123 - Unmapped field with numeric value")
+    void testUnmappedFieldNumeric() {
+        System.out.println("\n========== TEST: testUnmappedFieldNumeric ==========");
+        String query = "custom_field:123";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"term\""), "Unmapped field should use term query");
+        assertTrue(json.contains("\"custom_field\""), "Should query custom_field");
+        assertTrue(json.contains("\"123\""), "Should search for 123 as string");
+        // Since field is unmapped, it stays as string (not converted to number)
+    }
+
+    @Test
+    @DisplayName("Test: random_field:value AND status:active - Unmapped field combined with mapped field")
+    void testUnmappedFieldCombined() {
+        System.out.println("\n========== TEST: testUnmappedFieldCombined ==========");
+        String query = "random_field:value AND status:active";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query for AND");
+        assertTrue(json.contains("\"must\""), "Should contain must clause");
+        assertTrue(json.contains("\"term\""), "Should use term queries");
+        assertTrue(json.contains("\"random_field\""), "Should query random_field");
+        assertTrue(json.contains("\"status\""), "Should query status");
+        assertTrue(json.contains("\"value\""), "Should include value");
+        assertTrue(json.contains("\"active\""), "Should include active");
+    }
+
+    @Test
+    @DisplayName("Test: unknown_field:*test* - Unmapped field with wildcard")
+    void testUnmappedFieldWildcard() {
+        System.out.println("\n========== TEST: testUnmappedFieldWildcard ==========");
+        String query = "unknown_field:*test*";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"wildcard\""), "Should use wildcard query");
+        assertTrue(json.contains("\"unknown_field\""), "Should query unknown_field");
+        assertTrue(json.contains("\"*test*\""), "Should search for wildcard pattern");
     }
 
     // ========== HELPER METHODS ==========

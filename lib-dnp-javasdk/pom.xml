@@ -315,7 +315,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-route-manager</artifactId>
-            <version>4.23.0</version>
+            <version>4.24.0</version>
         </dependency>
 
         <dependency>
@@ -373,7 +373,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-sm-client</artifactId>
-            <version>1.17.0</version>
+            <version>1.19.0</version>
         </dependency>
 
         <dependency>
@@ -1003,7 +1003,6 @@
 
                                 <forkCount>2</forkCount>
                                 <reuseForks>false</reuseForks>
-                                <skipTests>true</skipTests>
 
                                 <systemPropertyVariables>
                                     <vertx.disableDnsResolver>true</vertx.disableDnsResolver>

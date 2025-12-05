@@ -153,7 +153,7 @@ public class MPFController {
                         ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.USER_APPLICATION,
                         ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.OTHER);
         ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType applicationType = pipelineManager.getApplicationType();
-        if (Objects.nonNull(applicationType)) {
+        if (Objects.isNull(applicationType)) {
             return false;
         }
         return allowPrometheusFallbackTypes.contains(pipelineManager.getApplicationType());

@@ -126,7 +126,11 @@ public class MemoClientRxImpl implements MemoClientRx {
                                     topic, redisPayload.length()), ex);
                         }
                     })
-                    .doOnEvent((count, ex) -> endSpan(operation, operationInformation, ex))
+                    .doOnEvent((count, ex) -> {
+                        if (operation != null) {
+                            endSpan(operation, operationInformation, ex);
+                        }
+                    })
                     .ignoreElement();
         });
     }

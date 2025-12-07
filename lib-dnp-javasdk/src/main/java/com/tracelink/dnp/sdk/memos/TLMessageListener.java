@@ -219,8 +219,8 @@ public class TLMessageListener<T extends TLObject>
     }
 
     private ProcessMemoOperationInformation buildSpanOperationInfo(HeadersInternalRequestHeaderV2 headers,
-                                                                    String processingId,
-                                                                    String topic) {
+                                                                   String processingId,
+                                                                   String topic) {
         return new ProcessMemoOperationInformation()
                 .withSpanOperationType(OperationInformation.SpanOperationType.PROCESS_MEMO)
                 .withEventTopic(topic)

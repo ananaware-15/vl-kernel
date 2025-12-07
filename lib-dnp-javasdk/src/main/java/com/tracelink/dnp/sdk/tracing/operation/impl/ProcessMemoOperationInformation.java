@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.tracing.operation.impl;
 
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
 

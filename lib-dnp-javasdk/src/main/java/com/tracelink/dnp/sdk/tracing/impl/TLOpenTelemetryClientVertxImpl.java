@@ -18,6 +18,8 @@ import io.vertx.core.tracing.TracingPolicy;
 import io.vertx.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 
+import java.util.HashMap;
+
 public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 
     private static final ProcessEventOperationTagExtractor PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE
@@ -28,6 +30,9 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
             = new DispatchMemoOperationTagExtractor();
     private static final ProcessMemoOperationTagExtractor PROCESS_MEMO_TAG_EXTRACTOR_INSTANCE
             = new ProcessMemoOperationTagExtractor();
+
+    private static final String HEADER_TRACE_PARENT = "traceparent";
+    private static final String HEADER_TRACE_STATE = "tracestate";
 
     private final Vertx vertx;
     private final VertxTracer<TLOperation, TLOperation> tracer;
@@ -235,6 +240,13 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                         TracingPolicy tracingPolicy) {
         if (tracer != null) {
             logger.debug(formatLog("Processing memo...", operationInformation));
+
+            var headers = operationInformation.getInternalRequestHeaders();
+            var tracingHeaders = new HashMap<String, String>();
+
+            tracingHeaders.put(HEADER_TRACE_PARENT, headers.getTraceparent());
+            tracingHeaders.put(HEADER_TRACE_STATE, headers.getTracestate());
+
             return Try.of(() ->
                             tracer.receiveRequest(
                                     vertx.getDelegate().getOrCreateContext(),
@@ -242,7 +254,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                     tracingPolicy,
                                     operationInformation,
                                     operationInformation.getOperationIdentifier(),
-                                    operationInformation.getVertxHeaders(),
+                                    tracingHeaders.entrySet(),
                                     PROCESS_MEMO_TAG_EXTRACTOR_INSTANCE))
                     .onFailure(ex -> logger.warn(
                             formatLog("Failed to initiate span for memo processing", operationInformation), ex));

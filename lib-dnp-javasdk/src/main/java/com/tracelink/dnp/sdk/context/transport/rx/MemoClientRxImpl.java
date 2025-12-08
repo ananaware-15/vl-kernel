@@ -32,6 +32,7 @@ import org.redisson.api.RedissonRxClient;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.sdk.memos.MemoConstants.METRIC_MEMO_DISPATCH_PREFIX;
 import static com.tracelink.dnp.sdk.memos.MemoConstants.TOPIC_FIELD_HEADER;
@@ -103,7 +104,10 @@ public class MemoClientRxImpl implements MemoClientRx {
             TLJsonObject payloadJson = TLJsonObject.tlMapFrom(payload).get();
 
             var operationInformation = buildSpanOperationInfo(topic, updatedHeader, headerJson);
-            var operation = initiateSpan(operationInformation).getOrElseGet(null);
+            AtomicReference<TLOperation> operation = new AtomicReference<>();
+            initiateSpan(operationInformation)
+                    .onSuccess(operation::set)
+                    .onFailure(ex -> logger.warn("Failed to initiate span", ex));
 
             var redisPayload = new TLJsonObject()
                     .put(TOPIC_FIELD_HEADER, headerJson)
@@ -127,8 +131,9 @@ public class MemoClientRxImpl implements MemoClientRx {
                         }
                     })
                     .doOnEvent((count, ex) -> {
-                        if (operation != null) {
-                            endSpan(operation, operationInformation, ex);
+                        var op = operation.get();
+                        if (op != null) {
+                            endSpan(op, operationInformation, ex);
                         }
                     })
                     .ignoreElement();

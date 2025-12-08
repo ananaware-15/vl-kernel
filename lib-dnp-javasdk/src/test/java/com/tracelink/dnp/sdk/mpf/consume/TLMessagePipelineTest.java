@@ -606,8 +606,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     public void testUpdateAllowPrometheusFallback() throws Exception {
         ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
 
-        MPFController c = mock(MPFController.class);
-        whenNew(MPFController.class).withAnyArguments().thenReturn(c);
+        MPFController controller = mock(MPFController.class);
+        whenNew(MPFController.class).withAnyArguments().thenReturn(controller);
 
         TLMessagePipeline pipeline = new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
 
@@ -615,14 +615,14 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 .test()
                 .assertComplete()
                 .assertNoErrors();
-        verify(c, never()).updateAllowPrometheusFallback();
+        verify(controller, never()).updateAllowPrometheusFallback();
 
         pipeline.start().test().awaitCount(1).assertNoErrors();
         Completable.fromAction(pipeline::updateAllowPrometheusFallback)
                 .test()
                 .assertComplete()
                 .assertNoErrors();
-        verify(c).updateAllowPrometheusFallback();
+        verify(controller).updateAllowPrometheusFallback();
     }
 
     @Test

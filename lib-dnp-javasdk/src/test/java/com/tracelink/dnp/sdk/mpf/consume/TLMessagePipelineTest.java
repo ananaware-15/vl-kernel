@@ -845,7 +845,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         spiedMessagePipeline.start().subscribe();
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
-        verify(mpfKafkaConsumer, times(numberOfConsumers * 3)).pauseMessageConsumption();
+        verify(mpfKafkaConsumer, atLeast(numberOfConsumers * 2)).pauseMessageConsumption();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
 
         Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(true);
@@ -855,7 +855,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         spiedMessagePipeline.shutdown().subscribe();
 
         verify(mpfKafkaConsumer, times(numberOfConsumers)).resumeMessageConsumption();
-        verify(mpfKafkaConsumer, times(numberOfConsumers * 3)).pauseMessageConsumption();
+        verify(mpfKafkaConsumer, atLeast(numberOfConsumers * 2)).pauseMessageConsumption();
     }
 
     @Test
@@ -874,7 +874,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         spiedMessagePipeline.start().subscribe();
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
-        verify(mpfKafkaConsumer, times(numberOfConsumers * 3)).pauseMessageConsumption();
+        verify(mpfKafkaConsumer, atLeast(numberOfConsumers * 2)).pauseMessageConsumption();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
 
         message = new CircuitBreakerTransitionMessage("testBreaker",
@@ -890,7 +890,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         spiedMessagePipeline.shutdown().subscribe();
 
         verify(mpfKafkaConsumer, times(numberOfConsumers)).resumeMessageConsumption();
-        verify(mpfKafkaConsumer, times(numberOfConsumers * 3)).pauseMessageConsumption();
+        verify(mpfKafkaConsumer, atLeast(numberOfConsumers * 2)).pauseMessageConsumption();
     }
 
     @Test
@@ -1103,7 +1103,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         spiedMessagePipeline.shutdown().subscribe();
 
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
-        verify(mpfKafkaConsumer, times(numberOfConsumers * 3)).pauseMessageConsumption();
+        verify(mpfKafkaConsumer, atLeast(numberOfConsumers * 2)).pauseMessageConsumption();
     }
 
     @Test

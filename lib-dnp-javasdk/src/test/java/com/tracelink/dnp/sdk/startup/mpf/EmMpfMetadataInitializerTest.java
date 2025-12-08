@@ -40,10 +40,13 @@ import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.APP_MES
 import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.EM_APP_MESSAGE_INFO_KEY;
 import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.EM_APP_MESSAGE_INFO_VALUE;
 import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.MODULE_MESSAGING_CLUSTER_ADMIN;
+import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.REDIS_STARTUP_TOPIC_NAME;
 import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.STARTUP_MESSAGE_2_TYPE_KEY;
 import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.STARTUP_MESSAGE_2_TYPE_VALUE;
-import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.STARTUP_TOPIC_NAME;
+import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.KAFKA_STARTUP_TOPIC_NAME;
+import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.STARTUP_TOPIC_VALUE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TOPICS_TABLE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -132,7 +135,7 @@ public class EmMpfMetadataInitializerTest {
     public void createEMStartupMetadataSuccessTest() {
         when(kafkaClient.listAllTopicNames())
                 .thenReturn(Single.just(Set.of()))
-                .thenReturn(Single.just(Set.of(STARTUP_TOPIC_NAME)));
+                .thenReturn(Single.just(Set.of(KAFKA_STARTUP_TOPIC_NAME)));
 
         emMpfMetadataInitializer.createEMStartupMPFMetadataIfNotExists()
                 .test()
@@ -143,6 +146,7 @@ public class EmMpfMetadataInitializerTest {
                 STARTUP_MESSAGE_2_TYPE_KEY, STARTUP_MESSAGE_2_TYPE_VALUE);
         verify(redisClient, times(1)).rxSetHashWithKeyValueIfNotExist(APP_MESSAGE_INFO_TABLE,
                 EM_APP_MESSAGE_INFO_KEY, EM_APP_MESSAGE_INFO_VALUE);
+        verify(redisClient).rxSetHashWithKeyValueIfNotExist(MESSAGE_TOPICS_TABLE, REDIS_STARTUP_TOPIC_NAME, STARTUP_TOPIC_VALUE);
         verify(kafkaClient, times(2)).listAllTopicNames();
         verify(kafkaClient, times(1)).createTopics(createTopicsCaptor.capture());
         testCreateTopicParameter(createTopicsCaptor.getValue());
@@ -152,7 +156,7 @@ public class EmMpfMetadataInitializerTest {
     @Test
     public void createEMStartupMetadataSuccessTest_topicExists() {
         when(kafkaClient.listAllTopicNames())
-                .thenReturn(Single.just(Set.of(STARTUP_TOPIC_NAME)));
+                .thenReturn(Single.just(Set.of(KAFKA_STARTUP_TOPIC_NAME)));
 
         emMpfMetadataInitializer.createEMStartupMPFMetadataIfNotExists()
                 .test()
@@ -171,7 +175,7 @@ public class EmMpfMetadataInitializerTest {
                 .thenReturn(Single.just(Set.of()))
                 .thenReturn(Single.just(Set.of()))
                 .thenReturn(Single.just(Set.of()))
-                .thenReturn(Single.just(Set.of(STARTUP_TOPIC_NAME)));
+                .thenReturn(Single.just(Set.of(KAFKA_STARTUP_TOPIC_NAME)));
 
         TestObserver<Void> testObserver = emMpfMetadataInitializer.createEMStartupMPFMetadataIfNotExists().test();
         testObserver.awaitTerminalEvent(TIMEOUT_MS, TimeUnit.MILLISECONDS);
@@ -188,7 +192,7 @@ public class EmMpfMetadataInitializerTest {
     public void createEMStartupMetadataFailureTest_redisFailure() {
         when(kafkaClient.listAllTopicNames())
                 .thenReturn(Single.just(Set.of()))
-                .thenReturn(Single.just(Set.of(STARTUP_TOPIC_NAME)));
+                .thenReturn(Single.just(Set.of(KAFKA_STARTUP_TOPIC_NAME)));
         when(redisClient.rxSetHashWithKeyValueIfNotExist(anyString(), anyString(), anyString()))
                 .thenReturn(Single.error(new RuntimeException(REDIS_ERROR_THROWN)));
 
@@ -211,7 +215,7 @@ public class EmMpfMetadataInitializerTest {
     public void createEMStartupMetadataFailureTest_kafkaCreateFailure() {
         when(kafkaClient.listAllTopicNames())
                 .thenReturn(Single.just(Set.of()))
-                .thenReturn(Single.just(Set.of(STARTUP_TOPIC_NAME)));
+                .thenReturn(Single.just(Set.of(KAFKA_STARTUP_TOPIC_NAME)));
         when(kafkaClient.createTopics(anyCollection()))
                 .thenReturn(Completable.error(new RuntimeException(KAFKA_ERROR_THROWN)));
 
@@ -276,6 +280,6 @@ public class EmMpfMetadataInitializerTest {
     private void testCreateTopicParameter(Collection<TLNewTopic> topicsSentToCreate) {
         assertEquals(topicsSentToCreate.size(), 1);
         TLNewTopic createdTopic = createTopicsCaptor.getValue().iterator().next();
-        assertEquals(createdTopic.getName(), STARTUP_TOPIC_NAME);
+        assertEquals(createdTopic.getName(), KAFKA_STARTUP_TOPIC_NAME);
     }
 }

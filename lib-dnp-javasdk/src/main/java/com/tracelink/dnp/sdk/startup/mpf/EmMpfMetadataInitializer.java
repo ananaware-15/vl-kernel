@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.startup.mpf;
 
+import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
@@ -26,6 +27,7 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TOPICS_TABLE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
 
 /**
@@ -42,6 +44,8 @@ public class EmMpfMetadataInitializer {
     private static TLKafkaClient kafkaClient;
 
     static final String MODULE_MESSAGING_CLUSTER_ADMIN = "module-messaging-cluster-admin";
+    static final String KAFKA_STARTUP_TOPIC_NAME = "environment-manager.runtime-startup-complete";
+    static final String REDIS_STARTUP_TOPIC_NAME = KAFKA_STARTUP_TOPIC_NAME.replace(".", ":");
 
     // EM startup MPF data to initialize in Redis
     static final String STARTUP_MESSAGE_2_TYPE_KEY = "environment-manager:msg-runtime-startup-complete:v3";
@@ -51,7 +55,7 @@ public class EmMpfMetadataInitializer {
             .put("messageTypeVersion", 3)
             .put("objectTypeId", "5b88ac88-b8d7-4edb-a21a-18d35baa7ea4")
             .put("payloadSchemaName", "environment-manager:runtimeDeploymentDefinition:v2.json")
-            .put("defaultTopicFqn", "environment-manager:runtime-startup-complete")
+            .put("defaultTopicFqn", REDIS_STARTUP_TOPIC_NAME)
             .put("messageClass", "FACT")
             .put("readAccess", "public")
             .put("writeAccess", "public")
@@ -65,7 +69,7 @@ public class EmMpfMetadataInitializer {
                     new JsonObject()
                             .put("messagePipelineName", "environment-manager:environment-manager-messagePipeline")
                             .put("topicsToPoll", new JsonArray(List.of(
-                                    "environment-manager:runtime-startup-complete",
+                                    REDIS_STARTUP_TOPIC_NAME,
                                     "environment-manager:rebuildTopic",
                                     "environment-manager:ccm-default-messageTopic",
                                     "environment-manager:updated-deploymentInformation"
@@ -80,10 +84,38 @@ public class EmMpfMetadataInitializer {
             .put("provider", "tracelink")
             .put("applicationType", "System").toString();
 
-    // EM startup MPF data to initialize in Kafka
-    static final String STARTUP_TOPIC_NAME = "environment-manager.runtime-startup-complete";
+    // EM startup MPF data to initialize in Kafka and Redis
     private static final int STARTUP_TOPIC_PARTITIONS = 2;
     private static final short STARTUP_TOPIC_REPLICATION_FACTOR = 2;
+    private static final int STARTUP_TOPIC_RETENTION_SECONDS = 604800;
+    private static final int STARTUP_TOPIC_RETENTION_BYTES = 16;
+    private static final String AWS_MSK_CLUSTER_NAME = com.tracelink.dnp.sdk.utils.EnvironmentUtils.getCluster()
+            + "-" + EnvironmentUtils.getNamespace() + "-kafka-cluster";
+    static final String STARTUP_TOPIC_VALUE = new JsonObject()
+            .put("replicationFactor", STARTUP_TOPIC_REPLICATION_FACTOR)
+            .put("partitionGroups", new JsonArray()
+                    .add(new JsonObject()
+                            .put("ranges", new JsonArray()
+                                    .add(new JsonObject()
+                                            .put("startIndex", 0)
+                                            .put("endIndex", STARTUP_TOPIC_PARTITIONS - 1)))
+                            .put("partitionGroupType", "UNORDERED")
+                            .put("name", "DEFAULT_PARTITION_GROUP")))
+            .put("numberPartitions", STARTUP_TOPIC_PARTITIONS)
+            .put("compressionType", "gzip")
+            .put("retentionInSeconds", STARTUP_TOPIC_RETENTION_SECONDS)
+            .put("messageTopicType", "normal")
+            .put("messageTopicFqn", REDIS_STARTUP_TOPIC_NAME)
+            .put("awsClusterName", AWS_MSK_CLUSTER_NAME)
+            .put("retentionBytes", STARTUP_TOPIC_RETENTION_BYTES)
+            .put("partitionPolicy", "random")
+            .put("isDeleted", false)
+            .put("environmentName", EnvironmentUtils.getNamespace())
+            .put("readAccess", "public")
+            .put("writeAccess", "public")
+            .put("applicationName", "environment-manager")
+            .put("cleanupPolicy", "compact")
+            .toString();
 
     // Default config values for retry.
     private static final int MAX_POLL_RETRIES = 20;
@@ -119,9 +151,10 @@ public class EmMpfMetadataInitializer {
         if (isModuleMCA()) {
             return createEMStartupRedisMetadata()
                     .andThen(createEMAppMessageInfoRedisMetadata())
+                    .andThen(createEMStartupTopicRedisMetadata())
                     .andThen(Completable.defer(() -> createEMStartupKafkaTopic().onErrorResumeNext(err ->
                             Completable.fromAction(() -> contextLogger.error("Failed setting topic "
-                                    + STARTUP_TOPIC_NAME + " in Kafka.", err)))));
+                                    + KAFKA_STARTUP_TOPIC_NAME + " in Kafka.", err)))));
         } else {
             return Completable.complete();
         }
@@ -166,6 +199,10 @@ public class EmMpfMetadataInitializer {
                 EM_APP_MESSAGE_INFO_VALUE);
     }
 
+    private Completable createEMStartupTopicRedisMetadata() {
+        return createRedisMetadata(MESSAGE_TOPICS_TABLE, REDIS_STARTUP_TOPIC_NAME, STARTUP_TOPIC_VALUE);
+    }
+
     /**
      * Create EM startup MPF metadata in Redis if it does not exist.
      *
@@ -184,7 +221,7 @@ public class EmMpfMetadataInitializer {
      * @return Completable once the topic is created and verified to exist in Kafka.
      */
     private Completable createEMStartupKafkaTopic() {
-        TLNewTopic startupTopic = new TLNewTopic(STARTUP_TOPIC_NAME,
+        TLNewTopic startupTopic = new TLNewTopic(KAFKA_STARTUP_TOPIC_NAME,
                 STARTUP_TOPIC_PARTITIONS, STARTUP_TOPIC_REPLICATION_FACTOR);
         return getKafkaClient()
                 .flatMapCompletable(kafkaClient -> createKafkaTopicIfNotExist(kafkaClient, startupTopic));

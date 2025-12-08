@@ -9,6 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.mockito.Mockito;
 import org.opensearch.index.query.QueryBuilder;
 import org.opensearch.index.query.MultiMatchQueryBuilder;
+import org.opensearch.index.query.RegexpQueryBuilder;
 
 import java.util.Map;
 
@@ -89,6 +90,23 @@ class QueryStringQueryParserTest {
                 + "          \"tlqeESCity\": { \"type\": \"search_as_you_type\" }"
                 + "        }"
                 + "      }"
+                + "    }"
+                + "  },"
+                + "  \"organization\": {"
+                + "    \"properties\": {"
+                + "      \"name\": { \"type\": \"text\" },"
+                + "      \"department\": {"
+                + "        \"properties\": {"
+                + "          \"name\": { \"type\": \"keyword\" },"
+                + "          \"team\": {"
+                + "            \"properties\": {"
+                + "              \"lead\": { \"type\": \"keyword\" },"
+                + "              \"members\": { \"type\": \"text\" }"
+                + "            }"
+                + "          }"
+                + "        }"
+                + "      },"
+                + "      \"location\": { \"type\": \"keyword\" }"
                 + "    }"
                 + "  },"
                 + "  \"autocomplete_field\": { \"type\": \"search_as_you_type\" },"
@@ -689,6 +707,149 @@ class QueryStringQueryParserTest {
     }
 
     @Test
+    @DisplayName("Feature: status.keyword:activ* - Wildcard on unmapped subfield falls back to query_string")
+    void testWildcardOnKeywordSubfield() {
+        System.out.println("\n========== TEST: testWildcardOnKeywordSubfield ==========");
+        String query = "status.keyword:activ*";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // status.keyword is not in mapping, so falls back to query_string
+        assertTrue(json.contains("\"query_string\""), "Should fall back to query_string for unmapped field");
+        assertTrue(json.contains("\"status.keyword:activ*\""), "Should preserve the pattern in query_string");
+        assertFalse(json.contains("\"wildcard\""), "Should NOT use wildcard query for unmapped field");
+    }
+
+    @Test
+    @DisplayName("Feature: name.normalized:jo*n - Wildcard on unmapped subfield falls back to query_string")
+    void testWildcardOnNormalizedSubfield() {
+        System.out.println("\n========== TEST: testWildcardOnNormalizedSubfield ==========");
+        String query = "name.normalized:jo*n";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // name.normalized is not in mapping, so falls back to query_string
+        assertTrue(json.contains("\"query_string\""), "Should fall back to query_string for unmapped field");
+        assertTrue(json.contains("\"name.normalized:jo*n\""), "Should preserve the pattern in query_string");
+        assertFalse(json.contains("\"wildcard\""), "Should NOT use wildcard query for unmapped field");
+    }
+
+    @Test
+    @DisplayName("Feature: age:2* - Wildcard on integer field falls back to query_string")
+    void testWildcardOnIntegerField() {
+        System.out.println("\n========== TEST: testWildcardOnIntegerField ==========");
+        String query = "age:2*";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"query_string\""), "Should fall back to query_string for integer field with wildcard");
+        assertTrue(json.contains("\"age:2*\""), "Should preserve wildcard pattern in query_string");
+        assertFalse(json.contains("\"wildcard\""), "Should NOT use wildcard query for integer field");
+    }
+
+    @Test
+    @DisplayName("Feature: price:9.* - Wildcard on float field falls back to query_string")
+    void testWildcardOnFloatField() {
+        System.out.println("\n========== TEST: testWildcardOnFloatField ==========");
+        String query = "price:9.*";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"query_string\""), "Should fall back to query_string for float field with wildcard");
+        assertTrue(json.contains("\"price:9.*\""), "Should preserve wildcard pattern in query_string");
+        assertFalse(json.contains("\"wildcard\""), "Should NOT use wildcard query for float field");
+    }
+
+    @Test
+    @DisplayName("Feature: created_date:2024-* - Wildcard on date field falls back to query_string")
+    void testWildcardOnDateField() {
+        System.out.println("\n========== TEST: testWildcardOnDateField ==========");
+        String query = "created_date:2024-*";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"query_string\""), "Should fall back to query_string for date field with wildcard");
+        assertTrue(json.contains("\"created_date:2024-*\""), "Should preserve wildcard pattern in query_string");
+        assertFalse(json.contains("\"wildcard\""), "Should NOT use wildcard query for date field");
+    }
+
+    @Test
+    @DisplayName("Feature: active:t* - Wildcard on boolean field falls back to query_string")
+    void testWildcardOnBooleanField() {
+        System.out.println("\n========== TEST: testWildcardOnBooleanField ==========");
+        String query = "active:t*";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"query_string\""), "Should fall back to query_string for boolean field with wildcard");
+        assertTrue(json.contains("\"active:t*\""), "Should preserve wildcard pattern in query_string");
+        assertFalse(json.contains("\"wildcard\""), "Should NOT use wildcard query for boolean field");
+    }
+
+    @Test
+    @DisplayName("Feature: name:jo*n - Wildcard on text field uses wildcard query")
+    void testWildcardOnTextField() {
+        System.out.println("\n========== TEST: testWildcardOnTextField ==========");
+        String query = "name:jo*n";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"wildcard\""), "Should use wildcard query for text field");
+        assertTrue(json.contains("\"name\""), "Should query name field");
+        assertTrue(json.contains("\"jo*n\""), "Should preserve wildcard pattern");
+        assertFalse(json.contains("\"query_string\""), "Should NOT fall back to query_string for text field");
+    }
+
+    @Test
+    @DisplayName("Feature: status:act* - Wildcard on keyword field uses wildcard query")
+    void testWildcardOnKeywordField() {
+        System.out.println("\n========== TEST: testWildcardOnKeywordField ==========");
+        String query = "status:act*";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"wildcard\""), "Should use wildcard query for keyword field");
+        assertTrue(json.contains("\"status\""), "Should query status field");
+        assertTrue(json.contains("\"act*\""), "Should preserve wildcard pattern");
+        assertFalse(json.contains("\"query_string\""), "Should NOT fall back to query_string for keyword field");
+    }
+
+    @Test
+    @DisplayName("Feature: field\\:name:* - Wildcard on unmapped field with escaped colon preserves escape")
+    void testWildcardWithEscapedColonFallback() {
+        System.out.println("\n========== TEST: testWildcardWithEscapedColonFallback ==========");
+        String query = "tlqe\\:dnpUser.address.country.keyword:*en_US*";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // Field is unmapped, so falls back to query_string
+        // CRITICAL: Must preserve the escaped colon in the query_string
+        assertTrue(json.contains("\"query_string\""), "Should fall back to query_string for unmapped field");
+        assertTrue(json.contains("\"tlqe\\:dnpUser.address.country.keyword:*en_US*\""),
+                "Should preserve escaped colon in query_string (with JSON escaping: \\\\:)");
+        assertFalse(json.contains("\"tlqe:dnpUser\""), "Should NOT have unescaped colon");
+        assertFalse(json.contains("\"wildcard\""), "Should NOT use wildcard query for unmapped field");
+    }
+
+    @Test
     @DisplayName("Feature: +title:required - Must be present")
     void testMustOperator() {
         System.out.println("\n========== TEST: testMustOperator ==========");
@@ -886,6 +1047,236 @@ class QueryStringQueryParserTest {
         assertTrue(json.contains("\"fuzzy\""), "Should use fuzzy query");
     }
 
+    // ========== REGEXP QUERY TESTS ==========
+
+    @Test
+    @DisplayName("Feature: name:/joh?n/ - Regexp query with optional character")
+    void testRegexpQuery() {
+        System.out.println("\n========== TEST: testRegexpQuery ==========");
+        String query = "name:/joh?n/";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"regexp\""), "Should use regexp query");
+        assertTrue(json.contains("\"name\""), "Should query name field");
+        assertTrue(json.contains("\"joh?n\""), "Should include regex pattern without slashes");
+        assertFalse(json.contains("\"/joh?n/\""), "Should NOT include forward slashes in pattern");
+    }
+
+    @Test
+    @DisplayName("Feature: email:/.*@example\\.com/ - Regexp query with domain pattern")
+    void testRegexpQueryEmail() {
+        System.out.println("\n========== TEST: testRegexpQueryEmail ==========");
+        String query = "email:/.*@example\\.com/";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"regexp\""), "Should use regexp query");
+        assertTrue(json.contains("\"email\""), "Should query email field");
+        assertTrue(json.contains("\".*@example\\.com\""), "Should include escaped regex pattern");
+    }
+
+    @Test
+    @DisplayName("Feature: status:/act(ive|ivated)/ - Regexp query with alternation")
+    void testRegexpQueryAlternation() {
+        System.out.println("\n========== TEST: testRegexpQueryAlternation ==========");
+        String query = "status:/act(ive|ivated)/";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"regexp\""), "Should use regexp query");
+        assertTrue(json.contains("\"status\""), "Should query status field");
+        assertTrue(json.contains("\"act(ive|ivated)\""), "Should include alternation pattern");
+    }
+
+    @Test
+    @DisplayName("Feature: code:/[A-Z]{3}[0-9]{4}/ - Regexp query with character classes")
+    void testRegexpQueryCharacterClass() {
+        System.out.println("\n========== TEST: testRegexpQueryCharacterClass ==========");
+        String query = "code:/[A-Z]{3}[0-9]{4}/";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"regexp\""), "Should use regexp query");
+        assertTrue(json.contains("\"code\""), "Should query code field");
+        assertTrue(json.contains("\"[A-Z]{3}[0-9]{4}\""), "Should include character class pattern");
+    }
+
+    @Test
+    @DisplayName("Feature: name:/jo.*/ AND status:active - Regexp with AND")
+    void testRegexpWithAnd() {
+        System.out.println("\n========== TEST: testRegexpWithAnd ==========");
+        String query = "name:/jo.*/ AND status:active";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"must\""), "Should contain must clause");
+        assertTrue(json.contains("\"regexp\""), "Should use regexp query");
+        assertTrue(json.contains("\"jo.*\""), "Should include regex pattern");
+        assertTrue(json.contains("\"term\""), "Should use term query for status");
+    }
+
+    @Test
+    @DisplayName("Feature: status.keyword:/act.*/ - Regexp on keyword subfield")
+    void testRegexpOnKeywordSubfield() {
+        System.out.println("\n========== TEST: testRegexpOnKeywordSubfield ==========");
+        String query = "status.keyword:/act.*/";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"regexp\""), "Should use regexp query even for .keyword subfield");
+        assertTrue(json.contains("\"status.keyword\""), "Should query status.keyword field");
+        assertTrue(json.contains("\"act.*\""), "Should include regex pattern");
+        assertFalse(json.contains("\"term\""), "Should NOT use term query");
+    }
+
+    @Test
+    @DisplayName("Feature: field:/test/ - Simple regexp pattern")
+    void testRegexpSimple() {
+        System.out.println("\n========== TEST: testRegexpSimple ==========");
+        String query = "field:/test/";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"regexp\""), "Should use regexp query");
+        assertTrue(json.contains("\"field\""), "Should query field");
+        assertTrue(json.contains("\"test\""), "Should include pattern");
+    }
+
+    // ========== EXISTS QUERY TESTS ==========
+
+    @Test
+    @DisplayName("Feature: _exists_:status - Exists query")
+    void testExistsQuery() {
+        System.out.println("\n========== TEST: testExistsQuery ==========");
+        String query = "_exists_:status";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"exists\""), "Should use exists query");
+        assertTrue(json.contains("\"field\""), "Should contain field key");
+        assertTrue(json.contains("\"status\""), "Should query status field");
+        assertFalse(json.contains("\"bool\""), "Should NOT contain bool query for simple exists");
+    }
+
+    @Test
+    @DisplayName("Feature: !_exists_:status - Not exists query")
+    void testNotExistsQuery() {
+        System.out.println("\n========== TEST: testNotExistsQuery ==========");
+        String query = "!_exists_:status";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should use bool query");
+        assertTrue(json.contains("\"must_not\""), "Should contain must_not clause");
+        assertTrue(json.contains("\"exists\""), "Should contain exists query in must_not");
+        assertTrue(json.contains("\"status\""), "Should query status field");
+    }
+
+    @Test
+    @DisplayName("Feature: _exists_:field\\:name - Exists with escaped colon")
+    void testExistsQueryWithEscapedColon() {
+        System.out.println("\n========== TEST: testExistsQueryWithEscapedColon ==========");
+        String query = "_exists_:field\\:name";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"exists\""), "Should use exists query");
+        assertTrue(json.contains("\"field:name\""), "Should unescape field name");
+    }
+
+    @Test
+    @DisplayName("Feature: _exists_:user.email - Exists with nested field")
+    void testExistsQueryNestedField() {
+        System.out.println("\n========== TEST: testExistsQueryNestedField ==========");
+        String query = "_exists_:user.email";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"exists\""), "Should use exists query");
+        assertTrue(json.contains("\"user.email\""), "Should query nested field");
+    }
+
+    @Test
+    @DisplayName("Feature: _exists_:status AND name:john - Exists with AND")
+    void testExistsWithAnd() {
+        System.out.println("\n========== TEST: testExistsWithAnd ==========");
+        String query = "_exists_:status AND name:john";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"must\""), "Should contain must clause for AND");
+        assertTrue(json.contains("\"exists\""), "Should contain exists query");
+        assertTrue(json.contains("\"status\""), "Should check status existence");
+        assertTrue(json.contains("\"name\""), "Should query name field");
+        assertTrue(json.contains("\"john\""), "Should search for john");
+    }
+
+    @Test
+    @DisplayName("Feature: !_exists_:archived OR status:active - Not exists with OR")
+    void testNotExistsWithOr() {
+        System.out.println("\n========== TEST: testNotExistsWithOr ==========");
+        String query = "!_exists_:archived OR status:active";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"should\""), "Should contain should clause for OR");
+        assertTrue(json.contains("\"must_not\""), "Should contain must_not for !_exists_");
+        assertTrue(json.contains("\"exists\""), "Should contain exists query");
+        assertTrue(json.contains("\"archived\""), "Should check archived field");
+        assertTrue(json.contains("\"status\""), "Should query status field");
+        assertTrue(json.contains("\"active\""), "Should search for active");
+    }
+
+    @Test
+    @DisplayName("Feature: _exists_:field1 AND !_exists_:field2 - Both exists and not exists")
+    void testExistsAndNotExists() {
+        System.out.println("\n========== TEST: testExistsAndNotExists ==========");
+        String query = "_exists_:status AND !_exists_:archived";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"must\""), "Should contain must clause");
+        assertTrue(json.contains("\"exists\""), "Should contain exists queries");
+        assertTrue(json.contains("\"status\""), "Should check status existence");
+        assertTrue(json.contains("\"archived\""), "Should check archived non-existence");
+        assertTrue(json.contains("\"must_not\""), "Should contain must_not for !_exists_");
+    }
+
+    // ========== QUOTED/PARENTHESES TESTS ==========
+
     @Test
     @DisplayName("Feature: field:(\"singleQuotedValue\") - Single quoted in parentheses")
     void testSingleQuotedInParentheses() {
@@ -1064,6 +1455,62 @@ class QueryStringQueryParserTest {
     }
 
     @Test
+    @DisplayName("Wildcard Object: organization.*:test - Multi-level nested field expansion")
+    void testMultiLevelWildcardExpansion() {
+        System.out.println("\n========== TEST: testMultiLevelWildcardExpansion ==========");
+        String query = "organization.*:test";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"should\""), "Should contain should clause");
+        assertTrue(json.contains("\"organization.name\""), "Should expand to organization.name");
+        assertTrue(json.contains("\"organization.department.name\""), "Should expand to organization.department.name (2 levels)");
+        assertTrue(json.contains("\"organization.department.team.lead\""), "Should expand to organization.department.team.lead (3 levels)");
+        assertTrue(json.contains("\"organization.department.team.members\""), "Should expand to organization.department.team.members (3 levels)");
+        assertTrue(json.contains("\"organization.location\""), "Should expand to organization.location");
+    }
+
+    @Test
+    @DisplayName("Wildcard Object: organization.department.*:eng - Two-level prefix expansion")
+    void testTwoLevelPrefixWildcardExpansion() {
+        System.out.println("\n========== TEST: testTwoLevelPrefixWildcardExpansion ==========");
+        String query = "organization.department.*:eng";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"should\""), "Should contain should clause");
+        assertTrue(json.contains("\"organization.department.name\""), "Should expand to organization.department.name");
+        assertTrue(json.contains("\"organization.department.team.lead\""), "Should expand to organization.department.team.lead");
+        assertTrue(json.contains("\"organization.department.team.members\""), "Should expand to organization.department.team.members");
+        assertFalse(json.contains("\"organization.name\""), "Should NOT include organization.name (wrong level)");
+        assertFalse(json.contains("\"organization.location\""), "Should NOT include organization.location (wrong level)");
+    }
+
+    @Test
+    @DisplayName("Wildcard Object: organization.department.team.*:alice - Three-level prefix expansion")
+    void testThreeLevelPrefixWildcardExpansion() {
+        System.out.println("\n========== TEST: testThreeLevelPrefixWildcardExpansion ==========");
+        String query = "organization.department.team.*:alice";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"should\""), "Should contain should clause");
+        assertTrue(json.contains("\"organization.department.team.lead\""), "Should expand to organization.department.team.lead");
+        assertTrue(json.contains("\"organization.department.team.members\""), "Should expand to organization.department.team.members");
+        assertFalse(json.contains("\"organization.department.name\""), "Should NOT include organization.department.name (wrong level)");
+        assertFalse(json.contains("\"organization.name\""), "Should NOT include organization.name (wrong level)");
+    }
+
+    @Test
     @DisplayName("Wildcard Object: metadata.* OR comments.author:john - Multiple wildcards with OR")
     void testMultipleWildcardObjectsWithOr() {
         System.out.println("\n========== TEST: testMultipleWildcardObjectsWithOr ==========");
@@ -1077,6 +1524,192 @@ class QueryStringQueryParserTest {
         assertTrue(json.contains("\"should\""), "Should contain should clause for OR");
         assertTrue(json.contains("\"metadata.source\""), "Should expand metadata fields");
         assertTrue(json.contains("\"comments.author\""), "Should query comments.author");
+    }
+
+    // ========== WILDCARD FIELD NAME TESTS ==========
+
+    @Test
+    @DisplayName("Wildcard Field: name*:john - Prefix wildcard field name")
+    void testWildcardFieldNamePrefix() {
+        System.out.println("\n========== TEST: testWildcardFieldNamePrefix ==========");
+        String query = "name*:john";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // Should create multi_match if multiple fields match, or match if single field
+        assertTrue(json.contains("\"john\""), "Should search for john");
+        assertTrue(json.contains("\"name\"") || json.contains("\"multi_match\""),
+                "Should query name field(s)");
+    }
+
+    @Test
+    @DisplayName("Wildcard Field: *name:john - Suffix wildcard field name")
+    void testWildcardFieldNameSuffix() {
+        System.out.println("\n========== TEST: testWildcardFieldNameSuffix ==========");
+        String query = "*name:john";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"john\""), "Should search for john");
+        // May match multiple fields ending with "name"
+    }
+
+    @Test
+    @DisplayName("Wildcard Field: *name*:john - Contains wildcard field name")
+    void testWildcardFieldNameContains() {
+        System.out.println("\n========== TEST: testWildcardFieldNameContains ==========");
+        String query = "*name*:john";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"john\""), "Should search for john");
+        // May match fields like "name", "username", "firstname", "lastname"
+    }
+
+    @Test
+    @DisplayName("Wildcard Field: ti?le:test - Question mark wildcard")
+    void testWildcardFieldNameQuestionMark() {
+        System.out.println("\n========== TEST: testWildcardFieldNameQuestionMark ==========");
+        String query = "ti?le:test";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"test\""), "Should search for test");
+        assertTrue(json.contains("\"title\""), "Should match title field");
+    }
+
+    @Test
+    @DisplayName("Wildcard Field: name*:\"quoted value\" - Wildcard field with quoted value")
+    void testWildcardFieldNameQuoted() {
+        System.out.println("\n========== TEST: testWildcardFieldNameQuoted ==========");
+        String query = "name*:\"john doe\"";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"john doe\""), "Should search for quoted phrase");
+        // Should use match_phrase or phrase type for multi_match
+        if (json.contains("\"multi_match\"")) {
+            assertTrue(json.contains("\"phrase\""), "Should use phrase type for quoted value");
+        }
+    }
+
+    @Test
+    @DisplayName("Wildcard Field: status*:active AND name*:john - Multiple wildcard fields")
+    void testMultipleWildcardFieldNames() {
+        System.out.println("\n========== TEST: testMultipleWildcardFieldNames ==========");
+        String query = "status*:active AND name*:john";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should contain bool query");
+        assertTrue(json.contains("\"must\""), "Should contain must clause for AND");
+        assertTrue(json.contains("\"active\""), "Should search for active");
+        assertTrue(json.contains("\"john\""), "Should search for john");
+    }
+
+    @Test
+    @DisplayName("Wildcard Field: object.* vs field* - Wildcard object should take precedence")
+    void testWildcardObjectVsFieldName() {
+        System.out.println("\n========== TEST: testWildcardObjectVsFieldName ==========");
+
+        // Test object.* pattern (should use object expansion)
+        String query1 = "metadata.*:test";
+        System.out.println("Input Query 1: " + query1);
+        Map<String, Object> result1 = parser.parse(query1);
+        String json1 = toJson(result1);
+        System.out.println("Output JSON 1: " + json1);
+
+        assertTrue(json1.contains("\"metadata.source\"") || json1.contains("\"metadata."),
+                "object.* should expand to specific object fields");
+
+        // Test field* pattern (should use wildcard field matching)
+        String query2 = "meta*:test";
+        System.out.println("Input Query 2: " + query2);
+        Map<String, Object> result2 = parser.parse(query2);
+        String json2 = toJson(result2);
+        System.out.println("Output JSON 2: " + json2);
+
+        assertTrue(json2.contains("\"test\""), "field* should create match/multi_match query");
+    }
+
+    @Test
+    @DisplayName("Wildcard Field: field\\*name:value - Escaped asterisk in field name")
+    void testEscapedAsteriskInFieldName() {
+        System.out.println("\n========== TEST: testEscapedAsteriskInFieldName ==========");
+        String query = "field\\*name:value";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // Escaped * should NOT trigger wildcard field matching
+        // Should look for exact field named "field*name"
+        assertFalse(json.contains("\"multi_match\""), "Escaped * should not trigger multi_match");
+        assertTrue(json.contains("\"value\""), "Should search for value");
+    }
+
+    @Test
+    @DisplayName("Wildcard Field: field\\?name:value - Escaped question mark in field name")
+    void testEscapedQuestionMarkInFieldName() {
+        System.out.println("\n========== TEST: testEscapedQuestionMarkInFieldName ==========");
+        String query = "field\\?name:value";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // Escaped ? should NOT trigger wildcard field matching
+        // Should look for exact field named "field?name"
+        assertFalse(json.contains("\"multi_match\""), "Escaped ? should not trigger multi_match");
+        assertTrue(json.contains("\"value\""), "Should search for value");
+    }
+
+    @Test
+    @DisplayName("Wildcard Field: field*\\*name:value - Mixed escaped and unescaped wildcards")
+    void testMixedEscapedWildcards() {
+        System.out.println("\n========== TEST: testMixedEscapedWildcards ==========");
+        String query = "field*\\*name:value";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // First * is unescaped (wildcard), second \* is escaped (literal)
+        // After unescaping: field**name (two asterisks)
+        // Pattern would match fields like "fieldTest*name", "field123*name" (if they existed)
+        // Since no such fields exist in our mapping, falls back to query_string
+        assertTrue(json.contains("\"query_string\""), "Should fall back to query_string when no fields match");
+        assertTrue(json.contains("\"field**name:value\""), "Should preserve the pattern in query_string");
+    }
+
+    @Test
+    @DisplayName("Wildcard Field: na?e:value - Mixed with actual field")
+    void testMixedWildcardWithActualField() {
+        System.out.println("\n========== TEST: testMixedWildcardWithActualField ==========");
+        String query = "na?e:john";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // ? is a wildcard that matches single character
+        // Should match "name" field (na?e matches name)
+        assertTrue(json.contains("\"name\""), "Should match name field");
+        assertTrue(json.contains("\"john\""), "Should search for john");
+        assertTrue(json.contains("\"match\"") || json.contains("\"multi_match\""),
+                "Should use match or multi_match query");
     }
 
     @Test
@@ -2032,7 +2665,7 @@ class QueryStringQueryParserTest {
     }
 
     @Test
-    @DisplayName("Test: unknown_field:*test* - Unmapped field with wildcard")
+    @DisplayName("Test: unknown_field:*test* - Unmapped field with wildcard falls back to query_string")
     void testUnmappedFieldWildcard() {
         System.out.println("\n========== TEST: testUnmappedFieldWildcard ==========");
         String query = "unknown_field:*test*";
@@ -2041,9 +2674,10 @@ class QueryStringQueryParserTest {
         String json = toJson(result);
         System.out.println("Output JSON: " + json);
 
-        assertTrue(json.contains("\"wildcard\""), "Should use wildcard query");
-        assertTrue(json.contains("\"unknown_field\""), "Should query unknown_field");
-        assertTrue(json.contains("\"*test*\""), "Should search for wildcard pattern");
+        // Unknown field has no type info, so falls back to query_string
+        assertTrue(json.contains("\"query_string\""), "Should fall back to query_string for unmapped field");
+        assertTrue(json.contains("\"unknown_field:*test*\""), "Should preserve the pattern in query_string");
+        assertFalse(json.contains("\"wildcard\""), "Should NOT use wildcard query for unmapped field");
     }
 
     // ========== QUERYBUILDER CREATION TESTS ==========
@@ -2143,6 +2777,35 @@ class QueryStringQueryParserTest {
                 "Should contain unescaped field name");
         assertTrue(queryBuilderString.contains("_2gram"), "Should contain _2gram subfield");
         assertTrue(queryBuilderString.contains("_3gram"), "Should contain _3gram subfield");
+    }
+
+    @Test
+    @DisplayName("Test: QueryBuilder creation for regexp query")
+    void testQueryBuilderRegexp() {
+        System.out.println("\n========== TEST: testQueryBuilderRegexp ==========");
+        String query = "name:/joh?n/";
+        System.out.println("Input Query: " + query);
+
+        Map<String, Object> dsl = parser.parse(query);
+        String json = toJson(dsl);
+        System.out.println("DSL JSON: " + json);
+
+        // Build QueryBuilder from DSL
+        QueryBuilder queryBuilder = QueryStringQueryToDSLConverter.buildQueryBuilder(dsl);
+        assertNotNull(queryBuilder, "QueryBuilder should not be null");
+
+        // Verify it's a RegexpQueryBuilder
+        assertTrue(queryBuilder instanceof RegexpQueryBuilder,
+                "Should be RegexpQueryBuilder");
+
+        RegexpQueryBuilder regexpQuery = (RegexpQueryBuilder) queryBuilder;
+
+        // Verify the query string
+        String queryBuilderString = regexpQuery.toString();
+        System.out.println("QueryBuilder toString: " + queryBuilderString);
+
+        assertTrue(queryBuilderString.contains("joh?n"), "Should contain regex pattern");
+        assertTrue(queryBuilderString.contains("name"), "Should contain field name");
     }
 
     // ========== HELPER METHODS ==========

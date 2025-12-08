@@ -16,7 +16,7 @@
     "high-school": "cust",
     "college": "school2",
     "address": {
-      "country": "US",
+      "country": "en_US",
       "state": "MA",
       "city": "Boston"
     },

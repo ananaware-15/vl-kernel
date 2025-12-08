@@ -507,7 +507,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .andThen(defer(() -> buildSearchSourceBuilder(indexType,
                         queryObject, fromDate, toDate)))
                 .map((searchSourceBuilder) -> {
-                    contextLogger.info("Search : Final ES Query : " + searchSourceBuilder);
+                    System.out.println("Search : Final ES Query : " + searchSourceBuilder);
                     return buildSearchRequest(indexType, searchSourceBuilder, fromDate, toDate);
                 })
                 .flatMap(searchRequest -> executeSearchRequest(searchRequest))

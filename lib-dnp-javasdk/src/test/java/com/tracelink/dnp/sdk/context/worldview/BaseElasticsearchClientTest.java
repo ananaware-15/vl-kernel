@@ -90,7 +90,15 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*","com.sun.jna.*",           // JNA support
+        "org.testcontainers.*",    // TestContainers
+        "com.github.dockerjava.*", // Docker Java client
+        "org.apache.http.*",       // HTTP client used by Docker
+        "javax.net.*",             // Network operations
+        "java.net.*",              // Network operations
+        "sun.security.*",          // Security providers
+        "javax.crypto.*"           // Crypto operations
+})
 @PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
 ElasticsearchUtils.class, ElasticsearchClientRxImpl.class, SchemasRepo.class, SchemaUtils.class})
 public class BaseElasticsearchClientTest {
@@ -109,6 +117,7 @@ public class BaseElasticsearchClientTest {
     private static ElasticsearchClientRxImpl defaultElasticsearchClientRx;
     private static ElasticsearchClientRxImpl partnerElasticsearchClientRx;
     private static ElasticsearchClientRxImpl unAuthorizedPartnerElasticsearchClientRx;
+    private static OpensearchContainer container;
 
     private static ContextLogger contextLogger;
     private static final Vertx vertx = Vertx.vertx();
@@ -151,7 +160,7 @@ public class BaseElasticsearchClientTest {
 
         //If this test fails pulling the ELASTICSEARCH_DOCKER_IMAGE thats because the docker might not be running.
         //Starting the docker service will solve the problem.
-        OpensearchContainer container = new OpensearchContainer(DockerImageName.parse(ELASTICSEARCH_DOCKER_IMAGE));
+        container = new OpensearchContainer(DockerImageName.parse(ELASTICSEARCH_DOCKER_IMAGE));
         container.start();
 
         final CredentialsProvider credentialsProvider = new BasicCredentialsProvider();
@@ -163,7 +172,7 @@ public class BaseElasticsearchClientTest {
 
         Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
 
-        String elasticsearchEndpoint = "http://" + container.getHttpHostAddress();
+        String elasticsearchEndpoint = container.getHttpHostAddress();
 
         // Create elasticsearch indices
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
@@ -277,6 +286,11 @@ public class BaseElasticsearchClientTest {
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, appName, contextLogger))
                 .willReturn(testMapping);
         ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false, false);
+    }
+
+    @AfterClass
+    public static void after() {
+        container.stop();
     }
 
     @Before

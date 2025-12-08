@@ -10,6 +10,7 @@ import org.opensearch.index.query.QueryBuilders;
 import org.opensearch.index.query.MatchQueryBuilder;
 import org.opensearch.index.query.QueryStringQueryBuilder;
 import org.opensearch.index.query.RangeQueryBuilder;
+import org.opensearch.index.query.RegexpQueryBuilder;
 import org.opensearch.index.query.TermQueryBuilder;
 import org.opensearch.index.query.TermsQueryBuilder;
 import org.opensearch.index.query.WildcardQueryBuilder;
@@ -29,8 +30,6 @@ import java.util.regex.Pattern;
  */
 public class QueryStringQueryToDSLConverter {
 
-    // Note: FIELD_QUERY is no longer used - we use findFirstUnescapedColon() instead
-    private static final Pattern FIELD_QUERY = Pattern.compile("([\\w.\\-#\\\\:]+):(.+)");
     private static final Pattern QUOTED_PHRASE = Pattern.compile("\"([^\"]+)\"");
     // Updated to match field names with escaped colons followed by unescaped colon
     // Pattern explanation: Match word chars, dots, dashes, hashes, or (\:) then an unescaped : then range syntax
@@ -43,6 +42,10 @@ public class QueryStringQueryToDSLConverter {
             "((?:[\\w.\\-#]|\\\\:)+)\\s+IN\\s+\\(([^)]+)\\)", Pattern.CASE_INSENSITIVE);
     private static final Pattern FUZZY_QUERY = Pattern.compile("((?:[\\w.\\-#]|\\\\:)+)~(\\d*)");
     private static final Pattern WILDCARD_QUERY = Pattern.compile(".*[*?].*");
+    private static final Pattern REGEXP_QUERY = Pattern.compile("^\\/(.+)\\/$");
+    // _exists_ patterns: _exists_:field or !_exists_:field
+    private static final Pattern EXISTS_QUERY = Pattern.compile("_exists_:((?:[\\w.\\-#]|\\\\:)+)");
+    private static final Pattern NOT_EXISTS_QUERY = Pattern.compile("!_exists_:((?:[\\w.\\-#]|\\\\:)+)");
 
     private final FieldDataTypeProvider mappingProvider;
 
@@ -107,6 +110,8 @@ public class QueryStringQueryToDSLConverter {
             List<String> matchingFields = new ArrayList<>();
             for (String fieldName : fieldTypes.keySet()) {
                 if (fieldName.startsWith(prefix)) {
+                    // Include all fields that start with the prefix, regardless of depth
+                    // Only include fields that are keyword or text type
                     String fieldType = fieldTypes.get(fieldName);
                     if ("keyword".equals(fieldType) || "text".equals(fieldType)) {
                         matchingFields.add(fieldName);
@@ -536,6 +541,20 @@ public class QueryStringQueryToDSLConverter {
     private Map<String, Object> parseSingleQuery(String query) {
         query = query.trim();
 
+        // _exists_ query: _exists_:field
+        Matcher existsMatcher = EXISTS_QUERY.matcher(query);
+        if (existsMatcher.matches()) {
+            String field = unescapeFieldName(existsMatcher.group(1));
+            return createExistsQuery(field);
+        }
+
+        // NOT _exists_ query: !_exists_:field
+        Matcher notExistsMatcher = NOT_EXISTS_QUERY.matcher(query);
+        if (notExistsMatcher.matches()) {
+            String field = unescapeFieldName(notExistsMatcher.group(1));
+            return createNotExistsQuery(field);
+        }
+
         // IN query: field IN (value1, value2, value3)
         Matcher inMatcher = IN_QUERY.matcher(query);
         if (inMatcher.matches()) {
@@ -571,7 +590,11 @@ public class QueryStringQueryToDSLConverter {
             String field = query.substring(0, colonPos);
             String rawValue = query.substring(colonPos + 1).trim();
 
-            // Unescape the field name (convert \: to :)
+            // Check for wildcard field name pattern BEFORE unescaping
+            // This allows us to distinguish between escaped wildcards (\*) and unescaped (*)
+            final boolean hasWildcards = hasUnescapedWildcards(field);
+
+            // Unescape the field name (convert \: to :, \* to *, \? to ?)
             field = unescapeFieldName(field);
 
             // Handle empty value after colon
@@ -596,6 +619,21 @@ public class QueryStringQueryToDSLConverter {
                 } else {
                     // No matching fields found, use query_string with the original pattern
                     // This allows the query to be passed as-is to OpenSearch
+                    return createQueryStringQuery(field + ":" + rawValue);
+                }
+            }
+
+            // Check for wildcard field name pattern (e.g., "name*:value", "*name:value", "*name*:value")
+            // This should have lower precedence than object.* expansion
+            // Use the pre-computed hasWildcards flag (checked before unescaping)
+            if (hasWildcards) {
+                List<String> matchingFields = findMatchingFieldsByWildcard(field);
+
+                if (!matchingFields.isEmpty()) {
+                    // Create multi_match or match query for matching fields
+                    return createWildcardFieldNameQuery(matchingFields, rawValue);
+                } else {
+                    // No matching fields found, use query_string with the original pattern
                     return createQueryStringQuery(field + ":" + rawValue);
                 }
             }
@@ -682,6 +720,36 @@ public class QueryStringQueryToDSLConverter {
                 return createNotExistsQuery(field);
             }
 
+            // Check for regexp queries FIRST (value wrapped in forward slashes: /pattern/)
+            // Must check before wildcards since regexp patterns may contain * or ?
+            Matcher regexpMatcher = REGEXP_QUERY.matcher(value);
+            if (regexpMatcher.matches()) {
+                String pattern = regexpMatcher.group(1);
+                return createRegexpQuery(field, pattern);
+            }
+
+            // Check for wildcards - but only use wildcard query for keyword/text fields
+            // For other field types, fall back to query_string
+            if (WILDCARD_QUERY.matcher(value).matches()) {
+                String fieldType = mappingProvider.getFieldType(field);
+
+                // Only create wildcard query for keyword and text fields
+                if (isTextField(fieldType) || "keyword".equals(fieldType)) {
+                    return createWildcardQuery(field, value);
+                } else {
+                    // For non-keyword/non-text fields (integer, date, boolean, etc.),
+                    // fall back to query_string to let OpenSearch handle it
+                    // Re-escape the field name to preserve colons in query_string
+                    return createQueryStringQuery(escapeFieldName(field) + ":" + value);
+                }
+            }
+
+            // Check for fuzzy queries
+            Matcher fuzzyMatcher = FUZZY_QUERY.matcher(value);
+            if (fuzzyMatcher.matches()) {
+                return createFuzzyQuery(field, fuzzyMatcher.group(1), fuzzyMatcher.group(2));
+            }
+
             // Check if field is a keyword subfield (.keyword or .normalized)
             // These should always use term query regardless of mapping
             if (isKeywordSubfield(field)) {
@@ -689,17 +757,6 @@ public class QueryStringQueryToDSLConverter {
             }
 
             String fieldType = mappingProvider.getFieldType(field);
-
-            // Check for wildcards
-            if (WILDCARD_QUERY.matcher(value).matches()) {
-                return createWildcardQuery(field, value);
-            }
-
-            // Check for fuzzy
-            Matcher fuzzyMatcher = FUZZY_QUERY.matcher(value);
-            if (fuzzyMatcher.matches()) {
-                return createFuzzyQuery(field, fuzzyMatcher.group(1), fuzzyMatcher.group(2));
-            }
 
             // Handle search_as_you_type fields with specialized queries
             if (isSearchAsYouTypeField(fieldType)) {
@@ -748,7 +805,45 @@ public class QueryStringQueryToDSLConverter {
         if (fieldName == null) {
             return null;
         }
-        return fieldName.replace("\\:", ":");
+        return fieldName.replace("\\:", ":").replace("\\?", "?").replace("\\*", "*");
+    }
+
+    /**
+     * Escape field names for use in query_string - converts : back to \:
+     * This is needed when passing field names to query_string to preserve literal colons
+     */
+    private String escapeFieldName(String fieldName) {
+        if (fieldName == null) {
+            return null;
+        }
+        return fieldName.replace(":", "\\:");
+    }
+
+    /**
+     * Checks if a field name contains unescaped wildcard characters (* or ?)
+     * Escaped wildcards (\* or \?) are not considered wildcards.
+     *
+     * @param fieldName The field name to check
+     * @return true if field contains unescaped * or ?, false otherwise
+     */
+    private boolean hasUnescapedWildcards(String fieldName) {
+        if (fieldName == null) {
+            return false;
+        }
+
+        // Check for unescaped * or ?
+        // An unescaped wildcard is one that is not preceded by a backslash
+        for (int i = 0; i < fieldName.length(); i++) {
+            char character = fieldName.charAt(i);
+            if (character == '*' || character == '?') {
+                // Check if it's escaped (preceded by \)
+                if (i == 0 || fieldName.charAt(i - 1) != '\\') {
+                    return true;  // Found unescaped wildcard
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -1054,6 +1149,12 @@ public class QueryStringQueryToDSLConverter {
         return Collections.singletonMap("multi_match", multiMatch);
     }
 
+    private static Map<String, Object> createQueryStringQuery(String query) {
+        Map<String, Object> queryString = new HashMap<>();
+        queryString.put("query", query);
+        return Collections.singletonMap("query_string", queryString);
+    }
+
     private static Map<String, Object> createWildcardQuery(String field, String value) {
         Map<String, Object> wildcard = new HashMap<>();
         Map<String, Object> fieldValue = new HashMap<>();
@@ -1073,6 +1174,14 @@ public class QueryStringQueryToDSLConverter {
         }
         fuzzy.put(field, fieldParams);
         return Collections.singletonMap("fuzzy", fuzzy);
+    }
+
+    private static Map<String, Object> createRegexpQuery(String field, String pattern) {
+        Map<String, Object> regexp = new HashMap<>();
+        Map<String, Object> fieldValue = new HashMap<>();
+        fieldValue.put("value", pattern);
+        regexp.put(field, fieldValue);
+        return Collections.singletonMap("regexp", regexp);
     }
 
     private static Map<String, Object> createRangeQuery(String field, String from, String to,
@@ -1140,10 +1249,10 @@ public class QueryStringQueryToDSLConverter {
         return Collections.singletonMap("range", range);
     }
 
-    private static Map<String, Object> createQueryStringQuery(String query) {
-        Map<String, Object> queryString = new HashMap<>();
-        queryString.put("query", query);
-        return Collections.singletonMap("query_string", queryString);
+    private static Map<String, Object> createExistsQuery(String field) {
+        Map<String, Object> existsField = new HashMap<>();
+        existsField.put("field", field);
+        return Collections.singletonMap("exists", existsField);
     }
 
     private static Map<String, Object> createNotExistsQuery(String field) {
@@ -1247,6 +1356,124 @@ public class QueryStringQueryToDSLConverter {
     }
 
     /**
+     * Finds all fields matching a wildcard pattern (e.g., "name*", "*name", "*name*")
+     * Note: This method receives an already-unescaped field name, so all * and ? are wildcards
+     *
+     * @param fieldPattern Field name with wildcards (* or ?)
+     * @return List of field names that match the pattern
+     */
+    private List<String> findMatchingFieldsByWildcard(String fieldPattern) {
+        List<String> matchingFields = new ArrayList<>();
+
+        // Build regex pattern
+        // Field has already been unescaped, so all * and ? are actual wildcards
+        StringBuilder regexPattern = new StringBuilder();
+
+        for (int i = 0; i < fieldPattern.length(); i++) {
+            char character = fieldPattern.charAt(i);
+
+            if (character == '*') {
+                // Wildcard * becomes .*
+                regexPattern.append(".*");
+            } else if (character == '?') {
+                // Wildcard ? becomes .
+                regexPattern.append(".");
+            } else {
+                // Escape regex special characters, or append literal
+                switch (character) {
+                    case '.':
+                    case '(':
+                    case ')':
+                    case '[':
+                    case ']':
+                    case '{':
+                    case '}':
+                    case '+':
+                    case '^':
+                    case '$':
+                    case '|':
+                    case '\\':
+                        regexPattern.append("\\").append(character);
+                        break;
+                    default:
+                        regexPattern.append(character);
+                }
+            }
+        }
+
+        // Get all available fields and check against pattern
+        List<String> allFields = mappingProvider.getFieldsWithPrefix("");
+
+        java.util.regex.Pattern pattern = java.util.regex.Pattern.compile("^" + regexPattern.toString() + "$");
+        for (String field : allFields) {
+            if (pattern.matcher(field).matches()) {
+                matchingFields.add(field);
+            }
+        }
+
+        return matchingFields;
+    }
+
+    /**
+     * Creates a query for wildcard field names matching multiple fields
+     * If only one field matches, uses match or term query
+     * If multiple fields match, uses multi_match query
+     *
+     * @param matchingFields List of field names that matched the wildcard pattern
+     * @param rawValue The search value
+     * @return Match, term, or multi_match query
+     */
+    private Map<String, Object> createWildcardFieldNameQuery(List<String> matchingFields, String rawValue) {
+        // Remove outer parentheses
+        String processedValue = rawValue;
+        while (processedValue.startsWith("(") && processedValue.endsWith(")")) {
+            String inner = processedValue.substring(1, processedValue.length() - 1).trim();
+            if (!inner.isEmpty()) {
+                processedValue = inner;
+            } else {
+                break;
+            }
+        }
+
+        // Check if it's a quoted phrase
+        boolean isQuoted = processedValue.startsWith("\"") && processedValue.endsWith("\"");
+
+        // Extract the actual value
+        String value = processedValue.replaceAll("^[\"']|[\"']$", "");
+        value = unescapeFieldName(value);
+
+        // If only one field matches, create a simple match or term query
+        if (matchingFields.size() == 1) {
+            String field = matchingFields.get(0);
+            String fieldType = mappingProvider.getFieldType(field);
+
+            // Use term query for non-text fields
+            if (!isTextField(fieldType)) {
+                return createTermQuery(field, convertValue(value, fieldType));
+            }
+
+            // Use match_phrase for quoted text, match for unquoted
+            if (isQuoted) {
+                return createMatchPhraseQuery(field, value);
+            } else {
+                return createMatchQuery(field, value);
+            }
+        }
+
+        // Multiple fields matched - use multi_match
+        Map<String, Object> multiMatch = new HashMap<>();
+        multiMatch.put("query", value);
+        multiMatch.put("fields", matchingFields);
+
+        // Use phrase type for quoted values
+        if (isQuoted) {
+            multiMatch.put("type", "phrase");
+        }
+
+        return Collections.singletonMap("multi_match", multiMatch);
+    }
+
+    /**
      * Converts the DSL map to pretty JSON string
      * @param dsl OpenSearch DSL stored in a Java map
      * @return  OpenSearch DSL in JSON format
@@ -1311,6 +1538,9 @@ public class QueryStringQueryToDSLConverter {
 
                 case "fuzzy":
                     return buildFuzzyQueryObject(queryParams);
+
+                case "regexp":
+                    return buildRegexpQueryObject(queryParams);
 
                 case "bool":
                     return buildBoolQueryObject(queryParams);
@@ -1508,6 +1738,19 @@ public class QueryStringQueryToDSLConverter {
             return builder;
         }
         throw new IllegalArgumentException("Invalid fuzzy query parameters");
+    }
+
+    private static RegexpQueryBuilder buildRegexpQueryObject(Object params) {
+        if (params instanceof Map) {
+            Map<?, ?> map = (Map<?, ?>) params;
+            Map.Entry<?, ?> entry = map.entrySet().iterator().next();
+            String field = (String) entry.getKey();
+            Map<?, ?> regexpParams = (Map<?, ?>) entry.getValue();
+            String pattern = String.valueOf(regexpParams.get("value"));
+
+            return QueryBuilders.regexpQuery(field, pattern);
+        }
+        throw new IllegalArgumentException("Invalid regexp query parameters");
     }
 
     @SuppressWarnings("unchecked")

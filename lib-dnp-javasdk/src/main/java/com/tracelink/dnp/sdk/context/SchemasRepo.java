@@ -228,7 +228,8 @@ public class SchemasRepo implements TLCache {
                         throw new InternalException(ex);
                     }
 
-                    return Triple.of(schemaId, schemaVersion, esMapping);
+                    String esMappingToReturn = SchemasRepo.removeTopLevelFields(esMapping);
+                    return Triple.of(schemaId, schemaVersion, esMappingToReturn);
                 }).collect(Collectors.toList());
     }
 

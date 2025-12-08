@@ -156,6 +156,11 @@
           "index": true,
           "store": true
         },
+        "email": {
+          "type": "keyword",
+          "index": true,
+          "store": true
+        },
         "address": {
           "properties": {
             "country": {

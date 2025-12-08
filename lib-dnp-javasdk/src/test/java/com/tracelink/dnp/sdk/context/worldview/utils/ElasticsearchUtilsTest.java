@@ -30,6 +30,7 @@ import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.client.CredentialsProvider;
 import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.apache.http.util.EntityUtils;
+import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -150,6 +151,12 @@ public class ElasticsearchUtilsTest {
         restHighLevelClient1 = new RestHighLevelClient(RestClient.builder(
                 HttpHost.create(container.getHttpHostAddress())));
     }
+
+    @AfterClass
+    public static void after() {
+        container.stop();
+    }
+
 
     @Test
     public void testLoadMappingsIntoElasticsearch() throws Exception {

@@ -489,8 +489,9 @@ public class ElasticsearchCustomizationCache {
 
                     ElasticSearchCacheEntry localCacheEntry =
                             esMappingAndMappingFieldsMap.getOrDefault(subTypeCacheKey, new ElasticSearchCacheEntry());
+                    String esMappingFromRedisWithoutTopLevel = SchemasRepo.removeTopLevelFields(esMappingFromRedis);
                     String esMappingFromRedisWithBaseTypeAsRoot =
-                            getEsSubtypeMappingWithBaseTypeAtRoot(esMappingFromRedis,
+                            getEsSubtypeMappingWithBaseTypeAtRoot(esMappingFromRedisWithoutTopLevel,
                                     baseSchemaId, appName, subTypeName);
                     ElasticSearchCacheEntry redisCacheEntry =
                             this.parseESMapping(esMappingFromRedisWithBaseTypeAsRoot,

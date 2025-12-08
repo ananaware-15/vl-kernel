@@ -1288,6 +1288,26 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
     }
 
+    @Test
+    public void testPipelineIsPaused() {
+        when(pipelineManager.isPausedForStartup()).thenReturn(false);
+        when(pipelineManager.isPausedForSqsProcessing()).thenReturn(false);
+        assertFalse(spiedMessagePipeline.isPaused());
+
+        spiedMessagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.HEALTH_CHECK);
+        assertTrue(spiedMessagePipeline.isPaused());
+
+        spiedMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.HEALTH_CHECK);
+        assertFalse(spiedMessagePipeline.isPaused());
+
+        when(pipelineManager.isPausedForStartup()).thenReturn(true);
+        assertTrue(spiedMessagePipeline.isPaused());
+
+        when(pipelineManager.isPausedForStartup()).thenReturn(false);
+        when(pipelineManager.isPausedForSqsProcessing()).thenReturn(true);
+        assertTrue(spiedMessagePipeline.isPaused());
+    }
+
     private List<KafkaConsumerRecord<String, String>> getMockReceiveMessageResponse() {
         KafkaConsumerRecord<String, String> mockKafkaConsumerRecord = getMockKafkaConsumerRecord();
         mockKafkaConsumerRecord.getDelegate().record().headers().add(RECEIPT_HANDLE_HEADER, "receiptHandle".getBytes());

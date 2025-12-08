@@ -756,6 +756,19 @@ public class ParallelKafkaConsumerTest {
     }
 
     @Test
+    public void testHealthCheckConsumerIsNullButPipelineIsPaused() throws Exception {
+        when(mpfKafkaClient.isConsumerNull()).thenReturn(true);
+        when(messagePipeline.isPaused()).thenReturn(true);
+        ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "checkConsumerPollingHealth"))
+                .test().assertNoErrors();
+
+        verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("init");
+        verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("startPoll", anyBoolean());
+        verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("closeKafkaConsumer");
+        verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("recreateKafkaConsumer");
+    }
+
+    @Test
     public void testCloseKafkaConsumer() throws Exception {
         ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "closeKafkaConsumer"))
                 .test().assertNoErrors();

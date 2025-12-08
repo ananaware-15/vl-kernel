@@ -137,21 +137,81 @@ public class WvAccessControls {
     }
 
     /**
-     * Check if user has access to read, update and delete
+     * Evaluates whether the caller has access to the specified target object using the object's
+     * access-control metadata and the request context. This overload assumes the object is
+     * unmodeled (schema-independent) and does not include base object or business object
+     * context in the evaluation.
      *
-     * @param targetObjectId        identifier for target object e.g. primary key for TLDB or key relative for s3
-     * @param accessControlFields   record or document accessControlFields
-     * @param dnpHeaderData         dnpHeaderData
-     * @param isUpdate              whether this is an update operation
-     * @param clientSchemaManager       clientSchemaManager
-     * @return true if has access, else false
-     * @throws Exception Exception
+     * @param targetObjectId      the identifier of the target object (e.g., a primary key or
+     *                            storage key) whose access is being evaluated
+     * @param accessControlFields a map of access-control fields associated with the object or record
+     *                            (e.g., OWNER_ID, SCHEMA_ID, SCHEMA_VERSION, PARTNER_NETWORK_NODE_ID(S),
+     *                            PROCESS_NETWORK_ID, SUBTYPE, SOLUTION_ID)
+     * @param dnpHeaderData       contextual DNP header data for the request, including information such as
+     *                            owner ID, application name, and process network ID
+     * @param isUpdate            true if the operation modifies the object (update/delete); false for read-only
+     * @param clientSchemaManager the schema manager used to resolve schemas when evaluating access for modeled objects
+     *                            (if SCHEMA_ID is present in the access control fields)
+     * @return true if the caller is authorized to access the target object; false otherwise
+     * @throws Exception if an error occurs while preparing or evaluating access control
      */
     public boolean hasAccess(String targetObjectId,
                              Map<String, Object> accessControlFields,
                              DnpHeaderData dnpHeaderData,
                              boolean isUpdate,
                              ClientSchemaManager clientSchemaManager) throws Exception {
+        return hasAccessInternal(targetObjectId, accessControlFields, dnpHeaderData, isUpdate,
+                clientSchemaManager, false);
+    }
+
+    /**
+     * Determines whether the caller has access to the specified object based on the object's
+     * access-control metadata and contextual request information.
+     *
+     * @param targetObjectId       the identifier of the target object (for example, a primary key
+     *                             or storage key) whose access is being evaluated
+     * @param accessControlFields  a map of access-control fields associated with the object or record
+     *                             (e.g., OWNER_ID, SCHEMA_ID, SCHEMA_VERSION, PARTNER_NETWORK_NODE_ID(S),
+     *                             PROCESS_NETWORK_ID, SUBTYPE, SOLUTION_ID)
+     * @param dnpHeaderData        contextual DNP header data for the request, including information such as
+     *                             owner ID, application name, base object type, business object, and process network ID
+     * @param isUpdate             true if the operation modifies the object (update/delete);
+     *                             false if it is a read-only operation
+     * @param clientSchemaManager  the schema manager used to resolve schemas when evaluating access for modeled objects
+     * @param isObjectModeled      true if the object is modeled (schema-based)
+     *                             and the evaluation should include base object type
+     *                             and business object context; false for unmodeled objects
+     * @return true if the caller is authorized to access the target object; false otherwise
+     * @throws Exception if an error occurs while preparing or evaluating access control
+     */
+    public boolean hasAccess(String targetObjectId,
+                             Map<String, Object> accessControlFields,
+                             DnpHeaderData dnpHeaderData,
+                             boolean isUpdate,
+                             ClientSchemaManager clientSchemaManager,
+                             boolean isObjectModeled) throws Exception {
+        return hasAccessInternal(targetObjectId, accessControlFields, dnpHeaderData, isUpdate,
+                clientSchemaManager, isObjectModeled);
+    }
+
+    /**
+     * Check if user has access to read, update and delete for unmodeled or modeled object only
+     *
+     * @param targetObjectId        identifier for target object e.g. primary key for TLDB or key relative for s3
+     * @param accessControlFields   record or document accessControlFields
+     * @param dnpHeaderData         dnpHeaderData
+     * @param isUpdate              whether this is an update operation
+     * @param clientSchemaManager       clientSchemaManager
+     * @param isObjectModeled       whether operations is modeled
+     * @return true if has access, else false
+     * @throws Exception Exception
+     */
+    private boolean hasAccessInternal(String targetObjectId,
+                             Map<String, Object> accessControlFields,
+                             DnpHeaderData dnpHeaderData,
+                             boolean isUpdate,
+                             ClientSchemaManager clientSchemaManager,
+                             boolean isObjectModeled) throws Exception {
 
         if (isAccessControlsDisabled || PropertiesUtils.isLocal()) {
             contextLogger.info("Access controls are disabled. Either the 'isAccessControlsDisabled' flag in the "
@@ -185,14 +245,16 @@ public class WvAccessControls {
                         tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
                 Set<String> processTeamMemberships = WvUtils
                         .getProcessTeamMembershipsForPN(dnpHeaderData.getProcessNetworkId(),
-                        tokenClient);
+                                tokenClient);
                 if (!processTeamMemberships.isEmpty()) {
                     requestAccessControlBuilder.withProcessTeamMemberships(processTeamMemberships);
                 }
             }
         }
-        requestAccessControlBuilder.withBaseObjectType(dnpHeaderData.getBaseObjectType());
-        requestAccessControlBuilder.withBusinessObject(dnpHeaderData.getBusinessObject());
+        if (isObjectModeled) {
+            requestAccessControlBuilder.withBaseObjectType(dnpHeaderData.getBaseObjectType());
+            requestAccessControlBuilder.withBusinessObject(dnpHeaderData.getBusinessObject());
+        }
         var requestAccessControl = requestAccessControlBuilder.build();
         return hasAccess(accessControlFields, requestAccessControl, clientSchemaManager);
     }

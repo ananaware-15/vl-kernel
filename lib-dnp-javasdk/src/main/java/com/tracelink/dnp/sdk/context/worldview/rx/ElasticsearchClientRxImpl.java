@@ -121,8 +121,6 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-
-
 import static com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils.performCommonCustomAttributeSubstitution;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_4717_OPENSEARCH_BATCH_PROCESSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE;
@@ -507,7 +505,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .andThen(defer(() -> buildSearchSourceBuilder(indexType,
                         queryObject, fromDate, toDate)))
                 .map((searchSourceBuilder) -> {
-                    System.out.println("Search : Final ES Query : " + searchSourceBuilder);
+                    contextLogger.debug("Search : Final ES Query : " + searchSourceBuilder);
                     return buildSearchRequest(indexType, searchSourceBuilder, fromDate, toDate);
                 })
                 .flatMap(searchRequest -> executeSearchRequest(searchRequest))
@@ -817,8 +815,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         return createSchemaQuery(queryObject.getSchemaIds())
                 .map((schemaIdsQuery) -> {
                     contextLogger.debug("Elasticsearch ACL Query string query: " + schemaIdsQuery);
-                    var qsqConverter = new QueryStringQueryToDSLConverter(fieldDataTypeProviders);
                     if (isDslBasedQueryStringParsingEnabled) {
+                        var qsqConverter = new QueryStringQueryToDSLConverter(fieldDataTypeProviders);
                         var dsl = qsqConverter.parse(schemaIdsQuery);
                         return QueryStringQueryToDSLConverter.buildQueryBuilder(dsl);
                     } else {

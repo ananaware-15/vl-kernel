@@ -755,9 +755,8 @@ public class TLMessagePipeline {
                 response = ensureAllConsumersAreResumed();
             }
         } else if (!getBypassHealthCheckConfigValue()) {
-            if (!areConsumersPaused) {
-                response = pauseAllConsumers(PauseType.HEALTH_CHECK);
-            }
+            response = !activePauseTypes.contains(PauseType.HEALTH_CHECK)
+                    ? pauseAllConsumers(PauseType.HEALTH_CHECK) : Completable.complete();
         } else {
             getLogger().info("Health check is failing, but message processing pause is bypassed");
             if (areConsumersPaused) {
@@ -812,6 +811,17 @@ public class TLMessagePipeline {
      */
     public TLMessagePipelineManager getPipelineManager() {
         return this.pipelineManager;
+    }
+
+    /**
+     * Indicate if message processing is paused.
+     *
+     * @return true if it is paused, else false
+     */
+    public boolean isPaused() {
+        return pipelineManager.isPausedForStartup()
+                || pipelineManager.isPausedForSqsProcessing()
+                || !activePauseTypes.isEmpty();
     }
 
     /**

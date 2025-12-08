@@ -147,7 +147,7 @@ public class MPFController {
      *
      * @return True if fallback is allowed, else false
      */
-    public boolean allowPrometheusFallback() {
+    private boolean allowPrometheusFallback() {
         Set<ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType> allowPrometheusFallbackTypes =
                 Set.of(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.SYSTEM,
                         ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.USER_APPLICATION,

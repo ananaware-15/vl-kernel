@@ -73,6 +73,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.SEPARATE_CONSUMERS_PER
 public class TLMessagePipeline {
     private final TLMessagePipelineManager pipelineManager;
     private final ActionFetchAppMessageInfoMessagePipelineTypeDef config;
+    private MPFController controller;
     private final String name;
     private final int numberOfConsumers;
     private final long shutdownCheckMaxWaitingTime;
@@ -253,7 +254,6 @@ public class TLMessagePipeline {
             consumerConfig.withMaxMessageProcessingTimeInMins(config.getParallelConsumer()
                     .getMaxMessageProcessingTimeInMins());
 
-            MPFController controller;
             if (config.getParallelConsumer().getIsBatchProcessingEnabled()) {
                 getLogger().info("Parallel Consumer starting WITH batch processing enabled");
                 controller = new MPFBatchController(this, consumerConfig);
@@ -264,7 +264,8 @@ public class TLMessagePipeline {
             return startParallelConsumer(controller);
         }
 
-        return startPipelineLegacy(new MPFController(this, consumerConfig));
+        controller = new MPFController(this, consumerConfig);
+        return startPipelineLegacy(controller);
     }
 
     /**
@@ -822,6 +823,17 @@ public class TLMessagePipeline {
      */
     public Optional<Set<String>> getPartitionGroupOptOutsForTopic(String topic) {
         return Optional.ofNullable(throttlingOptOuts.get(topic));
+    }
+
+
+    /**
+     * Updates the value of allowPrometheusFallback in the controller.
+     * Useful when there is a change in pipeline manager that can affect this value
+     */
+    public void updateAllowPrometheusFallback() {
+        if (Objects.nonNull(controller)) {
+            controller.updateAllowPrometheusFallback();
+        }
     }
 
     /**

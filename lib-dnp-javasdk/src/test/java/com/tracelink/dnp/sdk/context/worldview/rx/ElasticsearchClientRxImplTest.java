@@ -5593,8 +5593,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
         String redisResponse = ResourceUtils.loadResource("/redis/SMDM_CUSTOMIZATION_TABLE-dnpUserSubType.json");
         ObjectMapper objectMapper = new ObjectMapper();
-        com.tracelink.dnp.pojos.metadatamanager.getcustomandbasetypeschemaresponsev3.ActionBatchGetSchemaDetailsSubTypesTypeDef actionBatchGetSchemaDetailsSubTypesTypeDef
-                = objectMapper.readValue(redisResponse, com.tracelink.dnp.pojos.metadatamanager.getcustomandbasetypeschemaresponsev3.ActionBatchGetSchemaDetailsSubTypesTypeDef.class);
+        ActionBatchGetSchemaDetailsSubTypesTypeDef actionBatchGetSchemaDetailsSubTypesTypeDef
+                = objectMapper.readValue(redisResponse, ActionBatchGetSchemaDetailsSubTypesTypeDef.class);
         PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
                 .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
                         anyString(), anyString(), anyString(), any(), any());

@@ -734,14 +734,16 @@ public class QueryStringQueryToDSLConverter {
                 String fieldType = mappingProvider.getFieldType(field);
 
                 // Only create wildcard query for keyword and text fields
-                if (isTextField(fieldType) || "keyword".equals(fieldType)) {
-                    return createWildcardQuery(field, value);
-                } else {
+                // TODO: Uncomment the logic of WildcardQuery once we figure out why this is not working on
+                //  OS but works on ES
+//                if (isTextField(fieldType) || "keyword".equals(fieldType)) {
+//                    return createWildcardQuery(field, value);
+//                } else {
                     // For non-keyword/non-text fields (integer, date, boolean, etc.),
                     // fall back to query_string to let OpenSearch handle it
                     // Re-escape the field name to preserve colons in query_string
-                    return createQueryStringQuery(escapeFieldName(field) + ":" + value);
-                }
+                return createQueryStringQuery(escapeFieldName(field) + ":" + value);
+//                }
             }
 
             // Check for fuzzy queries

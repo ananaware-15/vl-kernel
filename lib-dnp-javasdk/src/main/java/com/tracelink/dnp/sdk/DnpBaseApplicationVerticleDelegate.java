@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -20,6 +21,7 @@ import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.handlers.conditions.CommonConditionEventHandler;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
@@ -137,13 +139,18 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
                 .flatMapCompletable(ctx -> {
                     startupContext = ctx;
+                    messagePipelineManager.setTLContext(startupContext);
+                    MPFConfigRetriever.getInstance().setTlContext(startupContext);
                     if (ctx instanceof DnpContextRx) {
-                        messagePipelineManager.setTLContext(startupContext);
-                        MPFConfigRetriever.getInstance().setTlContext(startupContext);
                         return FeatureToggleClient.initialize((DnpContextRx) ctx);
-                    } else {
-                        return Completable.complete();
                     }
+                    if (ctx instanceof DnpContext) {
+                        return FeatureToggleClient.initialize((DnpContext) ctx).toCompletable();
+                    }
+                    if (ctx instanceof DnpContextJs) {
+                        return FeatureToggleClient.initialize(((DnpContextJs) ctx).contextRx());
+                    }
+                    return Completable.complete();
                 })
                 .andThen(Completable.defer(() -> loadSchemasToCacheRepo(moduleContext, scannerResults).ignoreElement()))
                 .andThen(Completable.defer(() -> registerEventHandlers(config, scannerResults.getEventHandlers())))

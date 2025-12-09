@@ -357,7 +357,9 @@ public class TLMessagePipelineManager {
         return tlMessagePipeline.start()
                 .doOnError(err -> contextLogger.error("Failed to start message pipeline {}",
                         tlMessagePipeline.getName(), err))
-                .doOnComplete(() -> messagePipelines.put(tlMessagePipeline.getName(), tlMessagePipeline));
+                .doOnComplete(() -> {
+                    messagePipelines.put(tlMessagePipeline.getName(), tlMessagePipeline);
+                });
     }
 
     /**
@@ -448,7 +450,8 @@ public class TLMessagePipelineManager {
                                             getPipelinesToCreateAndUpdate(latestConfig);
                                     return modifyPipelineConfigs(getPipelineToDelete(latestConfig),
                                             toBeCreatedUpdatedPair.getLeft(), toBeCreatedUpdatedPair.getRight());
-                                });
+                                })
+                                .andThen(updateAllowPrometheusFallback());
                     } else {
                         if (deploymentErrorShutdown.get()) {
                             DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
@@ -464,6 +467,20 @@ public class TLMessagePipelineManager {
                                         + "pipeline config for " + appName, err))
                                 .subscribeOn(Schedulers.io())
                                 .subscribe()));
+    }
+
+    /**
+     * Updates the value of allowPrometheusFallback in the MPF Controller for each pipeline.
+     * Useful when there is a change in pipeline manager that can affect this value
+     *
+     * @return Completable
+     */
+    private Completable updateAllowPrometheusFallback() {
+        return Completable.fromAction(() -> {
+            for (TLMessagePipeline messagePipeline : messagePipelines.values()) {
+                messagePipeline.updateAllowPrometheusFallback();
+            }
+        });
     }
 
     /**
@@ -554,8 +571,8 @@ public class TLMessagePipelineManager {
                 toBeCreated.add(messagePipelineToBeAdd);
             } else {
                 // For update
-                ActionFetchAppMessageInfoMessagePipelineTypeDef oldConfig =
-                        messagePipelines.get(pipelineName).getConfig();
+                TLMessagePipeline messagePipeline = messagePipelines.get(pipelineName);
+                ActionFetchAppMessageInfoMessagePipelineTypeDef oldConfig = messagePipeline.getConfig();
                 if (!oldConfig.equals(newConfig)) {
                     toBeUpdated.add(messagePipelines.get(pipelineName));
                 }

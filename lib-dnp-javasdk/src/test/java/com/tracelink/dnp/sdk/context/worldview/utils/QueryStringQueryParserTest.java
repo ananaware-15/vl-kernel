@@ -10,6 +10,8 @@ import org.mockito.Mockito;
 import org.opensearch.index.query.QueryBuilder;
 import org.opensearch.index.query.MultiMatchQueryBuilder;
 import org.opensearch.index.query.RegexpQueryBuilder;
+import org.opensearch.index.query.WildcardQueryBuilder;
+import org.opensearch.index.query.BoolQueryBuilder;
 
 import java.util.Map;
 
@@ -88,6 +90,16 @@ class QueryStringQueryParserTest {
                 + "      \"tlqeESAddress\": {"
                 + "        \"properties\": {"
                 + "          \"tlqeESCity\": { \"type\": \"search_as_you_type\" }"
+                + "        }"
+                + "      }"
+                + "    }"
+                + "  },"
+                + "  \"tlqe:dnpUser\": {"
+                + "    \"properties\": {"
+                + "      \"college\": { \"type\": \"search_as_you_type\" },"
+                + "      \"address\": {"
+                + "        \"properties\": {"
+                + "          \"country\": { \"type\": \"keyword\" }"
                 + "        }"
                 + "      }"
                 + "    }"
@@ -675,6 +687,72 @@ class QueryStringQueryParserTest {
         assertTrue(json.contains("\"title\""), "Should query title field");
         assertTrue(json.contains("\"test\""), "Should search for test");
         assertTrue(json.contains("\"fuzziness\""), "Should specify fuzziness");
+    }
+
+    @Test
+    @DisplayName("Feature: autocomplete_field:test~ - Fuzzy on search_as_you_type field uses bool query")
+    void testFuzzyOnSearchAsYouTypeAuto() {
+        System.out.println("\n========== TEST: testFuzzyOnSearchAsYouTypeAuto ==========");
+        String query = "autocomplete_field:test~";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should use bool query for search_as_you_type fuzzy");
+        assertTrue(json.contains("\"should\""), "Should have should clauses");
+        assertTrue(json.contains("\"minimum_should_match\""), "Should have minimum_should_match");
+        assertTrue(json.contains("\"match\""), "Should include match query with fuzziness on base field");
+        assertTrue(json.contains("\"multi_match\""), "Should include multi_match query on ngram subfields");
+        assertTrue(json.contains("\"fuzziness\""), "Should include fuzziness parameter in match query");
+        assertTrue(json.contains("\"AUTO\""), "Should use AUTO fuzziness when not specified");
+        assertTrue(json.contains("\"autocomplete_field._2gram\""), "Should query _2gram subfield");
+        assertTrue(json.contains("\"autocomplete_field._3gram\""), "Should query _3gram subfield");
+        assertTrue(json.contains("\"best_fields\""), "Should use best_fields type in multi_match");
+        assertFalse(json.contains("\"fuzzy\""), "Should NOT use regular fuzzy query");
+    }
+
+    @Test
+    @DisplayName("Feature: autocomplete_field:test~1 - Fuzzy with distance on search_as_you_type")
+    void testFuzzyOnSearchAsYouTypeWithDistance() {
+        System.out.println("\n========== TEST: testFuzzyOnSearchAsYouTypeWithDistance ==========");
+        String query = "autocomplete_field:test~2";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should use bool query");
+        assertTrue(json.contains("\"should\""), "Should have should clauses");
+        assertTrue(json.contains("\"match\""), "Should include match query with fuzziness");
+        assertTrue(json.contains("\"multi_match\""), "Should include multi_match query on ngrams");
+        assertTrue(json.contains("\"fuzziness\""), "Should include fuzziness parameter");
+        assertTrue(json.contains("\"2\""), "Should use specified fuzziness value");
+        assertTrue(json.contains("\"autocomplete_field._2gram\""), "Should query _2gram subfield");
+        assertTrue(json.contains("\"autocomplete_field._3gram\""), "Should query _3gram subfield");
+        assertTrue(json.contains("\"best_fields\""), "Should use best_fields type");
+        assertFalse(json.contains("\"fuzzy\""), "Should NOT use regular fuzzy query");
+        assertFalse(json.contains("\"AUTO\""), "Should NOT use AUTO when distance specified");
+    }
+
+    @Test
+    @DisplayName("Feature: product_name:laptop~ - Fuzzy on another search_as_you_type field")
+    void testFuzzyOnSearchAsYouTypeDifferentField() {
+        System.out.println("\n========== TEST: testFuzzyOnSearchAsYouTypeDifferentField ==========");
+        String query = "product_name:laptop~";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"bool\""), "Should use bool query");
+        assertTrue(json.contains("\"should\""), "Should have should clauses");
+        assertTrue(json.contains("\"match\""), "Should include match query");
+        assertTrue(json.contains("\"multi_match\""), "Should include multi_match query");
+        assertTrue(json.contains("\"fuzziness\""), "Should include fuzziness");
+        assertTrue(json.contains("\"product_name._2gram\""), "Should query _2gram subfield");
+        assertTrue(json.contains("\"product_name._3gram\""), "Should query _3gram subfield");
+        assertFalse(json.contains("\"fuzzy\""), "Should NOT use regular fuzzy query");
     }
 
     @Test
@@ -1601,6 +1679,58 @@ class QueryStringQueryParserTest {
         if (json.contains("\"multi_match\"")) {
             assertTrue(json.contains("\"phrase\""), "Should use phrase type for quoted value");
         }
+    }
+
+    @Test
+    @DisplayName("Wildcard Field: name*:jo* - Wildcard field name with wildcard value")
+    void testWildcardFieldNameWithWildcardValue() {
+        System.out.println("\n========== TEST: testWildcardFieldNameWithWildcardValue ==========");
+        String query = "name*:jo*";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // Should use wildcard query since value contains wildcard
+        assertTrue(json.contains("\"wildcard\""), "Should use wildcard query for wildcard value");
+        assertTrue(json.contains("\"jo*\""), "Should preserve wildcard pattern");
+        // Should NOT use term or match query (they don't support wildcards in values)
+        assertFalse(json.contains("\"term\""), "Should NOT use term query for wildcard value");
+    }
+
+    @Test
+    @DisplayName("Wildcard Field: *name:*john - Both field and value have wildcards")
+    void testWildcardFieldAndValueBothHaveWildcards() {
+        System.out.println("\n========== TEST: testWildcardFieldAndValueBothHaveWildcards ==========");
+        String query = "*name:*john";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // Should use wildcard query for the value
+        assertTrue(json.contains("\"wildcard\""), "Should use wildcard query");
+        assertTrue(json.contains("\"*john\""), "Should preserve wildcard pattern");
+        // May be single wildcard or bool query with multiple wildcard queries
+        assertFalse(json.contains("\"term\""), "Should NOT use term query");
+        assertFalse(json.contains("\"match\"") && !json.contains("\"multi_match\""),
+                "Should NOT use plain match query for wildcard value");
+    }
+
+    @Test
+    @DisplayName("Wildcard Field: age*:* - Wildcard field name with wildcard value on integer field")
+    void testWildcardFieldNameWithWildcardValueInteger() {
+        System.out.println("\n========== TEST: testWildcardFieldNameWithWildcardValueInteger ==========");
+        String query = "age*:2*";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // age is integer field, wildcard value should fall back to query_string
+        assertTrue(json.contains("\"query_string\""),
+                "Should use query_string fallback for integer field with wildcard value");
+        assertFalse(json.contains("\"term\""), "Should NOT use term query");
     }
 
     @Test
@@ -2777,6 +2907,98 @@ class QueryStringQueryParserTest {
                 "Should contain unescaped field name");
         assertTrue(queryBuilderString.contains("_2gram"), "Should contain _2gram subfield");
         assertTrue(queryBuilderString.contains("_3gram"), "Should contain _3gram subfield");
+    }
+
+    @Test
+    @DisplayName("Test: QueryBuilder creation for fuzzy search_as_you_type with bool query")
+    void testQueryBuilderSearchAsYouTypeFuzzy() {
+        System.out.println("\n========== TEST: testQueryBuilderSearchAsYouTypeFuzzy ==========");
+        String query = "tlqe\\:dnpUser.college:scoh~2";
+        System.out.println("Input Query: " + query);
+
+        Map<String, Object> dsl = parser.parse(query);
+        String json = toJson(dsl);
+        System.out.println("DSL JSON: " + json);
+
+        // Verify DSL has correct bool query structure
+        assertTrue(json.contains("\"bool\""), "DSL should use bool query");
+        assertTrue(json.contains("\"should\""), "DSL should have should clauses");
+        assertTrue(json.contains("\"match\""), "DSL should include match query with fuzziness");
+        assertTrue(json.contains("\"multi_match\""), "DSL should include multi_match query on ngrams");
+        assertTrue(json.contains("\"fuzziness\""), "DSL should include fuzziness parameter");
+        assertTrue(json.contains("\"2\""), "DSL should have fuzziness value of 2");
+        assertTrue(json.contains("\"best_fields\""), "DSL should use best_fields type");
+        assertTrue(json.contains("\"minimum_should_match\""), "DSL should have minimum_should_match");
+
+        // Build QueryBuilder from DSL
+        QueryBuilder queryBuilder = QueryStringQueryToDSLConverter.buildQueryBuilder(dsl);
+        assertNotNull(queryBuilder, "QueryBuilder should not be null");
+
+        // Verify it's a BoolQueryBuilder
+        assertTrue(queryBuilder instanceof BoolQueryBuilder,
+                "Should be BoolQueryBuilder");
+
+        BoolQueryBuilder boolQuery = (BoolQueryBuilder) queryBuilder;
+
+        // Verify the query string
+        String queryBuilderString = boolQuery.toString();
+        System.out.println("QueryBuilder toString: " + queryBuilderString);
+
+        // CRITICAL: Verify structure
+        assertTrue(queryBuilderString.contains("should"),
+                "QueryBuilder should have should clauses");
+        assertTrue(queryBuilderString.contains("match") || queryBuilderString.contains("MatchQuery"),
+                "QueryBuilder should include match query");
+        assertTrue(queryBuilderString.contains("multi_match") || queryBuilderString.contains("MultiMatchQuery"),
+                "QueryBuilder should include multi_match query");
+        assertTrue(queryBuilderString.contains("fuzziness"),
+                "QueryBuilder should include fuzziness parameter");
+        assertTrue(queryBuilderString.contains("2") || queryBuilderString.contains("\"2\""),
+                "QueryBuilder should have fuzziness value of 2");
+        assertTrue(queryBuilderString.contains("tlqe:dnpUser.college") ||
+                        queryBuilderString.contains("tlqe\\:dnpUser.college"),
+                "Should contain field name");
+        assertTrue(queryBuilderString.contains("_2gram"), "Should contain _2gram subfield");
+        assertTrue(queryBuilderString.contains("_3gram"), "Should contain _3gram subfield");
+    }
+
+    @Test
+    @DisplayName("Test: QueryBuilder creation for wildcard with escaped colon - keyword field uses wildcard")
+    void testQueryBuilderWildcardWithEscapedColon() {
+        System.out.println("\n========== TEST: testQueryBuilderWildcardWithEscapedColon ==========");
+        String query = "tlqe\\:dnpUser.address.country:*en_US*";
+        System.out.println("Input Query: " + query);
+
+        Map<String, Object> dsl = parser.parse(query);
+        String json = toJson(dsl);
+        System.out.println("DSL JSON: " + json);
+
+        // Field is now mapped as keyword, so wildcard value creates wildcard query
+        assertTrue(json.contains("\"wildcard\""), "DSL should use wildcard query for keyword field with wildcard value");
+        assertTrue(json.contains("\"*en_US*\""), "Should preserve wildcard pattern");
+        assertFalse(json.contains("\"query_string\""), "Should NOT use query_string for mapped keyword field");
+
+        // Build QueryBuilder from DSL
+        QueryBuilder queryBuilder = QueryStringQueryToDSLConverter.buildQueryBuilder(dsl);
+        assertNotNull(queryBuilder, "QueryBuilder should not be null");
+
+        // Verify it's a WildcardQueryBuilder
+        assertTrue(queryBuilder instanceof WildcardQueryBuilder,
+                "Should be WildcardQueryBuilder for keyword field with wildcard value");
+
+        WildcardQueryBuilder wildcardQuery = (WildcardQueryBuilder) queryBuilder;
+
+        // Verify the query string
+        String queryBuilderString = wildcardQuery.toString();
+        System.out.println("QueryBuilder toString: " + queryBuilderString);
+
+        // The wildcard query should contain the field name and pattern
+        assertTrue(queryBuilderString.contains("tlqe:dnpUser.address.country") ||
+                        queryBuilderString.contains("tlqe\\:dnpUser.address.country"),
+                "Should contain field name");
+        assertTrue(queryBuilderString.contains("*en_US*"), "Should contain wildcard pattern");
+
+        System.out.println("Note: Mapped keyword field with wildcard value correctly uses wildcard query");
     }
 
     @Test

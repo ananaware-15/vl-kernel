@@ -4312,7 +4312,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Try<SearchResponse> searchResponse = Try.of(() ->defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
                 .blockingGet());
         //Assert
-        assertEquals(1, searchResponse.get().getHits().getTotalHits().value);
+        assertEquals(2, searchResponse.get().getHits().getTotalHits().value);
         deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
     }
 
@@ -4338,7 +4338,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Try<SearchResponse> searchResponse = Try.of(() ->defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
                 .blockingGet());
         //Assert
-        assertEquals(1, searchResponse.get().getHits().getTotalHits().value);
+        assertEquals(0, searchResponse.get().getHits().getTotalHits().value);
         deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
     }
 
@@ -4475,6 +4475,32 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .blockingGet());
         //Assert
         assertEquals(2, searchResponse.get().getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    @Test
+    public void testSearchWithKeywordWithNonExistentSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        PowerMockito.mockStatic(FeatureToggleClient.class);
+
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        String redisResponse = ResourceUtils.loadResource("/redis/SMDM_CUSTOMIZATION_TABLE-dnpUserSubType.json");
+        ObjectMapper objectMapper = new ObjectMapper();
+        ActionBatchGetSchemaDetailsSubTypesTypeDef actionBatchGetSchemaDetailsSubTypesTypeDef
+                = objectMapper.readValue(redisResponse, ActionBatchGetSchemaDetailsSubTypesTypeDef.class);
+        PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
+                .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType.data.json",
+                "/elasticsearch/data/dnpUserSubType_1.data.json"));
+
+        String queryStringQuery = "tlqe\\:dnpUser.ext_CustAttrKeyword:\"fickle\"";
+        QueryObject queryObject = QueryObject.builder("tlqe:dnpUser", queryStringQuery)
+                .build();
+        Try<SearchResponse> searchResponse = Try.of(() ->defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet());
+        //Assert
+        assertEquals(1, searchResponse.get().getHits().getTotalHits().value);
         deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
     }
 
@@ -5415,7 +5441,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     }
 
     @Test
-    public void testSAYTInsideQSQ() throws Exception {
+    public void testSearchWithSAYTField() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
                 "/elasticsearch/data/dnpUser2.data.json",
@@ -5538,6 +5564,48 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         redisEntry.setVdbMapping("{\n  \"properties\" : {\n    \"subType\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"id\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"schemaId\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"appName\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"dataspace\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"contextualOwnerId\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"schemaVersion\" : {\n      \"type\" : \"integer\",\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"dataVersion\" : {\n      \"type\" : \"integer\",\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"objectType\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"createdByUserId\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"creationDateTime\" : {\n      \"type\" : \"long\",\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"lastUpdatedByUserId\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"lastUpdatedDateTime\" : {\n      \"type\" : \"long\",\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"currentBaseState\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"currentSubState\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"subWorkflowName\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"tiebreakerId\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"ownerId\" : {\n      \"type\" : \"keyword\",\n      \"fields\" : {\n        \"normalized\" : {\n          \"type\" : \"keyword\",\n          \"normalizer\" : \"lowercase\"\n        }\n      },\n      \"index\" : true,\n      \"store\" : true\n    },\n    \"demo-motd:testPersisterEngine20\" : {\n      \"properties\" : {\n        \"extractedTerms\" : {\n          \"type\" : \"text\"\n        }\n      }\n    }\n  }\n}");
         return redisEntry;
     }
+
+    @Test
+    public void testSearchWithSAYTFieldWithFuzzyMatch() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                "/elasticsearch/data/dnpUser2.data.json",
+                "/elasticsearch/data/dnpUser3.data.json"));
+        Thread.sleep(3000);
+        QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("tlqe:dnpUser", "tlqe\\:dnpUser.college:scholo2~2")
+                .build();
+        SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
+                .blockingGet();
+        assertEquals(3, nestedQueryResponse.getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpUser_123",
+                compartmentPrefix + "tlqe:dnpUser_456",
+                compartmentPrefix + "tlqe:dnpUser_789"));
+    }
+
+    @Test
+    public void testSearchFuzzyQuery() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        String redisResponse = ResourceUtils.loadResource("/redis/SMDM_CUSTOMIZATION_TABLE-dnpUserSubType.json");
+        ObjectMapper objectMapper = new ObjectMapper();
+        com.tracelink.dnp.pojos.metadatamanager.getcustomandbasetypeschemaresponsev3.ActionBatchGetSchemaDetailsSubTypesTypeDef actionBatchGetSchemaDetailsSubTypesTypeDef
+                = objectMapper.readValue(redisResponse, com.tracelink.dnp.pojos.metadatamanager.getcustomandbasetypeschemaresponsev3.ActionBatchGetSchemaDetailsSubTypesTypeDef.class);
+        PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
+                .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_1.data.json",
+                "/elasticsearch/data/dnpUserSubType_2.data.json"));
+
+        Thread.sleep(3000);
+        QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("tlqe:dnpUser", "tlqe\\:dnpUser.email:halmet~2")
+                .build();
+        SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
+                .blockingGet();
+        assertEquals(1, nestedQueryResponse.getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
 
 
     enum ActionType {

@@ -10,6 +10,7 @@
   "objectType": "tlqe:dnpUser",
   "tlqe:dnpUser": {
     "ext_CustAttr": "cust",
+    "ext_CustAttrKeyword": "fickle",
     "ext_CustAttrInt": 44,
     "username": "pulpit",
     "age": 20,

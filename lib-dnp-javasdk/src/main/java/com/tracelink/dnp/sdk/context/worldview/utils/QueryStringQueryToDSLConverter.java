@@ -747,7 +747,18 @@ public class QueryStringQueryToDSLConverter {
             // Check for fuzzy queries
             Matcher fuzzyMatcher = FUZZY_QUERY.matcher(value);
             if (fuzzyMatcher.matches()) {
-                return createFuzzyQuery(field, fuzzyMatcher.group(1), fuzzyMatcher.group(2));
+                String fuzzyValue = fuzzyMatcher.group(1);
+                String fuzziness = fuzzyMatcher.group(2);
+
+                // Check if field is search_as_you_type
+                String fieldType = mappingProvider.getFieldType(field);
+                if (isSearchAsYouTypeField(fieldType)) {
+                    // Use multi_match with fuzziness for search_as_you_type fields
+                    return createSearchAsYouTypeFuzzyQuery(field, fuzzyValue, fuzziness);
+                }
+
+                // Regular fuzzy query for other field types
+                return createFuzzyQuery(field, fuzzyValue, fuzziness);
             }
 
             // Check if field is a keyword subfield (.keyword or .normalized)
@@ -1149,6 +1160,66 @@ public class QueryStringQueryToDSLConverter {
         return Collections.singletonMap("multi_match", multiMatch);
     }
 
+    /**
+     * Creates a bool query for fuzzy search on search_as_you_type fields.
+     * Combines:
+     * 1. Match query with fuzziness on the base field
+     * 2. Multi_match query on ngram subfields (no fuzziness)
+     *
+     * This structure provides better results than applying fuzziness to all fields,
+     * as the ngram fields handle partial matching while the base field handles typos.
+     *
+     * search_as_you_type fields automatically create subfields for different ngram sizes:
+     * - field (root field) - used with fuzziness
+     * - field._2gram (bigrams) - used without fuzziness
+     * - field._3gram (trigrams) - used without fuzziness
+     *
+     * @param field The search_as_you_type field name
+     * @param value The search value
+     * @param fuzziness The fuzziness parameter (e.g., "1", "2", or empty for AUTO)
+     * @return A map representing the bool query with should clauses
+     */
+    private static Map<String, Object> createSearchAsYouTypeFuzzyQuery(String field, String value, String fuzziness) {
+        // Create match query with fuzziness on base field
+        Map<String, Object> matchParams = new HashMap<>();
+        matchParams.put("query", value);
+
+        // Set fuzziness
+        if (fuzziness != null && !fuzziness.isEmpty()) {
+            matchParams.put("fuzziness", fuzziness);
+        } else {
+            matchParams.put("fuzziness", "AUTO");
+        }
+
+        Map<String, Object> matchQuery = new HashMap<>();
+        matchQuery.put(field, matchParams);
+        Map<String, Object> match = Collections.singletonMap("match", matchQuery);
+
+        // Create multi_match query on ngram subfields (no fuzziness)
+        Map<String, Object> multiMatch = new HashMap<>();
+        multiMatch.put("query", value);
+        multiMatch.put("type", "best_fields");
+
+        // Only include ngram subfields (not the base field)
+        List<String> fields = new ArrayList<>();
+        fields.add(field + "._2gram");
+        fields.add(field + "._3gram");
+
+        multiMatch.put("fields", fields);
+        Map<String, Object> multiMatchQuery = Collections.singletonMap("multi_match", multiMatch);
+
+        // Create bool query with should clauses
+        List<Map<String, Object>> shouldClauses = new ArrayList<>();
+        shouldClauses.add(match);
+        shouldClauses.add(multiMatchQuery);
+
+        Map<String, Object> bool = new HashMap<>();
+        bool.put("should", shouldClauses);
+        bool.put("minimum_should_match", 1);
+
+        return Collections.singletonMap("bool", bool);
+    }
+
     private static Map<String, Object> createQueryStringQuery(String query) {
         Map<String, Object> queryString = new HashMap<>();
         queryString.put("query", query);
@@ -1442,6 +1513,53 @@ public class QueryStringQueryToDSLConverter {
         String value = processedValue.replaceAll("^[\"']|[\"']$", "");
         value = unescapeFieldName(value);
 
+        // Check if value contains wildcards (before unescaping was already done)
+        // We need to check the processed value before quotes were removed
+        String valueToCheck = processedValue.replaceAll("^[\"']|[\"']$", "");
+        boolean valueHasWildcards = hasUnescapedWildcards(valueToCheck);
+
+        // If value contains wildcards, we cannot use term/match queries
+        // Instead, build query_string queries for each matching field and combine in bool query
+        if (valueHasWildcards) {
+            if (matchingFields.size() == 1) {
+                // Single field with wildcard value - use wildcard query or query_string
+                String field = matchingFields.get(0);
+                String fieldType = mappingProvider.getFieldType(field);
+
+                // Only use wildcard query for text/keyword fields
+                if (isTextField(fieldType) || "keyword".equals(fieldType)) {
+                    return createWildcardQuery(field, value);
+                } else {
+                    // Fall back to query_string for other field types
+                    return createQueryStringQuery(escapeFieldName(field) + ":" + value);
+                }
+            } else {
+                // Multiple fields with wildcard value - use bool query with should clauses
+                List<Map<String, Object>> shouldClauses = new ArrayList<>();
+
+                for (String field : matchingFields) {
+                    String fieldType = mappingProvider.getFieldType(field);
+
+                    // Create appropriate query based on field type
+                    if (isTextField(fieldType) || "keyword".equals(fieldType)) {
+                        shouldClauses.add(createWildcardQuery(field, value));
+                    } else {
+                        // For non-text/non-keyword, use query_string
+                        shouldClauses.add(createQueryStringQuery(escapeFieldName(field) + ":" + value));
+                    }
+                }
+
+                // Create bool query with should clauses
+                Map<String, Object> bool = new HashMap<>();
+                bool.put("should", shouldClauses);
+                bool.put("minimum_should_match", 1);
+
+                return Collections.singletonMap("bool", bool);
+            }
+        }
+
+        // No wildcards in value - use regular term/match queries
+
         // If only one field matches, create a simple match or term query
         if (matchingFields.size() == 1) {
             String field = matchingFields.get(0);
@@ -1572,7 +1690,39 @@ public class QueryStringQueryToDSLConverter {
         if (params instanceof Map) {
             Map<?, ?> map = (Map<?, ?>) params;
             Map.Entry<?, ?> entry = map.entrySet().iterator().next();
-            return QueryBuilders.matchQuery((String) entry.getKey(), entry.getValue());
+            String field = (String) entry.getKey();
+            Object value = entry.getValue();
+
+            // If value is a Map, it may contain additional parameters like fuzziness
+            if (value instanceof Map) {
+                Map<?, ?> valueMap = (Map<?, ?>) value;
+                Object queryValue = valueMap.get("query");
+
+                MatchQueryBuilder builder = QueryBuilders.matchQuery(field, queryValue);
+
+                // Add fuzziness if present
+                Object fuzzinessObj = valueMap.get("fuzziness");
+                if (fuzzinessObj != null && !String.valueOf(fuzzinessObj).equals("null")) {
+                    String fuzzinessValue = String.valueOf(fuzzinessObj);
+                    if ("AUTO".equalsIgnoreCase(fuzzinessValue)) {
+                        builder.fuzziness(Fuzziness.AUTO);
+                    } else {
+                        // For numeric fuzziness like "1", "2", etc.
+                        try {
+                            int distance = Integer.parseInt(fuzzinessValue);
+                            builder.fuzziness(Fuzziness.fromEdits(distance));
+                        } catch (NumberFormatException e) {
+                            // If not a number, use as-is (e.g., "AUTO:3,6")
+                            builder.fuzziness(Fuzziness.build(fuzzinessValue));
+                        }
+                    }
+                }
+
+                return builder;
+            } else {
+                // Simple match query without extra parameters
+                return QueryBuilders.matchQuery(field, value);
+            }
         }
         throw new IllegalArgumentException("Invalid match query parameters");
     }
@@ -1626,6 +1776,24 @@ public class QueryStringQueryToDSLConverter {
                 List<?> fieldsList = (List<?>) fieldsObj;
                 for (Object field : fieldsList) {
                     builder.field(String.valueOf(field));
+                }
+            }
+
+            // Add fuzziness if present
+            Object fuzzinessObj = map.get("fuzziness");
+            if (fuzzinessObj != null && !String.valueOf(fuzzinessObj).equals("null")) {
+                String fuzzinessValue = String.valueOf(fuzzinessObj);
+                if ("AUTO".equalsIgnoreCase(fuzzinessValue)) {
+                    builder.fuzziness(Fuzziness.AUTO);
+                } else {
+                    // For numeric fuzziness like "1", "2", etc.
+                    try {
+                        int distance = Integer.parseInt(fuzzinessValue);
+                        builder.fuzziness(Fuzziness.fromEdits(distance));
+                    } catch (NumberFormatException e) {
+                        // If not a number, use as-is (e.g., "AUTO:3,6")
+                        builder.fuzziness(Fuzziness.build(fuzzinessValue));
+                    }
                 }
             }
 
@@ -1696,7 +1864,12 @@ public class QueryStringQueryToDSLConverter {
             String field = (String) entry.getKey();
             Map<?, ?> valueMap = (Map<?, ?>) entry.getValue();
             String value = String.valueOf(valueMap.get("value"));
-            return QueryBuilders.wildcardQuery(field, value);
+
+            // Note: WildcardQueryBuilder uses wildcard() method internally
+            // which sets the "value" parameter correctly in newer versions,
+            // but we can also use the rewrite method if available
+            WildcardQueryBuilder builder = QueryBuilders.wildcardQuery(field, value);
+            return builder;
         }
         throw new IllegalArgumentException("Invalid wildcard query parameters");
     }

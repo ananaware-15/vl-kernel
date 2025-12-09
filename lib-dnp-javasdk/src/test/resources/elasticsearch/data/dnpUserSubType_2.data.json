@@ -15,6 +15,7 @@
     "age": 20,
     "high-school": "cust",
     "college": "school2",
+    "email": "hamlet",
     "address": {
       "country": "en_US",
       "state": "MA",

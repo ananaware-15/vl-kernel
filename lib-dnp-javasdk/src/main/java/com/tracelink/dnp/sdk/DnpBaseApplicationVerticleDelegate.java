@@ -52,6 +52,7 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
@@ -145,7 +146,10 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         return FeatureToggleClient.initialize((DnpContextRx) ctx);
                     }
                     if (ctx instanceof DnpContext) {
-                        return FeatureToggleClient.initialize((DnpContext) ctx).toCompletable();
+                        Try<DnpContext> result = FeatureToggleClient.initialize((DnpContext) ctx);
+                        return result.isSuccess()
+                                ? Completable.complete()
+                                : Completable.error(result.getCause());
                     }
                     if (ctx instanceof DnpContextJs) {
                         return FeatureToggleClient.initialize(((DnpContextJs) ctx).contextRx());

@@ -129,7 +129,6 @@ public class ElasticsearchCustomizationCache {
             this.cacheEntry = cacheEntry;
             this.isProviderNameSetForSubtype = isProviderNameSetForSubtype;
         }
-
     }
 
     public class ElasticSearchCacheEntry {
@@ -180,7 +179,6 @@ public class ElasticsearchCustomizationCache {
             fieldDataTypeProvider = new FieldDataTypeMapping();
         }
     }
-
 
     /**
      * Returns a Maybe that emits a set of stored fields for a given schemaId, appName and subTypeName.

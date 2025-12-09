@@ -869,6 +869,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
      * @return Completable
      */
     private Completable replyOnSuccess(Pair<DeliveryOptions, DnpIntermediateRequest<String>> resultPair) {
+        resultPair.getRight().context().log().trace(() -> String.format("EVENT REPLY %s : headers:[%s]",
+                resultPair.getRight().event().address(), resultPair.getLeft().getHeaders().toString()));
         return Completable.fromAction(() ->
                         resultPair.getRight().event().reply(resultPair.getRight().payload(), resultPair.getLeft()))
                 .doOnError(ex -> resultPair.getRight().context().log().error(

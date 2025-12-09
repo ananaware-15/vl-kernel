@@ -1191,9 +1191,14 @@ public class QueryStringQueryToDSLConverter {
             matchParams.put("fuzziness", "AUTO");
         }
 
+        // Create bool query with should clauses
+        List<Map<String, Object>> shouldClauses = new ArrayList<>();
+
         Map<String, Object> matchQuery = new HashMap<>();
         matchQuery.put(field, matchParams);
         Map<String, Object> match = Collections.singletonMap("match", matchQuery);
+
+        shouldClauses.add(match);
 
         // Create multi_match query on ngram subfields (no fuzziness)
         Map<String, Object> multiMatch = new HashMap<>();
@@ -1208,9 +1213,6 @@ public class QueryStringQueryToDSLConverter {
         multiMatch.put("fields", fields);
         Map<String, Object> multiMatchQuery = Collections.singletonMap("multi_match", multiMatch);
 
-        // Create bool query with should clauses
-        List<Map<String, Object>> shouldClauses = new ArrayList<>();
-        shouldClauses.add(match);
         shouldClauses.add(multiMatchQuery);
 
         Map<String, Object> bool = new HashMap<>();

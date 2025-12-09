@@ -598,7 +598,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             var isProviderNameSet = triple.getRight();
 
             boolean isDslBasedQueryStringParsingEnabled = FeatureToggleClient.check(
-                    TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING, true, dnpContextRx);
+                    TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING, false, dnpContextRx)
+                    || FeatureToggleClient.check(TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING
+                            + "_" + dnpHeaderData.getAppName(), false, dnpContextRx);
             contextLogger.debug("Feature flag TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING is set to: {}",
                     isDslBasedQueryStringParsingEnabled);
 

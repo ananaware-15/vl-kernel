@@ -371,9 +371,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         PowerMockito.when(
                 FeatureToggleClient.check(eq(TL_23634_STRIP_OFF_NON_INDEXED_FIELDS), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(true);
-        PowerMockito.when(
-                FeatureToggleClient.check(eq(TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING), anyBoolean(), any(DnpContextRx.class)))
-                .thenReturn(true);
 
         redisClientMock = Mockito.mock(RedisClient.class);
         Mockito.when(redisClientMock.init()).thenReturn(Single.just(mock(TLRedisClient.class)));
@@ -475,6 +472,13 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
     @Before
     public void beforeEach() throws Exception {
+        PowerMockito.mockStatic(FeatureToggleClient.class);
+        PowerMockito.when(
+                        FeatureToggleClient.check(eq(TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING), anyBoolean(), any(DnpContextRx.class)))
+                .thenReturn(true);
+        PowerMockito.when(
+                        FeatureToggleClient.check(eq(TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING + "_" + defaultAppName), anyBoolean(), any(DnpContextRx.class)))
+                .thenReturn(true);
         System.setProperty("elasticsearch.unit.testing", "true");
         PowerMockito.mockStatic(ElasticsearchCoreClientFactory.class);
         BDDMockito.given(ElasticsearchCoreClientFactory.getElasticsearchEndpoint(Mockito.any(AwsClientConfiguration.class)))

@@ -154,6 +154,7 @@ public abstract class OperationInformation {
         PROCESS_EVENT,
         DISPATCH_MEMO,
         PROCESS_MEMO,
+        SEND_MESSAGE,
         PROCESS_MESSAGE
     }
 }

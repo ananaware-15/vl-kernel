@@ -317,18 +317,6 @@
             <groupId>com.tracelink</groupId>
             <artifactId>lib-route-manager</artifactId>
             <version>4.24.0</version>
-            <exclusions>
-                <exclusion>
-                    <groupId>com.tracelink</groupId>
-                    <artifactId>lib-redis</artifactId>
-                </exclusion>
-            </exclusions>
-        </dependency>
-
-        <dependency>
-            <groupId>com.tracelink</groupId>
-            <artifactId>lib-redis</artifactId>
-            <version>2.81.99</version>
         </dependency>
 
         <dependency>

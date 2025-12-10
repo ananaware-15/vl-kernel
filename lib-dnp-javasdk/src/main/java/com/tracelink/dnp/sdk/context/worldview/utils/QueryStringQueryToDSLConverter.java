@@ -594,8 +594,21 @@ public class QueryStringQueryToDSLConverter {
             // This allows us to distinguish between escaped wildcards (\*) and unescaped (*)
             final boolean hasWildcards = hasUnescapedWildcards(field);
 
+            // Check for dynamic field pattern _\*_ which should use query_string
+            // Example: field.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_\*_ext_CustAttrKeyword
+            // The _\*_ pattern (underscore-backslash-asterisk-underscore) indicates a
+            // dynamic/placeholder segment that should be passed directly to OpenSearch
+            boolean hasDynamicPattern = field.contains("_\\*_");
+
             // Unescape the field name (convert \: to :, \* to *, \? to ?)
             field = unescapeFieldName(field);
+
+            // If field has dynamic pattern _\*_, use query_string directly
+            // This pattern typically represents dynamic fields that won't match the mapping
+            if (hasDynamicPattern) {
+                // Re-escape the field name to preserve escaped colons
+                return createQueryStringQuery(escapeFieldName(field) + ":" + rawValue);
+            }
 
             // Handle empty value after colon
             if (rawValue.isEmpty()) {
@@ -619,7 +632,8 @@ public class QueryStringQueryToDSLConverter {
                 } else {
                     // No matching fields found, use query_string with the original pattern
                     // This allows the query to be passed as-is to OpenSearch
-                    return createQueryStringQuery(field + ":" + rawValue);
+                    // Re-escape the field name to preserve escaped colons
+                    return createQueryStringQuery(escapeFieldName(field) + ":" + rawValue);
                 }
             }
 
@@ -634,7 +648,8 @@ public class QueryStringQueryToDSLConverter {
                     return createWildcardFieldNameQuery(matchingFields, rawValue);
                 } else {
                     // No matching fields found, use query_string with the original pattern
-                    return createQueryStringQuery(field + ":" + rawValue);
+                    // Re-escape the field name to preserve escaped colons
+                    return createQueryStringQuery(escapeFieldName(field) + ":" + rawValue);
                 }
             }
 
@@ -695,6 +710,69 @@ public class QueryStringQueryToDSLConverter {
                         bool.put("should", shouldClauses);
                         bool.put("minimum_should_match", 1);
                         return Collections.singletonMap("bool", bool);
+                    }
+                }
+            }
+
+            // Check for implicit OR pattern: field:("value1" "value2" "value3")
+            // Multiple quoted values without explicit OR keyword should be treated as OR
+            if (rawValue.startsWith("(") && rawValue.endsWith(")")) {
+                String innerValue = rawValue.substring(1, rawValue.length() - 1).trim();
+
+                // Check if this contains multiple quoted values (no explicit OR/AND/NOT)
+                // Pattern: quoted values separated by whitespace
+                if (!innerValue.contains(" OR ") && !innerValue.contains(" AND ")
+                        && !innerValue.contains(" NOT ") && !innerValue.contains("(")
+                        && !innerValue.contains(")")) {
+
+                    // Count quotes to detect multiple quoted values
+                    int quoteCount = 0;
+                    for (char c : innerValue.toCharArray()) {
+                        if (c == '"') {
+                            quoteCount++;
+                        }
+                    }
+
+                    // If we have multiple quoted values (at least 4 quotes for 2 values)
+                    if (quoteCount >= 4 && quoteCount % 2 == 0) {
+                        // Extract quoted values
+                        List<String> quotedValues = new ArrayList<>();
+                        java.util.regex.Pattern quotedPattern =
+                                java.util.regex.Pattern.compile("\"([^\"]*)\"");
+                        java.util.regex.Matcher quotedMatcher = quotedPattern.matcher(innerValue);
+
+                        while (quotedMatcher.find()) {
+                            quotedValues.add(quotedMatcher.group(1));
+                        }
+
+                        // If we found multiple quoted values, treat as implicit OR
+                        if (quotedValues.size() >= 2) {
+                            String fieldType = mappingProvider.getFieldType(field);
+
+                            if (!isTextField(fieldType) && !isSearchAsYouTypeField(fieldType)) {
+                                // For non-text fields: use terms query (optimized)
+                                List<Object> termValues = new ArrayList<>();
+                                for (String val : quotedValues) {
+                                    termValues.add(convertValue(val, fieldType));
+                                }
+                                return createTermsQuery(field, termValues);
+                            } else {
+                                // For text fields: create bool query with should clauses
+                                List<Map<String, Object>> shouldClauses = new ArrayList<>();
+                                for (String val : quotedValues) {
+                                    if (isSearchAsYouTypeField(fieldType)) {
+                                        shouldClauses.add(createSearchAsYouTypePhraseQuery(field, val));
+                                    } else {
+                                        shouldClauses.add(createMatchPhraseQuery(field, val));
+                                    }
+                                }
+
+                                Map<String, Object> bool = new HashMap<>();
+                                bool.put("should", shouldClauses);
+                                bool.put("minimum_should_match", 1);
+                                return Collections.singletonMap("bool", bool);
+                            }
+                        }
                     }
                 }
             }
@@ -822,14 +900,16 @@ public class QueryStringQueryToDSLConverter {
     }
 
     /**
-     * Escape field names for use in query_string - converts : back to \:
-     * This is needed when passing field names to query_string to preserve literal colons
+     * Escape field names for use in query_string - converts : to \:, * to \*, ? to \?
+     * This is needed when passing field names to query_string to preserve literal characters
      */
     private String escapeFieldName(String fieldName) {
         if (fieldName == null) {
             return null;
         }
-        return fieldName.replace(":", "\\:");
+        return fieldName.replace(":", "\\:")
+                .replace("*", "\\*")
+                .replace("?", "\\?");
     }
 
     /**

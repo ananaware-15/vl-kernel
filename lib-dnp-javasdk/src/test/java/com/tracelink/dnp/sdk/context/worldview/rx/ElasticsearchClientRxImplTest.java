@@ -4459,8 +4459,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     @Test
     public void testSearchWithQueryStringQueryWithNonExistentSubType() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
-        PowerMockito.mockStatic(FeatureToggleClient.class);
-
         PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
         String redisResponse = ResourceUtils.loadResource("/redis/SMDM_CUSTOMIZATION_TABLE-dnpUserSubType.json");
         ObjectMapper objectMapper = new ObjectMapper();
@@ -4485,8 +4483,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     @Test
     public void testSearchWithKeywordWithNonExistentSubType() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
-        PowerMockito.mockStatic(FeatureToggleClient.class);
-
         PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
         String redisResponse = ResourceUtils.loadResource("/redis/SMDM_CUSTOMIZATION_TABLE-dnpUserSubType.json");
         ObjectMapper objectMapper = new ObjectMapper();
@@ -5610,7 +5606,53 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
     }
 
+    @Test
+    public void testSearchMultipleValuesAgainstKeyword() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
 
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        String redisResponse = ResourceUtils.loadResource("/redis/SMDM_CUSTOMIZATION_TABLE-dnpUserSubType.json");
+        ObjectMapper objectMapper = new ObjectMapper();
+        ActionBatchGetSchemaDetailsSubTypesTypeDef actionBatchGetSchemaDetailsSubTypesTypeDef
+                = objectMapper.readValue(redisResponse, ActionBatchGetSchemaDetailsSubTypesTypeDef.class);
+        PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
+                .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_1.data.json",
+                "/elasticsearch/data/dnpUserSubType_2.data.json", "/elasticsearch/data/dnpUserSubType_3.data.json"));
+
+        Thread.sleep(3000);
+        QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("tlqe:dnpUser", "tlqe\\:dnpUser.email:(\"hamlet\" \"sonata-3\")")
+                .build();
+        SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
+                .blockingGet();
+        assertEquals(2, nestedQueryResponse.getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    @Test
+    public void testSearchMultipleValuesWithORAgainstKeyword() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        String redisResponse = ResourceUtils.loadResource("/redis/SMDM_CUSTOMIZATION_TABLE-dnpUserSubType.json");
+        ObjectMapper objectMapper = new ObjectMapper();
+        ActionBatchGetSchemaDetailsSubTypesTypeDef actionBatchGetSchemaDetailsSubTypesTypeDef
+                = objectMapper.readValue(redisResponse, ActionBatchGetSchemaDetailsSubTypesTypeDef.class);
+        PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
+                .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_1.data.json",
+                "/elasticsearch/data/dnpUserSubType_2.data.json", "/elasticsearch/data/dnpUserSubType_3.data.json"));
+
+        Thread.sleep(3000);
+        QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("tlqe:dnpUser", "tlqe\\:dnpUser.email:(\"hamlet\" OR \"sonata-3\")")
+                .build();
+        SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
+                .blockingGet();
+        assertEquals(2, nestedQueryResponse.getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
 
     enum ActionType {
         UPDATE, DELETE, GET

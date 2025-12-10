@@ -895,6 +895,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             isProviderNameSet);
                     QueryBuilder innerQueryStringBuilder;
                     if (isDslBasedQueryStringParsingEnabled) {
+                        contextLogger.debug("Elasticsearch original query string query:" + updatedQueryStringQuery);
                         innerQueryStringBuilder = QueryStringQueryToDSLConverter.buildQueryBuilder(qsqConverter
                                 .parse(updatedQueryStringQuery));
                     } else {
@@ -923,7 +924,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 } else {
                                     innerBoolQueryBuilder.must(nestedQueryBuilder);
                                 }
-                                contextLogger.debug("Elasticsearch inner bool query : "
+                                contextLogger.debug("Elasticsearch inner bool query after translation : "
                                         + innerBoolQueryBuilder.toString());
                                 return Single.just(innerBoolQueryBuilder);
                             });
@@ -951,6 +952,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             isProviderNameSet);
                     QueryBuilder innerQueryStringBuilder;
                     if (isDslBasedQueryStringParsingEnabled) {
+                        contextLogger.debug("Elasticsearch original query string query:" + updatedQueryStringQuery);
                         innerQueryStringBuilder = QueryStringQueryToDSLConverter.buildQueryBuilder(qsqConverter
                                 .parse(updatedQueryStringQuery));
                     } else {
@@ -958,7 +960,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         innerQueryStringBuilder = constructQueryStringParams(
                                 QueryBuilders.queryStringQuery(" (" + updatedQueryStringQuery + ")"), queryObject);
                     }
-                    contextLogger.debug("Elasticsearch query string query : " + innerQueryStringBuilder.toString());
+                    contextLogger.debug("Elasticsearch query string query after translation : "
+                            + innerQueryStringBuilder.toString());
                     return Single.just(innerQueryStringBuilder);
                 }
             } else {
@@ -972,6 +975,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             isProviderNameSet);
                     QueryBuilder innerQueryStringBuilder;
                     if (isDslBasedQueryStringParsingEnabled) {
+                        contextLogger.debug("Elasticsearch original query string query:" + updatedQueryStringQuery);
                         innerQueryStringBuilder = QueryStringQueryToDSLConverter.buildQueryBuilder(qsqConverter
                                 .parse(updatedQueryStringQuery));
                     } else {

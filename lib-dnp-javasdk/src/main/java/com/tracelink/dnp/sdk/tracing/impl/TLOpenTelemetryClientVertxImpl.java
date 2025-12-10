@@ -2,9 +2,12 @@ package com.tracelink.dnp.sdk.tracing.impl;
 
 import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.sdk.tracing.TLOpenTelemetryClient;
 import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.DispatchMemoOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessEventOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMemoOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.SendEventOperationInformation;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.impl.VertxInternal;
@@ -15,12 +18,21 @@ import io.vertx.core.tracing.TracingPolicy;
 import io.vertx.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 
+import java.util.HashMap;
+
 public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 
     private static final ProcessEventOperationTagExtractor PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE
             = new ProcessEventOperationTagExtractor();
     private static final SendEventOperationTagExtractor SEND_EVENT_TAG_EXTRACTOR_INSTANCE
             = new SendEventOperationTagExtractor();
+    private static final DispatchMemoOperationTagExtractor DISPATCH_MEMO_TAG_EXTRACTOR_INSTANCE
+            = new DispatchMemoOperationTagExtractor();
+    private static final ProcessMemoOperationTagExtractor PROCESS_MEMO_TAG_EXTRACTOR_INSTANCE
+            = new ProcessMemoOperationTagExtractor();
+
+    private static final String HEADER_TRACE_PARENT = "traceparent";
+    private static final String HEADER_TRACE_STATE = "tracestate";
 
     private final Vertx vertx;
     private final VertxTracer<TLOperation, TLOperation> tracer;
@@ -50,7 +62,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
     public Try<TLOperation> receiveRequest(ProcessEventOperationInformation operationInformation,
                                            TracingPolicy tracingPolicy) {
         if (tracer != null) {
-            logger.debug(formatLog("TLOpenTelemetryClientVertxImpl: Receiving request...", operationInformation));
+            logger.debug(formatLog("Receiving request...", operationInformation));
             return Try.of(() ->
                             tracer.receiveRequest(
                                     vertx.getDelegate().getOrCreateContext(),
@@ -157,6 +169,131 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
         }
     }
 
+    /**
+     * Notify OpenTelemetry via Vert.x that a memo is being dispatched.
+     *
+     * @param operationInformation - the Dispatch Memo operation info
+     * @param tracingPolicy        - the Tracing Policy
+     * @return Try containing an object (TLOperation) representing the operation
+     */
+    public Try<TLOperation> dispatchMemo(DispatchMemoOperationInformation operationInformation,
+                                         TracingPolicy tracingPolicy) {
+        if (tracer != null) {
+            logger.debug(formatLog("Dispatching memo...", operationInformation));
+            TLJsonObject headers = operationInformation.getOutgoingHeaders();
+            return Try.of(() ->
+                            tracer.sendRequest(
+                                    vertx.getDelegate().getOrCreateContext(),
+                                    SpanKind.MESSAGING,
+                                    tracingPolicy,
+                                    operationInformation,
+                                    operationInformation.getOperationIdentifier(),
+                                    headers::put,
+                                    DISPATCH_MEMO_TAG_EXTRACTOR_INSTANCE))
+                    .onFailure(ex -> logger.warn(
+                            formatLog("Failed to initiate span for memo dispatch", operationInformation), ex));
+        } else {
+            logger.warn(formatLog("Tracer is null, not initiating span.", operationInformation));
+            return Try.success(null);
+        }
+    }
+
+    /**
+     * Notify OpenTelemetry via Vert.x that a memo has been dispatched, thus ending the span.
+     * If the memo processing failed, the exception can be passed in to be included in the span.
+     *
+     * @param operation             - the operation object, previously returned by <code>dispatchMemo()</code>,
+     *                                containing the span
+     * @param operationInformation  - the Dispatch Memo operation info
+     * @param failure               - optional throwable if the operation failed
+     * @return Try containing the success value of the operation
+     */
+    public Try<Void> endMemoDispatch(TLOperation operation,
+                                     DispatchMemoOperationInformation operationInformation,
+                                     Throwable failure) {
+        if (tracer != null) {
+            logger.debug(formatLog("Ending memo dispatch...", operationInformation));
+            return Try.run(() ->
+                            tracer.receiveResponse(
+                                    vertx.getDelegate().getOrCreateContext(),
+                                    operationInformation,
+                                    operation,
+                                    failure,
+                                    DISPATCH_MEMO_TAG_EXTRACTOR_INSTANCE))
+                    .onFailure(ex -> logger.warn(
+                            formatLog("Failed to end span for ending memo dispatch", operationInformation), ex));
+        } else {
+            logger.warn(formatLog("Tracer is null, not ending span.", operationInformation));
+            return Try.success(null);
+        }
+    }
+
+    /**
+     * Notify OpenTelemetry via Vert.x that a memo has been received and is being processed.
+     * Under the hood, this triggers the creation of a Span in OpenTelemetry.
+     *
+     * @param operationInformation - the Process Memo operation info
+     * @param tracingPolicy        - the Tracing Policy
+     * @return Try containing an object (TLOperation) representing the operation
+     */
+    public Try<TLOperation> processMemo(ProcessMemoOperationInformation operationInformation,
+                                        TracingPolicy tracingPolicy) {
+        if (tracer != null) {
+            logger.debug(formatLog("Processing memo...", operationInformation));
+
+            var headers = operationInformation.getInternalRequestHeaders();
+            var tracingHeaders = new HashMap<String, String>();
+
+            tracingHeaders.put(HEADER_TRACE_PARENT, headers.getTraceparent());
+            tracingHeaders.put(HEADER_TRACE_STATE, headers.getTracestate());
+
+            return Try.of(() ->
+                            tracer.receiveRequest(
+                                    vertx.getDelegate().getOrCreateContext(),
+                                    SpanKind.RPC,
+                                    tracingPolicy,
+                                    operationInformation,
+                                    operationInformation.getOperationIdentifier(),
+                                    tracingHeaders.entrySet(),
+                                    PROCESS_MEMO_TAG_EXTRACTOR_INSTANCE))
+                    .onFailure(ex -> logger.warn(
+                            formatLog("Failed to initiate span for memo processing", operationInformation), ex));
+        } else {
+            logger.warn(formatLog("Tracer is null, not initiating span.", operationInformation));
+            return Try.success(null);
+        }
+    }
+
+    /**
+     * Notify OpenTelemetry via Vert.x that a memo has been processed, thus ending the span.
+     * If the memo processing failed, the exception can be passed in to be included in the span.
+     *
+     * @param operation             - the operation object, previously returned by <code>processMemo()</code>,
+     *                                containing the span
+     * @param operationInformation  - the Process Memo operation info
+     * @param failure               - optional throwable if the operation failed
+     * @return Try containing the success value of the operation
+     */
+    public Try<Void> endMemoProcessing(TLOperation operation,
+                                       ProcessMemoOperationInformation operationInformation,
+                                       Throwable failure) {
+        if (tracer != null) {
+            logger.debug(formatLog("Sending response...", operationInformation));
+            return Try.run(() ->
+                            tracer.sendResponse(
+                                    vertx.getDelegate().getOrCreateContext(),
+                                    operationInformation,
+                                    operation,
+                                    failure,
+                                    PROCESS_MEMO_TAG_EXTRACTOR_INSTANCE))
+                    .onFailure(ex -> logger.warn(
+                            formatLog("Failed to end span for memo processing", operationInformation), ex));
+        } else {
+            logger.warn(formatLog("Tracer is null, not ending span.", operationInformation));
+            return Try.success(null);
+        }
+    }
+
     private String formatLog(String log, OperationInformation operationInfo) {
         return String.format("TLOpenTelemetryClientVertxImpl: [OID=%s, LP=%s] %s",
                 operationInfo.getOperationIdentifier(),
@@ -168,6 +305,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
      * Process Event Operation custom tag extractor
      */
     public static class ProcessEventOperationTagExtractor implements TagExtractor<ProcessEventOperationInformation> {
+
         @Override
         public int len(ProcessEventOperationInformation operation) {
             return 10;
@@ -238,6 +376,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
      * Send Event Operation custom tag extractor
      */
     public static class SendEventOperationTagExtractor implements TagExtractor<SendEventOperationInformation> {
+
         @Override
         public int len(SendEventOperationInformation operation) {
             return 10;
@@ -298,6 +437,150 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                     return operation.getLicensePlate();
                 case 10:
                     return operation.getTargetEventPrefix();
+                default:
+                    throw new IndexOutOfBoundsException("Invalid tag index " + index);
+            }
+        }
+    }
+
+    /**
+     * Dispatch Memo Operation custom tag extractor
+     */
+    public static class DispatchMemoOperationTagExtractor
+            implements TagExtractor<DispatchMemoOperationInformation> {
+
+        @Override
+        public int len(DispatchMemoOperationInformation operation) {
+            return 10;
+        }
+
+        @Override
+        public String name(DispatchMemoOperationInformation operation, int index) {
+            switch (index) {
+                case 0:
+                    return "spanOperationType";
+                case 1:
+                    return "operationIdentifier";
+                case 2:
+                    return "processingIdentifier";
+                case 3:
+                    return "moduleName";
+                case 4:
+                    return "applicationName";
+                case 5:
+                    return "applicationId";
+                case 6:
+                    return "manifestId";
+                case 7:
+                    return "ownerId";
+                case 8:
+                    return "contextualOwnerId";
+                case 9:
+                    return "licensePlate";
+                case 10:
+                    return "topic";
+                default:
+                    throw new IndexOutOfBoundsException("Invalid tag index " + index);
+            }
+        }
+
+        @Override
+        public String value(DispatchMemoOperationInformation operation, int index) {
+            switch (index) {
+                case 0:
+                    return operation.getSpanOperationType().toString();
+                case 1:
+                    return operation.getOperationIdentifier();
+                case 2:
+                    return operation.getProcessingIdentifier();
+                case 3:
+                    return operation.getModuleName();
+                case 4:
+                    return operation.getApplicationName();
+                case 5:
+                    return operation.getApplicationId();
+                case 6:
+                    return operation.getManifestId();
+                case 7:
+                    return operation.getOwnerId();
+                case 8:
+                    return operation.getContextualOwnerId();
+                case 9:
+                    return operation.getLicensePlate();
+                case 10:
+                    return operation.getTopic();
+                default:
+                    throw new IndexOutOfBoundsException("Invalid tag index " + index);
+            }
+        }
+    }
+
+    /**
+     * Process Memo Operation custom tag extractor
+     */
+    public static class ProcessMemoOperationTagExtractor
+            implements TagExtractor<ProcessMemoOperationInformation> {
+
+        @Override
+        public int len(ProcessMemoOperationInformation operation) {
+            return 10;
+        }
+
+        @Override
+        public String name(ProcessMemoOperationInformation operation, int index) {
+            switch (index) {
+                case 0:
+                    return "spanOperationType";
+                case 1:
+                    return "operationIdentifier";
+                case 2:
+                    return "processingIdentifier";
+                case 3:
+                    return "moduleName";
+                case 4:
+                    return "applicationName";
+                case 5:
+                    return "applicationId";
+                case 6:
+                    return "manifestId";
+                case 7:
+                    return "ownerId";
+                case 8:
+                    return "contextualOwnerId";
+                case 9:
+                    return "licensePlate";
+                case 10:
+                    return "topic";
+                default:
+                    throw new IndexOutOfBoundsException("Invalid tag index " + index);
+            }
+        }
+
+        @Override
+        public String value(ProcessMemoOperationInformation operation, int index) {
+            switch (index) {
+                case 0:
+                    return operation.getSpanOperationType().toString();
+                case 1:
+                    return operation.getOperationIdentifier();
+                case 2:
+                    return operation.getProcessingIdentifier();
+                case 3:
+                    return operation.getModuleName();
+                case 4:
+                    return operation.getApplicationName();
+                case 5:
+                    return operation.getApplicationId();
+                case 6:
+                    return operation.getManifestId();
+                case 7:
+                    return operation.getOwnerId();
+                case 8:
+                    return operation.getContextualOwnerId();
+                case 9:
+                    return operation.getLicensePlate();
+                case 10:
+                    return operation.getTopic();
                 default:
                     throw new IndexOutOfBoundsException("Invalid tag index " + index);
             }

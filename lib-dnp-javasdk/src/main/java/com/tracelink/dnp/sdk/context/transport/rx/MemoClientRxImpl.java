@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.transport.rx;
 
 import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -10,20 +11,28 @@ import com.tracelink.dnp.api.memos.MemoListenerRx;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.memos.MemoListenerCollection;
 import com.tracelink.dnp.sdk.memos.TLMessageListener;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
+import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.DispatchMemoOperationInformation;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.core.tracing.TracingPolicy;
 import org.apache.commons.lang3.StringUtils;
 import org.redisson.api.RReliableTopicRx;
 import org.redisson.api.RedissonRxClient;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.sdk.memos.MemoConstants.METRIC_MEMO_DISPATCH_PREFIX;
 import static com.tracelink.dnp.sdk.memos.MemoConstants.TOPIC_FIELD_HEADER;
@@ -34,8 +43,10 @@ public class MemoClientRxImpl implements MemoClientRx {
 
     private final DnpContextBuilder dnpContextBuilder;
     private final HeadersInternalRequestHeaderV2 header;
+    private final ModuleContext moduleContext;
     private final ContextLogger logger;
     private final MetricRegistry metricRegistry;
+    private final TLOpenTelemetryClientVertxImpl openTelemetryClient;
 
     /**
      * Construct MemoClientRxImpl.
@@ -45,8 +56,10 @@ public class MemoClientRxImpl implements MemoClientRx {
     public MemoClientRxImpl(DnpContextBuilder builder) {
         this.dnpContextBuilder = builder;
         this.header = builder.getHeader();
+        this.moduleContext = builder.getModuleContext();
         this.logger = builder.getLogger();
         this.metricRegistry = ModuleCollection.getItem(builder.getModuleContext(), MetricRegistry.class);
+        this.openTelemetryClient = new TLOpenTelemetryClientVertxImpl(builder.getVertx(), logger);
     }
 
     /**
@@ -59,8 +72,10 @@ public class MemoClientRxImpl implements MemoClientRx {
     public MemoClientRxImpl(MemoClientRx client, Headers headers, ContextLogger logger) {
         this.dnpContextBuilder = ((MemoClientRxImpl) client).dnpContextBuilder;
         this.header = ((HeadersImpl) headers).getRequestHeader();
+        this.moduleContext = dnpContextBuilder.getModuleContext();
         this.logger = logger;
         this.metricRegistry = ((MemoClientRxImpl) client).metricRegistry;
+        this.openTelemetryClient = new TLOpenTelemetryClientVertxImpl(dnpContextBuilder.getVertx(), logger);
     }
 
     /**
@@ -87,6 +102,13 @@ public class MemoClientRxImpl implements MemoClientRx {
 
             TLJsonObject headerJson = TLJsonObject.tlMapFrom(updatedHeader).get();
             TLJsonObject payloadJson = TLJsonObject.tlMapFrom(payload).get();
+
+            var operationInformation = buildSpanOperationInfo(topic, updatedHeader, headerJson);
+            AtomicReference<TLOperation> operation = new AtomicReference<>();
+            initiateSpan(operationInformation)
+                    .onSuccess(operation::set)
+                    .onFailure(ex -> logger.warn("Failed to initiate span", ex));
+
             var redisPayload = new TLJsonObject()
                     .put(TOPIC_FIELD_HEADER, headerJson)
                     .put(TOPIC_FIELD_PAYLOAD, payloadJson)
@@ -106,6 +128,12 @@ public class MemoClientRxImpl implements MemoClientRx {
                         } else {
                             logger.warn(String.format("MemoClient dispatch failed topic=%s payload_size=%d",
                                     topic, redisPayload.length()), ex);
+                        }
+                    })
+                    .doOnEvent((count, ex) -> {
+                        var op = operation.get();
+                        if (op != null) {
+                            endSpan(op, operationInformation, ex);
                         }
                     })
                     .ignoreElement();
@@ -217,5 +245,45 @@ public class MemoClientRxImpl implements MemoClientRx {
         var redisTopic = client.getPatternTopic(topic);
         return toV2Single(redisTopic.addListener(String.class, messageListener))
                 .map(id -> collection.addListener(messageListener, redisTopic, id));
+    }
+
+    private DispatchMemoOperationInformation buildSpanOperationInfo(String topic,
+                                                                    HeadersInternalRequestHeaderV2 headers,
+                                                                    TLJsonObject headersJson) {
+        return new DispatchMemoOperationInformation()
+                .withSpanOperationType(OperationInformation.SpanOperationType.DISPATCH_MEMO)
+                .withOperationIdentifier(topic)
+                .withModuleName(moduleContext.getModuleName())
+                .withApplicationName(moduleContext.getApplicationName())
+                .withApplicationId(moduleContext.getApplicationId())
+                .withDeploymentId(moduleContext.getDeploymentName())
+                .withManifestId(moduleContext.getManifestId())
+                .withOwnerId(header.getContext().getOwnerId())
+                .withContextualOwnerId(header.getContextualOwner())
+                .withLicensePlate(header.getLicensePlate())
+                .withInternalRequestHeaders(header)
+                .withOutgoingHeaders(headersJson);
+    }
+
+    private Try<TLOperation> initiateSpan(DispatchMemoOperationInformation dispatchMemoOperationInformation) {
+        TracingPolicy tracingPolicy = Optional.ofNullable(header.getEnableTracing())
+                .filter(enable -> enable)
+                .map(enable -> TracingPolicy.ALWAYS)
+                .orElse(TracingPolicy.PROPAGATE);
+        return openTelemetryClient.dispatchMemo(dispatchMemoOperationInformation, tracingPolicy)
+                .recover(ex -> {
+                    logger.warn("Failed to initiate span. Proceeding with memo dispatch.", ex);
+                    return null;
+                });
+    }
+
+    private Try<Void> endSpan(TLOperation operation,
+                              DispatchMemoOperationInformation dispatchMemoOperationInformation,
+                              Throwable exception) {
+        return openTelemetryClient.endMemoDispatch(operation, dispatchMemoOperationInformation, exception)
+                .recover(ex -> {
+                    logger.warn("Failed to end span. Proceeding with memo dispatch.", ex);
+                    return null;
+                });
     }
 }

@@ -772,10 +772,10 @@ public class QueryStringQueryToDSLConverter {
                                 return Collections.singletonMap("bool", bool);
                             }
                         }
-                    }
-                    // Check for multiple unquoted values (implicit OR without quotes)
-                    // Example: status:(active pending) or status:(active pending completed)
-                    else if (quoteCount == 0 && innerValue.contains(" ")) {
+                    } else if (quoteCount == 0 && innerValue.contains(" ")) {
+                        // Check for multiple unquoted values (implicit OR without quotes)
+                        // Example: status:(active pending) or status:(active pending completed)
+
                         // Split by whitespace to get individual values
                         String[] values = innerValue.trim().split("\\s+");
 

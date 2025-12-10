@@ -256,7 +256,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX, apiVersion,
                         false)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
-                .map(OS2ESResponseConverter::convertBulkResponse);
+                .map(resp -> OS2ESResponseConverter.convertBulkResponse(resp, contextLogger));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.INDEX);
     }
@@ -297,7 +297,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX, apiVersion,
                         isTLS3Request)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
-                .map(OS2ESResponseConverter::convertBulkResponse);
+                .map(resp -> OS2ESResponseConverter.convertBulkResponse(resp, contextLogger));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.INDEX);
     }
@@ -315,7 +315,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE, apiVersion,
                         false)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
-                .map(OS2ESResponseConverter::convertBulkResponse);
+                .map(resp -> OS2ESResponseConverter.convertBulkResponse(resp, contextLogger));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.UPDATE);
     }
@@ -335,7 +335,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE, apiVersion,
                                 false)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
-                .map(OS2ESResponseConverter::convertBulkResponse);
+                .map(resp -> OS2ESResponseConverter.convertBulkResponse(resp, contextLogger));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.CREATE);
     }
@@ -404,7 +404,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     return new MultiGetResponse(getItemResponses);
                 })
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
-                .map(OS2ESResponseConverter::convertMultiGetResponse);
+                .map(resp -> OS2ESResponseConverter.convertMultiGetResponse(resp, contextLogger));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.GET);
     }
@@ -448,7 +448,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 })
                 .flatMap(pair -> sendBulkRequests(pair.getLeft(), pair.getRight(), DocWriteRequest.OpType.DELETE))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
-                .map(OS2ESResponseConverter::convertBulkResponse);
+                .map(resp -> OS2ESResponseConverter.convertBulkResponse(resp, contextLogger));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.DELETE);
     }
@@ -510,7 +510,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 })
                 .flatMap(searchRequest -> executeSearchRequest(searchRequest))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
-                .map(OS2ESResponseConverter::convertSearchResponse);
+                .map(resp -> OS2ESResponseConverter.convertSearchResponse(resp, contextLogger));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.SEARCH);
     }

@@ -511,7 +511,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
         AtomicReference<ProcessEventOperationInformation> operationInfoRef = new AtomicReference<>();
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
-        AtomicReference<Boolean> tracingEnabledRef = new AtomicReference<>(false);
 
         String processingId = DnpUtils.uuid();
         Maybe<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
@@ -525,7 +524,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .doOnSuccess(im -> {
                     boolean tracingEnabledForRequest = isTracingEnabledForRequest(im);
                     if (isTracingFFEnabled(im.context()) || tracingEnabledForRequest) {
-                        tracingEnabledRef.set(true);
                         operationInfoRef.set(buildSpanOperationInfo(im, processingId, topic));
                         initiateSpan(operationInfoRef.get(), tracingEnabledForRequest)
                                 .onSuccess(operationRef::set);

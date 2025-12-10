@@ -1038,4 +1038,19 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         assertEquals(sqsPartitionQueueManager, tlMessagePipelineManager.createSqsPartitionQueueManagerIfNeeded());
         assertEquals(sqsPartitionQueueManager, tlMessagePipelineManager.getSqsPartitionQueueManager());
     }
+
+    @Test
+    public void testUpdatesAllowPrometheusFallbackWhenApplicationTypeChanges() throws Exception {
+        when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
+                .thenReturn(Maybe.just(getMockAppMessageInfo()));
+
+        powerMockTlMessagePipelineManager.checkAndConfigChange(moduleContext.getApplicationName()).test().assertComplete();
+
+        PowerMockito.verifyPrivate(powerMockTlMessagePipelineManager).invoke("updateAllowPrometheusFallback");
+
+        List<TLMessagePipeline> pipelinesList = powerMockTlMessagePipelineManager.getMessagePipelines();
+        for (TLMessagePipeline pipeline : pipelinesList) {
+            verify(pipeline).updateAllowPrometheusFallback();
+        }
+    }
 }

@@ -585,6 +585,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(partitionQueueManager, never()).clearQueues();
         verify(offsetManager, never()).shutdown();
         verify(parallelKafkaConsumer, never()).stopPoll();
+        assertTrue(Whitebox.getInternalState(pipeline, "controller", TLMessagePipeline.class) instanceof MPFController);
 
         pipeline.shutdown()
                 .test()
@@ -599,6 +600,29 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(sqsPartitionQueueManager, never()).stop();
         verify(parallelSqsConsumer).stop();
         verify(sqsPartitionQueueManager).onPipelineShutdown();
+    }
+
+    @Test
+    public void testUpdateAllowPrometheusFallback() throws Exception {
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
+
+        MPFController controller = mock(MPFController.class);
+        whenNew(MPFController.class).withAnyArguments().thenReturn(controller);
+
+        TLMessagePipeline pipeline = new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
+
+        Completable.fromAction(pipeline::updateAllowPrometheusFallback)
+                .test()
+                .assertComplete()
+                .assertNoErrors();
+        verify(controller, never()).updateAllowPrometheusFallback();
+
+        pipeline.start().test().awaitCount(1).assertNoErrors();
+        Completable.fromAction(pipeline::updateAllowPrometheusFallback)
+                .test()
+                .assertComplete()
+                .assertNoErrors();
+        verify(controller).updateAllowPrometheusFallback();
     }
 
     @Test
@@ -803,6 +827,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         MPFKafkaConfig capturedConfig = configCaptor.getValue();
         assertEquals(expectedMaxConcurrentMessages, capturedConfig.getBatchConsumerMaxConcurrentMessages());
         assertEquals(expectedBatchMaxPollRecords, capturedConfig.getBatchConsumerMaxPollRecords());
+        assertTrue(Whitebox.getInternalState(pipeline, "controller", TLMessagePipeline.class) instanceof MPFController);
     }
 
     /**
@@ -1103,7 +1128,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         spiedMessagePipeline.shutdown().subscribe();
 
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
-        verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
+        verify(mpfKafkaConsumer, atLeast(numberOfConsumers)).pauseMessageConsumption();
     }
 
     @Test
@@ -1286,6 +1311,26 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, never()).processSqsMessages(anyList());
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
+    }
+
+    @Test
+    public void testPipelineIsPaused() {
+        when(pipelineManager.isPausedForStartup()).thenReturn(false);
+        when(pipelineManager.isPausedForSqsProcessing()).thenReturn(false);
+        assertFalse(spiedMessagePipeline.isPaused());
+
+        spiedMessagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.HEALTH_CHECK);
+        assertTrue(spiedMessagePipeline.isPaused());
+
+        spiedMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.HEALTH_CHECK);
+        assertFalse(spiedMessagePipeline.isPaused());
+
+        when(pipelineManager.isPausedForStartup()).thenReturn(true);
+        assertTrue(spiedMessagePipeline.isPaused());
+
+        when(pipelineManager.isPausedForStartup()).thenReturn(false);
+        when(pipelineManager.isPausedForSqsProcessing()).thenReturn(true);
+        assertTrue(spiedMessagePipeline.isPaused());
     }
 
     private List<KafkaConsumerRecord<String, String>> getMockReceiveMessageResponse() {

@@ -3,20 +3,24 @@ package com.tracelink.dnp.sdk.tracing.impl;
 import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.DispatchMemoOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessEventOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMemoOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.SendEventOperationInformation;
 import com.tracelink.dnp.utils.DnpUtils;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.context.Scope;
 import io.vertx.core.Context;
+import io.vertx.core.MultiMap;
 import io.vertx.core.impl.ContextInternal;
 import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.spi.tracing.SpanKind;
 import io.vertx.core.spi.tracing.TagExtractor;
 import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.core.tracing.TracingPolicy;
-import io.vertx.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
 import org.junit.Test;
@@ -26,9 +30,9 @@ import org.mockito.Mock;
 import java.util.Map;
 import java.util.function.BiConsumer;
 
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
-import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -46,6 +50,8 @@ public class TLOpenTelemetryClientVertxImplTest {
     private ArgumentCaptor<TracingPolicy> tracingPolicyCaptor;
     private ArgumentCaptor<ProcessEventOperationInformation> processEventOpInfoCaptor;
     private ArgumentCaptor<SendEventOperationInformation> sendEventOpInfoCaptor;
+    private ArgumentCaptor<DispatchMemoOperationInformation> dispatchMemoOpInfoCaptor;
+    private ArgumentCaptor<ProcessMemoOperationInformation> processMemoOpInfoCaptor;
     private ArgumentCaptor<String> operationIdCaptor;
     private ArgumentCaptor<Iterable<Map.Entry<String, String>>> vertxHeadersCaptor;
     private ArgumentCaptor<TLOperation> operationCaptor;
@@ -66,6 +72,8 @@ public class TLOpenTelemetryClientVertxImplTest {
         tracingPolicyCaptor = ArgumentCaptor.forClass(TracingPolicy.class);
         processEventOpInfoCaptor = ArgumentCaptor.forClass(ProcessEventOperationInformation.class);
         sendEventOpInfoCaptor = ArgumentCaptor.forClass(SendEventOperationInformation.class);
+        dispatchMemoOpInfoCaptor = ArgumentCaptor.forClass(DispatchMemoOperationInformation.class);
+        processMemoOpInfoCaptor = ArgumentCaptor.forClass(ProcessMemoOperationInformation.class);
         operationIdCaptor = ArgumentCaptor.forClass(String.class);
         vertxHeadersCaptor = ArgumentCaptor.forClass(Iterable.class);
         operationCaptor = ArgumentCaptor.forClass(TLOperation.class);
@@ -214,6 +222,148 @@ public class TLOpenTelemetryClientVertxImplTest {
                 });
     }
 
+    @Test
+    public void testDispatchMemo_Success() {
+        Vertx mockedVertx = mockVertxForTracing(true);
+        ContextLogger mockedLogger = mock(ContextLogger.class);
+
+        DispatchMemoOperationInformation operationInformation = buildDispatchMemoOperationInfo();
+        TLOpenTelemetryClientVertxImpl openTelemetryClient =
+                new TLOpenTelemetryClientVertxImpl(mockedVertx, mockedLogger);
+
+        openTelemetryClient.dispatchMemo(operationInformation, TracingPolicy.PROPAGATE)
+                .onSuccess(op -> {
+                    assertThat(op, notNullValue());
+                    verifyDispatchMemoArguments(operationInformation);
+                })
+                .onFailure(ex -> fail("Dispatch Memo operation failed."));
+    }
+
+    @Test
+    public void testDispatchMemo_Failure() {
+        Vertx mockedVertx = mockVertxForTracing(false);
+        ContextLogger mockedLogger = mock(ContextLogger.class);
+
+        DispatchMemoOperationInformation operationInformation = buildDispatchMemoOperationInfo();
+        TLOpenTelemetryClientVertxImpl openTelemetryClient =
+                new TLOpenTelemetryClientVertxImpl(mockedVertx, mockedLogger);
+
+        openTelemetryClient.dispatchMemo(operationInformation, TracingPolicy.PROPAGATE)
+                .onSuccess(op -> fail("Dispatch Memo operation incorrectly succeeded."))
+                .onFailure(ex -> {
+                    assertThat(ex.getMessage(), is(SPAN_FAILURE_MESSAGE));
+                    verifyDispatchMemoArguments(operationInformation);
+                });
+    }
+
+    @Test
+    public void testEndMemoDispatch_Success() {
+        Vertx mockedVertx = mockVertxForTracing(true);
+        ContextLogger mockedLogger = mock(ContextLogger.class);
+
+        DispatchMemoOperationInformation operationInformation = buildDispatchMemoOperationInfo();
+        TLOperation operation = createTLOperation();
+        Throwable failure = new BadRequestException("Request is very bad.");
+
+        TLOpenTelemetryClientVertxImpl openTelemetryClient =
+                new TLOpenTelemetryClientVertxImpl(mockedVertx, mockedLogger);
+
+        openTelemetryClient.endMemoDispatch(operation, operationInformation, failure)
+                .onSuccess(() -> verifyEndMemoDispatchArguments(operationInformation, operation, failure))
+                .onFailure(ex -> fail("End Memo Dispatch operation failed."));
+    }
+
+    @Test
+    public void testEndMemoDispatch_Failure() {
+        Vertx mockedVertx = mockVertxForTracing(false);
+        ContextLogger mockedLogger = mock(ContextLogger.class);
+
+        DispatchMemoOperationInformation operationInformation = buildDispatchMemoOperationInfo();
+        TLOperation operation = createTLOperation();
+        Throwable failure = new BadRequestException("Request is very bad.");
+
+        TLOpenTelemetryClientVertxImpl openTelemetryClient =
+                new TLOpenTelemetryClientVertxImpl(mockedVertx, mockedLogger);
+
+        openTelemetryClient.endMemoDispatch(operation, operationInformation, failure)
+                .onSuccess(() -> fail("End Memo Dispatch operation incorrectly succeeded."))
+                .onFailure(ex -> {
+                    assertThat(ex.getMessage(), is(SPAN_FAILURE_MESSAGE));
+                    verifyEndMemoDispatchArguments(operationInformation, operation, failure);
+                });
+    }
+
+    @Test
+    public void testProcessMemo_Success() {
+        Vertx mockedVertx = mockVertxForTracing(true);
+        ContextLogger mockedLogger = mock(ContextLogger.class);
+
+        ProcessMemoOperationInformation operationInformation = buildProcessMemoOperationInfo();
+        TLOpenTelemetryClientVertxImpl openTelemetryClient =
+                new TLOpenTelemetryClientVertxImpl(mockedVertx, mockedLogger);
+
+        openTelemetryClient.processMemo(operationInformation, TracingPolicy.PROPAGATE)
+                .onSuccess(op -> {
+                    assertThat(op, notNullValue());
+                    verifyProcessMemoArguments(operationInformation);
+                })
+                .onFailure(ex -> fail("Process Memo operation failed."));
+    }
+
+    @Test
+    public void testProcessMemo_Failure() {
+        Vertx mockedVertx = mockVertxForTracing(false);
+        ContextLogger mockedLogger = mock(ContextLogger.class);
+
+        ProcessMemoOperationInformation operationInformation = buildProcessMemoOperationInfo();
+        TLOpenTelemetryClientVertxImpl openTelemetryClient =
+                new TLOpenTelemetryClientVertxImpl(mockedVertx, mockedLogger);
+
+        openTelemetryClient.processMemo(operationInformation, TracingPolicy.PROPAGATE)
+                .onSuccess(op -> fail("Process Memo operation incorrectly succeeded."))
+                .onFailure(ex -> {
+                    assertThat(ex.getMessage(), is(SPAN_FAILURE_MESSAGE));
+                    verifyProcessMemoArguments(operationInformation);
+                });
+    }
+
+    @Test
+    public void testEndMemoProcessing_Success() {
+        Vertx mockedVertx = mockVertxForTracing(true);
+        ContextLogger mockedLogger = mock(ContextLogger.class);
+
+        ProcessMemoOperationInformation operationInformation = buildProcessMemoOperationInfo();
+        TLOperation operation = createTLOperation();
+        Throwable failure = new BadRequestException("Request is very bad.");
+
+        TLOpenTelemetryClientVertxImpl openTelemetryClient =
+                new TLOpenTelemetryClientVertxImpl(mockedVertx, mockedLogger);
+
+        openTelemetryClient.endMemoProcessing(operation, operationInformation, failure)
+                .onSuccess(() -> verifyEndMemoProcessingArguments(operationInformation, operation, failure))
+                .onFailure(ex -> fail("End Memo Processing operation failed."));
+    }
+
+    @Test
+    public void testEndMemoProcessing_Failure() {
+        Vertx mockedVertx = mockVertxForTracing(false);
+        ContextLogger mockedLogger = mock(ContextLogger.class);
+
+        ProcessMemoOperationInformation operationInformation = buildProcessMemoOperationInfo();
+        TLOperation operation = createTLOperation();
+        Throwable failure = new BadRequestException("Request is very bad.");
+
+        TLOpenTelemetryClientVertxImpl openTelemetryClient =
+                new TLOpenTelemetryClientVertxImpl(mockedVertx, mockedLogger);
+
+        openTelemetryClient.endMemoProcessing(operation, operationInformation, failure)
+                .onSuccess(op -> fail("End Memo Processing operation incorrectly succeeded."))
+                .onFailure(ex -> {
+                    assertThat(ex.getMessage(), is(SPAN_FAILURE_MESSAGE));
+                    verifyEndMemoProcessingArguments(operationInformation, operation, failure);
+                });
+    }
+
     private Vertx mockVertxForTracing(boolean success) {
         mockedVertxTracer = mock(VertxTracer.class);
         if (success) {
@@ -222,9 +372,19 @@ public class TLOpenTelemetryClientVertxImplTest {
                     any(TracingPolicy.class), any(ProcessEventOperationInformation.class),
                     any(String.class), any(Iterable.class), any(TagExtractor.class)))
                     .thenReturn(createTLOperation());
+            when(mockedVertxTracer.receiveRequest(
+                    any(Context.class), any(SpanKind.class),
+                    any(TracingPolicy.class), any(ProcessMemoOperationInformation.class),
+                    any(String.class), any(Iterable.class), any(TagExtractor.class)))
+                    .thenReturn(createTLOperation());
             when(mockedVertxTracer.sendRequest(
                     any(Context.class), any(SpanKind.class),
                     any(TracingPolicy.class), any(SendEventOperationInformation.class),
+                    any(String.class), any(BiConsumer.class), any(TagExtractor.class)))
+                    .thenReturn(createTLOperation());
+            when(mockedVertxTracer.sendRequest(
+                    any(Context.class), any(SpanKind.class),
+                    any(TracingPolicy.class), any(DispatchMemoOperationInformation.class),
                     any(String.class), any(BiConsumer.class), any(TagExtractor.class)))
                     .thenReturn(createTLOperation());
         } else {
@@ -233,18 +393,36 @@ public class TLOpenTelemetryClientVertxImplTest {
                     any(TracingPolicy.class), any(ProcessEventOperationInformation.class),
                     any(String.class), any(Iterable.class), any(TagExtractor.class)))
                     .thenThrow(new RuntimeException(SPAN_FAILURE_MESSAGE));
+            when(mockedVertxTracer.receiveRequest(
+                    any(Context.class), any(SpanKind.class),
+                    any(TracingPolicy.class), any(ProcessMemoOperationInformation.class),
+                    any(String.class), any(Iterable.class), any(TagExtractor.class)))
+                    .thenThrow(new RuntimeException(SPAN_FAILURE_MESSAGE));
             doThrow(new RuntimeException(SPAN_FAILURE_MESSAGE))
                     .when(mockedVertxTracer)
                     .sendResponse(any(Context.class), any(ProcessEventOperationInformation.class),
+                            any(TLOperation.class), any(Throwable.class), any(TagExtractor.class));
+            doThrow(new RuntimeException(SPAN_FAILURE_MESSAGE))
+                    .when(mockedVertxTracer)
+                    .sendResponse(any(Context.class), any(ProcessMemoOperationInformation.class),
                             any(TLOperation.class), any(Throwable.class), any(TagExtractor.class));
             when(mockedVertxTracer.sendRequest(
                     any(Context.class), any(SpanKind.class),
                     any(TracingPolicy.class), any(SendEventOperationInformation.class),
                     any(String.class), any(BiConsumer.class), any(TagExtractor.class)))
                     .thenThrow(new RuntimeException(SPAN_FAILURE_MESSAGE));
+            when(mockedVertxTracer.sendRequest(
+                    any(Context.class), any(SpanKind.class),
+                    any(TracingPolicy.class), any(DispatchMemoOperationInformation.class),
+                    any(String.class), any(BiConsumer.class), any(TagExtractor.class)))
+                    .thenThrow(new RuntimeException(SPAN_FAILURE_MESSAGE));
             doThrow(new RuntimeException(SPAN_FAILURE_MESSAGE))
                     .when(mockedVertxTracer)
                     .receiveResponse(any(Context.class), any(SendEventOperationInformation.class),
+                            any(TLOperation.class), any(Throwable.class), any(TagExtractor.class));
+            doThrow(new RuntimeException(SPAN_FAILURE_MESSAGE))
+                    .when(mockedVertxTracer)
+                    .receiveResponse(any(Context.class), any(DispatchMemoOperationInformation.class),
                             any(TLOperation.class), any(Throwable.class), any(TagExtractor.class));
         }
 
@@ -277,6 +455,29 @@ public class TLOpenTelemetryClientVertxImplTest {
                 .withApplicationId(DnpUtils.uuid())
                 .withLicensePlate("z7Yui0")
                 .withVertxHeaders(vertxHeaders);
+    }
+
+    private DispatchMemoOperationInformation buildDispatchMemoOperationInfo() {
+        return new DispatchMemoOperationInformation()
+                .withOperationIdentifier("memo1")
+                .withSpanOperationType(OperationInformation.SpanOperationType.DISPATCH_MEMO)
+                .withDeploymentId(DnpUtils.uuid())
+                .withApplicationId(DnpUtils.uuid())
+                .withLicensePlate("z7Yui0")
+                .withVertxHeaders(vertxHeaders)
+                .withOutgoingHeaders(new TLJsonObject());
+    }
+
+    private ProcessMemoOperationInformation buildProcessMemoOperationInfo() {
+        return new ProcessMemoOperationInformation()
+                .withOperationIdentifier("memo1")
+                .withSpanOperationType(OperationInformation.SpanOperationType.PROCESS_MEMO)
+                .withDeploymentId(DnpUtils.uuid())
+                .withApplicationId(DnpUtils.uuid())
+                .withLicensePlate("z7Yui0")
+                .withVertxHeaders(vertxHeaders)
+                .withInternalRequestHeaders(new HeadersInternalRequestHeaderV2()
+                        .withTraceparent("xyz").withTracestate("xyz"));
     }
 
     private TLOperation createTLOperation() {
@@ -336,6 +537,60 @@ public class TLOpenTelemetryClientVertxImplTest {
 
         assertThat(vertxContextCaptor.getValue(), is(mockedVertxContext));
         assertThat(sendEventOpInfoCaptor.getValue(), is(operationInformation));
+        assertThat(operationCaptor.getValue(), is(operation));
+        assertThat(failureCaptor.getValue(), is(failure));
+    }
+
+    private void verifyDispatchMemoArguments(DispatchMemoOperationInformation operationInformation) {
+        verify(mockedVertxTracer, times(1))
+                .sendRequest(vertxContextCaptor.capture(), spanKindCaptor.capture(),
+                        tracingPolicyCaptor.capture(), dispatchMemoOpInfoCaptor.capture(),
+                        operationIdCaptor.capture(), any(BiConsumer.class),
+                        any(TagExtractor.class));
+
+        assertThat(vertxContextCaptor.getValue(), is(mockedVertxContext));
+        assertThat(spanKindCaptor.getValue(), is(SpanKind.MESSAGING));
+        assertThat(tracingPolicyCaptor.getValue(), is(TracingPolicy.PROPAGATE));
+        assertThat(dispatchMemoOpInfoCaptor.getValue(), is(operationInformation));
+        assertThat(operationIdCaptor.getValue(), is(operationInformation.getOperationIdentifier()));
+    }
+
+    private void verifyEndMemoDispatchArguments(DispatchMemoOperationInformation operationInformation,
+                                                TLOperation operation,
+                                                Throwable failure) {
+        verify(mockedVertxTracer, times(1))
+                .receiveResponse(vertxContextCaptor.capture(), dispatchMemoOpInfoCaptor.capture(),
+                        operationCaptor.capture(), failureCaptor.capture(), any(TagExtractor.class));
+
+        assertThat(vertxContextCaptor.getValue(), is(mockedVertxContext));
+        assertThat(dispatchMemoOpInfoCaptor.getValue(), is(operationInformation));
+        assertThat(operationCaptor.getValue(), is(operation));
+        assertThat(failureCaptor.getValue(), is(failure));
+    }
+
+    private void verifyProcessMemoArguments(ProcessMemoOperationInformation operationInformation) {
+        verify(mockedVertxTracer, times(1))
+                .receiveRequest(vertxContextCaptor.capture(), spanKindCaptor.capture(),
+                        tracingPolicyCaptor.capture(), processMemoOpInfoCaptor.capture(),
+                        operationIdCaptor.capture(), any(Iterable.class),
+                        any(TagExtractor.class));
+
+        assertThat(vertxContextCaptor.getValue(), is(mockedVertxContext));
+        assertThat(spanKindCaptor.getValue(), is(SpanKind.RPC));
+        assertThat(tracingPolicyCaptor.getValue(), is(TracingPolicy.PROPAGATE));
+        assertThat(processMemoOpInfoCaptor.getValue(), is(operationInformation));
+        assertThat(operationIdCaptor.getValue(), is(operationInformation.getOperationIdentifier()));
+    }
+
+    private void verifyEndMemoProcessingArguments(ProcessMemoOperationInformation operationInformation,
+                                                  TLOperation operation,
+                                                  Throwable failure) {
+        verify(mockedVertxTracer, times(1))
+                .sendResponse(vertxContextCaptor.capture(), processMemoOpInfoCaptor.capture(),
+                        operationCaptor.capture(), failureCaptor.capture(), any(TagExtractor.class));
+
+        assertThat(vertxContextCaptor.getValue(), is(mockedVertxContext));
+        assertThat(processMemoOpInfoCaptor.getValue(), is(operationInformation));
         assertThat(operationCaptor.getValue(), is(operation));
         assertThat(failureCaptor.getValue(), is(failure));
     }

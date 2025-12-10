@@ -2136,6 +2136,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         writeContext.setTlId(contextPack.getTlId());
         writeContext.setBusinessObject(contextPack.getBusinessObject());
         writeContext.setBaseObjectType(contextPack.getBaseObjectType());
+        writeContext.setAgentId(contextPack.getAgentId());
         return writeContext;
     }
 
@@ -2348,6 +2349,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         protected String businessObject;
         protected String baseObjectType;
         protected String partnerNetworkNodeId;
+        protected String agentId;
 
         protected abstract T toChild();
 
@@ -2435,6 +2437,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
         public T setBusinessObject(String businessObject) {
             this.businessObject = businessObject;
             return toChild();
+        }
+
+        public T setAgentID(String agentId) {
+            this.agentId = agentId;
+            return toChild();
+        }
+
+        public String getAgentId() {
+            return agentId;
         }
 
         public String getBusinessObject() {

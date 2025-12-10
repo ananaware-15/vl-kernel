@@ -104,7 +104,6 @@ import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
-import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -184,6 +183,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -224,10 +224,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     private static final String PREFIX = "prefix";
 
     private static ContextLogger contextLogger;
-
-    @Spy
     private static MPFController spiedController;
-
     private static MPFKafkaProducer kafkaProducer;
     private static MessageAdapter adapterV2;
     private static OffsetTracker offsetTracker;
@@ -665,6 +662,25 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .thenReturn(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.MULTIENTERPRISE);
         controller = new MPFController(pipeline, consumerConfig);
         assertFalse(Whitebox.getInternalState(controller, "allowPrometheusFallback", MPFController.class));
+
+        when(pipelineManager.getApplicationType())
+                .thenReturn(null);
+        // use assertDoesNotThrow to make sure error was not thrown due to .contains(null) on set created using Set.of()
+        controller = assertDoesNotThrow(() -> new MPFController(pipeline, consumerConfig));
+        assertFalse(Whitebox.getInternalState(controller, "allowPrometheusFallback", MPFController.class));
+    }
+
+    @Test
+    public void updateAllowPrometheusFallbackTest() {
+        when(pipelineManager.getApplicationType())
+                .thenReturn(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.ENTERPRISE);
+        MPFController controller = new MPFController(pipeline, consumerConfig);
+        assertFalse(Whitebox.getInternalState(controller, "allowPrometheusFallback", MPFController.class));
+
+        when(pipelineManager.getApplicationType())
+                .thenReturn(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.SYSTEM);
+        controller.updateAllowPrometheusFallback();
+        assertTrue(Whitebox.getInternalState(controller, "allowPrometheusFallback", MPFController.class));
     }
 
     @Test

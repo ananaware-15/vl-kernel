@@ -515,7 +515,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         var versionId = LATEST_VERSION_GUID.equals(s3PathComponents.getRight()) ? null : s3PathComponents.getRight();
 
         return getObjectMetadataInternal(s3TypeEnum, keyRelative, versionId)
-                .filter(metadata -> hasAccess(keyRelative, metadata))
+                .filter(metadata -> hasAccess(keyRelative, true, metadata))
                 .switchIfEmpty(Maybe.empty())
                 .flatMap(metadata -> getModeledObjectInternal(
                         s3TypeEnum, keyRelative, versionId).toMaybe())
@@ -551,7 +551,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             S3Utils.convertMetadataKeysToCamelCase(
                                     getObjectResponse.response().metadata());
                     // return empty if user does not have access
-                    if (!hasAccess(keyRelative, metadata)) {
+                    if (!hasAccess(keyRelative, false, metadata)) {
                         return Maybe.empty();
                     }
                     return Maybe.just(getObjectResponse.asByteArray());
@@ -593,7 +593,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     Map<String, String> metadata = S3Utils.convertMetadataKeysToCamelCase(
                             getObjectResponse.response().metadata());
                     // return empty if user does not have access
-                    if (!hasAccess(keyRelative, metadata)) {
+                    if (!hasAccess(keyRelative, false, metadata)) {
                         return Maybe.empty();
                     }
                     return Maybe.just(getObjectResponse.asByteArray());
@@ -919,7 +919,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             // access control
                             metadataFromS3 = S3Utils.convertMetadataKeysToCamelCase(metadataFromS3);
                             // throw exception if user does not have access
-                            if (!hasAccess(keyRelative, metadataFromS3, true)) {
+                            if (!hasAccess(keyRelative, false, metadataFromS3, true)) {
                                 throw accessDeniedException();
                             }
 
@@ -963,7 +963,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         String s3ETag = s3Options != null ? s3Options.getETag() : null;
         return getObjectMetadata(s3TypeEnum, keyRelative)
                 .map(metadata -> {
-                    boolean hasAccess = hasAccess(keyRelative, metadata, true);
+                    boolean hasAccess = hasAccess(keyRelative, true, metadata, true);
                     if (!hasAccess) {
                         throw accessDeniedException();
                     }
@@ -2178,7 +2178,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     if (exists) {
                         return getObjectMetadata(s3TypeEnum, keyRelative)
                                 .map(metadata -> {
-                                    boolean hasAccess = hasAccess(keyRelative, metadata, true);
+                                    boolean hasAccess = hasAccess(keyRelative, true, metadata, true);
                                     if (!hasAccess) {
                                         throw accessDeniedException();
                                     }

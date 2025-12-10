@@ -220,7 +220,7 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                     if (exists) {
                         return getObjectMetadata(s3TypeEnum, keyRelative)
                                 .map(metadata -> {
-                                    boolean hasAccess = hasAccess(keyRelative, metadata, true);
+                                    boolean hasAccess = hasAccess(keyRelative, true, metadata, true);
                                     if (!hasAccess) {
                                         throw accessDeniedException();
                                     }

@@ -1761,6 +1761,27 @@ class QueryStringQueryParserTest {
     }
 
     @Test
+    @DisplayName("Wildcard Value: email:*demo\\:option* - Escaped colon in wildcard value")
+    void testEscapedColonInWildcardValue() {
+        System.out.println("\n========== TEST: testEscapedColonInWildcardValue ==========");
+        String query = "email:*demo\\\\:option*";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // email is a text field, should create wildcard query
+        // However, if it falls back to query_string, the escaped colon should be preserved
+        assertTrue(json.contains("\"wildcard\"") || json.contains("\"query_string\""),
+                "Should use wildcard or query_string");
+        // Check that escaped colon is preserved
+        if (json.contains("\"query_string\"")) {
+            assertTrue(json.contains("demo\\\\:option") || json.contains("demo\\\\\\\\:option"),
+                    "Should preserve escaped colon in query_string");
+        }
+    }
+
+    @Test
     @DisplayName("Dynamic Pattern: field_\\*_suffix:value - Should use query_string")
     void testDynamicPatternUsesQueryString() {
         System.out.println("\n========== TEST: testDynamicPatternUsesQueryString ==========");
@@ -2735,6 +2756,76 @@ class QueryStringQueryParserTest {
         assertTrue(json.contains("\"status\""), "Should query status field");
         assertTrue(json.contains("\"active\""), "Should include value active");
         assertTrue(json.contains("\"pending\""), "Should include value pending");
+    }
+
+    @Test
+    @DisplayName("Test: status:(active pending) - Implicit OR with unquoted values")
+    void testImplicitOrWithUnquotedValues() {
+        System.out.println("\n========== TEST: testImplicitOrWithUnquotedValues ==========");
+        String query = "status:(active pending)";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // Should treat as implicit OR, creating terms query for keyword field
+        assertTrue(json.contains("\"terms\""), "Should use terms query for keyword field");
+        assertTrue(json.contains("\"status\""), "Should query status field");
+        assertTrue(json.contains("\"active\""), "Should include value active");
+        assertTrue(json.contains("\"pending\""), "Should include value pending");
+    }
+
+    @Test
+    @DisplayName("Test: name:(john jane bob) - Implicit OR with unquoted values on text field")
+    void testImplicitOrUnquotedTextField() {
+        System.out.println("\n========== TEST: testImplicitOrUnquotedTextField ==========");
+        String query = "name:(john jane bob)";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // For text field, should create bool query with should clauses
+        assertTrue(json.contains("\"bool\""), "Should use bool query for text field");
+        assertTrue(json.contains("\"should\""), "Should have should clauses");
+        assertTrue(json.contains("\"match\""), "Should use match for unquoted values");
+        assertTrue(json.contains("\"john\""), "Should include value john");
+        assertTrue(json.contains("\"jane\""), "Should include value jane");
+        assertTrue(json.contains("\"bob\""), "Should include value bob");
+    }
+
+    @Test
+    @DisplayName("Test: status:(active OR pending) - Explicit OR with unquoted values")
+    void testExplicitOrUnquotedValues() {
+        System.out.println("\n========== TEST: testExplicitOrUnquotedValues ==========");
+        String query = "status:(active OR pending)";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        // Should work just like quoted version
+        assertTrue(json.contains("\"terms\""), "Should use terms query");
+        assertTrue(json.contains("\"status\""), "Should query status field");
+        assertTrue(json.contains("\"active\""), "Should include value active");
+        assertTrue(json.contains("\"pending\""), "Should include value pending");
+    }
+
+    @Test
+    @DisplayName("Test: category:(A B C) - Implicit OR with three unquoted values")
+    void testImplicitOrThreeUnquotedValues() {
+        System.out.println("\n========== TEST: testImplicitOrThreeUnquotedValues ==========");
+        String query = "category:(A B C)";
+        System.out.println("Input Query: " + query);
+        Map<String, Object> result = parser.parse(query);
+        String json = toJson(result);
+        System.out.println("Output JSON: " + json);
+
+        assertTrue(json.contains("\"terms\""), "Should use terms query");
+        assertTrue(json.contains("\"category\""), "Should query category field");
+        assertTrue(json.contains("\"A\""), "Should include value A");
+        assertTrue(json.contains("\"B\""), "Should include value B");
+        assertTrue(json.contains("\"C\""), "Should include value C");
     }
 
     @Test

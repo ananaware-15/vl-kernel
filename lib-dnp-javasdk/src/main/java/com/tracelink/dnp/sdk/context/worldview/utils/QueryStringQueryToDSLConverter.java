@@ -719,13 +719,12 @@ public class QueryStringQueryToDSLConverter {
             if (rawValue.startsWith("(") && rawValue.endsWith(")")) {
                 String innerValue = rawValue.substring(1, rawValue.length() - 1).trim();
 
-                // Check if this contains multiple quoted values (no explicit OR/AND/NOT)
-                // Pattern: quoted values separated by whitespace
+                // Check if this contains multiple values (no explicit OR/AND/NOT)
                 if (!innerValue.contains(" OR ") && !innerValue.contains(" AND ")
                         && !innerValue.contains(" NOT ") && !innerValue.contains("(")
                         && !innerValue.contains(")")) {
 
-                    // Count quotes to detect multiple quoted values
+                    // Count quotes to detect quoted values
                     int quoteCount = 0;
                     for (char c : innerValue.toCharArray()) {
                         if (c == '"') {
@@ -733,7 +732,7 @@ public class QueryStringQueryToDSLConverter {
                         }
                     }
 
-                    // If we have multiple quoted values (at least 4 quotes for 2 values)
+                    // Check for multiple quoted values (at least 4 quotes for 2 values)
                     if (quoteCount >= 4 && quoteCount % 2 == 0) {
                         // Extract quoted values
                         List<String> quotedValues = new ArrayList<>();
@@ -774,6 +773,51 @@ public class QueryStringQueryToDSLConverter {
                             }
                         }
                     }
+                    // Check for multiple unquoted values (implicit OR without quotes)
+                    // Example: status:(active pending) or status:(active pending completed)
+                    else if (quoteCount == 0 && innerValue.contains(" ")) {
+                        // Split by whitespace to get individual values
+                        String[] values = innerValue.trim().split("\\s+");
+
+                        // If we have at least 2 values, treat as implicit OR
+                        if (values.length >= 2) {
+                            String fieldType = mappingProvider.getFieldType(field);
+
+                            if (!isTextField(fieldType) && !isSearchAsYouTypeField(fieldType)) {
+                                // For non-text fields: use terms query (optimized)
+                                List<Object> termValues = new ArrayList<>();
+                                for (String val : values) {
+                                    String cleanValue = val.trim();
+                                    if (!cleanValue.isEmpty()) {
+                                        termValues.add(convertValue(cleanValue, fieldType));
+                                    }
+                                }
+                                if (!termValues.isEmpty()) {
+                                    return createTermsQuery(field, termValues);
+                                }
+                            } else {
+                                // For text fields: create bool query with should clauses
+                                List<Map<String, Object>> shouldClauses = new ArrayList<>();
+                                for (String val : values) {
+                                    String cleanValue = val.trim();
+                                    if (!cleanValue.isEmpty()) {
+                                        if (isSearchAsYouTypeField(fieldType)) {
+                                            shouldClauses.add(createSearchAsYouTypeQuery(field, cleanValue));
+                                        } else {
+                                            shouldClauses.add(createMatchQuery(field, cleanValue));
+                                        }
+                                    }
+                                }
+
+                                if (!shouldClauses.isEmpty()) {
+                                    Map<String, Object> bool = new HashMap<>();
+                                    bool.put("should", shouldClauses);
+                                    bool.put("minimum_should_match", 1);
+                                    return Collections.singletonMap("bool", bool);
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -811,7 +855,6 @@ public class QueryStringQueryToDSLConverter {
             if (WILDCARD_QUERY.matcher(value).matches()) {
                 String fieldType = mappingProvider.getFieldType(field);
 
-                // Only create wildcard query for keyword and text fields
                 // TODO: Uncomment the logic of WildcardQuery once we figure out why this is not working on
                 //  OS but works on ES
 //                if (isTextField(fieldType) || "keyword".equals(fieldType)) {
@@ -820,7 +863,7 @@ public class QueryStringQueryToDSLConverter {
                     // For non-keyword/non-text fields (integer, date, boolean, etc.),
                     // fall back to query_string to let OpenSearch handle it
                     // Re-escape the field name to preserve colons in query_string
-                return createQueryStringQuery(escapeFieldName(field) + ":" + value);
+                return createQueryStringQuery(escapeFieldName(field) + ":" + rawValue);
 //                }
             }
 
@@ -1615,7 +1658,8 @@ public class QueryStringQueryToDSLConverter {
                     return createWildcardQuery(field, value);
                 } else {
                     // Fall back to query_string for other field types
-                    return createQueryStringQuery(escapeFieldName(field) + ":" + value);
+                    // Use processedValue to preserve original escaping
+                    return createQueryStringQuery(escapeFieldName(field) + ":" + processedValue);
                 }
             } else {
                 // Multiple fields with wildcard value - use bool query with should clauses
@@ -1629,7 +1673,8 @@ public class QueryStringQueryToDSLConverter {
                         shouldClauses.add(createWildcardQuery(field, value));
                     } else {
                         // For non-text/non-keyword, use query_string
-                        shouldClauses.add(createQueryStringQuery(escapeFieldName(field) + ":" + value));
+                        // Use processedValue to preserve original escaping
+                        shouldClauses.add(createQueryStringQuery(escapeFieldName(field) + ":" + processedValue));
                     }
                 }
 

@@ -1041,6 +1041,23 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .orElse(null);
     }
 
+    /**
+     * Extracts the agendId from the DNP context.
+     * This method navigates through the optional DNP context hierarchy to retrieve
+     * the agendId from the event headers. If any part of the chain
+     * is null or empty, it returns null.
+     *
+     * @return the agentId if present in the context hierarchy, null otherwise
+     */
+    @Override
+    protected String getAgentId() {
+        return Optional.ofNullable(dnpContext)
+                .map(DnpContextRx::headers)
+                .map(Headers::event)
+                .map(EventHeaders::agentId)
+                .orElse(null);
+    }
+
     @Override
     protected Set<String> getRequesterMemberships() {
         return Try.ofNullable(tokenClient)

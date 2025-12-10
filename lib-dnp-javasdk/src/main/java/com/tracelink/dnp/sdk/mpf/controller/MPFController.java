@@ -117,7 +117,7 @@ public class MPFController {
     private Counter maxWaitCyclesExceededCounter;
     private Counter waitCycleCounter;
     private final Map<String, DistributionSummary> distributionSummaryByTopics = new HashMap<>();
-    private final boolean allowPrometheusFallback;
+    private boolean allowPrometheusFallback;
 
     private final MPFBatchMetricRegistry mpfMetricRegistry;
 
@@ -152,7 +152,12 @@ public class MPFController {
                 Set.of(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.SYSTEM,
                         ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.USER_APPLICATION,
                         ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.OTHER);
-        return allowPrometheusFallbackTypes.contains(pipelineManager.getApplicationType());
+        ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType applicationType =
+                pipelineManager.getApplicationType();
+        if (Objects.isNull(applicationType)) {
+            return false;
+        }
+        return allowPrometheusFallbackTypes.contains(applicationType);
     }
 
     /**
@@ -1305,5 +1310,13 @@ public class MPFController {
                 .flatMapCompletable(messages -> uploadAndPublishMessages(
                     messageAdapter, messages, consumerRecord, true, sample
                 ));
+    }
+
+    /**
+     * Updates the value of allowPrometheusFallback.
+     * Useful when there is a change in pipeline manager that can affect this value
+     */
+    public void updateAllowPrometheusFallback() {
+        this.allowPrometheusFallback = allowPrometheusFallback();
     }
 }

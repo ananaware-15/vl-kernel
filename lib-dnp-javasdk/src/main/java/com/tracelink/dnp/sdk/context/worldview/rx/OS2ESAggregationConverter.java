@@ -45,7 +45,7 @@ public final class OS2ESAggregationConverter {
             return null;
         }
 
-        contextLogger.info("OS2ESAggregationConverter.convertAggregations started, aggCount={}",
+        contextLogger.debug("OS2ESAggregationConverter.convertAggregations started, aggCount={}",
                 osAggs.asList().size());
 
         List<Aggregation> esAggList = new ArrayList<>();
@@ -60,7 +60,7 @@ public final class OS2ESAggregationConverter {
             esAggList.add(esAgg);
         }
 
-        contextLogger.info("OS2ESAggregationConverter.convertAggregations completed, convertedCount={}",
+        contextLogger.debug("OS2ESAggregationConverter.convertAggregations completed, convertedCount={}",
                 esAggList.size());
 
         return new Aggregations(esAggList);

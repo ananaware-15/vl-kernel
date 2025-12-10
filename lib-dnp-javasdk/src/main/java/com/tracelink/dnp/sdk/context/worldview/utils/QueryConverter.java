@@ -89,10 +89,18 @@ public class QueryConverter {
         LOGGER.debug("QueryConverter.getSchema schemaId : " + schemaId);
 
         //Will revert
-        Schema schema = clientSchemaManager.getSchema(schemaId, 0).get();
+        Schema schema = clientSchemaManager.getSchema(schemaId);
         if (schema == null) {
             String schemaIdWithJson = schemaId.endsWith(".json") ? schemaId : schemaId + ".json";
             schema = clientSchemaManager.getSchema(schemaIdWithJson);
+        }
+
+        if (schema == null) {
+            Set<Long> schemaVersions = clientSchemaManager.getSchemaVersions(schemaId);
+            if (schemaVersions != null && !schemaVersions.isEmpty()) {
+                Long latestVersion = schemaVersions.stream().max(Long::compareTo).get();
+                clientSchemaManager.getSchema(schemaId, Math.toIntExact(latestVersion));
+            }
         }
 
         if (schema == null) {

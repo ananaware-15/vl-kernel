@@ -1,0 +1,14 @@
+{
+  "id": "12345",
+  "schemaId": "tlqe:dnpCity",
+  "schemaVersion": 1,
+  "subType": "someSubType2",
+  "dataVersion": 0,
+  "objectType": "tlqe:dnpCity",
+  "tlqe:dnpCity": {
+    "id": "1",
+    "city": "Andover",
+    "state": "MA",
+    "zip": "01810"
+  }
+}

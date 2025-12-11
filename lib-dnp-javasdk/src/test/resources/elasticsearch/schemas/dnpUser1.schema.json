@@ -2,13 +2,13 @@
   "$schema": "http://json-schema.org/draft-04/schema#",
   "title": "dnp-user-schema",
   "javaType": "com.tracelink.dnp.user",
-  "id": "dnpUserWithNestedType",
+  "id": "tlqe:dnpUserWithNestedType",
   "schemaId": "masterSchema",
   "schemaType": "es",
   "schemaVersion": 1,
   "objectTypeSchemaVersion": 1,
   "dataVersion": 1,
-  "objectType": "dnpUserWithNestedType",
+  "objectType": "tlqe:dnpUserWithNestedType",
   "javaInterfaces": [
     "com.tracelink.dnp.api.TLObject",
     "com.tracelink.dnp.api.TLPersistence"
@@ -61,7 +61,7 @@
     "description": {
       "es_type": "text"
     },
-    "dnpUserWithNestedType": {
+    "tlqe:dnpUserWithNestedType": {
       "es_type": "object",
       "properties": {
         "partnerNetworkNodeId": {
@@ -106,6 +106,9 @@
         },
         "college": {
           "es_type": "text"
+        },
+        "email": {
+          "es_type": "keyword"
         },
         "ext_CustAttr": {
           "es_type": "text"
@@ -184,7 +187,7 @@
       "category": "ELASTICSEARCH_FTS",
       "dataType": "string",
       "fields": [
-        "/dnpUserWithNestedType/username"
+        "/tlqe:dnpUserWithNestedType/username"
       ]
     },
     {
@@ -192,7 +195,7 @@
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "long",
       "fields": [
-        "/dnpUserWithNestedType/age"
+        "/tlqe:dnpUserWithNestedType/age"
       ]
     },
     {
@@ -208,7 +211,7 @@
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
-        "/dnpUserWithNestedType/phones/*/phoneNumberValue"
+        "/tlqe:dnpUserWithNestedType/phones/*/phoneNumberValue"
       ]
     },
     {
@@ -216,7 +219,7 @@
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "long",
       "fields": [
-        "/dnpUserWithNestedType/phones/*/lines/*/lineValue"
+        "/tlqe:dnpUserWithNestedType/phones/*/lines/*/lineValue"
       ]
     },
     {
@@ -224,7 +227,7 @@
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
-        "/dnpUserWithNestedType/hobbies/*/tag"
+        "/tlqe:dnpUserWithNestedType/hobbies/*/tag"
       ]
     },
     {
@@ -232,7 +235,7 @@
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
-        "/dnpUserWithNestedType/hobbies/*/location"
+        "/tlqe:dnpUserWithNestedType/hobbies/*/location"
       ]
     },
     {
@@ -240,7 +243,7 @@
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
-        "/dnpUserWithNestedType/hobbies/*/organization/*/name"
+        "/tlqe:dnpUserWithNestedType/hobbies/*/organization/*/name"
       ]
     },
     {
@@ -248,7 +251,7 @@
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "long",
       "fields": [
-        "/dnpUserWithNestedType/hobbies/*/organization/*/founded"
+        "/tlqe:dnpUserWithNestedType/hobbies/*/organization/*/founded"
       ]
     },
     {
@@ -256,7 +259,7 @@
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
-        "/dnpUserWithNestedType/high-school"
+        "/tlqe:dnpUserWithNestedType/high-school"
       ]
     },
     {
@@ -264,7 +267,7 @@
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
-        "/dnpUserWithNestedType/college"
+        "/tlqe:dnpUserWithNestedType/college"
       ]
     },
     {
@@ -272,7 +275,7 @@
       "category": "ELASTICSEARCH_KEYWORD",
       "dataType": "string",
       "fields": [
-        "/dnpUserWithNestedType/address/country"
+        "/tlqe:dnpUserWithNestedType/address/country"
       ]
     },
     {
@@ -280,7 +283,7 @@
       "category": "ELASTICSEARCH_KEYWORD",
       "dataType": "string",
       "fields": [
-        "/dnpUserWithNestedType/address/state"
+        "/tlqe:dnpUserWithNestedType/address/state"
       ]
     },
     {
@@ -288,7 +291,7 @@
       "category": "ELASTICSEARCH_KEYWORD",
       "dataType": "string",
       "fields": [
-        "/dnpUserWithNestedType/address/city"
+        "/tlqe:dnpUserWithNestedType/address/city"
       ]
     },
     {
@@ -296,7 +299,7 @@
       "category": "ELASTICSEARCH_KEYWORD",
       "dataType": "string",
       "fields": [
-        "/dnpUserWithNestedType/birthday/year"
+        "/tlqe:dnpUserWithNestedType/birthday/year"
       ]
     },
     {
@@ -304,7 +307,7 @@
       "category": "ELASTICSEARCH_KEYWORD",
       "dataType": "string",
       "fields": [
-        "/dnpUserWithNestedType/birthday/month"
+        "/tlqe:dnpUserWithNestedType/birthday/month"
       ]
     },
     {
@@ -312,7 +315,7 @@
       "category": "ELASTICSEARCH_KEYWORD",
       "dataType": "string",
       "fields": [
-        "/dnpUserWithNestedType/birthday/day"
+        "/tlqe:dnpUserWithNestedType/birthday/day"
       ]
     }
   ]

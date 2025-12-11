@@ -296,7 +296,7 @@ public class ElasticsearchClientImplTest {
         int num_to_index = 10;
         InputStream in = this.getClass().getClassLoader()
                 .getResourceAsStream("elasticsearch/data/ma_cities.csv");
-        List<JsonNode> docx = readCSVIntoElasticsearchData(num_to_index, in, "dnpCity");
+        List<JsonNode> docx = readCSVIntoElasticsearchData(num_to_index, in, "tlqe:dnpCity");
         List<String> docs = docx.stream().map(JsonNode::toString).collect(Collectors.toList());
 
 
@@ -323,7 +323,7 @@ public class ElasticsearchClientImplTest {
         int num_to_index = 10;
         InputStream in = this.getClass().getClassLoader()
                 .getResourceAsStream("elasticsearch/data/ma_cities.csv");
-        List<JsonNode> docx = readCSVIntoElasticsearchData(num_to_index, in, "dnpCity");
+        List<JsonNode> docx = readCSVIntoElasticsearchData(num_to_index, in, "tlqe:dnpCity");
         List<String> docs = docx.stream().map(i -> i.toString()).collect(Collectors.toList());
 
         //misformat item by replacing ," with ,'

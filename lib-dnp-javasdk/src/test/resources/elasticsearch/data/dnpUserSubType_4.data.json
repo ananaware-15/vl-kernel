@@ -1,7 +1,7 @@
 {
   "appName": "tracelinkHikingApp",
   "dataspace": "default",
-  "ownerId": "123456",
+  "ownerId": "00000000-0000-0000-0000-000000000000",
   "id": "12",
   "schemaId": "tlqe:dnpUser",
   "subType": "ext_custom",
@@ -32,7 +32,7 @@
     "phones": [
       {
         "phoneNumberType": "cell",
-        "phoneNumberValue": "123-456-7890",
+        "phoneNumberValue": "321-456-7890",
         "lines": [
           {
             "lineType": "a",

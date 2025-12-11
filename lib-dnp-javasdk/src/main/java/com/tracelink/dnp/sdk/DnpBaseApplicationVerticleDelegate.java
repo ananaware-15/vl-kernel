@@ -147,9 +147,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                     }
                     if (ctx instanceof DnpContext) {
                         Try<DnpContext> result = FeatureToggleClient.initialize((DnpContext) ctx);
-                        return result.isSuccess()
-                                ? Completable.complete()
-                                : Completable.error(result.getCause());
+                        defaultLogger.info("FeatureToggleClient.initialize((DnpContext) ctx): " + result);
+                        return result.toCompletable();
+//                        return result.isSuccess()
+//                                ? Completable.complete()
+//                                : Completable.error(result.getCause());
                     }
                     if (ctx instanceof DnpContextJs) {
                         return FeatureToggleClient.initialize(((DnpContextJs) ctx).contextRx());

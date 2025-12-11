@@ -589,16 +589,18 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
-        return translateVectorQuery(query);
+        return translateVectorQuery(query, schemaManager);
     }
 
     /**
      * Translates the given lucene query into QueryObject that opensearch understands
      *
      * @param query object that contains lucene query
+     * @param vdbClientSchemaManager vdbClientSchemaManager
      * @return QueryObject that is in the format that opensearch understands
      */
-    public Single<QueryObject> translateVectorQuery(SemanticSearchQuery query) {
+    public Single<QueryObject> translateVectorQuery(SemanticSearchQuery query,
+                                                    ClientSchemaManager vdbClientSchemaManager) {
         return Single.fromCallable(() -> {
             try {
                 return getSolutionId();

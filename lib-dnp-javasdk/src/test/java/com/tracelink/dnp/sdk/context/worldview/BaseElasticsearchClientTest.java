@@ -90,7 +90,15 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*","com.sun.jna.*",           // JNA support
+        "org.testcontainers.*",    // TestContainers
+        "com.github.dockerjava.*", // Docker Java client
+        "org.apache.http.*",       // HTTP client used by Docker
+        "javax.net.*",             // Network operations
+        "java.net.*",              // Network operations
+        "sun.security.*",          // Security providers
+        "javax.crypto.*"           // Crypto operations
+})
 @PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
 ElasticsearchUtils.class, ElasticsearchClientRxImpl.class, SchemasRepo.class, SchemaUtils.class})
 public class BaseElasticsearchClientTest {
@@ -109,6 +117,7 @@ public class BaseElasticsearchClientTest {
     private static ElasticsearchClientRxImpl defaultElasticsearchClientRx;
     private static ElasticsearchClientRxImpl partnerElasticsearchClientRx;
     private static ElasticsearchClientRxImpl unAuthorizedPartnerElasticsearchClientRx;
+    private static OpensearchContainer container;
 
     private static ContextLogger contextLogger;
     private static final Vertx vertx = Vertx.vertx();
@@ -151,7 +160,7 @@ public class BaseElasticsearchClientTest {
 
         //If this test fails pulling the ELASTICSEARCH_DOCKER_IMAGE thats because the docker might not be running.
         //Starting the docker service will solve the problem.
-        OpensearchContainer container = new OpensearchContainer(DockerImageName.parse(ELASTICSEARCH_DOCKER_IMAGE));
+        container = new OpensearchContainer(DockerImageName.parse(ELASTICSEARCH_DOCKER_IMAGE));
         container.start();
 
         final CredentialsProvider credentialsProvider = new BasicCredentialsProvider();
@@ -163,7 +172,7 @@ public class BaseElasticsearchClientTest {
 
         Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
 
-        String elasticsearchEndpoint = "http://" + container.getHttpHostAddress();
+        String elasticsearchEndpoint = container.getHttpHostAddress();
 
         // Create elasticsearch indices
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
@@ -277,6 +286,11 @@ public class BaseElasticsearchClientTest {
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, appName, contextLogger))
                 .willReturn(testMapping);
         ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false, false);
+    }
+
+    @AfterClass
+    public static void after() {
+        container.stop();
     }
 
     @Before
@@ -754,9 +768,9 @@ public class BaseElasticsearchClientTest {
     @Test
     public void testBaseDataLevelFieldsAreCorrectlyStrippedOff() {
         String requestPayload = ResourceUtils.loadResource("elasticsearch/data/dnpUser3.data.json");
-        Set<String> storedFields = Set.of("dnpUser.username",
-                "dnpUser.address.country",
-                "dnpUser.hobbies.name");
+        Set<String> storedFields = Set.of("tlqe:dnpUser.username",
+                "tlqe:dnpUser.address.country",
+                "tlqe:dnpUser.hobbies.name");
         JsonObject payloadJson = JsonObject.fromJson(requestPayload).get();
         JsonObject strippedOffJson = BaseElasticsearchClient.stripOffAttributesFromPayload(payloadJson,
                 storedFields,
@@ -780,26 +794,26 @@ public class BaseElasticsearchClientTest {
                 .getString("customTransitionPostAction"));
 
         assertTrue(strippedOffJson.containsKey("appName"));
-        assertTrue(strippedOffJson.containsKey("dnpUser"));
-        assertTrue(strippedOffJson.getJsonObject("dnpUser").containsKey("username"));
-        assertEquals("testUserName", strippedOffJson.getJsonObject("dnpUser").getString("username"));
-        assertFalse(strippedOffJson.getJsonObject("dnpUser").containsKey("age"));
-        assertTrue(strippedOffJson.getJsonObject("dnpUser").containsKey("address"));
-        assertTrue(strippedOffJson.getJsonObject("dnpUser").getJsonObject("address").containsKey("country"));
-        assertEquals("CA", strippedOffJson.getJsonObject("dnpUser")
+        assertTrue(strippedOffJson.containsKey("tlqe:dnpUser"));
+        assertTrue(strippedOffJson.getJsonObject("tlqe:dnpUser").containsKey("username"));
+        assertEquals("testUserName", strippedOffJson.getJsonObject("tlqe:dnpUser").getString("username"));
+        assertFalse(strippedOffJson.getJsonObject("tlqe:dnpUser").containsKey("age"));
+        assertTrue(strippedOffJson.getJsonObject("tlqe:dnpUser").containsKey("address"));
+        assertTrue(strippedOffJson.getJsonObject("tlqe:dnpUser").getJsonObject("address").containsKey("country"));
+        assertEquals("CA", strippedOffJson.getJsonObject("tlqe:dnpUser")
                 .getJsonObject("address").getString("country"));
-        assertFalse(strippedOffJson.getJsonObject("dnpUser")
+        assertFalse(strippedOffJson.getJsonObject("tlqe:dnpUser")
                 .getJsonObject("address").containsKey("state"));
-        assertTrue(strippedOffJson.getJsonObject("dnpUser").containsKey("hobbies"));
-        assertTrue(strippedOffJson.getJsonObject("dnpUser").getJsonArray("hobbies")
+        assertTrue(strippedOffJson.getJsonObject("tlqe:dnpUser").containsKey("hobbies"));
+        assertTrue(strippedOffJson.getJsonObject("tlqe:dnpUser").getJsonArray("hobbies")
                 .getJsonObject(0).containsKey("name"));
-        assertEquals("ice skating", strippedOffJson.getJsonObject("dnpUser")
+        assertEquals("ice skating", strippedOffJson.getJsonObject("tlqe:dnpUser")
                 .getJsonArray("hobbies")
                 .getJsonObject(0).getString("name"));
-        assertFalse(strippedOffJson.getJsonObject("dnpUser")
+        assertFalse(strippedOffJson.getJsonObject("tlqe:dnpUser")
                 .getJsonArray("hobbies")
                 .getJsonObject(0).containsKey("location"));
-        assertFalse(strippedOffJson.getJsonObject("dnpUser")
+        assertFalse(strippedOffJson.getJsonObject("tlqe:dnpUser")
                 .getJsonArray("hobbies")
                 .getJsonObject(0).containsKey("tag"));
     }
@@ -809,7 +823,7 @@ public class BaseElasticsearchClientTest {
     public void testDataLevelCustomAttributeAreCorrectlyStrippedOffWhenProviderNameSet() {
         String requestPayload =
                 ResourceUtils.loadResource("elasticsearch/data/dnpUserSubType_ext_TLID_subTypeANested.data.json");
-        Set<String> storedFields = Set.of("dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr");
+        Set<String> storedFields = Set.of("tlqe:dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr");
         JsonObject payloadJson = JsonObject.fromJson(requestPayload).get();
         JsonObject strippedOffJson = BaseElasticsearchClient.stripOffAttributesFromPayload(payloadJson,
                 storedFields,
@@ -820,7 +834,7 @@ public class BaseElasticsearchClientTest {
 
         //Verify top level fields are retained.
         assertTrue(strippedOffJson.containsKey("appName"));
-        assertTrue(strippedOffJson.containsKey("dnpUserWithNestedType"));
+        assertTrue(strippedOffJson.containsKey("tlqe:dnpUserWithNestedType"));
         assertTrue(strippedOffJson.containsKey("dataspace"));
         assertTrue(strippedOffJson.containsKey("ownerId"));
         assertTrue(strippedOffJson.containsKey("id"));
@@ -831,7 +845,7 @@ public class BaseElasticsearchClientTest {
         assertTrue(strippedOffJson.containsKey("subType"));
 
         assertNotNull(strippedOffJson.getString("appName"));
-        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType"));
+        assertNotNull(strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType"));
         assertNotNull(strippedOffJson.getString("dataspace"));
         assertNotNull(strippedOffJson.getString("ownerId"));
         assertNotNull(strippedOffJson.getString("id"));
@@ -843,15 +857,15 @@ public class BaseElasticsearchClientTest {
 
 
         //Verify data level 1 custom attribute are retained correctly with their value.
-        assertTrue(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+        assertTrue(strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                 .containsKey("ext_TLID_subTypeANested#ext_TLID_CustAttr"));
         assertEquals("cust", strippedOffJson
-                .getJsonObject("dnpUserWithNestedType")
+                .getJsonObject("tlqe:dnpUserWithNestedType")
                 .getString("ext_TLID_subTypeANested#ext_TLID_CustAttr"));
 
         //Verify data level 1 custom attribute are nullified correctly.
         //The custom attribute key should be part of payload:
-        assertFalse(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+        assertFalse(strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                 .containsKey("ext_TLID_additionalCustomAttr"));
     }
 
@@ -859,9 +873,9 @@ public class BaseElasticsearchClientTest {
     public void testStandardTypeDefCustomAttributeAreCorrectlyStrippedOffWhenProviderNameSet() {
         String requestPayload =
                 ResourceUtils.loadResource("elasticsearch/data/dnpUserSubType_ext_TLID_subTypeANested.data.json");
-        Set<String> storedFields = Set.of("dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr",
-                "dnpUserWithNestedType.phones.lines.ext_TLID_subTypeANested#ext_TLID_Phone",
-                "dnpUserWithNestedType.phones.lines.lineType");
+        Set<String> storedFields = Set.of("tlqe:dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr",
+                "tlqe:dnpUserWithNestedType.phones.lines.ext_TLID_subTypeANested#ext_TLID_Phone",
+                "tlqe:dnpUserWithNestedType.phones.lines.lineType");
         JsonObject payloadJson = JsonObject.fromJson(requestPayload).get();
         JsonObject strippedOffJson = BaseElasticsearchClient.stripOffAttributesFromPayload(payloadJson,
                 storedFields,
@@ -872,7 +886,7 @@ public class BaseElasticsearchClientTest {
 
         //Verify top level fields are retained.
         assertTrue(strippedOffJson.containsKey("appName"));
-        assertTrue(strippedOffJson.containsKey("dnpUserWithNestedType"));
+        assertTrue(strippedOffJson.containsKey("tlqe:dnpUserWithNestedType"));
         assertTrue(strippedOffJson.containsKey("dataspace"));
         assertTrue(strippedOffJson.containsKey("ownerId"));
         assertTrue(strippedOffJson.containsKey("id"));
@@ -883,7 +897,7 @@ public class BaseElasticsearchClientTest {
         assertTrue(strippedOffJson.containsKey("subType"));
 
         assertNotNull(strippedOffJson.getString("appName"));
-        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType"));
+        assertNotNull(strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType"));
         assertNotNull(strippedOffJson.getString("dataspace"));
         assertNotNull(strippedOffJson.getString("ownerId"));
         assertNotNull(strippedOffJson.getString("id"));
@@ -895,24 +909,24 @@ public class BaseElasticsearchClientTest {
 
 
         //Verify data level 1 custom attribute are retained correctly with their value.
-        assertTrue(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+        assertTrue(strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                 .containsKey("ext_TLID_subTypeANested#ext_TLID_CustAttr"));
         assertEquals("cust", strippedOffJson
-                .getJsonObject("dnpUserWithNestedType").getString("ext_TLID_subTypeANested#ext_TLID_CustAttr"));
+                .getJsonObject("tlqe:dnpUserWithNestedType").getString("ext_TLID_subTypeANested#ext_TLID_CustAttr"));
         //Verify data level 1 custom attribute are nullified correctly.
         //The custom attribute key should not be part of payload:
-        assertFalse(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+        assertFalse(strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                 .containsKey("ext_TLID_additionalCustomAttr"));
 
 
         //Testing Array Element 0:
         //Custom attribute from standard type def is enhanced.
-        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+        assertNotNull(strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                 .getJsonArray("phones").getJsonObject(0)
                 .getJsonArray("lines").getJsonObject(0)
                 .getString("ext_TLID_subTypeANested#ext_TLID_Phone"));
         //Custom attribute from custom type def retains its value.
-        assertEquals("phone1", strippedOffJson.getJsonObject("dnpUserWithNestedType")
+        assertEquals("phone1", strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                 .getJsonArray("phones").getJsonObject(0)
                 .getJsonArray("lines").getJsonObject(0)
                 .getString("ext_TLID_subTypeANested#ext_TLID_Phone"));
@@ -920,12 +934,12 @@ public class BaseElasticsearchClientTest {
 
         //Testing Array Element 1:
         //Custom attribute from standard type def is enhanced.
-        assertNotNull("phone2", strippedOffJson.getJsonObject("dnpUserWithNestedType")
+        assertNotNull("phone2", strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                 .getJsonArray("phones").getJsonObject(0)
                 .getJsonArray("lines").getJsonObject(1)
                 .getString("ext_TLID_subTypeANested#ext_TLID_Phone"));
         //Custom attribute from standard type def retains its value.
-        assertEquals("phone2", strippedOffJson.getJsonObject("dnpUserWithNestedType")
+        assertEquals("phone2", strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                 .getJsonArray("phones").getJsonObject(0)
                 .getJsonArray("lines").getJsonObject(1)
                 .getString("ext_TLID_subTypeANested#ext_TLID_Phone"));
@@ -933,12 +947,12 @@ public class BaseElasticsearchClientTest {
 
         //Ensure the other custom attribtue in standard type def not part of the stored fields is stripped off.
         assertFalse("Custom attribute ext_TLID_Line not part of the stored fields is not enhanced",
-                strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                 .getJsonArray("phones").getJsonObject(0).getJsonArray("lines").getJsonObject(1)
                 .containsKey("ext_TLID_subTypeANested#ext_TLID_Line"));
         assertFalse("Custom attribute ext_TLID_Line not part of the stored fields is present in payload "
                         + "without the subtype prefix enhancement/substitution",
-                strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                 .getJsonArray("phones").getJsonObject(0).getJsonArray("lines").getJsonObject(1)
                 .containsKey("ext_TLID_Line"));
 
@@ -946,7 +960,7 @@ public class BaseElasticsearchClientTest {
 
         //Ensure that standard feilds from standard type def exist in the payload
         assertTrue("Standard attribute lineType is part of phones.lines",
-                strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                         .getJsonArray("phones")
                         .getJsonObject(0)
                         .getJsonArray("lines")
@@ -954,7 +968,7 @@ public class BaseElasticsearchClientTest {
                         .containsKey("lineType"));
         //Ensure that standard feilds from standard type def are retain their value
         assertEquals("a",
-                strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                         .getJsonArray("phones")
                         .getJsonObject(0)
                         .getJsonArray("lines")
@@ -965,7 +979,7 @@ public class BaseElasticsearchClientTest {
 
         //Ensure that standard fields not part of standard type def are removed from original payload.
         assertFalse("Standard attribute lineValue is not part of phones.lines",
-                strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                         .getJsonArray("phones")
                         .getJsonObject(0)
                         .getJsonArray("lines")
@@ -978,9 +992,9 @@ public class BaseElasticsearchClientTest {
     public void testCustomTypeDefCustomAttributeAreCorrectlyStrippedOffWhenProviderNameSet() {
         String requestPayload =
                 ResourceUtils.loadResource("elasticsearch/data/dnpUserSubType_ext_TLID_subTypeANested.data.json");
-        Set<String> storedFields = Set.of("dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr",
-                "dnpUserWithNestedType.ext_TLID_membershipDetails.ext_TLID_subTypeANested#tlqeS3OrderMemberShipEndDate",
-                "dnpUserWithNestedType.ext_TLID_membershipDetails.ext_TLID_subTypeANested#ext_TLID_membershipType");
+        Set<String> storedFields = Set.of("tlqe:dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr",
+                "tlqe:dnpUserWithNestedType.ext_TLID_membershipDetails.ext_TLID_subTypeANested#tlqeS3OrderMemberShipEndDate",
+                "tlqe:dnpUserWithNestedType.ext_TLID_membershipDetails.ext_TLID_subTypeANested#ext_TLID_membershipType");
         JsonObject payloadJson = JsonObject.fromJson(requestPayload).get();
         JsonObject strippedOffJson = BaseElasticsearchClient
                 .stripOffAttributesFromPayload(payloadJson,
@@ -992,7 +1006,7 @@ public class BaseElasticsearchClientTest {
 
         //Verify top level fields are retained.
         assertTrue(strippedOffJson.containsKey("appName"));
-        assertTrue(strippedOffJson.containsKey("dnpUserWithNestedType"));
+        assertTrue(strippedOffJson.containsKey("tlqe:dnpUserWithNestedType"));
         assertTrue(strippedOffJson.containsKey("dataspace"));
         assertTrue(strippedOffJson.containsKey("ownerId"));
         assertTrue(strippedOffJson.containsKey("id"));
@@ -1003,7 +1017,7 @@ public class BaseElasticsearchClientTest {
         assertTrue(strippedOffJson.containsKey("subType"));
 
         assertNotNull(strippedOffJson.getString("appName"));
-        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType"));
+        assertNotNull(strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType"));
         assertNotNull(strippedOffJson.getString("dataspace"));
         assertNotNull(strippedOffJson.getString("ownerId"));
         assertNotNull(strippedOffJson.getString("id"));
@@ -1015,28 +1029,28 @@ public class BaseElasticsearchClientTest {
 
 
         //Prechecks:
-        assertTrue(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+        assertTrue(strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                 .containsKey("ext_TLID_membershipDetails"));
 
 
 
         //Verify standard attribute from custom type def is enhanced with the subtype name
-        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+        assertNotNull(strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                 .getJsonArray("ext_TLID_membershipDetails").getJsonObject(0)
                 .getString("ext_TLID_subTypeANested#tlqeS3OrderMemberShipEndDate"));
         //Finally standard custom attribute value from custom type def is retained
-        assertEquals("start", strippedOffJson.getJsonObject("dnpUserWithNestedType")
+        assertEquals("start", strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                 .getJsonArray("ext_TLID_membershipDetails").getJsonObject(0)
                 .getString("ext_TLID_subTypeANested#tlqeS3OrderMemberShipEndDate"));
 
 
 
         //Verify custom attribute from custom type def is enhanced with the subtype name
-        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+        assertNotNull(strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                 .getJsonArray("ext_TLID_membershipDetails").getJsonObject(0)
                 .getString("ext_TLID_subTypeANested#ext_TLID_membershipType"));
         //Finally verify custom attribute value from custom type def is retained
-        assertEquals("type1", strippedOffJson.getJsonObject("dnpUserWithNestedType")
+        assertEquals("type1", strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                 .getJsonArray("ext_TLID_membershipDetails").getJsonObject(0)
                 .getString("ext_TLID_subTypeANested#ext_TLID_membershipType"));
 
@@ -1044,13 +1058,13 @@ public class BaseElasticsearchClientTest {
 
         //Field sent in payload not part of the stored fields should not be enhanced.
         assertFalse("Custom attribute tlqeS3OrderMemberShipStartDate not part of the stored fields is not enhanced",
-                strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                         .getJsonArray("ext_TLID_membershipDetails")
                         .getJsonObject(0)
                         .containsKey("ext_TLID_subTypeANested#tlqeS3OrderMemberShipStartDate"));
         //Existing field sent in payload should not exist
         assertFalse("Custom attribute ext_TLID_Line not part of the stored fields is not present in payload ",
-                strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                         .getJsonArray("ext_TLID_membershipDetails")
                         .getJsonObject(0)
                         .containsKey("tlqeS3OrderMemberShipStartDate"));
@@ -1060,7 +1074,7 @@ public class BaseElasticsearchClientTest {
     public void testCustomTypeDefArray_parentTypeDefIsStrippedOffWhenAllItsChildrenAreEmpty() {
         String requestPayload =
                 ResourceUtils.loadResource("elasticsearch/data/dnpUserSubType_ext_TLID_subTypeANested.data.json");
-        Set<String> storedFields = Set.of("dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr");
+        Set<String> storedFields = Set.of("tlqe:dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr");
         JsonObject payloadJson = JsonObject.fromJson(requestPayload).get();
         JsonObject strippedOffJson = BaseElasticsearchClient
                 .stripOffAttributesFromPayload(payloadJson,
@@ -1072,7 +1086,7 @@ public class BaseElasticsearchClientTest {
 
         //Verify top level fields are retained.
         assertTrue(strippedOffJson.containsKey("appName"));
-        assertTrue(strippedOffJson.containsKey("dnpUserWithNestedType"));
+        assertTrue(strippedOffJson.containsKey("tlqe:dnpUserWithNestedType"));
         assertTrue(strippedOffJson.containsKey("dataspace"));
         assertTrue(strippedOffJson.containsKey("ownerId"));
         assertTrue(strippedOffJson.containsKey("id"));
@@ -1083,7 +1097,7 @@ public class BaseElasticsearchClientTest {
         assertTrue(strippedOffJson.containsKey("subType"));
 
         assertNotNull(strippedOffJson.getString("appName"));
-        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType"));
+        assertNotNull(strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType"));
         assertNotNull(strippedOffJson.getString("dataspace"));
         assertNotNull(strippedOffJson.getString("ownerId"));
         assertNotNull(strippedOffJson.getString("id"));
@@ -1093,7 +1107,7 @@ public class BaseElasticsearchClientTest {
         assertNotNull(strippedOffJson.getString("objectType"));
         assertNotNull(strippedOffJson.getString("subType"));
 
-        assertTrue(!strippedOffJson.getJsonObject("dnpUserWithNestedType")
+        assertTrue(!strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                 .containsKey("ext_TLID_membershipDetails"));
     }
 
@@ -1101,7 +1115,7 @@ public class BaseElasticsearchClientTest {
     public void testStandardTypeDefArray_parentTypeDefIsStrippedOffWhenAllItsChildrenAreEmpty() {
         String requestPayload =
                 ResourceUtils.loadResource("elasticsearch/data/dnpUserSubType_ext_TLID_subTypeANested.data.json");
-        Set<String> storedFields = Set.of("dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr");
+        Set<String> storedFields = Set.of("tlqe:dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr");
         JsonObject payloadJson = JsonObject.fromJson(requestPayload).get();
         JsonObject strippedOffJson = BaseElasticsearchClient
                 .stripOffAttributesFromPayload(payloadJson,
@@ -1113,7 +1127,7 @@ public class BaseElasticsearchClientTest {
 
         //Verify top level fields are retained.
         assertTrue(strippedOffJson.containsKey("appName"));
-        assertTrue(strippedOffJson.containsKey("dnpUserWithNestedType"));
+        assertTrue(strippedOffJson.containsKey("tlqe:dnpUserWithNestedType"));
         assertTrue(strippedOffJson.containsKey("dataspace"));
         assertTrue(strippedOffJson.containsKey("ownerId"));
         assertTrue(strippedOffJson.containsKey("id"));
@@ -1124,7 +1138,7 @@ public class BaseElasticsearchClientTest {
         assertTrue(strippedOffJson.containsKey("subType"));
 
         assertNotNull(strippedOffJson.getString("appName"));
-        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType"));
+        assertNotNull(strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType"));
         assertNotNull(strippedOffJson.getString("dataspace"));
         assertNotNull(strippedOffJson.getString("ownerId"));
         assertNotNull(strippedOffJson.getString("id"));
@@ -1134,7 +1148,7 @@ public class BaseElasticsearchClientTest {
         assertNotNull(strippedOffJson.getString("objectType"));
         assertNotNull(strippedOffJson.getString("subType"));
 
-        assertTrue(!strippedOffJson.getJsonObject("dnpUserWithNestedType")
+        assertTrue(!strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                 .containsKey("phones"));
     }
 
@@ -1142,9 +1156,9 @@ public class BaseElasticsearchClientTest {
     public void testStandardTypeDefArray_parentTypeDefIsNotStrippedOffWhenOnlyOneOfItsManyChildrenAreEmpty() {
         String requestPayload =
                 ResourceUtils.loadResource("elasticsearch/data/dnpUserSubType_ext_TLID_subTypeANested.data.json");
-        Set<String> storedFields = Set.of("dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr",
-                "dnpUserWithNestedType.phones.lines.ext_TLID_subTypeANested#ext_TLID_Phone",
-                "dnpUserWithNestedType.phones.lines.lineType");
+        Set<String> storedFields = Set.of("tlqe:dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr",
+                "tlqe:dnpUserWithNestedType.phones.lines.ext_TLID_subTypeANested#ext_TLID_Phone",
+                "tlqe:dnpUserWithNestedType.phones.lines.lineType");
         JsonObject payloadJson = JsonObject.fromJson(requestPayload).get();
         JsonObject strippedOffJson = BaseElasticsearchClient.stripOffAttributesFromPayload(payloadJson,
                 storedFields,
@@ -1155,7 +1169,7 @@ public class BaseElasticsearchClientTest {
 
         //Verify top level fields are retained.
         assertTrue(strippedOffJson.containsKey("appName"));
-        assertTrue(strippedOffJson.containsKey("dnpUserWithNestedType"));
+        assertTrue(strippedOffJson.containsKey("tlqe:dnpUserWithNestedType"));
         assertTrue(strippedOffJson.containsKey("dataspace"));
         assertTrue(strippedOffJson.containsKey("ownerId"));
         assertTrue(strippedOffJson.containsKey("id"));
@@ -1166,7 +1180,7 @@ public class BaseElasticsearchClientTest {
         assertTrue(strippedOffJson.containsKey("subType"));
 
         assertNotNull(strippedOffJson.getString("appName"));
-        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType"));
+        assertNotNull(strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType"));
         assertNotNull(strippedOffJson.getString("dataspace"));
         assertNotNull(strippedOffJson.getString("ownerId"));
         assertNotNull(strippedOffJson.getString("id"));
@@ -1177,7 +1191,7 @@ public class BaseElasticsearchClientTest {
         assertNotNull(strippedOffJson.getString("subType"));
 
         //phones should be present because its second child would be empty, but first child should be non empty - so it should be retained.
-        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+        assertNotNull(strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                 .containsKey("phones"));
 
     }
@@ -1188,7 +1202,7 @@ public class BaseElasticsearchClientTest {
     public void testCustomTypeDefNonArray_parentTypeDefIsStrippedOffWhenAllItsChildrenAreEmpty() {
         String requestPayload =
                 ResourceUtils.loadResource("elasticsearch/data/dnpUserSubType_ext_TLID_subTypeANested.data.json");
-        Set<String> storedFields = Set.of("dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr");
+        Set<String> storedFields = Set.of("tlqe:dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr");
         JsonObject payloadJson = JsonObject.fromJson(requestPayload).get();
         JsonObject strippedOffJson = BaseElasticsearchClient
                 .stripOffAttributesFromPayload(payloadJson,
@@ -1200,7 +1214,7 @@ public class BaseElasticsearchClientTest {
 
         //Verify top level fields are retained.
         assertTrue(strippedOffJson.containsKey("appName"));
-        assertTrue(strippedOffJson.containsKey("dnpUserWithNestedType"));
+        assertTrue(strippedOffJson.containsKey("tlqe:dnpUserWithNestedType"));
         assertTrue(strippedOffJson.containsKey("dataspace"));
         assertTrue(strippedOffJson.containsKey("ownerId"));
         assertTrue(strippedOffJson.containsKey("id"));
@@ -1211,7 +1225,7 @@ public class BaseElasticsearchClientTest {
         assertTrue(strippedOffJson.containsKey("subType"));
 
         assertNotNull(strippedOffJson.getString("appName"));
-        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType"));
+        assertNotNull(strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType"));
         assertNotNull(strippedOffJson.getString("dataspace"));
         assertNotNull(strippedOffJson.getString("ownerId"));
         assertNotNull(strippedOffJson.getString("id"));
@@ -1221,7 +1235,7 @@ public class BaseElasticsearchClientTest {
         assertNotNull(strippedOffJson.getString("objectType"));
         assertNotNull(strippedOffJson.getString("subType"));
 
-        assertTrue(!strippedOffJson.getJsonObject("dnpUserWithNestedType")
+        assertTrue(!strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                 .containsKey("ext_TLID_membershipDetailsNonArray"));
     }
 
@@ -1229,7 +1243,7 @@ public class BaseElasticsearchClientTest {
     public void testStandardTypeDefNonArray_parentTypeDefIsStrippedOffWhenAllItsChildrenAreEmpty() {
         String requestPayload =
                 ResourceUtils.loadResource("elasticsearch/data/dnpUserSubType_ext_TLID_subTypeANested.data.json");
-        Set<String> storedFields = Set.of("dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr");
+        Set<String> storedFields = Set.of("tlqe:dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr");
         JsonObject payloadJson = JsonObject.fromJson(requestPayload).get();
         JsonObject strippedOffJson = BaseElasticsearchClient
                 .stripOffAttributesFromPayload(payloadJson,
@@ -1241,7 +1255,7 @@ public class BaseElasticsearchClientTest {
 
         //Verify top level fields are retained.
         assertTrue(strippedOffJson.containsKey("appName"));
-        assertTrue(strippedOffJson.containsKey("dnpUserWithNestedType"));
+        assertTrue(strippedOffJson.containsKey("tlqe:dnpUserWithNestedType"));
         assertTrue(strippedOffJson.containsKey("dataspace"));
         assertTrue(strippedOffJson.containsKey("ownerId"));
         assertTrue(strippedOffJson.containsKey("id"));
@@ -1252,7 +1266,7 @@ public class BaseElasticsearchClientTest {
         assertTrue(strippedOffJson.containsKey("subType"));
 
         assertNotNull(strippedOffJson.getString("appName"));
-        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType"));
+        assertNotNull(strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType"));
         assertNotNull(strippedOffJson.getString("dataspace"));
         assertNotNull(strippedOffJson.getString("ownerId"));
         assertNotNull(strippedOffJson.getString("id"));
@@ -1262,7 +1276,7 @@ public class BaseElasticsearchClientTest {
         assertNotNull(strippedOffJson.getString("objectType"));
         assertNotNull(strippedOffJson.getString("subType"));
 
-        assertTrue(!strippedOffJson.getJsonObject("dnpUserWithNestedType")
+        assertTrue(!strippedOffJson.getJsonObject("tlqe:dnpUserWithNestedType")
                 .containsKey("address"));
     }
 

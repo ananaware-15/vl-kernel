@@ -106,7 +106,7 @@
           "store": false
         },
         "fkPartnerNetworkNodeId": {
-          "type": "text",
+          "type": "keyword",
           "index": true,
           "store": true
         },

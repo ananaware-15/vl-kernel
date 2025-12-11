@@ -12,6 +12,7 @@ import org.apache.http.client.CredentialsProvider;
 import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.opensearch.client.RestClient;
 import org.opensearch.client.RestHighLevelClient;
+import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -50,10 +51,11 @@ public class ClientFactoryTest {
     private static final String CLUSTER_NAME = "cluster.name";
     private static RestHighLevelClient restHighLevelClient;
     private static ContextLogger contextLogger;
+    private static OpensearchContainer container;
 
     @BeforeClass
     public static void startContainers() {
-        OpensearchContainer container = new OpensearchContainer(DockerImageName.parse(ELASTICSEARCH_DOCKER_IMAGE));
+        container = new OpensearchContainer(DockerImageName.parse(ELASTICSEARCH_DOCKER_IMAGE));
         container.addEnv(CLUSTER_NAME, "devkubvir-plattest03-wv-es");
         container.start();
 
@@ -69,6 +71,12 @@ public class ClientFactoryTest {
 
         PowerMockito.when(moduleContext.getModuleName()).thenReturn("mockModuleName");
         PowerMockito.when(moduleContext.getApplicationName()).thenReturn("mockAppName");
+    }
+
+    @AfterClass
+    public static void after() {
+        container.stop();
+        vertx.close();
     }
 
     @Test

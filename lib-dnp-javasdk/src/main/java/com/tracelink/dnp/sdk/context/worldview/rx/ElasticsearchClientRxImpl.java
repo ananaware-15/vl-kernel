@@ -607,16 +607,23 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             } catch (WvClientException e) {
                 throw new InternalServerErrorException("Failed to get solution ID", e);
             }
-        }).flatMap(solutionId ->
-                SemanticSearchQueryConverter.convertToQueryObject(
-                        query,
-                        vdbClientSchemaManager,
-                        tlCustomizationCache,
-                        solutionId,
-                        this.redisClient.init().blockingGet(),
-                        dnpContextRx
-                )
-        );
+        }).flatMap(solutionId -> {
+            contextLogger.info("SchemaManager: vdbClientSchemaManager:schemaInfoMap size: {}",
+                    vdbClientSchemaManager.schemaInfoMap.size());
+
+            contextLogger.info("SchemaManager: vdbClientSchemaManager:schemaInfoMap keys: {}",
+                    vdbClientSchemaManager.schemaInfoMap.keySet());
+
+
+            return SemanticSearchQueryConverter.convertToQueryObject(
+                    query,
+                    vdbClientSchemaManager,
+                    tlCustomizationCache,
+                    solutionId,
+                    this.redisClient.init().blockingGet(),
+                    dnpContextRx
+            );
+        });
     }
 
     private String determineAndValidateSchemaIdForSubtype(String[] arrOfSchemaIds)

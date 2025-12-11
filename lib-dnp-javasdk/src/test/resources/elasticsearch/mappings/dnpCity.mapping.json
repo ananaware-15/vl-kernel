@@ -25,6 +25,11 @@
       "index": true,
       "store": true
     },
+    "subType": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
     "id": {
       "type": "keyword",
       "index": false,
@@ -81,7 +86,7 @@
       "index": false,
       "store": false
     },
-    "dnpCity": {
+    "tlqe:dnpCity": {
       "properties": {
         "id": {
           "type": "integer",

@@ -86,7 +86,7 @@
       "index": false,
       "store": false
     },
-    "dnpUserWithNestedType": {
+    "tlqe:dnpUserWithNestedType": {
       "properties": {
         "fkPartnerNetworkNodeId": {
           "type": "text",
@@ -95,6 +95,11 @@
         },
         "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_1_ext_CustAttr": {
           "type": "text",
+          "index": true,
+          "store": true
+        },
+        "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_1_ext_CustAttrKeyword": {
+          "type": "keyword",
           "index": true,
           "store": true
         },
@@ -153,6 +158,11 @@
         },
         "college": {
           "type": "search_as_you_type",
+          "index": true,
+          "store": true
+        },
+        "email": {
+          "type": "keyword",
           "index": true,
           "store": true
         },

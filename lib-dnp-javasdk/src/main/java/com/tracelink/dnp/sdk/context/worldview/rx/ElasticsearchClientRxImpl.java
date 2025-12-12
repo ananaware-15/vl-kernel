@@ -582,14 +582,16 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     public Single<QueryObject> searchWithVectorQuery(ESIndexTypeEnum indexType, SemanticSearchQuery query) {
         ClientSchemaManager schemaManager = SCHEMA_MANAGERS.getOrDefault(indexType, clientSchemaManager);
         String schemaId = query.getSchemaId();
-        try {
-            ElasticsearchUtils.getElasticsearchCustomizationCacheEntry(application, schemaId, 0,
-                    null, getSolutionId(), contextLogger, this.redisClient.init(), indexType,
-                    restHighLevelClient, dnpContextRx, schemaManager);
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
-        return translateVectorQuery(query, schemaManager);
+
+        return Single.fromCallable(() -> getSolutionId())
+                .flatMap(solutionId ->
+                        ElasticsearchUtils.getElasticsearchCustomizationCacheEntry(
+                                        application, schemaId, 0,
+                                        null, solutionId,
+                                        contextLogger, this.redisClient.init(), indexType, restHighLevelClient,
+                                        dnpContextRx, schemaManager)
+                                .flatMapSingle(cacheEntry ->
+                                        translateVectorQuery(query, schemaManager)));
     }
 
     /**

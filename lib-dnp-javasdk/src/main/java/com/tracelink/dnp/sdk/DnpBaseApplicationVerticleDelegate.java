@@ -144,19 +144,16 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                     MPFConfigRetriever.getInstance().setTlContext(startupContext);
                     if (ctx instanceof DnpContextRx) {
                         return FeatureToggleClient.initialize((DnpContextRx) ctx);
-                    }
-                    if (ctx instanceof DnpContext) {
-                        Try<DnpContext> result = FeatureToggleClient.initialize((DnpContext) ctx);
-                        defaultLogger.info("FeatureToggleClient.initialize((DnpContext) ctx): " + result);
-                        return result.toCompletable();
-//                        return result.isSuccess()
-//                                ? Completable.complete()
-//                                : Completable.error(result.getCause());
-                    }
-                    if (ctx instanceof DnpContextJs) {
+                    } else if (ctx instanceof DnpContext) {
+                        return FeatureToggleClient.initialize((DnpContext) ctx).toCompletable();
+                    } else if (ctx instanceof DnpContextJs) {
                         return FeatureToggleClient.initialize(((DnpContextJs) ctx).contextRx());
+                    } else {
+                        return Completable.error(new RuntimeException(
+                                String.format("Unknown Context type. It should be one of: %s, %s or %s",
+                                        DnpContextRx.class.getName(), DnpContext.class.getName(),
+                                        DnpContextJs.class.getName())));
                     }
-                    return Completable.complete();
                 })
                 .andThen(Completable.defer(() -> loadSchemasToCacheRepo(moduleContext, scannerResults).ignoreElement()))
                 .andThen(Completable.defer(() -> registerEventHandlers(config, scannerResults.getEventHandlers())))

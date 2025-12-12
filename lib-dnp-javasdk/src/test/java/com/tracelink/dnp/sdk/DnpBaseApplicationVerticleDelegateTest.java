@@ -218,14 +218,15 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
 
         TLApplicationVerticle verticle = createTLApplicationVerticle(moduleContext, messenger);
         DnpApplicationVerticleDelegate delegate = PowerMockito.spy(new DnpApplicationVerticleDelegate(verticle));
-        PowerMockito.doReturn(Maybe.just(mock(TLContext.class))).when(delegate).createStartupContext(eq(moduleContext), any(JsonObject.class), any(ContextLogger.class));
+        TLContext mockContext = mock(TLContext.class);
+        PowerMockito.doReturn(Maybe.just(mockContext)).when(delegate).createStartupContext(eq(moduleContext), any(JsonObject.class), any(ContextLogger.class));
 
         delegate.registerHandlersAndAppModules(moduleContext, mock(TLAppScannerResults.class))
                 .test()
                 .assertError(RuntimeException.class)
-                .assertErrorMessage(String.format("Unknown Context type. It should be one of: %s, %s or %s",
-                        DnpContextRx.class.getName(), DnpContext.class.getName(),
-                        DnpContextJs.class.getName()));
+                .assertErrorMessage(String.format("Unknown Context type: %s. It should be one of: %s, %s or %s",
+                        mockContext.getClass().getName(), DnpContextRx.class.getName(),
+                        DnpContext.class.getName(), DnpContextJs.class.getName()));
     }
 
     @Test

@@ -150,9 +150,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         return FeatureToggleClient.initialize(((DnpContextJs) ctx).contextRx());
                     } else {
                         return Completable.error(new RuntimeException(
-                                String.format("Unknown Context type. It should be one of: %s, %s or %s",
-                                        DnpContextRx.class.getName(), DnpContext.class.getName(),
-                                        DnpContextJs.class.getName())));
+                                String.format("Unknown Context type: %s. It should be one of: %s, %s or %s",
+                                        ctx.getClass().getName(), DnpContextRx.class.getName(),
+                                        DnpContext.class.getName(), DnpContextJs.class.getName())));
                     }
                 })
                 .andThen(Completable.defer(() -> loadSchemasToCacheRepo(moduleContext, scannerResults).ignoreElement()))

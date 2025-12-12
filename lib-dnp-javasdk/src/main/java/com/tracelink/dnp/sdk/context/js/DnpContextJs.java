@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.js;
 
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
+import com.tracelink.dnp.api.context.diag.DiagnosticClient;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -21,6 +22,7 @@ import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.cache.js.InstanceCacheClientJS;
 import com.tracelink.dnp.sdk.context.configuration.js.ConfigurationClientJs;
+import com.tracelink.dnp.sdk.context.diag.DiagnosticClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.context.metric.js.MetricClientJs;
@@ -54,6 +56,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
 
     private final JsInteropDelegate jsInteropDelegate;
     private final ConfigurationClientJs configuration;
+    private final DiagnosticClient diagnosticClient;
     private final Headers headers;
     private final InstanceCacheClientJS instanceCacheClient;
     private final ContextLogger logger;
@@ -79,6 +82,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
     public DnpContextJs(DnpContextRx delegate, ModuleContext moduleContext) {
         this.jsInteropDelegate = new JsInteropDelegate();
         this.configuration = new ConfigurationClientJs(delegate.configuration(), jsInteropDelegate);
+        this.diagnosticClient = delegate.diag();
         this.headers = delegate.headers();
         this.instanceCacheClient = new InstanceCacheClientJS(moduleContext, jsInteropDelegate);
         this.logger = new ContextLoggerJs(delegate.log());
@@ -121,6 +125,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
         this.polyglotContext = contextJs.polyglotContext;
         this.jsInteropDelegate = contextJs.jsInteropDelegate;
         this.configuration = contextJs.configuration;
+        this.diagnosticClient = contextJs.diagnosticClient;
         this.headers = new HeadersImpl(contextJs.headers, logger);
         this.instanceCacheClient = contextJs.instanceCacheClient;
         this.logger = logger;
@@ -209,6 +214,16 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
     @HostAccess.Export
     public ConfigurationClientJs configuration() {
         return configuration;
+    }
+
+    @JsFunction(description = "Retrieves the Diagnostic client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = DiagnosticClientImpl.class,
+                    description = "The Diagnostic client instance."))
+    @HostAccess.Export
+    public DiagnosticClient diag() {
+        return diagnosticClient;
     }
 
     @JsFunction(description = "Retrieves the Headers object.",

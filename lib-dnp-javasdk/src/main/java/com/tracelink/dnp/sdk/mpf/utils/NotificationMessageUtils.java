@@ -30,9 +30,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createRetrialConfiguration;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateAndCreateRetrialConfiguration;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
@@ -93,7 +93,7 @@ public class NotificationMessageUtils {
                 Optional.empty(),
                 new AdminMessageOptions()
                         .withDestinationRegion(factHolder.getDestinationRegion())
-                        .withRetrialConfiguration(createRetrialConfiguration(
+                        .withRetrialConfiguration(validateAndCreateRetrialConfiguration(
                                 factHolder.getParkBackOffInSeconds(),
                                 factHolder.getMaxRetryCount()
                         ))

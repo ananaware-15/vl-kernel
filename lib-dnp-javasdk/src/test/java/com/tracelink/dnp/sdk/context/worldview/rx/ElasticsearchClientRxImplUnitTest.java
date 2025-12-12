@@ -173,7 +173,8 @@ public class ElasticsearchClientRxImplUnitTest {
         when(mockElasticsearchBulkResponse.hasFailures()).thenReturn(false);
 
         // Mock the convertBulkResponse method to return the Elasticsearch BulkResponse
-        PowerMockito.when(OS2ESResponseConverter.convertBulkResponse(any(BulkResponse.class)))
+        PowerMockito.when(OS2ESResponseConverter.convertBulkResponse(any(BulkResponse.class),
+                        any(ContextLogger.class)))
                 .thenReturn(mockElasticsearchBulkResponse);
 
         // Setup redis client

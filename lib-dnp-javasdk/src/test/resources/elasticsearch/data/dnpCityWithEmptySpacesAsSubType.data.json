@@ -1,11 +1,11 @@
 {
   "id": "12345",
-  "schemaId": "dnpCity",
+  "schemaId": "tlqe:dnpCity",
   "schemaVersion": 1,
   "subType": "     ",
   "dataVersion": 0,
-  "objectType": "dnpCity",
-  "dnpCity": {
+  "objectType": "tlqe:dnpCity",
+  "tlqe:dnpCity": {
     "id": "1",
     "city": "Andover",
     "state": "MA",

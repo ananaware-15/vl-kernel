@@ -294,7 +294,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
         return String.format("TLOpenTelemetryVertxTracer: [%s] [%s] %s", methodName, operationName, logString);
     }
 
-    // tags need to be set before start, otherwise any sampler registered won't have access to it
+    // Tags need to be set before start, otherwise any sampler registered won't have access to it
     private <T> Pair<Span, String> reportTagsAndStart(SpanBuilder span,
                                                       T obj,
                                                       TagExtractor<T> tagExtractor,

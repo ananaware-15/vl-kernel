@@ -2,14 +2,18 @@ package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
+import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -19,14 +23,15 @@ import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -55,7 +60,7 @@ import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "javax.net.ssl.*", "org.xml.*", "javax.management.*", "sun.security.ssl.*"})
-@PrepareForTest({Schedulers.class, BackendRegistries.class, RedisClientHolder.class, FeatureToggleClient.class})
+@PrepareForTest({Schedulers.class, BackendRegistries.class, RedisClientHolder.class, FeatureToggleClient.class, DnpApplicationVerticleDelegate.class})
 public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
 
     private static final String MODULE_NAME = "module-qe";
@@ -140,8 +145,6 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
                 verticle.getMessenger(),
                 verticle.getCircuitBreakerRegistry());
 
-        ArgumentCaptor<DnpContextRx> captor = ArgumentCaptor.forClass(DnpContextRx.class);
-
         DnpApplicationVerticleDelegate delegateNonRx = new DnpApplicationVerticleDelegate(verticle);
         delegateNonRx.initialize(moduleContext)
                 .test()
@@ -204,6 +207,24 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
                 })
                 .test()
                 .assertNoErrors();
+    }
+
+    @Test
+    public void testRegisterHandlersAndAppModules_unknownContextType() {
+        String deployedAt = "src/test/java/com/tracelink/dnp/sdk/appregister/testCases/dnprx";
+        ModuleContext moduleContext = createModuleContext(deployedAt);
+        VerticleMessenger messenger = VerticleMessengerBuilder.builder().withModuleContext(moduleContext).build(getClass());
+
+        TLApplicationVerticle verticle = createTLApplicationVerticle(moduleContext, messenger);
+        DnpApplicationVerticleDelegate delegate = PowerMockito.spy(new DnpApplicationVerticleDelegate(verticle));
+        PowerMockito.doReturn(Maybe.just(mock(TLContext.class))).when(delegate).createStartupContext(eq(moduleContext), any(JsonObject.class), any(ContextLogger.class));
+
+        delegate.registerHandlersAndAppModules(moduleContext, mock(TLAppScannerResults.class))
+                .test()
+                .assertError(RuntimeException.class)
+                .assertErrorMessage(String.format("Unknown Context type. It should be one of: %s, %s or %s",
+                        DnpContextRx.class.getName(), DnpContext.class.getName(),
+                        DnpContextJs.class.getName()));
     }
 
     @Test

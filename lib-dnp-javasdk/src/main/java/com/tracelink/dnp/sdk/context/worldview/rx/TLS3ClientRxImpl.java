@@ -358,9 +358,9 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                                                             .andThen(Single.just(result));
                                                 });
                                     }).doOnSuccess(success -> {
-                                        jsonObject.put("data", jsonObject.getValue(schemaId.get()));
+                                        jsonObject.put("data", jsonObject.getJsonObject(schemaId.get()));
                                         jsonObject.remove(schemaId.get());
-                                        contextLogger.info("Request successfully "
+                                        contextLogger.debug("Request successfully "
                                                 + "executed: {}", jsonObject.toString());
                                     }).doOnError(err -> contextLogger.error("Error while inserting data"
                                             + " into s3 for tls3upsert ", err));
@@ -394,9 +394,9 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                                                                         .getJsonObject("documentDetails")
                                                                         .remove("extractedTerms");
                                                                 jsonObject.put("data", jsonObject
-                                                                        .getValue(schemaId.get()));
+                                                                        .getJsonObject(schemaId.get()));
                                                                 jsonObject.remove(schemaId.get());
-                                                                contextLogger.info("Request successfully "
+                                                                contextLogger.debug("Request successfully "
                                                                         + "executed: {}", jsonObject.toString());
                                                             })
                                                             .doOnError(err -> contextLogger.error("Error "
@@ -420,9 +420,9 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                                         return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum,
                                                 jsonObject, res)
                                                 .doOnSuccess(success -> {
-                                                    jsonObject.put("data", jsonObject.getValue(schemaId.get()));
+                                                    jsonObject.put("data", jsonObject.getJsonObject(schemaId.get()));
                                                     jsonObject.remove(schemaId.get());
-                                                    contextLogger.info("Request successfully "
+                                                    contextLogger.debug("Request successfully "
                                                             + "executed: {}", jsonObject.toString());
                                                 })
                                                 .doOnError(err -> contextLogger.error("Error "
@@ -442,9 +442,9 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                                             jsonObject.toString());
                                     return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum, jsonObject, res)
                                             .doOnSuccess(success -> {
-                                                jsonObject.put("data", jsonObject.getValue(schemaId.get()));
+                                                jsonObject.put("data", jsonObject.getJsonObject(schemaId.get()));
                                                 jsonObject.remove(schemaId.get());
-                                                contextLogger.info("Request successfully "
+                                                contextLogger.debug("Request successfully "
                                                         + "executed: {}", jsonObject.toString());
                                             })
                                             .doOnError(err -> contextLogger.error("Error "

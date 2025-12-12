@@ -2,10 +2,10 @@
   "appName": "tracelinkHikingApp",
   "dataspace": "default",
   "ownerId": "123456",
-  "schemaId": "dnpUser",
+  "schemaId": "tlqe:dnpUser",
   "schemaVersion": 1,
   "dataVersion": 0,
-  "objectType": "dnpUser",
+  "objectType": "tlqe:dnpUser",
   "dnpUser": {
     "username": "john",
     "age": 20,

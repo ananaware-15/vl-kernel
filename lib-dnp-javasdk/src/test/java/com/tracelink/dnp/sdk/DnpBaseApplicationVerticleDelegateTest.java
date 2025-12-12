@@ -198,7 +198,8 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
                     assertThat(delegateJs.errorMessageProcessors.size(), is(1));
                     assertThat(delegateJs.conditions.size(), is(0));
                     assertThat(delegateJs.transitions.size(), is(0));
-                    // 1 for startup, 1 event processors, 3 message processors, 1 error processors.
+                    // 1 for startup, 1 event processors, 3 message processors, 1 error processors
+                    // + 1 more call since the JS delegate overrides onInitialize leading to createStartupContext called which leads to getMemcachedClientDelegateMap called 1 more time
                     Mockito.verify(verticle, Mockito.times(7)).getMemcachedClientDelegateMap();
                     verify(MPFConfigRetriever.getInstance(), times(1)).setTlContext(notNull());
                     verifyStatic(FeatureToggleClient.class, times(1));

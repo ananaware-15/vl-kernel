@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.SemanticSearchQuery;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -572,6 +573,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         );
     }
 
+    @Override
+    public Single<QueryObject> searchWithVectorQuery(ESIndexTypeEnum esIndexTypeEnum,
+                                                     SemanticSearchQuery semanticSearchQuery) {
+        return null;
+    }
+
     private String[] determineAndValidateSchemaIdForSubtype(String[] arrOfSchemaIds)
             throws BadRequestException {
         if (arrOfSchemaIds != null
@@ -621,13 +628,18 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             return Single.zip(singleAclQueryBuilder, singleInnerQueryBuilder,
                     singleTypeAheadQueryBuilder, singleDateRangeQueryBuilder,
                     (aclQueryBuilder, innerBoolQueryBuilder, typeAheadQueryBuilder, dateRangeQueryBuilder) -> {
-                        BoolQueryBuilder boolQueryBuilder = QueryBuilders.boolQuery().must(aclQueryBuilder);
-                        // Conditionally include the date range query
-                        if (indexType == ESIndexTypeEnum.WRITE_ONCE && fromDate != 0L) {
-                            boolQueryBuilder.must(dateRangeQueryBuilder);
-                        }
-                        boolQueryBuilder.must(innerBoolQueryBuilder).must(typeAheadQueryBuilder);
-                        return boolQueryBuilder;
+                        // apply vector or normal query
+                        QueryBuilder finalQuery = buildHybridVectorQuery(
+                                aclQueryBuilder,
+                                innerBoolQueryBuilder,
+                                typeAheadQueryBuilder,
+                                dateRangeQueryBuilder,
+                                indexType,
+                                fromDate,
+                                queryObject
+                        );
+
+                        return finalQuery;
                     }).map((boolQueryBuilder) -> {
                 /***
                  * Regex Explanation for include/exclude fields:
@@ -723,6 +735,135 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         return searchSourceBuilder;
                     });
         });
+    }
+
+    /**
+     * Builds a query with optional KNN vector search.
+     * Falls back to normal DSL search when vectorQuery is absent.
+     * For vector search, applies ACL and inner queries as filters and KNN as must.
+     */
+    protected QueryBuilder buildHybridVectorQuery(
+            QueryBuilder aclQueryBuilder,
+            QueryBuilder innerBoolQueryBuilder,
+            QueryBuilder typeAheadQueryBuilder,
+            RangeQueryBuilder dateRangeQueryBuilder,
+            ESIndexTypeEnum indexType,
+            long fromDate,
+            QueryObject queryObject
+    ) throws BadRequestException {
+
+        String vectorQuery = queryObject.getVectorQuery();
+        boolean isVectorSearch = vectorQuery != null && !vectorQuery.isEmpty();
+
+        // NORMAL QUERY (NO VECTOR SEARCH)
+        if (!isVectorSearch) {
+            BoolQueryBuilder boolQuery = QueryBuilders.boolQuery().must(aclQueryBuilder);
+
+            if (indexType == ESIndexTypeEnum.WRITE_ONCE && fromDate != 0L) {
+                boolQuery.must(dateRangeQueryBuilder);
+            }
+
+            boolQuery.must(innerBoolQueryBuilder)
+                    .must(typeAheadQueryBuilder);
+
+            return boolQuery;
+        }
+
+        // VECTOR QUERY (KNN + FILTERS)
+        String raw = vectorQuery.trim();
+        if (raw.isEmpty()) {
+            throw new BadRequestException("vectorQuery must not be empty");
+        }
+
+        // Expected format: <vectorField>:[[...],[...]]
+        int splitIdx = raw.lastIndexOf(":");
+        if (splitIdx <= 0) {
+            throw new BadRequestException("Invalid vectorQuery format. Expected fieldName:[[vector]]");
+        }
+
+        String vectorField = raw.substring(0, splitIdx).trim();
+        String vectorArray = raw.substring(splitIdx + 1).trim();
+
+        JsonNode vectorValues;
+        try {
+            vectorValues = JsonUtils.fromString(vectorArray);
+        } catch (Exception e) {
+            throw new BadRequestException("Invalid vector array format: " + vectorArray);
+        }
+
+        // Mean-pool multiple vector chunks
+        float[] pooledVector = meanPoolVector(vectorValues);
+        ArrayNode pooledJson = Json.IMPL.getMapper().createArrayNode();
+        for (float v : pooledVector) {
+            pooledJson.add(v);
+        }
+
+        int resultSize = queryObject.getResultSize();
+
+        String nestedPath = vectorField + "_vectors";
+        String vectorFieldName = vectorField + "_vector";
+
+        // Build KNN query
+        ObjectNode root = Json.IMPL.getMapper().createObjectNode();
+        ObjectNode knnNode = root.putObject("knn");
+        ObjectNode knnField = knnNode.putObject(vectorFieldName);
+        knnField.set("vector", pooledJson);
+        knnField.put("k", resultSize);
+
+        QueryBuilder knnWrapperQuery = QueryBuilders.wrapperQuery(root.toString());
+        QueryBuilder nestedKnnQuery =
+                QueryBuilders.nestedQuery(nestedPath, knnWrapperQuery, ScoreMode.Max);
+
+        // Final hybrid query:
+        // filter → ACL + inner
+        // must   → KNN
+        return QueryBuilders.boolQuery()
+                .filter(aclQueryBuilder)
+                .filter(innerBoolQueryBuilder)
+                .must(nestedKnnQuery);
+    }
+
+    /**
+     * Converts multi-dimensional vector array into a single-dimension vector
+     * using mean pooling. Supports:
+     *   [[x,y,z]]  → [x,y,z]
+     *   [[x1,y1,z1], [x2,y2,z2]] → mean pooled 1-D vector
+     */
+    private float[] meanPoolVector(JsonNode vectorNode) throws BadRequestException {
+
+        if (vectorNode == null || !vectorNode.isArray() || vectorNode.isEmpty()) {
+            throw new BadRequestException("Vector array must be non-empty.");
+        }
+
+        // Must be 2D (outer array of chunk arrays)
+        JsonNode first = vectorNode.get(0);
+        if (!first.isArray()) {
+            throw new BadRequestException("Vector must be a 2D array: [[...],[...]]");
+        }
+
+        int chunks = vectorNode.size();
+        int dim = first.size();
+        float[] mean = new float[dim];
+
+        // Sum across chunks
+        for (int c = 0; c < chunks; c++) {
+            JsonNode chunk = vectorNode.get(c);
+
+            if (!chunk.isArray() || chunk.size() != dim) {
+                throw new BadRequestException("All vector chunks must have the same dimension.");
+            }
+
+            for (int i = 0; i < dim; i++) {
+                mean[i] += (float) chunk.get(i).asDouble();
+            }
+        }
+
+        // Average (mean pooling)
+        for (int i = 0; i < dim; i++) {
+            mean[i] /= chunks;
+        }
+
+        return mean;
     }
 
     private Single<Triple<String, List<QueryStringQueryToDSLConverter

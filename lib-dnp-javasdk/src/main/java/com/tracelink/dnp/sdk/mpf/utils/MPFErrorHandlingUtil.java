@@ -54,6 +54,7 @@ import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
+import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
@@ -334,6 +335,30 @@ public class MPFErrorHandlingUtil {
                                                                   ModuleContext moduleContext,
                                                                   boolean disableTranslate, Throwable err,
                                                                   MPFS3Helper mpfS3Helper) {
+        return handleMessageError(messageV2, messageInErrorMessageStack, originalCallStack, moduleContext,
+                disableTranslate, err, mpfS3Helper, true);
+    }
+
+    /**
+     * Handle error caused when a decider or activity is processing a message. Creates an error message to be published
+     * back to the calling message service, if one exists, else propagates the error.
+     *
+     * @param messageV2                  Message that caused the error
+     * @param messageInErrorMessageStack Message stack of the message that failed
+     * @param originalCallStack          Original Call stack of the message
+     * @param moduleContext              Module context for handler
+     * @param disableTranslate           Disable translate for handler
+     * @param err                        encountered Throwable
+     * @param mpfS3Helper                MPF s3 helper
+     * @param wasHandlerInvoked          Indicate if the handler was invoked
+     * @return Error message to be published or Single error of the passed in Throwable.
+     */
+    public static Single<List<MPFPayloadBase>> handleMessageError(MPFIntermediateMessageV2 messageV2,
+                                                                  List<MessageStackEntry> messageInErrorMessageStack,
+                                                                  Map<String, Object> originalCallStack,
+                                                                  ModuleContext moduleContext,
+                                                                  boolean disableTranslate, Throwable err,
+                                                                  MPFS3Helper mpfS3Helper, boolean wasHandlerInvoked) {
         if (isMPFPoisonMessageException(err)) {
             return Single.error(err);
         }
@@ -363,7 +388,7 @@ public class MPFErrorHandlingUtil {
                 .toSingleDefault(messageInError))
         .flatMap(messageInError ->
                 getErrorResponseMessage(messageV2, moduleContext, disableTranslate, err, mpfS3Helper, messageInError,
-                        originalCallStack))
+                        originalCallStack, wasHandlerInvoked))
         .flatMap(errorResponseMessage ->
                 handlePayloadUpdateIfNeeded(messageV2, mpfS3Helper, errorResponseMessage))
         .map(errorResponseMessage -> {
@@ -402,6 +427,7 @@ public class MPFErrorHandlingUtil {
      * @param mpfS3Helper       MPF s3 helper
      * @param messageInError    Message that caused the error
      * @param originalCallStack Original call stack
+     * @param wasHandlerInvoked Indicate whether the handler was invoked
      * @return  Single of error message response
      */
     private static Single<Message> getErrorResponseMessage(MPFIntermediateMessageV2 messageV2,
@@ -410,16 +436,18 @@ public class MPFErrorHandlingUtil {
                                                            Throwable err,
                                                            MPFS3Helper mpfS3Helper,
                                                            Message messageInError,
-                                                           Map<String, Object> originalCallStack) {
+                                                           Map<String, Object> originalCallStack,
+                                                           boolean wasHandlerInvoked) {
         if (messageInError.getMessageClass().isRequest && CollectionUtils.isNotEmpty(messageInError.getStack())) {
-            return handleRequestError(messageV2, messageInError, err, disableTranslate, mpfS3Helper, moduleContext);
+            return handleRequestError(messageV2, messageInError, err, disableTranslate, mpfS3Helper, moduleContext,
+                    wasHandlerInvoked);
         } else if (!shouldFailImmediately(err, moduleContext)
                 && CollectionUtils.isEmpty(messageInError.getStack())) {
             return handleRetryForError(messageV2, messageInError, err, disableTranslate, mpfS3Helper,
                     moduleContext.getApplicationName(), originalCallStack);
         } else if (RequestMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {
             return handleResponseError(messageV2, messageInError, err, disableTranslate, mpfS3Helper,
-                    moduleContext, originalCallStack);
+                    moduleContext, originalCallStack, wasHandlerInvoked);
         } else {
             return Single.error(err);
         }
@@ -650,17 +678,19 @@ public class MPFErrorHandlingUtil {
      * Handle error caused when a decider or activity is processing a request message. Creates an error message to be
      * published back to the calling message service, if one exists, else propagates the error.
      *
-     * @param messageV2        Intermediate message that caused the error
-     * @param messageInError   Message to create error response for
-     * @param err              encountered Throwable
-     * @param disableTranslate disable translate for the handler
-     * @param mpfS3Helper      helper for s3 ops
+     * @param messageV2         Intermediate message that caused the error
+     * @param messageInError    Message to create error response for
+     * @param err               encountered Throwable
+     * @param disableTranslate  disable translate for the handler
+     * @param mpfS3Helper       helper for s3 ops
+     * @param wasHandlerInvoked Indicate whether the handler was invoked
      * @return Single error message to be published or Single error of the passed in Throwable.
      */
     private static Single<Message> handleRequestError(MPFIntermediateMessageV2 messageV2,
                                                       Message messageInError,
                                                       Throwable err, boolean disableTranslate,
-                                                      MPFS3Helper mpfS3Helper, ModuleContext moduleContext) {
+                                                      MPFS3Helper mpfS3Helper, ModuleContext moduleContext,
+                                                      boolean wasHandlerInvoked) {
         return Single.fromCallable(() -> messageInError.getCurrentRetryCount() + 1)
                 .flatMap(currentRetryCount -> {
                     String messageService = MessageUtils.getMessageServiceFromStack(messageInError);
@@ -691,7 +721,7 @@ public class MPFErrorHandlingUtil {
                                     messageService, messageInError,
                                     messageInError, latestMessage, messageV2.getUpdatedHeader(),
                                     MPFErrorHandlingUtil.getTranslateClient(messageV2, disableTranslate),
-                                    currentRetryCount, err, moduleContext));
+                                    currentRetryCount, err, moduleContext, wasHandlerInvoked));
                 });
     }
 
@@ -705,12 +735,14 @@ public class MPFErrorHandlingUtil {
      * @param disableTranslate  Disable translate for handler
      * @param mpfS3Helper       MPF s3 helper
      * @param originalCallStack Original call stack
+     * @param wasHandlerInvoked Indicate whether the handler was invoked
      * @return Single error response message
      */
     private static Single<Message>  handleResponseError(MPFIntermediateMessageV2 messageV2, Message message,
                                                         Throwable err, boolean disableTranslate,
                                                         MPFS3Helper mpfS3Helper, ModuleContext moduleContext,
-                                                        Map<String, Object> originalCallStack) {
+                                                        Map<String, Object> originalCallStack,
+                                                        boolean wasHandlerInvoked) {
         return Single.fromCallable(() -> {
             messageV2.getContextLogger()
                     .debug(() -> "Found messageInError with s3MessageKey "
@@ -728,7 +760,7 @@ public class MPFErrorHandlingUtil {
                         moduleContext.getApplicationName(), originalCallStack);
             } else {
                 return getAndUpdateParentMessage(messageV2, err, disableTranslate, mpfS3Helper, moduleContext,
-                        originalCallStack);
+                        originalCallStack, wasHandlerInvoked);
             }
         });
     }
@@ -846,13 +878,15 @@ public class MPFErrorHandlingUtil {
      * @param mpfS3Helper       MPF s3 helper
      * @param moduleContext     Module context
      * @param originalCallStack Original call stack
+     * @param wasHandlerInvoked Indicate whether the handler was invoked
      * @return Single error response message
      */
     private static Single<Message> getAndUpdateParentMessage(MPFIntermediateMessageV2 messageV2,
                                                              Throwable err, boolean disableTranslate,
                                                              MPFS3Helper mpfS3Helper,
                                                              ModuleContext moduleContext,
-                                                             Map<String, Object> originalCallStack) {
+                                                             Map<String, Object> originalCallStack,
+                                                             boolean wasHandlerInvoked) {
         return Single.fromCallable(() -> MessageUtils.getLatestMessageStackEntry(messageV2.getMessage()))
                 .flatMap(parentMessageEntry -> mpfS3Helper.getAndDecodeS3File(parentMessageEntry, true,
                                 messageV2.getContextLogger())
@@ -869,7 +903,7 @@ public class MPFErrorHandlingUtil {
                                                     .getHeaders().getContext().getAuthzToken());
                                     return createMpfErrorMessageForFailedResponse(messageV2, originalParentMessage,
                                             latestParentMessage, err, disableTranslate, mpfS3Helper, moduleContext,
-                                            originalCallStack);
+                                            originalCallStack, wasHandlerInvoked);
                                 }))
                         .onErrorResumeNext(s3Err -> {
                             if (!s3Err.equals(err)) {
@@ -892,13 +926,14 @@ public class MPFErrorHandlingUtil {
      * @param disableTranslate       Disable translate for handler
      * @param mpfS3Helper            s3 helper
      * @param moduleContext          module context
-     * @param originalCallStack     Original call stack
+     * @param originalCallStack      Original call stack
+     * @param wasHandlerInvoked      Indicate whether the handler was invoked
      * @return Single error response message
      */
     private static Single<Message> createMpfErrorMessageForFailedResponse(
             MPFIntermediateMessageV2 messageV2, Message originalRequestMessage, Message latestRequestMessage,
             Throwable err, boolean disableTranslate, MPFS3Helper mpfS3Helper, ModuleContext moduleContext,
-            Map<String, Object> originalCallStack) {
+            Map<String, Object> originalCallStack, boolean wasHandlerInvoked) {
         if (!originalRequestMessage.getStack().isEmpty()) {
             String messageService = MessageUtils.getMessageServiceFromStack(originalRequestMessage);
             messageV2.getContextLogger().info("Message with s3MessageKey: "
@@ -910,7 +945,8 @@ public class MPFErrorHandlingUtil {
             return createMpfErrorMessage(messageV2.getContextLogger(), messageService,
                     messageV2.getMessage(), originalRequestMessage, latestRequestMessage, messageV2.getUpdatedHeader(),
                     getTranslateClient(messageV2, disableTranslate),
-                    originalRequestMessage.getCurrentRetryCount() + 1, err, moduleContext);
+                    originalRequestMessage.getCurrentRetryCount() + 1, err, moduleContext,
+                    wasHandlerInvoked);
         } else {
             messageV2.getContextLogger()
                     .debug("Message with s3MessageKey: {} has no stack. No parent to notify. Will attempt retry",
@@ -1009,6 +1045,7 @@ public class MPFErrorHandlingUtil {
      * @param currentRetryCount      Current retry iteration to publish error message for
      * @param error                  Throwable error encountered
      * @param moduleContext          Module Context to retrieve app config
+     * @param wasHandlerInvoked     Indicate whether the handler was invoked or not
      * @return Single Message
      */
     private static Single<Message> createMpfErrorMessage(ContextLogger logger, String messageService,
@@ -1017,10 +1054,10 @@ public class MPFErrorHandlingUtil {
                                                         HeadersInternalRequestHeaderV2 updatedHeader,
                                                         Optional<TranslateClient> translateClient,
                                                         int currentRetryCount, Throwable error,
-                                                        ModuleContext moduleContext) {
+                                                        ModuleContext moduleContext, boolean wasHandlerInvoked) {
         return createMpfErrorResponseMessage(logger, messageService, false, messageInError,
                 originalRequestMessage, latestRequestMessage, updatedHeader,
-                translateClient, currentRetryCount, error, moduleContext);
+                translateClient, currentRetryCount, error, moduleContext, wasHandlerInvoked);
     }
 
     /**
@@ -1077,7 +1114,7 @@ public class MPFErrorHandlingUtil {
                         errorMessage = createMpfErrorResponseMessage(logger, unwrappedMessage.getMessageService(),
                                 true, unwrappedMessage, unwrappedMessage, unwrappedMessage,
                                 messageInError.getContext().getHeaders(), Optional.empty(),
-                                0, error, moduleContext)
+                                0, error, moduleContext, true)
                                 .map(message -> updateRegionsForDLQErrorResponse(unwrappedMessage, message));
                     }
                     return errorMessage;
@@ -1114,6 +1151,8 @@ public class MPFErrorHandlingUtil {
      * @param translateClient        Translate Client
      * @param currentRetryCount      Current retry iteration to publish error message for
      * @param error                  Throwable error encountered
+     * @param moduleContext          Module Context
+     * @param wasHandlerInvoked      Indicate whether the handler was invoked
      * @return Single Message
      */
     private static Single<Message> createMpfErrorResponseMessage(ContextLogger logger, String messageService,
@@ -1123,10 +1162,16 @@ public class MPFErrorHandlingUtil {
                                                                  HeadersInternalRequestHeaderV2 updatedHeader,
                                                                  Optional<TranslateClient> translateClient,
                                                                  int currentRetryCount, Throwable error,
-                                                                 ModuleContext moduleContext) {
+                                                                 ModuleContext moduleContext,
+                                                                 boolean wasHandlerInvoked) {
         boolean isMessageInErrorResponse = messageInError.getMessageClass().isResponse
                 || messageInError.getMessageClass() == MPFMessageClass.ERROR_RESPONSE;
         MessageError messageError = getMessageError(error, moduleContext);
+        HeadersInternalRequestHeaderV2 headerToUse = Optional.ofNullable(updatedHeader).orElse(
+                messageInError.getContext().getHeaders());
+        if (!wasHandlerInvoked) {
+            CallStackUtils.pushMessageToCallStack(moduleContext, logger, messageInError, headerToUse);
+        }
         EnvironmentManagerMpfErrorPayloadV2 errorPayload = getMPFErrorPayload(
                 isMessageInErrorResponse ? originalRequestMessage : messageInError,
                 messageError, currentRetryCount);
@@ -1139,10 +1184,8 @@ public class MPFErrorHandlingUtil {
                         .map(redisMessageType -> {
                             Message message = MessageUtils.createResponseMessage(logger,
                                             MPF_DECIDER_ERROR_MESSAGE_TYPE, messageService,
-                                            errorPayload,
-                                            Optional.ofNullable(updatedHeader).orElse(
-                                                    messageInError.getContext().getHeaders()),
-                                            redisMessageType, originalRequestMessage.getMessageProcessingId(),
+                                            errorPayload, headerToUse, redisMessageType,
+                                            originalRequestMessage.getMessageProcessingId(),
                                             originalRequestMessage.getMessageProcessingStartedTime(),
                                             MessageKeyUtils.determineS3MessageKey(originalRequestMessage),
                                             getOriginatingTLRegionFromStack(originalRequestMessage.getStack())

@@ -730,7 +730,7 @@ public class MPFController {
                         } else {
                             errorToUse = processorErrorPair.getRight();
                         }
-                        return handlePreOrPostMessageProcessingError(messageAdapter, errorToUse);
+                        return handlePreMessageProcessingError(messageAdapter, errorToUse);
                     }
                 })
                 .map(result -> {
@@ -848,7 +848,7 @@ public class MPFController {
                 .onErrorResumeNext(err -> {
                     if (isFirstCall && !MPFErrorHandlingUtil.isErrorMessageType(adapter.getMessageType(),
                             pipelineManager.getModuleContext().getApplicationName())) {
-                        return handlePreOrPostMessageProcessingError(adapter, err)
+                        return handlePostMessageProcessingError(adapter, err)
                                 .onErrorResumeNext(error -> updateAndReturnMessageForError(
                                         adapter, consumerRecord, error, sample))
                                 .flatMapCompletable(errorMsgs -> uploadAndPublishMessages(adapter, errorMsgs,
@@ -873,6 +873,30 @@ public class MPFController {
     }
 
     /**
+     * Handle an error encountered in pre-message processing
+     *
+     * @param messageAdapter    Adapter
+     * @param error             Encountered error
+     * @return                  Single list of outgoing messages
+     */
+    private Single<List<MPFPayloadBase>> handlePreMessageProcessingError(MessageAdapter messageAdapter,
+                                                                         Throwable error) {
+        return handlePreOrPostMessageProcessingError(messageAdapter, error, false);
+    }
+
+    /**
+     * Handle an error encountered in post-message processing
+     *
+     * @param messageAdapter    Adapter
+     * @param error             Encountered error
+     * @return                  Single list of outgoing messages
+     */
+    private Single<List<MPFPayloadBase>> handlePostMessageProcessingError(MessageAdapter messageAdapter,
+                                                                         Throwable error) {
+        return handlePreOrPostMessageProcessingError(messageAdapter, error, true);
+    }
+
+    /**
      * Handle any errors that occur before processMessage is called on the Processor.
      *
      * @param messageAdapter Adapter for failed message
@@ -880,7 +904,8 @@ public class MPFController {
      * @return Single list of messages
      */
     private Single<List<MPFPayloadBase>> handlePreOrPostMessageProcessingError(MessageAdapter messageAdapter,
-                                                                               Throwable error) {
+                                                                               Throwable error,
+                                                                               boolean wasHandlerInvoked) {
         messageAdapter.getMessageLogger().error("Error encountered in pre or post message processing", error);
         Message message = (Message) messageAdapter.getMessage();
         MPFIntermediateMessageV2 messageV2 = new MPFIntermediateMessageV2(message)
@@ -889,7 +914,7 @@ public class MPFController {
 
         return MPFErrorHandlingUtil.handleMessageError(messageV2, message.getStack(),
                         message.getContext().getHeaders().getStack(), messageAdapter.getModuleContext(), true, error,
-                        messageAdapter.getMpfS3Helper())
+                        messageAdapter.getMpfS3Helper(), wasHandlerInvoked)
                 .doOnSuccess(x -> messageAdapter.setErrorMessageState());
     }
 
@@ -1181,6 +1206,12 @@ public class MPFController {
                                                              String messageServiceName) {
         String messageType = messageAdapter.getMessageType();
         String owner = messageAdapter.getContextualOwner();
+
+//        if ("mpf-test:sub-decider-one-response-messageType:v1".equals(messageType)) {
+//        if ("mpf-test:sub-decider-two-response-messageType:v1".equals(messageType)) {
+//        if ("mpf-test:packaging-code-response-messageType:v1".equals(messageType)) {
+//            return Single.error(new KeyNotFoundException("Key not found"));
+//        }
 
         if (PropertiesUtils.disableRouting()) {
             return Single.just(Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageServiceName, messageType), owner));

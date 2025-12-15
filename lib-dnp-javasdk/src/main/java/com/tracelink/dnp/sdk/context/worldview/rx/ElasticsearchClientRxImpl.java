@@ -602,7 +602,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return ES response object {@code Single<{@link SearchResponse}>}
      */
     @Override
-    public Single<QueryObject> searchWithVectorQuery(ESIndexTypeEnum indexType, SemanticSearchQuery query) {
+    public Single<org.elasticsearch.action.search.SearchResponse> semanticSearch(ESIndexTypeEnum indexType,
+                                                                                 SemanticSearchQuery query) {
         ClientSchemaManager schemaManager = SCHEMA_MANAGERS.getOrDefault(indexType, clientSchemaManager);
         String schemaId = query.getSchemaId();
 
@@ -614,7 +615,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                         contextLogger, this.redisClient.init(), indexType, restHighLevelClient,
                                         dnpContextRx, schemaManager)
                                 .flatMapSingle(cacheEntry ->
-                                        translateVectorQuery(query, schemaManager)));
+                                        translateVectorQuery(query, schemaManager)
+                                                .flatMap(queryObject ->
+                                                        search(ESIndexTypeEnum.VECTOR, queryObject)
+                                                )
+                                )
+                );
     }
 
     /**

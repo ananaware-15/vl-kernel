@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.SemanticSearchQuery
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.SemanticSearchQuery;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
@@ -36,6 +37,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexGenerator
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.LuceneToOpenSearchQueryConverter;
 import com.tracelink.dnp.sdk.context.worldview.utils.QueryStringQueryToDSLConverter;
+import com.tracelink.dnp.sdk.context.worldview.utils.SemanticSearchQueryConverter;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
@@ -591,6 +593,64 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         }
         return arrOfSchemaIds;
     }
+
+    /**
+     * Search for documents matching given vector query
+     *
+     * @param indexType type of index. In this case VECTOR for vector specific search
+     * @param query     object that contains query details to search for documents
+     * @return ES response object {@code Single<{@link SearchResponse}>}
+     */
+    @Override
+    public Single<QueryObject> searchWithVectorQuery(ESIndexTypeEnum indexType, SemanticSearchQuery query) {
+        ClientSchemaManager schemaManager = SCHEMA_MANAGERS.getOrDefault(indexType, clientSchemaManager);
+        String schemaId = query.getSchemaId();
+
+        return Single.fromCallable(() -> getSolutionId())
+                .flatMap(solutionId ->
+                        ElasticsearchUtils.getElasticsearchCustomizationCacheEntry(
+                                        application, schemaId, 0,
+                                        null, solutionId,
+                                        contextLogger, this.redisClient.init(), indexType, restHighLevelClient,
+                                        dnpContextRx, schemaManager)
+                                .flatMapSingle(cacheEntry ->
+                                        translateVectorQuery(query, schemaManager)));
+    }
+
+    /**
+     * Translates the given lucene query into QueryObject that opensearch understands
+     *
+     * @param query object that contains lucene query
+     * @param vdbClientSchemaManager vdbClientSchemaManager
+     * @return QueryObject that is in the format that opensearch understands
+     */
+    public Single<QueryObject> translateVectorQuery(SemanticSearchQuery query,
+                                                    ClientSchemaManager vdbClientSchemaManager) {
+        return Single.fromCallable(() -> {
+            try {
+                return getSolutionId();
+            } catch (WvClientException e) {
+                throw new InternalServerErrorException("Failed to get solution ID", e);
+            }
+        }).flatMap(solutionId -> {
+            contextLogger.info("SchemaManager: vdbClientSchemaManager:schemaInfoMap size: {}",
+                    vdbClientSchemaManager.schemaInfoMap.size());
+
+            contextLogger.info("SchemaManager: vdbClientSchemaManager:schemaInfoMap keys: {}",
+                    vdbClientSchemaManager.schemaInfoMap.keySet());
+
+
+            return SemanticSearchQueryConverter.convertToQueryObject(
+                    query,
+                    vdbClientSchemaManager,
+                    tlCustomizationCache,
+                    solutionId,
+                    this.redisClient.init().blockingGet(),
+                    dnpContextRx
+            );
+        });
+    }
+
 
     private Single<SearchSourceBuilder> buildSearchSourceBuilder(ESIndexTypeEnum indexType,
                                                                  QueryObject queryObject,

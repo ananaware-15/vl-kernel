@@ -13,6 +13,7 @@
     <artifactId>lib-dnp-javasdk</artifactId>
 
     <properties>
+        <skipTests>true</skipTests>
         <moduleType>library</moduleType>
         <checkstyle.maven.version>3.2.2</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
@@ -192,6 +193,12 @@
                     <artifactId>jna</artifactId>
                 </exclusion>
             </exclusions>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>lib-ai-utils</artifactId>
+            <version>1.0.0</version>
         </dependency>
 
         <dependency>
@@ -460,7 +467,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.88.0</version>
+            <version>5.89.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

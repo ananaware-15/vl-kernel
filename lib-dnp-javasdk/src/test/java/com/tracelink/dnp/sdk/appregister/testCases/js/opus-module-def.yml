@@ -1,0 +1,19 @@
+handlersInformation:
+  eventHandlers:
+    - input: mpf-test:create-helloWorld-rx:v1
+      output: mpf-test:create-helloWorld-rx-response:v1
+      handler: event-handlers/message-publish-event-handler-rx.js
+  messageHandlers:
+    - messageType: mpf-test-js:simple-js-decider-messageType:v1
+      messageService: mpf-test-js:simple-js-decider-messageService
+      handler: message-handlers/simple-js-decider-messageType-decider-v1.js
+      handlerType: decider
+      handlerVersion: 1
+    - messageType: mpf-test-js:simple-js-notification-messageType:v1
+      messageService: mpf-test-js:simple-js-notification-messageService
+      handler: message-handlers/simple-js-notification-messageType-notification-v1.js
+      handlerType: notification
+      handlerVersion: 1
+  proxyHandlers: null
+moduleInformation:
+  moduleFileName: module-js.js

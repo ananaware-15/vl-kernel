@@ -1,14 +1,14 @@
 {
   "appName": "tracelinkHikingApp",
   "dataspace": "default",
-  "ownerId": "123456",
+  "ownerId": "00000000-0000-0000-0000-000000000000",
   "id": "4564345345343535",
-  "schemaId": "dnpUserWithNestedType",
+  "schemaId": "tlqe:dnpUserWithNestedType",
   "subType": "ext_custom",
   "schemaVersion": 1,
   "dataVersion": 0,
   "objectType": "dnpUserWithNestedType",
-  "dnpUserWithNestedType": {
+  "tlqe:dnpUserWithNestedType": {
     "ext_CustAttr": "cust",
     "username": "pulpit",
     "age": 20,

@@ -846,7 +846,8 @@ public class MPFController {
                 .flatMapCompletable(outboundKafkaList -> processOutgoingMessages(adapter, outboundKafkaList,
                         consumerRecord))
                 .onErrorResumeNext(err -> {
-                    if (isFirstCall) {
+                    if (isFirstCall && !MPFErrorHandlingUtil.isErrorMessageType(adapter.getMessageType(),
+                            pipelineManager.getModuleContext().getApplicationName())) {
                         return handlePreOrPostMessageProcessingError(adapter, err)
                                 .onErrorResumeNext(error -> updateAndReturnMessageForError(
                                         adapter, consumerRecord, error, sample))

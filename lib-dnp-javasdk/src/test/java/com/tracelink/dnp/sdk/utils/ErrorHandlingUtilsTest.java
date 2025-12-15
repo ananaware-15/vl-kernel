@@ -274,7 +274,7 @@ public class ErrorHandlingUtilsTest {
     @Test
     public void testConvertHeaderWithNameToException() {
         HeadersInternalResponseHeaderV2 header = buildHeader("400", "BadRequestException");
-        DnpException exception = errorHandlingUtils.convertHeaderToException(header, logger);
+        DnpException exception = errorHandlingUtils.convertHeaderToException(header, logger, null);
         assertThat(exception, is(not(nullValue())));
         assertThat(exception, is(instanceOf(BadRequestException.class)));
         assertThat(exception.getMessage(), is("DEMO"));
@@ -283,7 +283,7 @@ public class ErrorHandlingUtilsTest {
     @Test
     public void testConvertHeaderWithCodeToException() {
         HeadersInternalResponseHeaderV2 header = buildHeader("400_BAD_REQUEST", null);
-        DnpException exception = errorHandlingUtils.convertHeaderToException(header, logger);
+        DnpException exception = errorHandlingUtils.convertHeaderToException(header, logger, null);
         assertThat(exception, is(not(nullValue())));
         assertThat(exception, is(instanceOf(BadRequestException.class)));
         assertThat(exception.getMessage(), is("DEMO"));
@@ -292,10 +292,19 @@ public class ErrorHandlingUtilsTest {
     @Test
     public void testConvertHeaderWithNameToExceptionFailure() {
         HeadersInternalResponseHeaderV2 header = buildHeader("400", "NoSuchExceptionName");
-        DnpException exception = errorHandlingUtils.convertHeaderToException(header, logger);
+        DnpException exception = errorHandlingUtils.convertHeaderToException(header, logger, null);
         assertThat(exception, is(not(nullValue())));
         assertThat(exception, is(instanceOf(InternalServerErrorException.class)));
         assertThat(exception.getMessage(), is("DEMO"));
+    }
+
+    @Test
+    public void testConvertHeaderWithNoHeader() {
+        Throwable ex = new NullPointerException();
+        DnpException exception = errorHandlingUtils.convertHeaderToException(null, logger, ex);
+        assertThat(exception, is(not(nullValue())));
+        assertThat(exception, is(instanceOf(InternalServerErrorException.class)));
+        assertThat(exception.getCause(), is(ex));
     }
 
     @Test

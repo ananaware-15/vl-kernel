@@ -32,9 +32,16 @@ public class ApplicationContext {
         return applicationName;
     }
 
+    /**
+     * Add a module to the application.
+     *
+     * @param moduleContext - Module context
+     * @param messenger     - Messenger for the module
+     */
     public void addModule(ModuleContext moduleContext, VerticleMessenger messenger) {
         modules.add(moduleContext);
         healthCheckMonitor.monitorModule(messenger);
+        startupMonitor.monitorModule(messenger);
     }
 
     public void removeModule(ModuleContext moduleContext) {

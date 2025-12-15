@@ -137,14 +137,16 @@ public class ErrorHandlingUtils {
     /**
      * Helper method that takes an internal response header with isErr and converts it to a DnpException.
      *
-     * @param header Internal header
-     * @param logger Logger
+     * @param header    Internal header
+     * @param logger    Logger
+     * @param throwable Exception that occurred if header is null
      * @return DnpException, or null if header not isErr
      */
     public DnpException convertHeaderToException(HeadersInternalResponseHeaderV2 header,
-                                                 ContextLogger logger) {
-        DnpException dnpException = null;
-        if (header.getIsErr()) {
+                                                 ContextLogger logger,
+                                                 Throwable throwable) {
+        DnpException dnpException;
+        if (header != null && header.getIsErr()) {
             String exceptionClassName;
             String exceptionName = header.getExceptionName();
             if (StringUtils.isEmpty(exceptionName)) {
@@ -206,6 +208,8 @@ public class ErrorHandlingUtils {
                         logger.error(msg, ex);
                         return new InternalServerErrorException(header.getErrMsg());
                     });
+        } else {
+            dnpException = new InternalServerErrorException(throwable.getMessage(), throwable);
         }
 
         return dnpException;

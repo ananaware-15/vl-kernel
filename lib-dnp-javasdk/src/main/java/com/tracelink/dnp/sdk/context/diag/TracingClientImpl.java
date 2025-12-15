@@ -1,0 +1,115 @@
+package com.tracelink.dnp.sdk.context.diag;
+
+import com.tracelink.dnp.api.context.diag.TLTraceOperation;
+import com.tracelink.dnp.api.context.diag.TracingClient;
+import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.polyglot.annotations.PolyglotHostAccess;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
+import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
+import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.models.js.JsError;
+import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
+
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+
+@JsClass(displayName = "TracingClient", description = "Provides access to the tracing client")
+public class TracingClientImpl implements TracingClient {
+
+    private final TLOpenTelemetryClientVertxImpl openTelemetryClient;
+
+    public TracingClientImpl(DnpContextBuilder builder) {
+        this.openTelemetryClient = new TLOpenTelemetryClientVertxImpl(builder.getVertx(), builder.getLogger());
+    }
+
+    @JsFunction(description = "Initiate a new span for a specific operation",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "operationName",
+                            description = "Operation name")
+            },
+            returnType = @JsReturnType(type = TLTraceOperationJs.class, description = "Trace operation"))
+    @PolyglotHostAccess
+    @Override
+    public TLTraceOperation initiateSpan(String operationName) {
+        return initiateSpan(operationName, (Map<String, String>) null);
+    }
+
+    /**
+     * Initiate a new span for a specific operation.
+     *
+     * @param operationName Name of the operation being traced
+     * @param tags          Additional tags to be associated with the span
+     * @return A new trace operation
+     */
+    @Override
+    public TLTraceOperation initiateSpan(String operationName, Map<String, String> tags) {
+        throw new UnsupportedOperationException("Not yet supported");
+    }
+
+    @JsFunction(description = "Initiate a new span for a specific operation",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "operationName",
+                            description = "Operation name"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "tags",
+                            description = "Tags for the span")
+            },
+            returnType = @JsReturnType(type = TLTraceOperationJs.class, description = "Trace operation"))
+    @PolyglotHostAccess
+    public TLTraceOperation initiateSpan(String operationName, TLJsonObject tags) {
+        if (tags == null) {
+            return initiateSpan(operationName, (Map<String, String>) null);
+        }
+
+        Map<String, String> tagsMap = tags.getMap().entrySet().stream()
+                .filter(TracingClientImpl::isValidEntry)
+                .map(entry -> Pair.of(entry.getKey(), entry.getValue().toString()))
+                .collect(Collectors.toMap(Pair::getKey, Pair::getValue));
+        return initiateSpan(operationName, tagsMap);
+    }
+
+    @JsFunction(description = "End the span for a specific operation",
+            parameters = {
+                    @JsParameter(type = TLTraceOperationJs.class,
+                            name = "traceOperation",
+                            description = "Trace operation")
+            },
+            returnType = @JsReturnType(type = Void.class))
+    @Override
+    @PolyglotHostAccess
+    public void endSpan(TLTraceOperation traceOperation) {
+        endSpan(traceOperation, null);
+    }
+
+    @JsFunction(description = "End the span for a specific operation",
+            parameters = {
+                    @JsParameter(type = TLTraceOperationJs.class,
+                            name = "traceOperation",
+                            description = "Trace operation"),
+                    @JsParameter(type = JsError.class,
+                            name = "error",
+                            description = "The error that caused the span to fail")
+            },
+            returnType = @JsReturnType(type = Void.class))
+    @Override
+    @PolyglotHostAccess
+    public void endSpan(TLTraceOperation traceOperation, Throwable throwable) {
+        throw new UnsupportedOperationException("Not yet supported");
+    }
+
+    private static boolean isValidEntry(Map.Entry<String, Object> entry) {
+        return StringUtils.isNotBlank(entry.getKey()) && Objects.nonNull(entry.getValue());
+    }
+
+    @JsClass(displayName = "TLTraceOperation", description = "Trace operation")
+    private static class TLTraceOperationJs implements TLTraceOperation {
+    }
+}

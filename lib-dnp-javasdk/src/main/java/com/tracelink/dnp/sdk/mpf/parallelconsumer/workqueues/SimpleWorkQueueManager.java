@@ -18,6 +18,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -70,7 +71,16 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
             logger.debug("Work queue is currently paused. No record will be queued for processing");
             return Optional.empty();
         }
-        return Optional.ofNullable(workQueue.poll()).flatMap(partitionQueueManager::takeRecord);
+
+        TopicPartition topicPartition = workQueue.poll();
+        if (Objects.isNull(topicPartition)) {
+            return Optional.empty();
+        }
+
+        // to track partitions that are in the middle of processing
+        partitionsCurrentlyProcessingMessage.add(topicPartition);
+
+        return Optional.of(topicPartition).flatMap(partitionQueueManager::takeRecord);
     }
 
     @Override
@@ -83,7 +93,9 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
     protected void queuePartitionForProcessing(KafkaConsumerRecord<String, String> record,
                                                TopicPartition topicPartition) {
         logger.debug(() -> "Queueing partition " + topicPartition + " for processing.");
-        workQueue.add(topicPartition);
+        if (!workQueue.contains(topicPartition) && !partitionsCurrentlyProcessingMessage.contains(topicPartition)) {
+            workQueue.add(topicPartition);
+        }
     }
 
     @Override

@@ -50,6 +50,7 @@ public abstract class BaseWorkQueueManager {
     protected final PartitionQueueManager partitionQueueManager;
     protected final Map<TopicPartition, Long> lockedPartitionToAssignmentTimeMap = new ConcurrentHashMap<>();
     protected final Set<TopicPartition> partitionsNotProcessing = new ConcurrentHashSet<>();
+    protected final Set<TopicPartition> partitionsCurrentlyProcessingMessage = new ConcurrentHashSet<>();
     protected final Map<TopicPartition, Long> partitionToWaitCycleTimerId = new ConcurrentHashMap<>();
     protected final ContextLogger logger;
     protected final Set<WorkClassification> workClassifications;
@@ -216,6 +217,7 @@ public abstract class BaseWorkQueueManager {
                 logger.debug(() -> "No more records in partition " + topicPartition
                         + ". Partition will be polled until records are available");
                 partitionsNotProcessing.add(topicPartition);
+                partitionsCurrentlyProcessingMessage.remove(topicPartition);
                 if (isPartitionPollingPaused()) {
                     logger.debug(() -> "Partition polling was paused. Resuming partition polling...");
                     pollPartitionsNotProcessing();

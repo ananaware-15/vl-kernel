@@ -120,6 +120,10 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
         if (Objects.isNull(topicPartition)) {
             return Optional.empty();
         }
+
+        // to track partitions that are in the middle of processing
+        partitionsCurrentlyProcessingMessage.add(topicPartition);
+
         return partitionQueueManager.takeRecord(topicPartition);
     }
 
@@ -131,12 +135,25 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
         if (Objects.isNull(recordHeader) || Objects.isNull(recordHeader.value())) {
             logger.debug(() -> String.format("No message size present from Kafka record headers: %s",
                     record.getDelegate().headers()));
-            workQueueMap.get(defaultWorkClassification).add(topicPartition);
+            addPartitionToWorkQueue(defaultWorkClassification, topicPartition);
         } else {
             long messageSize = Long.parseLong(new String(recordHeader.value()));
             WorkClassification workClass = classify(messageSize);
             logger.debug(() -> String.format("Message with message size: %s was classified to %s work classification",
                     messageSize, workClass));
+            addPartitionToWorkQueue(workClass, topicPartition);
+        }
+    }
+
+    /**
+     * Adds a given partition to the respective work queue based on work classification if not already present in it
+     *
+     * @param workClass Work classification
+     * @param topicPartition Topic partition
+     */
+    private void addPartitionToWorkQueue(WorkClassification workClass, TopicPartition topicPartition) {
+        if (!workQueueMap.get(defaultWorkClassification).contains(topicPartition)
+                && !partitionsCurrentlyProcessingMessage.contains(topicPartition)) {
             workQueueMap.get(workClass).add(topicPartition);
         }
     }

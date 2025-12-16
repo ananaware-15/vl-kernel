@@ -132,6 +132,10 @@ public class SimpleWorkQueueManagerTest {
 
         assertTrue(result.isEmpty());
         verify(partitionQueueManager, atLeastOnce()).takeRecord(topicPartition);
+
+        Set<TopicPartition> partitionsCurrentlyProcessingMessage = Whitebox.getInternalState(workQueueManager, "partitionsCurrentlyProcessingMessage");
+        assertFalse(partitionsCurrentlyProcessingMessage.isEmpty());
+        assertTrue(partitionsCurrentlyProcessingMessage.contains(topicPartition));
     }
 
     @Test
@@ -151,6 +155,10 @@ public class SimpleWorkQueueManagerTest {
         assertEquals(expectedRecord, result.get().getConsumerRecord());
         verify(partitionQueueManager, atLeastOnce()).takeRecord(topicPartition);
         verify(partitionQueueManager, atLeastOnce()).peekRecord(topicPartition);
+
+        Set<TopicPartition> partitionsCurrentlyProcessingMessage = Whitebox.getInternalState(workQueueManager, "partitionsCurrentlyProcessingMessage");
+        assertFalse(partitionsCurrentlyProcessingMessage.isEmpty());
+        assertTrue(partitionsCurrentlyProcessingMessage.contains(topicPartition));
     }
 
     @Test
@@ -193,6 +201,57 @@ public class SimpleWorkQueueManagerTest {
         assertTrue(workQueue.isEmpty());
         verify(vertx).cancelTimer(eq(2L));
         assertTrue(workQueueManager.partitionToWaitCycleTimerId.isEmpty());
+    }
+
+    @Test
+    public void testPartitionsNotAddedToWorkQueueIfStillProcessingMessage() {
+        TopicPartition partition1 = new TopicPartition(TOPIC_NAME, 0);
+        TopicPartition partition2 = new TopicPartition(TOPIC_NAME, 1);
+        TopicPartition partition3 = new TopicPartition(TOPIC_NAME, 2);
+
+        workQueueManager.partitionsCurrentlyProcessingMessage.add(partition1);
+        workQueueManager.partitionsCurrentlyProcessingMessage.add(partition2);
+
+        ConcurrentLinkedQueue<TopicPartition> workQueue = Whitebox.getInternalState(workQueueManager, "workQueue");
+        assertTrue(workQueue.isEmpty());
+
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 0), partition1);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 1), partition2);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 2), partition3);
+
+        workQueue = Whitebox.getInternalState(workQueueManager, "workQueue");
+        assertEquals(1, workQueue.size());
+        assertFalse(workQueue.contains(partition1));
+        assertFalse(workQueue.contains(partition2));
+        assertTrue(workQueue.contains(partition3));
+    }
+
+    @Test
+    public void testPartitionsNotAddedAgainToWorkQueueIfAlreadyPresent() {
+        TopicPartition partition1 = new TopicPartition(TOPIC_NAME, 0);
+        TopicPartition partition2 = new TopicPartition(TOPIC_NAME, 1);
+        TopicPartition partition3 = new TopicPartition(TOPIC_NAME, 2);
+
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 0), partition1);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 1), partition2);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 2), partition3);
+
+        ConcurrentLinkedQueue<TopicPartition> workQueue = Whitebox.getInternalState(workQueueManager, "workQueue");
+        assertEquals(3, workQueue.size());
+        assertTrue(workQueue.contains(partition1));
+        assertTrue(workQueue.contains(partition2));
+        assertTrue(workQueue.contains(partition3));
+
+        // try to queue them again
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 0), partition1);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 1), partition2);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecord(TOPIC_NAME, 2), partition3);
+
+        workQueue = Whitebox.getInternalState(workQueueManager, "workQueue");
+        assertEquals(3, workQueue.size());
+        assertTrue(workQueue.contains(partition1));
+        assertTrue(workQueue.contains(partition2));
+        assertTrue(workQueue.contains(partition3));
     }
 
     @Test

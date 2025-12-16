@@ -575,12 +575,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         );
     }
 
-    @Override
-    public Single<QueryObject> searchWithVectorQuery(ESIndexTypeEnum esIndexTypeEnum,
-                                                     SemanticSearchQuery semanticSearchQuery) {
-        return null;
-    }
-
     private String[] determineAndValidateSchemaIdForSubtype(String[] arrOfSchemaIds)
             throws BadRequestException {
         if (arrOfSchemaIds != null

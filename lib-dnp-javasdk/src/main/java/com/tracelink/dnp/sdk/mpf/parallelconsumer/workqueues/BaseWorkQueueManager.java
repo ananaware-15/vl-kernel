@@ -210,6 +210,7 @@ public abstract class BaseWorkQueueManager {
     public void onCompletedProcessing(KafkaConsumerRecord<String, String> record) {
         TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
         Optional<KafkaConsumerRecord<String, String>> recordOptional = peekPartition(topicPartition);
+        partitionsCurrentlyProcessingMessage.remove(topicPartition);
         if (recordOptional.isPresent()) {
             queuePartitionForProcessing(recordOptional.get(), topicPartition);
         } else {
@@ -217,7 +218,6 @@ public abstract class BaseWorkQueueManager {
                 logger.debug(() -> "No more records in partition " + topicPartition
                         + ". Partition will be polled until records are available");
                 partitionsNotProcessing.add(topicPartition);
-                partitionsCurrentlyProcessingMessage.remove(topicPartition);
                 if (isPartitionPollingPaused()) {
                     logger.debug(() -> "Partition polling was paused. Resuming partition polling...");
                     pollPartitionsNotProcessing();

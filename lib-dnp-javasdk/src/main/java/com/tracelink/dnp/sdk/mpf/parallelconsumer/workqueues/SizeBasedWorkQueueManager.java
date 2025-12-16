@@ -152,7 +152,7 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
      * @param topicPartition Topic partition
      */
     private void addPartitionToWorkQueue(WorkClassification workClass, TopicPartition topicPartition) {
-        if (!workQueueMap.get(defaultWorkClassification).contains(topicPartition)
+        if (!workQueueMap.get(workClass).contains(topicPartition)
                 && !partitionsCurrentlyProcessingMessage.contains(topicPartition)) {
             workQueueMap.get(workClass).add(topicPartition);
         }

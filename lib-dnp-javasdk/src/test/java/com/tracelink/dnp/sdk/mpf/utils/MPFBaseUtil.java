@@ -219,6 +219,7 @@ public class MPFBaseUtil {
     public static String messageProcessingId = "123456789";
     public static final String PARENT_PROCESSING_ID = "parentProcessingId-" + Guid.type1();
     public static final String STACK_ENTRY_MP_ID = "stackEntryId-" + Guid.type1();
+    public static final long MESSAGE_PROCESSING_STARTED_TIME = 1765915365L;
 
     public static final long HEALTH_CHECK_FREQUENCY_MS = 1000;
     public static final String EXPECTED_ERROR_MESSAGE = "expected error";

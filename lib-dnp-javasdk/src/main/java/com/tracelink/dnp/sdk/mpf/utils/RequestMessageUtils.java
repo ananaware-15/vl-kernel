@@ -767,7 +767,7 @@ public class RequestMessageUtils {
                         originalMessage.getMessageProcessingId(),
                         originalMessage.getMessageProcessingStartedTime(),
                         MessageUtils.createTimerMessageInternalRequestHeader(header, timerHolder),
-                        new PartitionGroupConfiguration().withPartitionGroupName(timerHolder.getPartitionGroup()),
+                        timerHolder.getPartitionGroupConfiguration(),
                         translateClient,
                         stack,
                         null, /* messageRequestDetail will be set from original message */

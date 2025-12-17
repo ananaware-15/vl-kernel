@@ -501,7 +501,7 @@ public class OffsetTracker {
         if (!Objects.isNull(messageTracker) && !Objects.isNull(messageAdapter.getMessageStateToUpdate())
                 && !Objects.isNull(messageAdapter.getMessageStateToUpdate().getMessageState())
                 && !((Message) messageAdapter.getMessage()).getMessageClass().equals(MPFMessageClass.FACT)
-                && MPFConfigRetriever.getInstance().useMessageStateInRedis()) {
+                && MPFConfigRetriever.getInstance().useMessageState()) {
             messageTracker.setMessageAdapter(messageAdapter);
         }
     }

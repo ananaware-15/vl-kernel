@@ -172,7 +172,7 @@ public class OffsetTrackerTest {
         MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
         mockStatic(MPFConfigRetriever.class);
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
-        when(mpfConfigRetriever.useMessageStateInRedis()).thenReturn(true);
+        when(mpfConfigRetriever.useMessageState()).thenReturn(true);
 
         TLContext context = mock(DnpContextRx.class);
         processor1 = mock(DnpBaseMessageProcessorV2.class);

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -48,6 +48,7 @@ public class TimerPayloadBuilder {
     private TLTimerMessageV2 timerMessage;
     private MessageError messageError;
     private String targetApplication;
+    private Long messageProcessingStartedTime;
 
     public TimerPayloadBuilder withAuthZToken(String authZToken) {
         this.authZToken = authZToken;
@@ -150,6 +151,11 @@ public class TimerPayloadBuilder {
         return this;
     }
 
+    public TimerPayloadBuilder withMessageProcessingStartedTime(Long messageProcessingStartedTime) {
+        this.messageProcessingStartedTime = messageProcessingStartedTime;
+        return this;
+    }
+
     /**
      * Build the MessageServiceManagerTimerMessagePayloadV 4 or 5 based on feature flag.
      *
@@ -183,7 +189,8 @@ public class TimerPayloadBuilder {
                                         .withParentProcessingID(parentProcessingID)
                                         .withServiceId(serviceId)
                                         .withTargetApplication(targetApplication)
-                                        .withMessageError(messageError)).toSingle()
+                                        .withMessageError(messageError)
+                                        .withMessageProcessingStartedTime(messageProcessingStartedTime)).toSingle()
                                 .map(jsonBlob -> new MessageServiceManagerTimerMessagePayloadV5()
                                         .withData(new Data().withTimerName(timerMessage.getTimerName())
                                                 .withMessageType(timerMessage.getMessageType())
@@ -222,6 +229,7 @@ public class TimerPayloadBuilder {
                                         .withTransactionObjectS3FilePath(transactionObjectId)
                                         .withPartitionGroupName(partitionGroup)
                                         .withMessageFlowStatus(new MessageFlowStatusTypeDefinition())
+                                        .withMessageProcessingStartedTime(messageProcessingStartedTime)
                                         .withAdditionalProperty(PARENT_PROCESSING_ID, parentProcessingID)));
                     }
                 });

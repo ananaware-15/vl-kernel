@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2024. TraceLink Inc.
+ *  Copyright (C) 2025. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -7,6 +7,8 @@
 package com.tracelink.dnp.sdk.mpf.message;
 
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 
 /**
  * Message State Holder object to hold message state information to set in REDIS
@@ -18,6 +20,7 @@ public class MPFMessageStateHolder {
     private String messageProcessingIdKey;
     private MPFMessageState messageState;
     private String childProcessingId;
+    private long childProcessingStartedTime;
 
     public MPFMessageStateHolder() {}
 
@@ -58,6 +61,15 @@ public class MPFMessageStateHolder {
     }
 
     /**
+     * Gets awaiting response message processing started time.
+     *
+     * @return the awaiting response message processing started time
+     */
+    public long getChildProcessingStartedTime() {
+        return childProcessingStartedTime;
+    }
+
+    /**
      * Creating message state holder for all states besides AWAITING_RESPONSE
      *
      * @param messageState              message state to set update to
@@ -69,11 +81,13 @@ public class MPFMessageStateHolder {
     /**
      * Creating message state holder for AWAITING_RESPONSE state
      *
-     * @param childProcessingId         child processing id to set for AWAITING_RESPONSE state
+     * @param childProcessingId          child processing id to set for AWAITING_RESPONSE state
+     * @param childProcessingStartedTime messageProcessingStartedTime of child message
      */
-    public void setMessageState(String childProcessingId) {
+    public void setMessageState(String childProcessingId, long childProcessingStartedTime) {
         this.messageState = MPFMessageState.AWAITING_RESPONSE;
         this.childProcessingId = childProcessingId;
+        this.childProcessingStartedTime = childProcessingStartedTime;
     }
 
     /**
@@ -92,7 +106,8 @@ public class MPFMessageStateHolder {
      */
     public String getMessageStateValueForRedis() {
         if (messageState.equals(MPFMessageState.AWAITING_RESPONSE)) {
-            return this.messageState + ":" + childProcessingId;
+            return String.join(COLON_DELIMITER,this.messageState.toString(),
+                    childProcessingId, String.valueOf(childProcessingStartedTime));
         } else {
             return messageState.name();
         }

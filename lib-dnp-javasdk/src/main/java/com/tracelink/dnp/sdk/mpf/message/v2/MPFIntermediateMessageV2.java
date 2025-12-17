@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2022. TraceLink Inc.
+ *  Copyright (C) 2025. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -268,10 +268,11 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     /**
      * Set message state to AWAITING_RESPONSE with child processing id
      *
-     * @param childProcessingId child processing id
+     * @param childProcessingId          message processing id of child message
+     * @param childProcessingStartedTime message processing started time of child message
      */
-    public void setMessageStateToAwaitResponse(String childProcessingId) {
-        this.messageStateHolder.setMessageState(childProcessingId);
+    public void setMessageStateToAwaitResponse(String childProcessingId, long childProcessingStartedTime) {
+        this.messageStateHolder.setMessageState(childProcessingId, childProcessingStartedTime);
     }
 
     /**

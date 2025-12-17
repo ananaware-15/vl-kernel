@@ -38,18 +38,20 @@ import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
-import com.tracelink.dnp.sdk.mpf.client.MemcachedClientHolder;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
+import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -791,10 +793,10 @@ public class MessageClientBase {
 
         int ttl = EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60;
 
-        return new MemcachedClientHolder(context)
-                .set(messageStateToUpdate.getMessageStateKeyForRedis(), ttl,
-                        messageStateToUpdate.getMessageStateValueForRedis())
-                .doOnError(err -> logger.error("Failed to update message state in Memcached with key '"
+        return MPFRedisClient.getInstance()
+                .setKeyWithExpiry(messageStateToUpdate.getMessageStateKeyForRedis(), ttl,
+                        messageStateToUpdate.getMessageStateValueForRedis(), logger)
+                .doOnError(err -> logger.error("Failed to update message state in Redis with key '"
                         + messageStateToUpdate.getMessageStateKeyForRedis() + "' and value '"
                         + messageStateToUpdate.getMessageStateValueForRedis() + "'", err))
                 .ignoreElement();
@@ -871,7 +873,7 @@ public class MessageClientBase {
                     // Adding current time to indicating a message replay.
                     message.getMessageReplayTimes().add(currentTime);
                     // track the replayed message in its parents child list.
-                    return removeStoredMessageState(message.getMessageProcessingId())
+                    return removeCompletedStatusFromRedis(message.getMessageProcessingId())
                             .andThen(Single.defer(() -> updateParentMessageForReplay(message, currentRegion)));
                 });
     }
@@ -1002,7 +1004,7 @@ public class MessageClientBase {
                         .flatMapCompletable(pausedTransaction -> {
                             pausedTransaction.setPayload(payload);
                             pausedTransaction.setMessageState(null);
-                            return removeStoredMessageState(
+                            return removeCompletedStatusFromRedis(
                                     MessageUtils.getLatestMessageStackEntry(pausedTransaction).getMessageProcessingId())
                                     .andThen(Completable.defer(() ->
                                             sendKafkaMessage(pausedTransaction, true, true, true, holder)));
@@ -1010,14 +1012,15 @@ public class MessageClientBase {
     }
 
     /**
-     * Deletes a message's message state in memcached.
+     * Deletes a message's message state in redis.
      *
      * @param messageProcessingId Message to remove state
      * @return Completable if successful
      */
-    private Completable removeStoredMessageState(String messageProcessingId) {
-        logger.debug("Removing message state from memcached for message id: {}", messageProcessingId);
-        return new MemcachedClientHolder(context).delete(MESSAGE_STATE_PREFIX + messageProcessingId);
+    private Completable removeCompletedStatusFromRedis(String messageProcessingId) {
+        logger.debug("Removing message state from redis for message id: {}", messageProcessingId);
+        RedisClient redis = RedisClientHolder.getInstance(vertx);
+        return redis.rxDeleteKey(MESSAGE_STATE_PREFIX + messageProcessingId).ignoreElement();
     }
 
     /**

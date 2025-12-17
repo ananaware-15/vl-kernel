@@ -15,6 +15,8 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
@@ -73,7 +75,6 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -119,8 +120,8 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -165,7 +166,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     private DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor;
     private TLDeciderTest handler;
     private static TLMessagePipelineManager pipelineManager;
-    private MPFRedisClient mpfRedisClient;
+    private MemcachedClientRx memcachedClientRxMock;
     int maxMessageProcessingTimeInMins = 60;
 
     @TLMessageHandler(
@@ -237,9 +238,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         init();
 
         Vertx vertx = Vertx.vertx();
-        mpfRedisClient = mock(MPFRedisClient.class);
-        Mockito.doReturn(Single.just("nil")).when(mpfRedisClient).rxGetKey(anyString(), any(ContextLogger.class));
-        Mockito.doReturn(Single.just("OK")).when(mpfRedisClient).setKeyWithExpiry(anyString(), anyLong(), anyString(), any(ContextLogger.class));
+        MPFRedisClient mpfRedisClient = mock(MPFRedisClient.class);
         ActionFetchMessageTopicMessageTopicTypeDef topicTypeDef = new ActionFetchMessageTopicMessageTopicTypeDef()
                 .withNumberPartitions(2)
                 .withPartitionGroups(List.of(new PartitionGroup().withName("myPg")));
@@ -270,6 +269,14 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                         .withScanRecord(createScanRecord(handler))
                         .withApplicationCoordinator(applicationCoordinator)
                         .withPipelineManager(pipelineManager);
+
+        memcachedClientRxMock = mock(MemcachedClientRx.class);
+        when(memcachedClientRxMock.get(anyString())).thenReturn(Maybe.empty());
+        when(memcachedClientRxMock.set(anyString(), anyInt(), anyString())).thenReturn(Single.just(true));
+
+        WorldviewClientRx wvClientMock = mock(WorldviewClientRx.class);
+        when(contextMock.worldview()).thenReturn(wvClientMock);
+        when(wvClientMock.memcached()).thenReturn(memcachedClientRxMock);
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
@@ -444,8 +451,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(val -> !val);
 
-        verify(mpfConfigRetriever).useMessageStateInRedis();
-        verify(mpfRedisClient).rxGetKey(anyString(), any(ContextLogger.class));
+        verify(mpfConfigRetriever).useMessageState();
+        verify(memcachedClientRxMock).get(anyString());
 
         spiedMessageAdapter.setSkipMessage(true);
         spiedMessageAdapter.shouldMessageBeSkipped()
@@ -455,8 +462,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(Boolean::booleanValue);
 
         // Mocks should not have been invoked again
-        verify(mpfConfigRetriever).useMessageStateInRedis();
-        verify(mpfRedisClient).rxGetKey(anyString(), any(ContextLogger.class));
+        verify(mpfConfigRetriever).useMessageState();
+        verify(memcachedClientRxMock).get(anyString());
     }
 
     @Test
@@ -1038,13 +1045,13 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        verify(mpfRedisClient).setKeyWithExpiry(anyString(), eq(DEFAULT_MPF_MESSAGE_STATE_EXPIRY * 60L), anyString(), any(ContextLogger.class));
+        verify(memcachedClientRxMock).set(anyString(), eq(DEFAULT_MPF_MESSAGE_STATE_EXPIRY * 60), anyString());
     }
 
     @Test
     public void testErrorOnPoisonMessageState_skipMessageStateCheck_False() {
-        when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
-                .thenReturn(Single.just(MPFMessageState.POISON.toString()));
+        when(memcachedClientRxMock.get(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId())))
+                .thenReturn(Maybe.just(MPFMessageState.POISON.toString()));
         TestObserver<Boolean> testObserver = spiedMessageAdapter.shouldMessageBeSkipped().test();
 
         testObserver.assertError(MPFPoisonMessageException.class);
@@ -1054,8 +1061,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testErrorOnPoisonMessageState_skipMessageStateCheck_True() {
-        when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
-                .thenReturn(Single.just(MPFMessageState.POISON.toString()));
+        when(memcachedClientRxMock.get(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId())))
+                .thenReturn(Maybe.just(MPFMessageState.POISON.toString()));
         TestObserver<Boolean> testObserver = spiedMessageAdapter.shouldMessageBeSkipped(true).test();
 
         testObserver.assertError(MPFPoisonMessageException.class);
@@ -1065,48 +1072,66 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     private void assertMessageStateRequest() {
         spiedMessageAdapter.setSkipMessage(false);
-        when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
-                .thenReturn(Single.just(MPFMessageState.COMPLETED.toString()));
+        when(memcachedClientRxMock.get(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId())))
+                .thenReturn(Maybe.just(MPFMessageState.COMPLETED.toString()));
         assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
-        when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
-                .thenReturn(Single.just(MPFMessageState.AWAITING_RESPONSE + ":12301394:u10"));
+        when(memcachedClientRxMock.get(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId())))
+                .thenReturn(Maybe.just(MPFMessageState.AWAITING_RESPONSE + ":12301394:u10"));
         assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
         assertFalse(spiedMessageAdapter.shouldMessageBeSkipped(true).blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
-        when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
-                .thenReturn(Single.just(MPFMessageState.ERROR.toString()));
+        when(memcachedClientRxMock.get(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId())))
+                .thenReturn(Maybe.just(MPFMessageState.ERROR.toString()));
         assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
-        when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
-                .thenReturn(Single.just("nil"));
+        when(memcachedClientRxMock.get(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId())))
+                .thenReturn(Maybe.empty());
         assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
     }
 
     private void assertMessageStateResponse() {
         spiedMessageAdapter.setSkipMessage(false);
         String parentId = incomingMessage.getStack().get(0).getMessageProcessingId();
-        when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
-                .thenReturn(Single.just(MPFMessageState.COMPLETED.toString()));
+        when(memcachedClientRxMock.get(eq(MESSAGE_STATE_PREFIX + parentId)))
+                .thenReturn(Maybe.just(MPFMessageState.COMPLETED.toString()));
         assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
         assertFalse(spiedMessageAdapter.shouldMessageBeSkipped(true).blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
-        when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
-                .thenReturn(Single.just(MPFMessageState.AWAITING_RESPONSE + ":veryDifferentMessage:ProcessingId"));
+
+        when(memcachedClientRxMock.get(eq(MESSAGE_STATE_PREFIX + parentId)))
+                .thenReturn(Maybe.just(MPFMessageState.AWAITING_RESPONSE + ":veryDifferentMessage:invalidStartedTime"));
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        when(memcachedClientRxMock.get(eq(MESSAGE_STATE_PREFIX + parentId)))
+                .thenReturn(Maybe.just(MPFMessageState.AWAITING_RESPONSE + ":veryDifferentMessageNoStartedTime"));
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        when(memcachedClientRxMock.get(eq(MESSAGE_STATE_PREFIX + parentId)))
+                .thenReturn(Maybe.just(MPFMessageState.AWAITING_RESPONSE + ":oldStartedTime:" + (incomingMessage.getMessageProcessingStartedTime() - 1)));
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        when(memcachedClientRxMock.get(eq(MESSAGE_STATE_PREFIX + parentId)))
+                .thenReturn(Maybe.just(MPFMessageState.AWAITING_RESPONSE + ":diffMessageSameStartedTime:" + (incomingMessage.getMessageProcessingStartedTime())));
         assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
-        when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
-                .thenReturn(Single.just(String.join(":", MPFMessageState.AWAITING_RESPONSE.toString(), incomingMessage.getMessageProcessingId())));
+        when(memcachedClientRxMock.get(eq(MESSAGE_STATE_PREFIX + parentId)))
+                .thenReturn(Maybe.just(MPFMessageState.AWAITING_RESPONSE + ":newerStartedTime:" + (incomingMessage.getMessageProcessingStartedTime() + 1)));
+        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        when(memcachedClientRxMock.get(eq(MESSAGE_STATE_PREFIX + parentId)))
+                .thenReturn(Maybe.just(String.join(":", MPFMessageState.AWAITING_RESPONSE.toString(), incomingMessage.getMessageProcessingId(), String.valueOf(incomingMessage.getMessageProcessingStartedTime()))));
         assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
-        when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
-                .thenReturn(Single.just(MPFMessageState.ERROR.toString()));
+
+        when(memcachedClientRxMock.get(eq(MESSAGE_STATE_PREFIX + parentId)))
+                .thenReturn(Maybe.just(MPFMessageState.ERROR.toString()));
         assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
-        when(mpfRedisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
-                .thenReturn(Single.just("nil"));
+        when(memcachedClientRxMock.get(eq(MESSAGE_STATE_PREFIX + parentId)))
+                .thenReturn(Maybe.empty());
         assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
     }
 

@@ -421,6 +421,8 @@ public class MessageUtils {
         long timeNow = MessageUtils.getTimeNow();
         List<MessageStackEntry> finalStack;
         finalStack = Objects.requireNonNullElseGet(stack, ArrayList::new);
+        long messageProcessingStartedTime =
+                Optional.ofNullable(timerHolder.getMessageProcessingStartedTime()).orElse(timeNow);
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
                 .map(currentRegion -> MessageKeyUtils.populateS3MessageKeyForSelf(new Message()
                         .withS3MessageFile(messageProcessingId)
@@ -441,7 +443,7 @@ public class MessageUtils {
                         .withMessageService(timerHolder.getMessageService())
                         .withStepName(null)
                         .withMessagePublishedTime(timeNow)
-                        .withMessageProcessingStartedTime(timeNow)
+                        .withMessageProcessingStartedTime(messageProcessingStartedTime)
                         .withPaused(false)
                         .withOriginatingTLRegion(currentRegion.orElse(null))
                         .withDestinationTLRegion(timerHolder.getDestinationRegion() == null

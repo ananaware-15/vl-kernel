@@ -14,7 +14,7 @@ public class ProcessEventOperationInformation extends OperationInformation {
     private String eventTopic;
 
     /**
-     * Create a new ProcessEventOperation.
+     * Create a new ProcessEventOperationInformation.
      */
     public ProcessEventOperationInformation() {
         super();

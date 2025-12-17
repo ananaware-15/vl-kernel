@@ -104,6 +104,9 @@
         "college": {
           "es_type": "text"
         },
+        "email": {
+          "es_type": "keyword"
+        },
         "phones": {
           "es_type": "array",
           "items": {

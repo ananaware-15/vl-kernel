@@ -18,6 +18,9 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.context.worldview.s3.S3Options;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
@@ -492,7 +495,7 @@ public class MPFErrorHandlingUtil {
         logger.debug("Fetching schema for [{}] in {}", schemaToFetch, moduleContext.getApplicationName());
         Maybe<String> maybeSchema = StringUtils.isEmpty(schemaId) ? Maybe.empty()
                 : SchemasRepo.getInstance(logger).getSchemaForEventAndApp(
-                        moduleContext.getApplicationName(), schemaToFetch);
+                moduleContext.getApplicationName(), schemaToFetch);
         return maybeSchema.toSingle("")
                 .flatMap(schemaWeWant -> {
                     logger.debug("Desired schema = [{}]", schemaWeWant);
@@ -500,13 +503,10 @@ public class MPFErrorHandlingUtil {
                             : JsonObject.fromJson(schemaWeWant).toSingle();
                 })
                 .flatMapCompletable(schemaJson -> {
-                    if (Objects.nonNull(schemaJson.at("definitions.transactionDetails.properties.errorMessage.type",
-                            String.class))) {
-                        if (StringUtils.isEmpty(transactionDetails.getString(ERROR_MESSAGE))) {
-                            logger.debug("Error message info for transaction will be populated");
-                            transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] "
-                                    + error.getMessage());
-                        }
+                    if (StringUtils.isEmpty(transactionDetails.getString(ERROR_MESSAGE))) {
+                        logger.debug("Error message info for transaction will be populated");
+                        transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] "
+                                + error.getMessage());
                     }
                     TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
                     if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {
@@ -528,45 +528,46 @@ public class MPFErrorHandlingUtil {
                                 JsonAttributes.IS_RESPONSE_SENT, Boolean.TRUE);
                     }
                     transactionDetails.put(PROCESS_STATUS, status);
-                    return mpfS3Helper.saveTransactionWorkflowObject(
-                            messageInError, moduleContext.getApplicationName(), workflowObject)
-                            .andThen(Completable.defer(() -> {
-                                if (status.equals(TransactionProcessStatus.ERROR)
-                                        && context instanceof DnpContextRxImpl) {
-                                    logger.debug(
-                                            "DnpContext is from Java Application and instance of DnpContextRxImpl");
-                                    TransactionWorkflowRuntimeMainHandlerV1 mainHandler =
-                                            new TransactionWorkflowRuntimeMainHandlerV1()
-                                                    .withRedisClient(((DnpContextRxImpl) context).getRedisClient());
-                                    return mainHandler.errorStatusInvokeFactMessage(
-                                                    (DnpContextRxImpl) context, workflowObject)
-                                            .onErrorComplete();
-                                } else if (status.equals(TransactionProcessStatus.ERROR)
-                                        && context instanceof DnpContextJs) {
-                                    logger.debug("DnpContext is from JS Application and instance of DnpContextJs");
-                                    DnpContextRx dnpContextRx = ((DnpContextJs) context).contextRx();
-                                    TransactionWorkflowRuntimeMainHandlerV1 mainHandler =
-                                            new TransactionWorkflowRuntimeMainHandlerV1()
-                                                    .withRedisClient(
-                                                            ((DnpContextRxImpl) dnpContextRx).getRedisClient());
-                                    return mainHandler.errorStatusInvokeFactMessage(
-                                                    dnpContextRx, workflowObject)
-                                            .onErrorComplete();
-                                } else {
-                                    return Completable.complete();
-                                }
-                            }));
+
+                    return ((DnpContextRx) context).worldview().tls3().upsert(S3TypeEnum.STATIC,
+                                    ESIndexTypeEnum.MUTABLE, messageInError.getTransactionObjectId(), workflowObject,
+                                    S3Options.builder().withEnableOptimisticLocking(true).build())
+                            .flatMapCompletable(ing ->
+                                    Maybe.just(status)
+                                            .filter(TransactionProcessStatus.ERROR::equals)
+                                            .flatMap(txStatus -> Maybe.just(context))
+                                            .flatMap(tlContext -> {
+                                                if (tlContext instanceof DnpContextRx) {
+                                                    logger.debug("DnpContext is from Java Application");
+                                                    return Maybe.just((DnpContextRx) tlContext);
+                                                }
+                                                if (tlContext instanceof DnpContextJs) {
+                                                    logger.debug("DnpContext is from JS Application");
+                                                    return Maybe.just(
+                                                            ((DnpContextJs) tlContext).contextRx()
+                                                    );
+                                                }
+                                                return Maybe.empty();
+                                            })
+                                            .flatMapCompletable(contextRx ->
+                                                    new TransactionWorkflowRuntimeMainHandlerV1()
+                                                            .withRedisClient(
+                                                                    ((DnpContextRxImpl) contextRx).getRedisClient())
+                                                            .errorStatusInvokeFactMessage(contextRx, workflowObject)
+                                                            .onErrorComplete()
+                                            )
+                            );
                 });
     }
 
-    /**
-     * Get the correct workflow status based on error type and number of retries.
-     *
-     * @param messageInError    Message that resulted in error
-     * @param moduleContext     Module Context
-     * @param error             Encountered error
-     * @return TransactionProcessStatus
-     */
+     /**
+      * Get the correct workflow status based on error type and number of retries.
+      *
+      * @param messageInError    Message that resulted in error
+      * @param moduleContext     Module Context
+      * @param error             Encountered error
+      * @return TransactionProcessStatus
+      */
     private static TransactionProcessStatus getWorkflowStatus(Message messageInError, ModuleContext moduleContext,
                                                               Throwable error) {
         return !shouldFailImmediately(error, moduleContext)

@@ -27,6 +27,7 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -267,6 +268,47 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
         assertEquals(mpfIntermediateMessage.getMessage().getRetrialConfiguration().getMaxRetryCount(), jsonData.getMaxRetryCount().longValue());
         assertEquals(mpfIntermediateMessage.getMessage().getRetrialConfiguration().getParkBackOffInSeconds(), jsonData.getParkBackOffInSeconds().longValue());
         assertEquals(messageProcessingStartedTime, jsonData.getMessageProcessingStartedTime().longValue());
+    }
+
+    @Test
+    public void createTimer_retrialConfigProvidedOnTimerMessageInvalid_fallbackToDefaultValues() {
+        String timerName = "mock-timer";
+        int maxRetryCountOnTimerMsg = -1;
+        int parkBackoffOnTimerMsg = -20;
+
+        TLTimerMessageV2 mockTimerMsg = new TLTimerMessageV2()
+                .withTimerName(timerName)
+                .withMsUntilExecute(2)
+                .withRetrialConfiguration(new MessageRetrialConfiguration()
+                        .withMaxRetryCount(maxRetryCountOnTimerMsg)
+                        .withParkBackOffInSeconds(parkBackoffOnTimerMsg));
+
+        MPFIntermediateMessageV2 mockMpfIntermediateMessage = new MPFIntermediateMessageV2(MPFBaseUtil.createMockTimerMessage(contextLogger,
+                new HelloRequest()))
+                .withUpdatedHeader(new HeadersInternalRequestHeaderV2().withContext(new HeaderContextV2().withEventId(EVENT_ID))
+                        .withServiceId(SERVICE_ID));
+
+        int maxRetryCountOnMsgOptions = 10;
+        int parkBackoffOnMsgOptions = 200;
+        mockMpfIntermediateMessage.getMessage().getRetrialConfiguration().setMaxRetryCount(maxRetryCountOnMsgOptions);
+        mockMpfIntermediateMessage.getMessage().getRetrialConfiguration().setParkBackOffInSeconds(parkBackoffOnMsgOptions);
+
+        TestObserver<Message> timerMessageObserver = MessageTimerUtils.createTimerMessage(mockMpfIntermediateMessage, List.of(new MessageStackEntry()),
+                        null, mockTimerMsg, true, contextLogger, "mock-message-key", "mock-parent-id", "mock-application")
+                .test().assertNoErrors();
+
+        Message constructedTimerMessage = timerMessageObserver.values().get(0);
+        JsonObject timerMsgPayload = ((JsonObject) Json.decodeValue(((JsonObject) Json.decodeValue(constructedTimerMessage.getPayload()).get()).getJsonObject("data").getString("jsonBlob")).get());
+
+        assertNotEquals(mockTimerMsg.getRetrialConfiguration().getMaxRetryCount(), constructedTimerMessage.getRetrialConfiguration().getMaxRetryCount());
+        assertNotEquals(maxRetryCountOnMsgOptions, constructedTimerMessage.getRetrialConfiguration().getMaxRetryCount());
+        assertEquals(EnvironmentUtils.getDefaultParkMessageMaxRetryCount(), constructedTimerMessage.getRetrialConfiguration().getMaxRetryCount());
+        assertEquals(timerMsgPayload.getInteger("maxRetryCount").intValue(), constructedTimerMessage.getRetrialConfiguration().getMaxRetryCount());
+
+        assertNotEquals(mockTimerMsg.getRetrialConfiguration().getParkBackOffInSeconds(), constructedTimerMessage.getRetrialConfiguration().getParkBackOffInSeconds());
+        assertNotEquals(parkBackoffOnMsgOptions , constructedTimerMessage.getRetrialConfiguration().getParkBackOffInSeconds());
+        assertEquals(EnvironmentUtils.getDefaultParkMessageBackoffSeconds(), constructedTimerMessage.getRetrialConfiguration().getParkBackOffInSeconds());
+        assertEquals(timerMsgPayload.getLong("parkBackOffInSeconds").longValue(), constructedTimerMessage.getRetrialConfiguration().getParkBackOffInSeconds());
     }
 
     @Test

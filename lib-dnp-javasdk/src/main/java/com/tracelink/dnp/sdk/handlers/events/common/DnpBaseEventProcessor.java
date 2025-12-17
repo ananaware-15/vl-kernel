@@ -511,7 +511,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
         AtomicReference<ProcessEventOperationInformation> operationInfoRef = new AtomicReference<>();
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
-        AtomicReference<Boolean> tracingEnabledRef = new AtomicReference<>(false);
 
         String processingId = DnpUtils.uuid();
         Maybe<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
@@ -525,7 +524,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .doOnSuccess(im -> {
                     boolean tracingEnabledForRequest = isTracingEnabledForRequest(im);
                     if (isTracingFFEnabled(im.context()) || tracingEnabledForRequest) {
-                        tracingEnabledRef.set(true);
                         operationInfoRef.set(buildSpanOperationInfo(im, processingId, topic));
                         initiateSpan(operationInfoRef.get(), tracingEnabledForRequest)
                                 .onSuccess(operationRef::set);
@@ -869,6 +867,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
      * @return Completable
      */
     private Completable replyOnSuccess(Pair<DeliveryOptions, DnpIntermediateRequest<String>> resultPair) {
+        resultPair.getRight().context().log().trace(() -> String.format("EVENT REPLY %s : headers:[%s]",
+                resultPair.getRight().event().address(), resultPair.getLeft().getHeaders().toString()));
         return Completable.fromAction(() ->
                         resultPair.getRight().event().reply(resultPair.getRight().payload(), resultPair.getLeft()))
                 .doOnError(ex -> resultPair.getRight().context().log().error(

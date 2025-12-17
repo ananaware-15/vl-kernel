@@ -15,10 +15,12 @@ import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
+import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
@@ -3400,20 +3402,20 @@ public class WorldviewWorkflowHelper {
      *
      * @param context   The DnpContextRx providing logging and worldview access.
      * @param transaction The transaction object containing new or updated fields to be persisted.
-     * @param objectId  The unique identifier of the object in S3.
-     * @return A Single emitting the {@link PutObjectResponse} after the update completes.
+     * @param keyRelative  The unique identifier of the object in S3.
+     * @return A Single emitting the {@link WriteResult} after the update completes.
      */
-    public static Single<PutObjectResponse> updateTransactionInS3WithUpdatedDataVersion(
-            DnpContextRx context, TLJsonObject transaction, String objectId) {
+    public static Single<WriteResult> updateTransactionInS3WithUpdatedDataVersion(
+            DnpContextRx context, TLJsonObject transaction, String keyRelative) {
         return context.worldview().s3().getModeledObject(
-                        S3TypeEnum.STATIC, objectId,
+                        S3TypeEnum.STATIC, keyRelative,
                         S3Options.builder().withEnableOptimisticLocking(true).build())
                 .toSingle(new JsonObject())
                 .map(existingObject -> transaction.put(
                         JsonAttributes.DATA_VERSION, existingObject.getValue(JsonAttributes.DATA_VERSION)))
                 .flatMap(transactionObject ->
-                        context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transactionObject,
-                                S3Options.builder().withEnableOptimisticLocking(true).build()));
+                        context.worldview().tls3().upsert(S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, keyRelative,
+                                transactionObject, S3Options.builder().withEnableOptimisticLocking(true).build()));
 
     }
 
@@ -3433,9 +3435,9 @@ public class WorldviewWorkflowHelper {
      * @param keyRelative  the unique identifier of the object to be updated in S3
      * @param errMessage  the error message got when exception is raised
      * @param isBeginTransition  It is boolean flag to check is transaction started new or existing
-     * @return a {@link Single} emitting the {@link PutObjectResponse} once the S3 update operation completes
+     * @return a {@link Single} emitting the {@link WriteResult} once the S3 update operation completes
      */
-    public static Single<PutObjectResponse> removeTransactionProcessingFieldsUpdateIntoS3(
+    public static Single<WriteResult> removeTransactionProcessingFieldsUpdateIntoS3(
             DnpContextRx context, TLJsonObject transaction, String keyRelative, String errMessage,
             Boolean isBeginTransition) {
         if (errMessage.contains(IS_RESPONSE_SENT_VALIDATION)) {
@@ -3455,16 +3457,12 @@ public class WorldviewWorkflowHelper {
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).remove(
                     JsonAttributes.TRANSACTION_PAUSED_DURATION);
         }
-        return Single.just(isBeginTransition)
-                .flatMap(isBegin -> {
-                    context.log().debug("Writing fields removed transaction workflow to " + keyRelative
-                            + " isBegin: " + isBeginTransition + " with transaction: " + transaction);
-                    return isBegin
-                            ? context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, keyRelative, transaction,
-                            S3Options.builder().withEnableOptimisticLocking(true).build())
-                            : context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, keyRelative, transaction,
-                            S3Options.builder().withEnableOptimisticLocking(true).build());
-                });
+
+        context.log().debug("Writing fields removed transaction workflow to " + keyRelative
+                + " isBegin: " + isBeginTransition + " with transaction: " + transaction);
+        return context.worldview().tls3().upsert(
+                S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, keyRelative, transaction,
+                S3Options.builder().withEnableOptimisticLocking(true).build());
     }
 
     /**

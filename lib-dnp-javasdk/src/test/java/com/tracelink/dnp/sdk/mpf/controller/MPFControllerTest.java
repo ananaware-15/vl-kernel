@@ -22,6 +22,7 @@ import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -183,6 +184,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -661,6 +663,25 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .thenReturn(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.MULTIENTERPRISE);
         controller = new MPFController(pipeline, consumerConfig);
         assertFalse(Whitebox.getInternalState(controller, "allowPrometheusFallback", MPFController.class));
+
+        when(pipelineManager.getApplicationType())
+                .thenReturn(null);
+        // use assertDoesNotThrow to make sure error was not thrown due to .contains(null) on set created using Set.of()
+        controller = assertDoesNotThrow(() -> new MPFController(pipeline, consumerConfig));
+        assertFalse(Whitebox.getInternalState(controller, "allowPrometheusFallback", MPFController.class));
+    }
+
+    @Test
+    public void updateAllowPrometheusFallbackTest() {
+        when(pipelineManager.getApplicationType())
+                .thenReturn(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.ENTERPRISE);
+        MPFController controller = new MPFController(pipeline, consumerConfig);
+        assertFalse(Whitebox.getInternalState(controller, "allowPrometheusFallback", MPFController.class));
+
+        when(pipelineManager.getApplicationType())
+                .thenReturn(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.SYSTEM);
+        controller.updateAllowPrometheusFallback();
+        assertTrue(Whitebox.getInternalState(controller, "allowPrometheusFallback", MPFController.class));
     }
 
     @Test
@@ -1790,10 +1811,13 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(1L);
         when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any())).thenReturn(false);
 
-        spiedController.processConsumerRecord(consumerRecord,"consumerClientId", "consumerBatchId").test().awaitCount(1).assertComplete();
+        spiedController.processConsumerRecord(consumerRecord,"consumerClientId", "consumerBatchId")
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(CompositeException.class, "2 exceptions occurred. ");
         verify(adapterV2).updateAndReturnMessageForError(any(MPFMessageTooLargeException.class), any(MPFKafkaConfig.class));
-        verify(adapterV2, times(2)).uploadMessagesToS3(anyList());
-        verify(adapterV2, times(2)).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(msgPipelineManagerRegistry, times(1)).checkAndUpdateSize(anyLong(), anyString(),
                 any(ContextLogger.class), any());
         verify(consumerCounter, times(1)).increment();
@@ -1801,6 +1825,25 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(waitCycleExceededCounter, times(0)).increment();
         verify(messageOverMemoryLimitCounter, times(1)).increment();
         verify(msgPipelineManagerRegistry, times(1)).removeMessageFromQueue(anyString());
+    }
+
+    @Test
+    public void retryableErrorSendingMessageToDlq() {
+        when(adapterV2.processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class)))
+                .thenReturn(Single.error(new NonRetryableException("Error processing record")));
+        when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
+                .thenReturn(Completable.error(new RetryableException("Error publishing to DLQ")));
+        MessageHolder consumerRecord = getMockMessageHolderRecord();
+        spiedController.processConsumerRecord(consumerRecord,"consumerClientId", "consumerBatchId")
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(RetryableException.class, "Error publishing to DLQ");
+        verify(adapterV2).updateAndReturnMessageForError(any(NonRetryableException.class), any(MPFKafkaConfig.class));
+        verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(msgPipelineManagerRegistry, times(1)).checkAndUpdateSize(anyLong(), anyString(),
+                any(ContextLogger.class), any());
+        verify(consumerCounter, times(1)).increment();
     }
 
     @Test

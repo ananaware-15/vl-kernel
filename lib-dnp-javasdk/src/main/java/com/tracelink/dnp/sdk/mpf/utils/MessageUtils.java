@@ -651,9 +651,9 @@ public class MessageUtils {
     public static MessageRetrialConfiguration createRetrialConfigurationIfNeeded(MessageRetrialConfiguration
                                                                                          retrialConfiguration) {
         if (null == retrialConfiguration) {
-            return createRetrialConfiguration(0L, 0);
+            return validateAndCreateRetrialConfiguration(0L, 0);
         }
-        return createRetrialConfiguration(retrialConfiguration.getParkBackOffInSeconds(),
+        return validateAndCreateRetrialConfiguration(retrialConfiguration.getParkBackOffInSeconds(),
                 retrialConfiguration.getMaxRetryCount());
     }
 
@@ -665,7 +665,7 @@ public class MessageUtils {
      * @param maxRetryCount      the retry count, must be > 0.
      * @return the retrial configuration
      */
-    public static MessageRetrialConfiguration createRetrialConfiguration(Long parkBackOffSeconds,
+    public static MessageRetrialConfiguration validateAndCreateRetrialConfiguration(Long parkBackOffSeconds,
                                                                          Integer maxRetryCount) {
         MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration();
         retrialConfiguration.setParkBackOffInSeconds((parkBackOffSeconds != null && parkBackOffSeconds > 0)

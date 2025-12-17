@@ -50,6 +50,7 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_ME
 import static com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateAndCreateRetrialConfiguration;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validatePublishFactRequest;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getDestinationTLRegion;
@@ -194,6 +195,9 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                     ? message.getRetrialConfiguration().getParkBackOffInSeconds()
                     : EnvironmentUtils.getDefaultParkMessageBackoffSeconds();
 
+        MessageRetrialConfiguration validatedRetrialConfig = validateAndCreateRetrialConfiguration(
+                parkBackOffInSeconds, maxRetryCount);
+
         String processNetworkId = header.getProcessNetworkId();
 
         // Use header overrides
@@ -212,7 +216,9 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         timerMessage.getMsUntilExecute())
                                 .andThen(Single.defer(() -> createTimerMessagePayload(header,
                                         message.getCurrentRetryCount(), timerMessage, translateClient, disableTranslate,
-                                        contextLogger, finalProcessNetworkId, maxRetryCount, parkBackOffInSeconds,
+                                        contextLogger, finalProcessNetworkId,
+                                        validatedRetrialConfig.getMaxRetryCount(),
+                                        validatedRetrialConfig.getParkBackOffInSeconds(),
                                         updatedMessageStack,
                                         mpfIntermediateMessage.getMessage().getTransactionObjectId(),
                                         destinationRegion.orElse(null),

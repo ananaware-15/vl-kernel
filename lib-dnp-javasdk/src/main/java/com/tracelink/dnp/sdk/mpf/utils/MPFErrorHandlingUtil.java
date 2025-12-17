@@ -340,8 +340,8 @@ public class MPFErrorHandlingUtil {
     }
 
     /**
-     * Handle error caused when a decider or activity is processing a message. Creates an error message to be published
-     * back to the calling message service, if one exists, else propagates the error.
+     * Handle error caused when processing a message. Creates an error message to be published
+     * back to the calling message service, if one exists, submitting a timer for retry, or propagating the error.
      *
      * @param messageV2                  Message that caused the error
      * @param messageInErrorMessageStack Message stack of the message that failed

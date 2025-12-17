@@ -899,8 +899,9 @@ public class MPFController {
     /**
      * Handle any errors that occur before processMessage is called on the Processor.
      *
-     * @param messageAdapter Adapter for failed message
-     * @param error Encountered error
+     * @param messageAdapter    Adapter for failed message
+     * @param error             Encountered error
+     * @param wasHandlerInvoked Indicate if handler was invoked
      * @return Single list of messages
      */
     private Single<List<MPFPayloadBase>> handlePreOrPostMessageProcessingError(MessageAdapter messageAdapter,

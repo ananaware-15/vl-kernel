@@ -66,6 +66,14 @@ public class CallStackUtils {
         return headers;
     }
 
+    /**
+     * Push an entry for the given message into the provided headers.
+     *
+     * @param context   Context
+     * @param logger    Context Logger
+     * @param message   Message to add entry for
+     * @param headers   Headers to update with entry
+     */
     public static void pushMessageToCallStack(ModuleContext context, ContextLogger logger, Message message,
                                               HeadersInternalRequestHeaderV2 headers) {
         new CallStackUtils(context, logger).pushMessageToCallStack(message, headers);
@@ -82,6 +90,12 @@ public class CallStackUtils {
         new CallStackUtils(context, logger).pushMessageToCallStack(message);
     }
 
+    /**
+     * Push an entry for the given message into the provided headers.
+     *
+     * @param message   Message to add entry for
+     * @param headers   Headers to update with entry
+     */
     public void pushMessageToCallStack(Message message, HeadersInternalRequestHeaderV2 headers) {
         String entry = getMessageStackEntry(message.getMessageType(), message.getMessageService());
 
@@ -103,6 +117,13 @@ public class CallStackUtils {
         pushToCallStack(message.getContext().getHeaders().getStack(), entry);
     }
 
+    /**
+     * Get the entry for a message.
+     *
+     * @param messageType       Message Type
+     * @param messageService    Message Service
+     * @return stack entry
+     */
     private String getMessageStackEntry(String messageType, String messageService) {
         // Message entry:  env|appName|moduleName|messageType|messageService
         return String.join(STACK_DELIMITER,

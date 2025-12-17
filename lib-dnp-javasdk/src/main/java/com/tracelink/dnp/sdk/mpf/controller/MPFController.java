@@ -1207,12 +1207,6 @@ public class MPFController {
         String messageType = messageAdapter.getMessageType();
         String owner = messageAdapter.getContextualOwner();
 
-//        if ("mpf-test:sub-decider-one-response-messageType:v1".equals(messageType)) {
-//        if ("mpf-test:sub-decider-two-response-messageType:v1".equals(messageType)) {
-//        if ("mpf-test:packaging-code-response-messageType:v1".equals(messageType)) {
-//            return Single.error(new KeyNotFoundException("Key not found"));
-//        }
-
         if (PropertiesUtils.disableRouting()) {
             return Single.just(Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageServiceName, messageType), owner));
         }

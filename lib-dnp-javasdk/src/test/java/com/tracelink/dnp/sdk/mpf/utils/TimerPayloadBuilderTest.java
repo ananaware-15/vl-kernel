@@ -78,7 +78,7 @@ public class TimerPayloadBuilderTest {
     @Test
     public void testBuildPayload() {
         when(mpfConfigRetriever.useServiceIdInTimers()).thenReturn(true);
-        Long timeNow = System.currentTimeMillis();
+        long timeNow = System.currentTimeMillis();
         buildTimerPayloadBuilder().buildTimerPayload()
                 .flatMap(val -> {
                     MessageServiceManagerTimerMessagePayloadV5 timerPayload = (MessageServiceManagerTimerMessagePayloadV5) val;
@@ -119,7 +119,7 @@ public class TimerPayloadBuilderTest {
     @Test
     public void testBuildPayloadLegacy() {
         when(mpfConfigRetriever.useServiceIdInTimers()).thenReturn(false);
-        Long timeNow = System.currentTimeMillis();
+        long timeNow = System.currentTimeMillis();
         buildTimerPayloadBuilder().buildTimerPayload()
                 .doOnSuccess(val -> {
                     MessageServiceManagerTimerMessagePayloadV4 timerPayload = (MessageServiceManagerTimerMessagePayloadV4) val;

@@ -237,15 +237,6 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     }
 
     /**
-     * Sets message state holder
-     *
-     * @param messageStateHolder the message state holder from the adapter
-     */
-    public void setMessageStateHolder(MPFMessageStateHolder messageStateHolder) {
-        this.messageStateHolder = messageStateHolder;
-    }
-
-    /**
      * Set the message state holder and return this message object
      *
      * @param messageStateHolder the message state holder from the adapter

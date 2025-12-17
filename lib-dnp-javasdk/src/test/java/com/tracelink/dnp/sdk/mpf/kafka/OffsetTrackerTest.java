@@ -453,13 +453,13 @@ public class OffsetTrackerTest {
     @Test
     public void testDisableTimeBasedBatch() {
         TLContext context = mock(DnpContextRx.class);
-        TLMessageProcessor processor1 = mock(DnpBaseMessageProcessorV2.class);
-        when(((DnpBaseMessageProcessorV2)processor1).buildTlContextForPreCommitHook(any(), any(), any()))
+        DnpBaseMessageProcessorV2<?> processor1 = mock(DnpBaseMessageProcessorV2.class);
+        when(processor1.buildTlContextForPreCommitHook(any(), any(), any()))
                 .thenReturn(Single.just(context));
         when(processor1.preCommitHook(any(), anyList()))
                 .thenReturn(Completable.complete());
         MPFPayloadBase payloadBase = mock(MPFPayloadBase.class);
-        var handlerMap = Map.of(processor1, payloadBase);
+        Map<TLMessageProcessor, MPFPayloadBase> handlerMap = Map.of(processor1, payloadBase);
 
         var recordTriple0 = getMockKafkaConsumerRecordsV2(0,1).get(0);
         var subscriber = offsetTracker.appendRecord(recordTriple0.getLeft())
@@ -599,7 +599,7 @@ public class OffsetTrackerTest {
     }
 
     @Test
-    public void batchSqsProcess() throws InterruptedException {
+    public void batchSqsProcess() {
         var handlerMap = Map.of(processor1, payloadBase, processor2, payloadBase, processor3, payloadBase);
 
         var batch1 = getMockSqsKafkaConsumerRecords(0,5);
@@ -659,8 +659,7 @@ public class OffsetTrackerTest {
         verify(kafkaConsumer, timeout(1000).atLeastOnce()).consumerCommit(anyList());
         int totalCommitted = commitCaptor.getAllValues().stream()
                 .map(List::size)
-                .reduce(0, Integer::sum)
-                .intValue();
+                .reduce(0, Integer::sum);
 
         assertEquals(8, totalCommitted);
     }
@@ -878,14 +877,13 @@ public class OffsetTrackerTest {
     }
 
     public static List<Triple<KafkaConsumerRecord<String, String>, String, String>> getMockKafkaConsumerRecordsV2(int initialOffset, int numberOfRecords) {
-        var consumerRecords = LongStream.rangeClosed(initialOffset, initialOffset + numberOfRecords - 1).mapToObj(offset -> {
+        return LongStream.rangeClosed(initialOffset, initialOffset + numberOfRecords - 1).mapToObj(offset -> {
             String messageProcessingId = Guid.type1();
             return Triple.of(MPFControllerTest.getMockKafkaConsumerRecordV2(Json.encode(createMockV2Message(contextLogger)),
                     offset), messageProcessingId, DECIDER_MESSAGE_TYPE);
 
-        }).collect(Collectors.toList());
-        consumerRecords.sort((recordTriple1, recordTriple2) -> (int) (recordTriple1.getLeft().offset() - recordTriple2.getLeft().offset()));
-        return consumerRecords;
+        }).sorted((recordTriple1, recordTriple2) -> (int) (recordTriple1.getLeft().offset() - recordTriple2.getLeft().offset()))
+                .collect(Collectors.toList());
     }
 
     private static List<Triple<KafkaConsumerRecord<String, String>, String, String>> getMockSqsKafkaConsumerRecords(int initialOffset, int numberOfRecords) {

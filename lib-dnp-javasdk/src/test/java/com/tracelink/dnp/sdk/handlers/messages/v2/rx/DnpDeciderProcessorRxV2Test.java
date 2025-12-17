@@ -923,7 +923,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getMessageType()
                         .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE))
                 .assertValue(value -> mpfIntermediateMessage.getMessage().getMessageProcessingId()
-                        .equals(((Message) value.get(0)).getParentProcessingId()));;
+                        .equals(((Message) value.get(0)).getParentProcessingId()));
     }
 
     @Test

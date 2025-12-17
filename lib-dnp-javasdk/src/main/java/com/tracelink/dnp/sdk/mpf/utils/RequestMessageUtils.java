@@ -779,7 +779,7 @@ public class RequestMessageUtils {
                         // Preserve the origin of the original message in case failure happened within destination.
                         .map(message -> message.withOriginatingTLRegion(
                                 originalMessage.getMessageClass().isRequest
-                                        ? originalMessage.getDestinationTLRegion() /** Should be rare **/
+                                        ? originalMessage.getDestinationTLRegion() /* Should be rare */
                                         : originalMessage.getOriginatingTLRegion()))
                         // Preserve the S3 details of the original message
                         .map(message -> message.withS3Details(originalMessage.getS3Details()))

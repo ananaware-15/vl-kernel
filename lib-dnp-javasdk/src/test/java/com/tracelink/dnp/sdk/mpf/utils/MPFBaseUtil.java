@@ -1067,22 +1067,6 @@ public class MPFBaseUtil {
         return message;
     }
 
-    public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeader(String lp,
-                                                                                        Map<String, Object> stack) {
-        return new HeadersInternalRequestHeaderV2()
-                .withDataspace(DATASPACE)
-                .withContext(new HeaderContextV2()
-                        .withAppName(APP_NAME)
-                        .withOwnerId(OWNER_ID)
-                        .withAuthzToken("a".repeat(100)))
-                .withLicensePlate(lp)
-                .withLocalizationCode(LOCALIZATION_CODE)
-                .withPartnerNetworkNodeId(NETWORK_NODE_ID)
-                .withContextualOwner(CONTEXTUAL_OWNER_ID)
-                .withServiceId(SERVICE_ID)
-                .withStack(stack);
-    }
-
     public static ResponseBytes<GetObjectResponse> createMockGetObjectResponse(String responseString,
                                                                                String versionId) {
         GetObjectResponse response = GetObjectResponse.builder().versionId(versionId).build();
@@ -1296,10 +1280,6 @@ public class MPFBaseUtil {
 
     public static KafkaConsumerRecord<String, String> getKafkaConsumerRecordWithMessageSize(String topic, int partition, long messageSize) {
         return getMessageHolderWithMessageSize(topic, partition, 0L, messageSize).getConsumerRecord();
-    }
-
-    public static MessageHolder getMessageHolderWithMessageSize(String topic, int partition, long messageSize) {
-        return getMessageHolderWithMessageSize(topic, partition, 0L, messageSize);
     }
 
     public static MessageHolder getMessageHolderWithMessageSize(String topic, int partition, long offset, long messageSize) {

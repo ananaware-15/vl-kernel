@@ -614,7 +614,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      *
      * @param messageState               Awaiting response message state of form AWAITING_RESPONSE:messageId:startedTime
      * @param messageProcessingIdToCheck MessageProcessingId
-     * @return
+     * @return True if message should be skipped based on message state. False if message shouldn't be skipped.
      */
     private boolean shouldSkipAwaitingResponse(String messageState, String messageProcessingIdToCheck) {
         boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
@@ -636,8 +636,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         } catch (NumberFormatException err) {
             messageLogger.warn("Invalid format found for messageProcessingStartedTime " + messageStateParts[2]
                     + " from message state " + messageState + " of message with id " + messageProcessingIdToCheck
-                    + ", will not skip incoming message with id " + incomingMessage.getMessageProcessingId() + "."
-                    , err);
+                    + ", will not skip incoming message with id " + incomingMessage.getMessageProcessingId() + ".",
+                    err);
             return false;
         }
         if (messageProcessingStartedTime < incomingMessage.getMessageProcessingStartedTime()) {

@@ -25,15 +25,6 @@ public class MPFMessageStateHolder {
     public MPFMessageStateHolder() {}
 
     /**
-     * Gets message processing id key.
-     *
-     * @return the message processing id key
-     */
-    public String getMessageProcessingIdKey() {
-        return messageProcessingIdKey;
-    }
-
-    /**
      * Sets message processing id key.
      *
      * @param messageProcessingIdKey the message processing id key

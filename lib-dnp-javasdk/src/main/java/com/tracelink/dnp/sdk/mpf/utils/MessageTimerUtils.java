@@ -203,12 +203,10 @@ public class MessageTimerUtils extends NotificationMessageUtils {
         String finalProcessNetworkId = processNetworkId;
         return MultiRegionMessageUtils.getAvailableTLRegions(contextLogger)
                 .flatMapCompletable(availableRegions ->
-                        Completable.fromAction(() -> {
-                            validateMessageOptions(timerMessage.getMessageOptions(), availableRegions,
-                                    contextLogger);
-                        })).andThen(Single.defer(() ->
-                        Single.just(getDestinationTLRegion(timerMessage.getMessageOptions()))
-                ))
+                        Completable.fromAction(() ->
+                                validateMessageOptions(timerMessage.getMessageOptions(), availableRegions,
+                                        contextLogger)))
+                .andThen(Single.defer(() -> Single.just(getDestinationTLRegion(timerMessage.getMessageOptions()))))
                 .flatMap(destinationRegion ->
                         MessageTimerUtils.validateTimer(PAUSE_TIMER_NAME + timerMessage.getTimerName(),
                                         timerMessage.getMsUntilExecute())
@@ -290,7 +288,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                     && Objects.nonNull(timerMessage.getMessageService())) {
                 String messageProcessingId = String.format("%s-%s-%s", timerMessage.getMessageService(), "PROCESS",
                         Guid.type1());
-                mpfIntermediateMessage.setMessageStateToAwaitResponse(messageProcessingId, messageProcessingStartedTime);
+                mpfIntermediateMessage
+                        .setMessageStateToAwaitResponse(messageProcessingId, messageProcessingStartedTime);
                 return MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId,
                         mpfIntermediateMessage.getMessage().getContext().getHeaders().getContext().getOwnerId(),
                         messageProcessingStartedTime,

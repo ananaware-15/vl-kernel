@@ -36,6 +36,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
     private static final String SEND_REQ_METHOD_NAME = "SRQ";
     private static final String RECEIVE_RES_METHOD_NAME = "RRS";
     private static final String SEND_RES_METHOD_NAME = "SRS";
+    private static final String INITIATE_SPAN_METHOD_NAME = "IIS";
 
     private final Tracer tracer;
     private final ContextPropagators propagators;
@@ -51,6 +52,71 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
         this.tracer = openTelemetry.getTracer("io.vertx");
         this.propagators = openTelemetry.getPropagators();
         this.logger = logger;
+    }
+
+    // TODO Put in another class
+    public <R> TLOperation initiateInternalSpan(
+            final Context context,
+            final SpanKind kind,
+            final TracingPolicy policy,
+            final R request,
+            final String operation,
+            final Iterable<Map.Entry<String, String>> headers,
+            final TagExtractor<R> tagExtractor) {
+
+        if (logger.isDebugEnabled()) {
+            logger.debug(formatLog(INITIATE_SPAN_METHOD_NAME, operation, "Initiating internal span..."));
+        }
+
+        // Filter out operations with tracing policy set to IGNORE
+        if (TracingPolicy.IGNORE.equals(policy)) {
+            if (logger.isDebugEnabled()) {
+                logger.debug(formatLog(INITIATE_SPAN_METHOD_NAME, operation,
+                        "Tracing policy is set to IGNORE, not creating span."));
+            }
+            return null;
+        }
+
+        // Extract tags from input
+        Pair<Attributes, String> attributesAndProcessingId = processTags(request, tagExtractor, true);
+        if (logger.isDebugEnabled()) {
+            logger.debug(formatLog(INITIATE_SPAN_METHOD_NAME, operation,
+                    "Processing ID: " + attributesAndProcessingId.getRight()));
+        }
+
+        // Get OTel context from local map
+        io.opentelemetry.context.Context otelCtx =
+                LocalOTelContextMap.get(attributesAndProcessingId.getRight());
+
+        if (otelCtx == null) {
+            if (!TracingPolicy.ALWAYS.equals(policy)) {
+                if (logger.isDebugEnabled()) {
+                    logger.debug(formatLog(INITIATE_SPAN_METHOD_NAME, operation,
+                            "OTel context is null and tracing policy is not ALWAYS, not creating span."));
+                }
+                return null;
+            }
+            otelCtx = io.opentelemetry.context.Context.root();
+        }
+
+        io.opentelemetry.api.trace.SpanKind spanKind = io.opentelemetry.api.trace.SpanKind.INTERNAL;
+
+        SpanBuilder spanBuilder = tracer.spanBuilder(operation)
+                .setParent(otelCtx)
+                .setSpanKind(spanKind);
+
+        if (logger.isDebugEnabled()) {
+            logger.debug(formatLog(INITIATE_SPAN_METHOD_NAME, operation, "Creating span..."));
+        }
+        Span span = startSpan(spanBuilder, attributesAndProcessingId.getLeft());
+
+        // Put OTel context in local map. This way, it can be retrieved when downstream spans are generated.
+        LocalOTelContextMap.put(attributesAndProcessingId.getRight(), otelCtx);
+
+        if (logger.isDebugEnabled()) {
+            logger.debug(formatLog(INITIATE_SPAN_METHOD_NAME, operation, "Processed internal span."));
+        }
+        return new TLOperation(span, Scope.noop());
     }
 
     @Override

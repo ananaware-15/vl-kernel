@@ -19,6 +19,7 @@ import io.vertx.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.HashMap;
+import java.util.Map;
 
 public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 

@@ -53,12 +53,7 @@ public class SemanticSearchQueryConverter {
             QueryConverter.validate(clientSchemaManager, tlCustomizationCache, solutionId, tlRedisClient);
             LOGGER.debug("SemanticSearchQueryConverter.convertToQueryObject query : {}", query);
 
-            String vectorQuery = Optional.ofNullable(query.getFtsInfo().getVectorQuery())
-                    .filter(value -> !value.isEmpty())
-                    .orElseThrow(() -> new BadRequestException("vectorQuery cannot be null or empty."));
-
-
-            return vectorQuery;
+            return extractVectorQuery(query);
         }).flatMap(vQuery ->
                 getEmbeddings(dnpContextRx, vQuery.split(":")[1])
                         .map(embeddings -> {
@@ -203,5 +198,23 @@ public class SemanticSearchQueryConverter {
         LOGGER.debug("Final Query Object: " + JsonObject.mapFrom(queryObject).toString());
 
         return queryObject;
+    }
+
+    private static String extractVectorQuery(SemanticSearchQuery query) throws BadRequestException {
+        if (query == null || query.getFtsInfo() == null) {
+            throw new BadRequestException(
+                    "Invalid query structure. Missing ftsInfo."
+            );
+        }
+
+        String vectorQuery = query.getFtsInfo().getVectorQuery();
+
+        if (vectorQuery == null || vectorQuery.trim().isEmpty()) {
+            throw new BadRequestException(
+                    "vectorQuery cannot be null or empty."
+            );
+        }
+
+        return vectorQuery;
     }
 }

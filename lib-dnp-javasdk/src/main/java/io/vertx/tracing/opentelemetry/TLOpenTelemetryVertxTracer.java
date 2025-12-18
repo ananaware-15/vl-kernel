@@ -56,12 +56,9 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
 
     // TODO Put in another class
     public <R> TLOperation initiateInternalSpan(
-            final Context context,
-            final SpanKind kind,
             final TracingPolicy policy,
             final R request,
             final String operation,
-            final Iterable<Map.Entry<String, String>> headers,
             final TagExtractor<R> tagExtractor) {
 
         if (logger.isDebugEnabled()) {

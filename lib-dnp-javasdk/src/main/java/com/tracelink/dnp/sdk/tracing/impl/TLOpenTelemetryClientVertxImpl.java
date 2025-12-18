@@ -5,10 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.sdk.tracing.TLOpenTelemetryClient;
 import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
-import com.tracelink.dnp.sdk.tracing.operation.impl.DispatchMemoOperationInformation;
-import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessEventOperationInformation;
-import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMemoOperationInformation;
-import com.tracelink.dnp.sdk.tracing.operation.impl.SendEventOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.*;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.spi.tracing.SpanKind;
@@ -17,6 +14,7 @@ import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.core.tracing.TracingPolicy;
 import io.vertx.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
+import io.vertx.tracing.opentelemetry.TLOpenTelemetryVertxTracer;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -31,6 +29,8 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
             = new DispatchMemoOperationTagExtractor();
     private static final ProcessMemoOperationTagExtractor PROCESS_MEMO_TAG_EXTRACTOR_INSTANCE
             = new ProcessMemoOperationTagExtractor();
+    private static final InternalOperationTagExtractor INTERNAL_TAG_EXTRACTOR_INSTANCE
+            = new InternalOperationTagExtractor();
 
     private static final String HEADER_TRACE_PARENT = "traceparent";
     private static final String HEADER_TRACE_STATE = "tracestate";
@@ -50,6 +50,32 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
         this.vertx = vertx;
         this.tracer = ((VertxInternal) vertx.getDelegate()).tracer();
         this.logger = logger;
+    }
+
+    /**
+     * Initiate a new span via OpenTelemetry.
+     *
+     * @param operationInformation - the Internal Operation Info
+     * @param tracingPolicy        - the Tracing Policy
+     * @return Try containing an object (TLOperation) representing the operation
+     */
+    public Try<TLOperation> initiateInternalSpan(InternalOperationInformation operationInformation,
+                                                 TracingPolicy tracingPolicy) {
+        if (tracer != null) {
+            logger.debug(formatLog("Initiating internal span...", operationInformation));
+            var tracerImpl = (TLOpenTelemetryVertxTracer) tracer;
+            return Try.of(() ->
+                            tracerImpl.initiateInternalSpan(
+                                    tracingPolicy,
+                                    operationInformation,
+                                    "replaceWithNewParameter",
+                                    INTERNAL_TAG_EXTRACTOR_INSTANCE))
+                    .onFailure(ex -> logger.warn(
+                            formatLog("Failed to initiate internal span", operationInformation), ex));
+        } else {
+            logger.warn(formatLog("Tracer is null, not initiating span.", operationInformation));
+            return Try.success(null);
+        }
     }
 
     /**
@@ -584,6 +610,93 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                     return operation.getTopic();
                 default:
                     throw new IndexOutOfBoundsException("Invalid tag index " + index);
+            }
+        }
+    }
+
+    /**
+     * Internal Operation custom tag extractor
+     */
+    public static class InternalOperationTagExtractor
+            implements TagExtractor<InternalOperationInformation> {
+
+        @Override
+        public int len(InternalOperationInformation operation) {
+            var customAttributes = operation.getCustomAttributes();
+            if (customAttributes != null) {
+                return 9 + customAttributes.size();
+            } else {
+                return 9;
+            }
+        }
+
+        @Override
+        public String name(InternalOperationInformation operation, int index) {
+            switch (index) {
+                case 0:
+                    return "spanOperationType";
+                case 1:
+                    return "operationIdentifier";
+                case 2:
+                    return "processingIdentifier";
+                case 3:
+                    return "moduleName";
+                case 4:
+                    return "applicationName";
+                case 5:
+                    return "applicationId";
+                case 6:
+                    return "manifestId";
+                case 7:
+                    return "ownerId";
+                case 8:
+                    return "contextualOwnerId";
+                case 9:
+                    return "licensePlate";
+                default: // check if there is a custom tag, otherwise throw an exception
+                    var customAttributes = operation.getCustomAttributes();
+                    var entry = customAttributes.get(index);
+
+                    if (entry != null) {
+                        return entry.getKey();
+                    } else {
+                        throw new IndexOutOfBoundsException("Invalid tag index " + index);
+                    }
+            }
+        }
+
+        @Override
+        public String value(InternalOperationInformation operation, int index) {
+            switch (index) {
+                case 0:
+                    return operation.getSpanOperationType().toString();
+                case 1:
+                    return operation.getOperationIdentifier();
+                case 2:
+                    return operation.getProcessingIdentifier();
+                case 3:
+                    return operation.getModuleName();
+                case 4:
+                    return operation.getApplicationName();
+                case 5:
+                    return operation.getApplicationId();
+                case 6:
+                    return operation.getManifestId();
+                case 7:
+                    return operation.getOwnerId();
+                case 8:
+                    return operation.getContextualOwnerId();
+                case 9:
+                    return operation.getLicensePlate();
+                default: // check if there is a custom tag, otherwise throw an exception
+                    var customAttributes = operation.getCustomAttributes();
+                    var entry = customAttributes.get(index);
+
+                    if (entry != null) {
+                        return entry.getValue();
+                    } else {
+                        throw new IndexOutOfBoundsException("Invalid tag index " + index);
+                    }
             }
         }
     }

@@ -512,7 +512,7 @@ public class EventClientBase {
                     String msg = String.format("Failed to send event [%s]: %s", event.topic(), ex.getMessage());
                     logger.error(msg, ex);
                 })
-                .withFailOnExceptionCheck(DnpException.class,
+                .withFailOnExceptionCheck(Throwable.class,
                         ex -> !(ex instanceof ServiceTemporaryUnavailableException))
                 .build();
 

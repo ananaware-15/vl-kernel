@@ -600,6 +600,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                                                  SemanticSearchQuery query) {
         ClientSchemaManager schemaManager = SCHEMA_MANAGERS.getOrDefault(indexType, clientSchemaManager);
         String schemaId = query.getSchemaId();
+        contextLogger.debug("semanticSearch indexType: " + indexType.name());
 
         return Single.fromCallable(() -> getSolutionId())
                 .flatMap(solutionId ->
@@ -689,6 +690,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     singleTypeAheadQueryBuilder, singleDateRangeQueryBuilder,
                     (aclQueryBuilder, innerBoolQueryBuilder, typeAheadQueryBuilder, dateRangeQueryBuilder) -> {
                         // apply vector or normal query
+                        contextLogger.debug("buildSearchSourceBuilder inside Single.zip");
                         QueryBuilder finalQuery = buildHybridVectorQuery(
                                 aclQueryBuilder,
                                 innerBoolQueryBuilder,
@@ -815,53 +817,83 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         String vectorQuery = queryObject.getVectorQuery();
         boolean isVectorSearch = vectorQuery != null && !vectorQuery.isEmpty();
 
+        contextLogger.debug("buildHybridVectorQuery invoked. isVectorSearch={}, indexType={}, fromDate={}",
+                isVectorSearch, indexType, fromDate);
+
         // NORMAL QUERY (NO VECTOR SEARCH)
         if (!isVectorSearch) {
+            contextLogger.debug("Building normal (non-vector) query");
+
             BoolQueryBuilder boolQuery = QueryBuilders.boolQuery().must(aclQueryBuilder);
 
             if (indexType == ESIndexTypeEnum.WRITE_ONCE && fromDate != 0L) {
+                contextLogger.debug("Applying date range filter for WRITE_ONCE index. fromDate={}", fromDate);
                 boolQuery.must(dateRangeQueryBuilder);
             }
 
             boolQuery.must(innerBoolQueryBuilder)
                     .must(typeAheadQueryBuilder);
 
+            contextLogger.debug("Normal query built successfully");
             return boolQuery;
         }
 
         // VECTOR QUERY (KNN + FILTERS)
+        contextLogger.debug("Building vector (KNN) query. Raw vectorQuery={}", vectorQuery);
+
         String raw = vectorQuery.trim();
         if (raw.isEmpty()) {
+            contextLogger.debug("vectorQuery is empty after trimming");
             throw new BadRequestException("vectorQuery must not be empty");
         }
 
         // Expected format: <vectorField>:[[...],[...]]
         int splitIdx = raw.lastIndexOf(":");
         if (splitIdx <= 0) {
+            contextLogger.debug("Invalid vectorQuery format. raw={}", raw);
             throw new BadRequestException("Invalid vectorQuery format. Expected fieldName:[[vector]]");
         }
 
         String vectorField = raw.substring(0, splitIdx).trim();
+        // Unescape field name (colon is escaped in vectorQuery format)
+        vectorField = vectorField.replace("\\:", ":");
         String vectorArray = raw.substring(splitIdx + 1).trim();
+
+        contextLogger.debug("Parsed vectorField={}, vectorArray={}", vectorField, vectorArray);
 
         JsonNode vectorValues;
         try {
             vectorValues = JsonUtils.fromString(vectorArray);
+            contextLogger.debug("Vector array parsed successfully");
         } catch (Exception e) {
+            contextLogger.debug("Failed to parse vector array. vectorArray={}", vectorArray, e);
             throw new BadRequestException("Invalid vector array format: " + vectorArray);
         }
 
         // Mean-pool multiple vector chunks
         float[] pooledVector = meanPoolVector(vectorValues);
+        contextLogger.debug("Mean pooling completed. vectorDim={}", pooledVector.length);
+
         ArrayNode pooledJson = Json.IMPL.getMapper().createArrayNode();
         for (float v : pooledVector) {
             pooledJson.add(v);
         }
 
         int resultSize = queryObject.getResultSize();
+        contextLogger.debug("Result size (k) for KNN query={}", resultSize);
 
         String nestedPath = vectorField + "_vectors";
-        String vectorFieldName = vectorField + "_vector";
+
+        // extract leaf field name (after last dot)
+        int lastDot = vectorField.lastIndexOf('.');
+        if (lastDot <= 0) {
+            throw new BadRequestException("Invalid vector field format: " + vectorField);
+        }
+
+        String leafField = vectorField.substring(lastDot + 1);
+        String vectorFieldName = nestedPath + "." + leafField + "_vector";
+
+        contextLogger.debug("Using nestedPath={}, vectorFieldName={}", nestedPath, vectorFieldName);
 
         // Build KNN query
         ObjectNode root = Json.IMPL.getMapper().createObjectNode();
@@ -874,9 +906,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         QueryBuilder nestedKnnQuery =
                 QueryBuilders.nestedQuery(nestedPath, knnWrapperQuery, ScoreMode.Max);
 
+        contextLogger.debug("KNN nested query built successfully");
+
         // Final hybrid query:
         // filter → ACL + inner
         // must   → KNN
+        contextLogger.debug("Building final hybrid query with ACL, inner filters and KNN must clause");
+
         return QueryBuilders.boolQuery()
                 .filter(aclQueryBuilder)
                 .filter(innerBoolQueryBuilder)
@@ -891,13 +927,17 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     private float[] meanPoolVector(JsonNode vectorNode) throws BadRequestException {
 
+        contextLogger.debug("meanPoolVector invoked");
+
         if (vectorNode == null || !vectorNode.isArray() || vectorNode.isEmpty()) {
+            contextLogger.debug("Invalid vectorNode. node={}", vectorNode);
             throw new BadRequestException("Vector array must be non-empty.");
         }
 
         // Must be 2D (outer array of chunk arrays)
         JsonNode first = vectorNode.get(0);
         if (!first.isArray()) {
+            contextLogger.debug("Vector is not 2D. firstElement={}", first);
             throw new BadRequestException("Vector must be a 2D array: [[...],[...]]");
         }
 
@@ -905,11 +945,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         int dim = first.size();
         float[] mean = new float[dim];
 
+        contextLogger.debug("Starting mean pooling. chunks={}, dimension={}", chunks, dim);
+
         // Sum across chunks
         for (int c = 0; c < chunks; c++) {
             JsonNode chunk = vectorNode.get(c);
 
             if (!chunk.isArray() || chunk.size() != dim) {
+                contextLogger.debug("Invalid vector chunk at index {}. chunk={}", c, chunk);
                 throw new BadRequestException("All vector chunks must have the same dimension.");
             }
 
@@ -923,6 +966,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             mean[i] /= chunks;
         }
 
+        contextLogger.debug("Mean pooling completed successfully");
         return mean;
     }
 

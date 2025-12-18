@@ -544,6 +544,13 @@ public class ElasticsearchClientRxImplUnitTest {
         assertTrue(bool.must().get(0) instanceof NestedQueryBuilder);
 
         NestedQueryBuilder nested = (NestedQueryBuilder) bool.must().get(0);
+
+        // Assert nested path
+        assertEquals(
+                "owningModule:schemaName.embedding_vectors",
+                nested.path()
+        );
+
         QueryBuilder innerKnn = nested.query();
         assertTrue(innerKnn instanceof WrapperQueryBuilder);
 
@@ -553,6 +560,14 @@ public class ElasticsearchClientRxImplUnitTest {
         // Decode Base64 inside wrapper
         String decodedJson = decodeWrapperQuery(wrapperJson);
 
+        // Assert vector field name
+        assertTrue(
+                decodedJson.contains(
+                        "\"owningModule:schemaName.embedding_vectors.embedding_vector\""
+                )
+        );
+
+        // Existing assertions
         assertTrue(decodedJson.contains("\"vector\":[0.4,0.5,0.6]"));
         assertTrue(decodedJson.contains("\"k\":5"));
     }

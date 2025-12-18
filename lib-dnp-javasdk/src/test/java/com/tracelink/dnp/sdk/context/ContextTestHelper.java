@@ -406,7 +406,6 @@ public class ContextTestHelper {
         PowerMockito.mockStatic(EnvironmentUtils.class);
         PowerMockito.when(EnvironmentUtils.isWvEnabled()).thenReturn(true);
         PowerMockito.when(EnvironmentUtils.getEventProcessorBufferSize()).thenReturn(256);
-        PowerMockito.when(EnvironmentUtils.getEventRetries()).thenReturn(2);
 
         TLDBDelegator tldbDelegator = PowerMockito.mock(TLDBDelegator.class);
 

@@ -1572,8 +1572,33 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testCreateConsumerWithPipelinePaused() {
+        when(kafkaConsumer.toObservable()).thenReturn(Observable.never());
+        when(messagePipeline.isPaused()).thenReturn(true);
+
+        spiedMpfKafkaConsumer.startPoll(false)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        clock = Clock.offset(clock, Duration.ofSeconds(POLLING_INTERVAL_SEC * 3));
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP * 5, TimeUnit.MILLISECONDS);
+        healthCheckHandler.get().handle(0L);
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        clock = Clock.offset(clock, Duration.ofSeconds(POLLING_INTERVAL_SEC * 3));
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP * 5, TimeUnit.MILLISECONDS);
+        healthCheckHandler.get().handle(0L);
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        verify(spiedMpfKafkaConsumer, never()).startPoll(eq(true));
+    }
+
+    @Test
     public void testNoRestartUntilSqsBackOffComplete() {
-        when(spiedPipelineManager.isPausedForSqsProcessing())
+        when(messagePipeline.isPaused())
                 .thenReturn(true, true, true, true, false);
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
@@ -2164,7 +2189,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         spiedMpfKafkaConsumer.processSqsMessages(new ArrayList<>(Arrays.asList(mockKafkaConsumerRecord)))
                 .doOnError(err -> System.out.println("Error"))
-                .doOnSuccess(x -> System.out.println(Json.encode(x)))
                 .test()
                 .awaitCount(1, () ->  testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
                 .assertNoErrors()

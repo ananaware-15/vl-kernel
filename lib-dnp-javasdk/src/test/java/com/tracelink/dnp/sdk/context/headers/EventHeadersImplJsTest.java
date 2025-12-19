@@ -17,7 +17,6 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -27,10 +26,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.emptyString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
-import static org.junit.Assert.assertThat;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -64,9 +63,7 @@ public class EventHeadersImplJsTest extends JsTestBase {
     private static final int PERM_SIZE = 1;
     private static final int STACK_SIZE = 1;
 
-    @Spy
     private DnpContextRx contextSpy;
-
     private JsTestEntity jsEntity;
     private static final String defaultToken = "{\n"
             + "  \"User\" : {\n"

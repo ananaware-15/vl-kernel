@@ -30,6 +30,14 @@ import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.client.CredentialsProvider;
 import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.apache.http.util.EntityUtils;
+import org.junit.AfterClass;
+import org.junit.BeforeClass;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
+import org.mockito.BDDMockito;
+import org.mockito.Mockito;
 import org.opensearch.OpenSearchStatusException;
 import org.opensearch.action.admin.indices.alias.Alias;
 import org.opensearch.action.admin.indices.alias.get.GetAliasesRequest;
@@ -53,41 +61,33 @@ import org.opensearch.cluster.metadata.AliasMetadata;
 import org.opensearch.common.settings.Settings;
 import org.opensearch.common.xcontent.XContentType;
 import org.opensearch.core.rest.RestStatus;
-import org.junit.BeforeClass;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.ArgumentCaptor;
-import org.mockito.BDDMockito;
-import org.mockito.Mockito;
-import org.mockito.Spy;
+import org.opensearch.testcontainers.OpensearchContainer;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import org.opensearch.testcontainers.OpensearchContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import java.io.IOException;
-import java.util.List;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_DOCKER_IMAGE;
-import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_USERNAME;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_PASSWORD;
+import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_USERNAME;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
@@ -107,12 +107,10 @@ import static org.powermock.api.mockito.PowerMockito.when;
         ElasticsearchUtils.class, RestHighLevelClient.class, SubTypeUtils.class, IndicesClient.class})
 public class ElasticsearchUtilsTest {
 
-    @Spy
-    private static RestHighLevelClient restHighLevelClient1;
-
     private static final Vertx vertx = Vertx.vertx();
     private static final String CLUSTER_NAME = "cluster.name";
     private static RestHighLevelClient restHighLevelClient;
+    private static RestHighLevelClient restHighLevelClient1;
     private static ContextLogger contextLogger;
     private static OpensearchContainer container;
     private static String elasticsearchEndpoint;
@@ -154,6 +152,12 @@ public class ElasticsearchUtilsTest {
                 HttpHost.create(container.getHttpHostAddress())));
     }
 
+    @AfterClass
+    public static void after() {
+        container.stop();
+    }
+
+
     @Test
     public void testLoadMappingsIntoElasticsearch() throws Exception {
 
@@ -174,7 +178,7 @@ public class ElasticsearchUtilsTest {
         assertEquals("text", mappingJson.getJsonObject("mutable")
                 .getJsonObject("mappings")
                 .getJsonObject("properties")
-                .getJsonObject("dnpUser")
+                .getJsonObject("tlqe:dnpUser")
                 .getJsonObject("properties")
                 .getJsonObject("username").getString("type"));
     }
@@ -243,7 +247,7 @@ public class ElasticsearchUtilsTest {
         assertEquals("text", mappingJson.getJsonObject("mutable")
                 .getJsonObject("mappings")
                 .getJsonObject("properties")
-                .getJsonObject("dnpUser")
+                .getJsonObject("tlqe:dnpUser")
                 .getJsonObject("properties")
                 .getJsonObject("username").getString("type"));
 
@@ -254,7 +258,7 @@ public class ElasticsearchUtilsTest {
         assertEquals(1, getTemplatesResponse.getIndexTemplates().size());
         assertEquals("text", JsonObject.of(getTemplatesResponse.getIndexTemplates().get(0).mappings().getSourceAsMap())
                 .getJsonObject("properties")
-                .getJsonObject("dnpUser")
+                .getJsonObject("tlqe:dnpUser")
                 .getJsonObject("properties")
                 .getJsonObject("username").getString("type"));
     }
@@ -638,11 +642,11 @@ public class ElasticsearchUtilsTest {
         String esMapping = "{ \"properties\": { \"title\": { \"type\": \"text\", \"index\": true }, " +
                 "\"description\": { \"type\": \"text\", \"index\": false, \"store\": false } } }";
 
-        Triple<String, String, Set<Pair<String, Boolean>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
+        Triple<String, String, Pair<Set<Pair<String, Boolean>>, Map<String, String>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
 
         assertNull("Schema name should be null", result.getLeft());
-        assertTrue("Mapping fields should contain 'title'", result.getRight().contains(Pair.of("title", true)));
-        assertFalse("Mapping fields should not contain 'description'", result.getRight().contains(Pair.of("description", true)));
+        assertTrue("Mapping fields should contain 'title'", result.getRight().getLeft().contains(Pair.of("title", true)));
+        assertFalse("Mapping fields should not contain 'description'", result.getRight().getLeft().contains(Pair.of("description", true)));
     }
 
     /**
@@ -654,11 +658,11 @@ public class ElasticsearchUtilsTest {
         String esMapping = "{ \"properties\": { \"title\": { \"type\": \"text\", \"index\": true }, " +
                 "\"description\": { \"type\": \"text\", \"index\": false, \"store\": true } } }";
 
-        Triple<String, String, Set<Pair<String, Boolean>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, true);
+        Triple<String, String, Pair<Set<Pair<String, Boolean>>, Map<String, String>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, true);
 
         assertNull("Schema name should be null", result.getLeft());
-        assertTrue("StoredFieldsSet should contain 'title'", result.getRight().contains(Pair.of("title", true)));
-        assertTrue("StoredFieldsSet should contain 'description'", result.getRight().contains(Pair.of("description", true)));
+        assertTrue("StoredFieldsSet should contain 'title'", result.getRight().getLeft().contains(Pair.of("title", true)));
+        assertTrue("StoredFieldsSet should contain 'description'", result.getRight().getLeft().contains(Pair.of("description", true)));
 
         // Check the middle section (mapping string) contains description field
         String mappingString = result.getMiddle();
@@ -720,9 +724,9 @@ public class ElasticsearchUtilsTest {
     public void testParseESMapping_NestedFields_Positive() {
         String esMapping = "{ \"properties\": { \"parent\": { \"properties\": { \"child\": { \"type\": \"keyword\", \"store\": true } } } } }";
 
-        Triple<String, String, Set<Pair<String, Boolean>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
+        Triple<String, String, Pair<Set<Pair<String, Boolean>>, Map<String, String>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
 
-        assertTrue("Mapping fields should contain 'parent.child'", result.getRight().contains(Pair.of("parent.child", true)));
+        assertTrue("Mapping fields should contain 'parent.child'", result.getRight().getLeft().contains(Pair.of("parent.child", true)));
     }
 
     /**
@@ -732,9 +736,10 @@ public class ElasticsearchUtilsTest {
     public void testParseESMapping_NestedFields_Negative() {
         String esMapping = "{ \"properties\": { \"parent\": { \"properties\": { \"child\": { \"type\": \"keyword\", \"index\": false, \"store\": false } } } } }";
 
-        Triple<String, String, Set<Pair<String, Boolean>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
+        Triple<String, String, Pair<Set<Pair<String, Boolean>>, Map<String, String>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
 
-        assertTrue("Mapping fields should contain 'parent.child'", result.getRight().contains(Pair.of("parent.child", false)));
+
+        assertTrue("Mapping fields should contain 'parent.child'", result.getRight().getLeft().contains(Pair.of("parent.child", false)));
     }
 
     /**

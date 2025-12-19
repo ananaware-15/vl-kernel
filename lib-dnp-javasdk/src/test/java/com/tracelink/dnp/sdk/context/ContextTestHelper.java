@@ -115,8 +115,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
-import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -406,7 +406,6 @@ public class ContextTestHelper {
         PowerMockito.mockStatic(EnvironmentUtils.class);
         PowerMockito.when(EnvironmentUtils.isWvEnabled()).thenReturn(true);
         PowerMockito.when(EnvironmentUtils.getEventProcessorBufferSize()).thenReturn(256);
-        PowerMockito.when(EnvironmentUtils.getEventRetries()).thenReturn(2);
 
         TLDBDelegator tldbDelegator = PowerMockito.mock(TLDBDelegator.class);
 

@@ -117,7 +117,7 @@ public class MPFController {
     private Counter maxWaitCyclesExceededCounter;
     private Counter waitCycleCounter;
     private final Map<String, DistributionSummary> distributionSummaryByTopics = new HashMap<>();
-    private final boolean allowPrometheusFallback;
+    private boolean allowPrometheusFallback;
 
     private final MPFBatchMetricRegistry mpfMetricRegistry;
 
@@ -152,7 +152,12 @@ public class MPFController {
                 Set.of(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.SYSTEM,
                         ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.USER_APPLICATION,
                         ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.OTHER);
-        return allowPrometheusFallbackTypes.contains(pipelineManager.getApplicationType());
+        ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType applicationType =
+                pipelineManager.getApplicationType();
+        if (Objects.isNull(applicationType)) {
+            return false;
+        }
+        return allowPrometheusFallbackTypes.contains(applicationType);
     }
 
     /**
@@ -725,7 +730,7 @@ public class MPFController {
                         } else {
                             errorToUse = processorErrorPair.getRight();
                         }
-                        return handlePreOrPostMessageProcessingError(messageAdapter, errorToUse);
+                        return handlePreMessageProcessingError(messageAdapter, errorToUse);
                     }
                 })
                 .map(result -> {
@@ -841,8 +846,9 @@ public class MPFController {
                 .flatMapCompletable(outboundKafkaList -> processOutgoingMessages(adapter, outboundKafkaList,
                         consumerRecord))
                 .onErrorResumeNext(err -> {
-                    if (isFirstCall) {
-                        return handlePreOrPostMessageProcessingError(adapter, err)
+                    if (isFirstCall && !MPFErrorHandlingUtil.isErrorMessageType(adapter.getMessageType(),
+                            pipelineManager.getModuleContext().getApplicationName())) {
+                        return handlePostMessageProcessingError(adapter, err)
                                 .onErrorResumeNext(error -> updateAndReturnMessageForError(
                                         adapter, consumerRecord, error, sample))
                                 .flatMapCompletable(errorMsgs -> uploadAndPublishMessages(adapter, errorMsgs,
@@ -867,14 +873,40 @@ public class MPFController {
     }
 
     /**
+     * Handle an error encountered in pre-message processing
+     *
+     * @param messageAdapter    Adapter
+     * @param error             Encountered error
+     * @return                  Single list of outgoing messages
+     */
+    private Single<List<MPFPayloadBase>> handlePreMessageProcessingError(MessageAdapter messageAdapter,
+                                                                         Throwable error) {
+        return handlePreOrPostMessageProcessingError(messageAdapter, error, false);
+    }
+
+    /**
+     * Handle an error encountered in post-message processing
+     *
+     * @param messageAdapter    Adapter
+     * @param error             Encountered error
+     * @return                  Single list of outgoing messages
+     */
+    private Single<List<MPFPayloadBase>> handlePostMessageProcessingError(MessageAdapter messageAdapter,
+                                                                         Throwable error) {
+        return handlePreOrPostMessageProcessingError(messageAdapter, error, true);
+    }
+
+    /**
      * Handle any errors that occur before processMessage is called on the Processor.
      *
-     * @param messageAdapter Adapter for failed message
-     * @param error Encountered error
+     * @param messageAdapter    Adapter for failed message
+     * @param error             Encountered error
+     * @param wasHandlerInvoked Indicate if handler was invoked
      * @return Single list of messages
      */
     private Single<List<MPFPayloadBase>> handlePreOrPostMessageProcessingError(MessageAdapter messageAdapter,
-                                                                               Throwable error) {
+                                                                               Throwable error,
+                                                                               boolean wasHandlerInvoked) {
         messageAdapter.getMessageLogger().error("Error encountered in pre or post message processing", error);
         Message message = (Message) messageAdapter.getMessage();
         MPFIntermediateMessageV2 messageV2 = new MPFIntermediateMessageV2(message)
@@ -883,7 +915,7 @@ public class MPFController {
 
         return MPFErrorHandlingUtil.handleMessageError(messageV2, message.getStack(),
                         message.getContext().getHeaders().getStack(), messageAdapter.getModuleContext(), true, error,
-                        messageAdapter.getMpfS3Helper())
+                        messageAdapter.getMpfS3Helper(), wasHandlerInvoked)
                 .doOnSuccess(x -> messageAdapter.setErrorMessageState());
     }
 
@@ -1305,5 +1337,13 @@ public class MPFController {
                 .flatMapCompletable(messages -> uploadAndPublishMessages(
                     messageAdapter, messages, consumerRecord, true, sample
                 ));
+    }
+
+    /**
+     * Updates the value of allowPrometheusFallback.
+     * Useful when there is a change in pipeline manager that can affect this value
+     */
+    public void updateAllowPrometheusFallback() {
+        this.allowPrometheusFallback = allowPrometheusFallback();
     }
 }

@@ -41,6 +41,7 @@ import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.micrometer.core.instrument.Timer;
@@ -504,46 +505,24 @@ public class EventClientBase {
         }
 
         JsonObject payload = Optional.ofNullable(event.payload()).orElse(new JsonObject());
-        AtomicInteger retries = new AtomicInteger(0);
-
-        BiFunction<Throwable, Integer, Pair<Throwable, Integer>> zip = (ex, retryCount) -> {
-            String msg = String.format("[retry: %s] Failed to send event [%s] : %s: %s",
-                    retryCount, event.topic(), ex.getClass().getName(), ex.getMessage());
-            logger.error(msg);
-            retries.set(retryCount);
-            if (retryCount >= EnvironmentUtils.getEventRetries()) {
-                throw new TooManyRetriesException(ex);
-            }
-            return Pair.of(ex, retryCount);
-        };
+        ExponentialRetryRx retryRx = ExponentialRetryRx.builder()
+                .withMaximumRetryCount(1)
+                .withFixedDelay(100)
+                .withDoOnError((ex, count) -> {
+                    String msg = String.format("Failed to send event [%s]: %s", event.topic(), ex.getMessage());
+                    logger.error(msg, ex);
+                })
+                .withFailOnExceptionCheck(Throwable.class,
+                        ex -> !(ex instanceof ServiceTemporaryUnavailableException))
+                .build();
 
         Timer.Sample sendEventSample = Timer.start();
         return sendEvent(address, payload, event)
-                .retryWhen(errors ->
-                        errors.zipWith(Flowable.range(1, EnvironmentUtils.getEventRetries()), zip)
-                                .flatMap(pair -> {
-                                    if (pair.getLeft() instanceof ServiceTemporaryUnavailableException) {
-                                        String metricAppName;
-                                        if (PropertiesUtils.disableRouting()) {
-                                            metricAppName = event.topic().split(":")[0];
-                                        } else {
-                                            metricAppName = event.prefix().replace(":", ".");
-                                        }
-                                        metricAppName = metricAppName.replace("-", "");
-
-                                        EventBusMetrics.getInstance(moduleContext)
-                                                .countRetry(metricAppName, pair.getRight());
-                                        return Flowable.just("");
-                                    } else {
-                                        return Flowable.<String>error(pair.getLeft());
-                                    }
-                                })
-                )
+                .retryWhen(retryRx)
                 .doOnEvent((ign, ex) -> {
                     Map<String, String> tags = Map.of(
                             "address", address,
                             "topic", event.topic(),
-                            "retryCount", String.valueOf(retries.get()),
                             "isSuccess", String.valueOf(Objects.isNull(ex)));
                     String topic = event.topic().replaceAll(":", "_");
                     Timer sendEventTimer = metricRegistry.timer(METRIC_EVENT_SEND_PREFIX + topic, tags);
@@ -568,6 +547,9 @@ public class EventClientBase {
 
     private Single<Pair<HeadersInternalResponseHeaderV2, String>> sendEvent(
             String eventTopic, JsonObject payload, VertxEvent event) {
+        logger.trace(() -> String.format("EVENT TX %s : headers:[%s]",
+                eventTopic, event.deliveryOptions().getHeaders().toString()));
+
         return vertx.eventBus()
                 .rxRequest(eventTopic, io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
                 .observeOn(Schedulers.io())
@@ -579,11 +561,22 @@ public class EventClientBase {
     private Try<HeadersInternalResponseHeaderV2> transformExceptionOnError(HeadersInternalResponseHeaderV2 headers) {
         return Try.ofNullable(headers)
                 .filter(h -> !h.getIsErr())
-                .mapException(e -> errorUtils.convertHeaderToException(headers, logger));
+                .mapException(e -> errorUtils.convertHeaderToException(headers, logger, e));
     }
 
     private Single<Pair<HeadersInternalResponseHeaderV2, String>> getHeaderBodyFromMessage(Message<Object> msg) {
+        logger.trace(() -> String.format("EVENT RX %s : headers:[%s]", msg.address(), msg.headers().toString()));
         return Json.decodeValue(msg.headers().get("headerJson"), HeadersInternalResponseHeaderV2.class)
+                .flatMap(hdr -> {
+                    if (hdr == null || !Objects.equals(hdr.getHeaderVersion(),
+                            new HeadersInternalRequestHeaderV2().getHeaderVersion())) {
+                        String logMsg = "Response message header missing or corrupt";
+                        logger.error(logMsg + ", headers=[" + msg.headers().toString() + "]");
+                        return Try.failure(new InternalServerErrorException(logMsg));
+                    } else {
+                        return Try.success(hdr);
+                    }
+                })
                 .flatMap(this::transformExceptionOnError)
                 .map(header -> Pair.of(header, msg.body().toString()))
                 .map(Single::just)

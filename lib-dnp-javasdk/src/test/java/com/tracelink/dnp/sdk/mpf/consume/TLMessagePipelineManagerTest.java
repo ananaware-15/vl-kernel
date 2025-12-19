@@ -491,7 +491,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(mockPipeline, never()).pauseAllConsumers(any());
         verify(mockPipeline, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
 
-        tlMessagePipelineManager.markModuleContextStale();
+        tlMessagePipelineManager.markModuleContextAsStale(true);
         assertTrue(tlMessagePipelineManager.isModuleContextStale());
         ModuleContext newModuleContext = ModuleContext.builder().withModuleName("MPFTestBaseHelper").build();
         tlMessagePipelineManager.updateModuleContextAndLogger(newModuleContext);
@@ -1037,5 +1037,20 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         assertEquals(sqsPartitionQueueManager, tlMessagePipelineManager.createSqsPartitionQueueManagerIfNeeded());
         assertEquals(sqsPartitionQueueManager, tlMessagePipelineManager.createSqsPartitionQueueManagerIfNeeded());
         assertEquals(sqsPartitionQueueManager, tlMessagePipelineManager.getSqsPartitionQueueManager());
+    }
+
+    @Test
+    public void testUpdatesAllowPrometheusFallbackWhenApplicationTypeChanges() throws Exception {
+        when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
+                .thenReturn(Maybe.just(getMockAppMessageInfo()));
+
+        powerMockTlMessagePipelineManager.checkAndConfigChange(moduleContext.getApplicationName()).test().assertComplete();
+
+        PowerMockito.verifyPrivate(powerMockTlMessagePipelineManager).invoke("updateAllowPrometheusFallback");
+
+        List<TLMessagePipeline> pipelinesList = powerMockTlMessagePipelineManager.getMessagePipelines();
+        for (TLMessagePipeline pipeline : pipelinesList) {
+            verify(pipeline).updateAllowPrometheusFallback();
+        }
     }
 }

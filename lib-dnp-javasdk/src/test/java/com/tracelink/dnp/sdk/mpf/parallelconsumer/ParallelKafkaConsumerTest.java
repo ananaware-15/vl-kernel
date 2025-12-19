@@ -104,6 +104,7 @@ public class ParallelKafkaConsumerTest {
     private ParallelKafkaConsumer spiedParallelKafkaConsumer;
     private PartitionQueueManager partitionQueueManager;
     private TLMessagePipelineManager pipelineManager;
+    private TLMessagePipeline messagePipeline;
     private MPFKafkaClient mpfKafkaClient;
     private Vertx vertx;
     private ActionFetchAppMessageInfoMessagePipelineTypeDef config;
@@ -111,7 +112,7 @@ public class ParallelKafkaConsumerTest {
     private ArgumentCaptor<Set<String>> topicsCaptor;
     private static final String TOPIC = "test-app.test-topic";
     private AtomicReference<Handler<Long>> healthCheckHandler;
-    private static TestScheduler testScheduler;
+    private TestScheduler testScheduler;
     private MPFConfigRetriever mpfConfigRetriever;
 
 
@@ -121,9 +122,6 @@ public class ParallelKafkaConsumerTest {
         System.out.printf("**** Begin Test %s%n", ParallelKafkaConsumerTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
-
-        testScheduler = new TestScheduler();
-        RxJavaPlugins.setComputationSchedulerHandler(s -> testScheduler);
     }
 
     @AfterClass
@@ -135,6 +133,9 @@ public class ParallelKafkaConsumerTest {
 
     @Before
     public void beforeEach() {
+        testScheduler = new TestScheduler();
+        RxJavaPlugins.setComputationSchedulerHandler(s -> testScheduler);
+
         configCaptor = ArgumentCaptor.forClass(TLKafkaConsumerConfig.class);
         topicsCaptor = ArgumentCaptor.forClass(Set.class);
 
@@ -155,7 +156,7 @@ public class ParallelKafkaConsumerTest {
         config = getConfig();
         pipelineManager = mock(TLMessagePipelineManager.class);
         when(pipelineManager.getVertx()).thenReturn(vertx);
-        TLMessagePipeline messagePipeline = mock(TLMessagePipeline.class);
+        messagePipeline = mock(TLMessagePipeline.class);
         when(messagePipeline.getPipelineManager()).thenReturn(pipelineManager);
         when(messagePipeline.getMpfKafkaConfig()).thenReturn(new MPFKafkaConfig());
         mpfKafkaClient = mock(MPFKafkaClient.class);
@@ -730,19 +731,8 @@ public class ParallelKafkaConsumerTest {
     }
 
     @Test
-    public void testHealthCheckPausedForStartup() throws Exception {
-        when(pipelineManager.isPausedForStartup()).thenReturn(true);
-        ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "checkConsumerPollingHealth"))
-                .test().assertNoErrors();
-        verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("init");
-        verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("startPoll", anyBoolean());
-        verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("closeKafkaConsumer");
-        verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("recreateKafkaConsumer");
-    }
-
-    @Test
-    public void testHealthCheckPausedForSqs() throws Exception {
-        when(pipelineManager.isPausedForSqsProcessing()).thenReturn(true);
+    public void testHealthCheckPauseExists() throws Exception {
+        when(messagePipeline.isPaused()).thenReturn(true);
         ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "checkConsumerPollingHealth"))
                 .test().assertNoErrors();
         verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("init");
@@ -756,8 +746,24 @@ public class ParallelKafkaConsumerTest {
         when(mpfKafkaClient.isConsumerNull()).thenReturn(true);
         ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "checkConsumerPollingHealth"))
                 .test().assertNoErrors();
+
+        TestUtils.sleep(500);
+
         verifyPrivate(spiedParallelKafkaConsumer).invoke("init");
         verifyPrivate(spiedParallelKafkaConsumer).invoke("startPoll", anyBoolean());
+        verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("closeKafkaConsumer");
+        verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("recreateKafkaConsumer");
+    }
+
+    @Test
+    public void testHealthCheckConsumerIsNullButPipelineIsPaused() throws Exception {
+        when(mpfKafkaClient.isConsumerNull()).thenReturn(true);
+        when(messagePipeline.isPaused()).thenReturn(true);
+        ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "checkConsumerPollingHealth"))
+                .test().assertNoErrors();
+
+        verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("init");
+        verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("startPoll", anyBoolean());
         verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("closeKafkaConsumer");
         verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("recreateKafkaConsumer");
     }
@@ -818,15 +824,14 @@ public class ParallelKafkaConsumerTest {
 
     @Test
     public void testHealthCheckFailureThresholdNotMet() throws Exception {
+        UnitTestUtils.sleep(1000);
         ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "checkConsumerPollingHealth"))
                 .test().assertNoErrors();
 
-        UnitTestUtils.sleep(500);
-
         verifyPrivate(spiedParallelKafkaConsumer).invoke("init");
         verifyPrivate(spiedParallelKafkaConsumer).invoke("startPoll", anyBoolean());
-        verifyPrivate(spiedParallelKafkaConsumer).invoke("closeKafkaConsumer");
-        verifyPrivate(spiedParallelKafkaConsumer).invoke("recreateKafkaConsumer");
+        verify(mpfKafkaClient).closeKafkaConsumer();
+        verify(mpfKafkaClient, times(2)).init(any(TLKafkaConsumerConfig.class), anySet());
     }
 
     @Test

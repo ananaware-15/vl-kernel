@@ -393,7 +393,6 @@ public class SizeBasedWorkQueueManagerTest {
         assertTrue(workQueueMap.get(small).contains(partition2));
 
         assertNotNull(workQueueMap.get(medium));
-        System.out.println(workQueueMap.get(medium));
         assertEquals(1, workQueueMap.get(medium).size());
         assertTrue(workQueueMap.get(medium).contains(partition3));
     }

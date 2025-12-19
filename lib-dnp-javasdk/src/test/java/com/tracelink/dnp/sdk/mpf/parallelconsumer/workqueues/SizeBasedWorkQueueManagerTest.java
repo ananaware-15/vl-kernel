@@ -164,8 +164,7 @@ public class SizeBasedWorkQueueManagerTest {
         verify(partitionQueueManager, atLeastOnce()).takeRecord(topicPartition);
 
         Set<TopicPartition> partitionsCurrentlyProcessingMessage = Whitebox.getInternalState(workQueueManager, "partitionsCurrentlyProcessingMessage");
-        assertFalse(partitionsCurrentlyProcessingMessage.isEmpty());
-        assertTrue(partitionsCurrentlyProcessingMessage.contains(topicPartition));
+        assertTrue(partitionsCurrentlyProcessingMessage.isEmpty());
     }
 
     @Test

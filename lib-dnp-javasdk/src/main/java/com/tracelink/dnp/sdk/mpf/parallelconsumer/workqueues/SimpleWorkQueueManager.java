@@ -36,6 +36,8 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
     private final WorkClassification simpleWorkClassification;
     public static final String SIMPLE_CLASS_NAME = "SIMPLE_CLASS";
     private final ConcurrentLinkedQueue<TopicPartition> workQueue = new ConcurrentLinkedQueue<>();
+    private final Object addToWorkQueueLock = new Object();
+    private final Object pollFromWorkQueueLock = new Object();
 
     /**
      * Constructor.
@@ -72,15 +74,20 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
             return Optional.empty();
         }
 
-        TopicPartition topicPartition = workQueue.poll();
-        if (Objects.isNull(topicPartition)) {
-            return Optional.empty();
+        synchronized (pollFromWorkQueueLock) {
+            TopicPartition topicPartition = workQueue.poll();
+            if (Objects.isNull(topicPartition)) {
+                return Optional.empty();
+            }
+
+            Optional<MessageHolder> record = partitionQueueManager.takeRecord(topicPartition);
+            if (record.isPresent()) {
+                // to track partitions that are in the middle of processing
+                partitionsCurrentlyProcessingMessage.add(topicPartition);
+            }
+
+            return record;
         }
-
-        // to track partitions that are in the middle of processing
-        partitionsCurrentlyProcessingMessage.add(topicPartition);
-
-        return Optional.of(topicPartition).flatMap(partitionQueueManager::takeRecord);
     }
 
     @Override
@@ -92,10 +99,28 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
     @Override
     protected void queuePartitionForProcessing(KafkaConsumerRecord<String, String> record,
                                                TopicPartition topicPartition) {
-        logger.debug(() -> "Queueing partition " + topicPartition + " for processing.");
-        if (!workQueue.contains(topicPartition) && !partitionsCurrentlyProcessingMessage.contains(topicPartition)) {
-            workQueue.add(topicPartition);
+        if (canAddToWorkQueue(topicPartition)) {
+            synchronized (addToWorkQueueLock) {
+                if (canAddToWorkQueue(topicPartition)) {
+                    logger.debug(() -> "Queueing partition " + topicPartition + " for processing.");
+                    workQueue.add(topicPartition);
+                    return;
+                }
+            }
         }
+        logger.debug(() -> "Skipping the queueing of partition " + topicPartition + "since it's already queued"
+                + " or is currently processing a message.");
+    }
+
+    /**
+     * Determines whether a partition can be added safely to the work queue
+     *
+     * @param topicPartition Topic partition
+     * @return boolean indicating whether the partition can be added to the work queue
+     */
+    private boolean canAddToWorkQueue(TopicPartition topicPartition) {
+        return !workQueue.contains(topicPartition)
+                && !partitionsCurrentlyProcessingMessage.contains(topicPartition);
     }
 
     @Override

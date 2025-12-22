@@ -581,7 +581,7 @@ public class MPFErrorHandlingUtil {
                                                     new TransactionWorkflowRuntimeMainHandlerV1()
                                                             .withRedisClient(
                                                                     ((DnpContextRxImpl) contextRx).getRedisClient())
-                                                            .errorStatusInvokeFactMessage(contextRx, workflowObject)
+                                                            .sendErrorFactAndDeciderRequest(contextRx, workflowObject)
                                                             .onErrorComplete()
                                             )
                             );

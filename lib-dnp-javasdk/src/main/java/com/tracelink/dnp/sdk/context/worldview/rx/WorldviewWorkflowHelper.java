@@ -13,6 +13,7 @@ import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.adminutils.workflow.TransitionPostActionStatus;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
@@ -1064,7 +1065,35 @@ public class WorldviewWorkflowHelper {
             WorkflowManagerTransactionWorkflowPauseMessagePayloadV1 pauseStatusMessage, String messageType) {
         context.log().debug("Workflow TLDBClientRxImpl invoking the pause processStatus message "
                 + "notification on messageType : " + messageType);
-        return context.transport().messages().publishFact(messageType, pauseStatusMessage);
+        return context.transport().messages().publishFact(messageType, pauseStatusMessage)
+                .doOnError(err ->
+                        context.log().warn(() -> "Failed to send the fact on messageType " + messageType, err))
+                .onErrorComplete();
+    }
+
+    /**
+     * Invokes a Decider request by publishing a message to the specified message service
+     * using the provided message type and workflow payload.
+     * @param contextRx The providing access to transport, configuration,
+     *                  and execution context required to publish the decider request.
+     * @param messageType The message type identifier used to route and process the decider request.
+     * @param messageService The target message service to which the decider request is published.
+     * @param workflowObject The workflow payload containing the data required by the decider to evaluate
+     *
+     * @return A {@link Completable} that completes when the decider request message
+     *        has been successfully published, or emits an error if the publish
+     *        operation fails.
+     */
+    public static Completable invokeDeciderRequest(
+            DnpContextRx contextRx, String messageType, String messageService, TLJsonObject workflowObject) {
+        contextRx.log().debug("Invoking the decider request for for messageType " + messageType);
+        return contextRx.transport().messages()
+                .sendRequest(messageType, messageService, workflowObject)
+                .doOnError(err ->
+                        contextRx.log().warn(
+                                () -> "Sending the decider request failed for messageType "
+                                        + messageType + " and messageService " + messageService, err)
+                );
     }
 
     /**

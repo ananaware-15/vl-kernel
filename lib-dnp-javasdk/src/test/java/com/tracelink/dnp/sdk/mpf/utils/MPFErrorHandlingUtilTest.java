@@ -64,7 +64,6 @@ import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
 import com.tracelink.dnp.sdk.exceptions.MPFSubmitTimerException;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
-import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeMainHandlerV1;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
@@ -217,7 +216,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     private MPFIntermediateMessageV2 responseIntermediateMessageV2;
     private Message parentDeciderMessage;
     private MPFS3Helper mpfS3Helper;
-    private TransactionWorkflowRuntimeMainHandlerV1 mainHandler;
     private ArgumentCaptor<Message> s3StaticMessageCaptor;
     private ArgumentCaptor<Message> s3TransferMessageCaptor;
     private ArgumentCaptor<JsonObject> jsonObjectCaptor;
@@ -288,7 +286,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         initTLBuilderMock(context, responseIntermediateMessageV2);
 
         mpfS3Helper = mock(MPFS3Helper.class);
-        mainHandler = mock(TransactionWorkflowRuntimeMainHandlerV1.class);
         when(mpfS3Helper.getAndDecodeS3File(eq(MessageUtils.getLatestMessageStackEntry(responseMessage)), anyBoolean(),
                 any(ContextLogger.class)))
                 .thenReturn(Single.just(parentDeciderMessage));
@@ -346,6 +343,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
                 .thenReturn(mockWorkflowBlob(false, false));
         when(WorldviewWorkflowHelper.invokePauseMessageHandler(any(),any(), any())).thenReturn(Completable.complete());
+        when(WorldviewWorkflowHelper.invokeDeciderRequest(any(), any(),any(), any())).thenReturn(Completable.complete());
 
     }
 
@@ -508,6 +506,10 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
         assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
                 .getString(ERROR_MESSAGE),"app.resource.err"));
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
+        WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
+        WorldviewWorkflowHelper.invokeDeciderRequest(any(), any(), any(), any());
     }
 
     @Test
@@ -618,6 +620,10 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
         assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
                 .getString(ERROR_MESSAGE),"app.resource.err"));
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
+        WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
+        WorldviewWorkflowHelper.invokeDeciderRequest(any(), any(), any(), any());
     }
 
     @Test
@@ -636,6 +642,10 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
         assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
                 .getString(ERROR_MESSAGE),"app.resource.err"));
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
+        WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
+        WorldviewWorkflowHelper.invokeDeciderRequest(any(), any(), any(), any());
     }
 
     @Test
@@ -662,6 +672,11 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME) == 100L);
         assertTrue(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
                 .getLong(JsonAttributes.TRANSACTION_PAUSED_DURATION) == 200L);
+
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
+        WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
+        WorldviewWorkflowHelper.invokeDeciderRequest(any(), any(), any(), any());
     }
 
     @Test
@@ -690,6 +705,11 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .getLong(JsonAttributes.TRANSACTION_PAUSED_DURATION) == 200L);
         assertTrue(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
                 .getBoolean(JsonAttributes.IS_RESPONSE_SENT).equals(Boolean.TRUE));
+
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
+        WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
+        WorldviewWorkflowHelper.invokeDeciderRequest(any(), any(), any(), any());
     }
 
     @Test
@@ -708,6 +728,11 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
         assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
                 .getString(ERROR_MESSAGE),"app.resource.err"));
+
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
+        WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
+        WorldviewWorkflowHelper.invokeDeciderRequest(any(), any(), any(), any());
     }
 
 
@@ -746,7 +771,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     @Test
     public void testHandleGetTwrError() {
         intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
-        when(mainHandler.errorStatusInvokeFactMessage(any(), any())).thenReturn(Completable.complete());
 
         when(mpfS3Helper.getTransactionWorkflowObject(any(Message.class), eq(APP_NAME)))
                 .thenReturn(Maybe.error(new RuntimeException()));
@@ -3110,6 +3134,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         workflowData.setObjectTypeId("mockObjectTypeId");
         workflowData.setApplicationId("mockApplicationId");
         workflowData.withPauseMessageFlowTypeFqn("PauseMessageFlowType");
+        workflowData.withErrorMessageFlowTypeFqn("mockErrorMessageType");
+        workflowData.withErrorMessageFlowService("mockErrorMessageService");
         ArrayList<WorkflowData.Transition> transitionList = new ArrayList<>();
         transitionList.add(new WorkflowData.Transition("whatever", "next", "lol", "PreciousBooty", "Unworthy", false));
         transitionList.add(new WorkflowData.Transition("Begin", "next", "eargddf", "why", "help", false));

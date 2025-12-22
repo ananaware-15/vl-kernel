@@ -807,8 +807,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                             transaction, context, subWorkflowVersionAndOwner.getRight());
                     return WorldviewWorkflowHelper.invokeTransitionMessage(workflowStateInfo, context)
                             .andThen(Single.defer(() -> {
-                                String messageService = getMessageService(message, workflowData);
-                                String messageType = getMessageType(workflowData);
+                                String messageService = getEndMessageService(message, workflowData);
+                                String messageType = getEndOrDoneMessageType(workflowData);
                                 if (StringUtils.equals(MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE, messageType)
                                         || StringUtils.equals(messageType, workflowData.getDoneMessageFlowTypeFqn())) {
                                     response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
@@ -879,7 +879,15 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         return condition;
     }
 
-    private static String getMessageType(WorkflowData workflowData) {
+    /**
+     * Determines the appropriate message type to be used for publishing
+     * workflow end or done events.
+     *
+     * @param workflowData The workflow context and execution data used to determine the end or done message type.
+     *
+     * @return The message type to be used for workflow end or done events.
+     */
+    private static String getEndOrDoneMessageType(WorkflowData workflowData) {
         return StringUtils.isNotEmpty(workflowData.getEndMessageFlowTypeFqn())
                 ? workflowData.getEndMessageFlowTypeFqn()
                 : (StringUtils.isNotEmpty(workflowData.getDoneMessageFlowTypeFqn())
@@ -887,7 +895,18 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 : MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE);
     }
 
-    private static String getMessageService(SingleMessage<TLJsonObject> message, WorkflowData workflowData) {
+    /**
+     * Determines the appropriate message service to be used for publishing
+     * workflow end or completion messages.
+     *
+     * @param message The incoming workflow message containing metadata used to resolve the end message service.
+     *
+     * @param workflowData The workflow context and execution data used to determine where end messages should
+     *                     be routed.
+     *
+     * @return The name of the message service for publishing workflow end messages.
+     */
+    private static String getEndMessageService(SingleMessage<TLJsonObject> message, WorkflowData workflowData) {
         return StringUtils.isNotEmpty(workflowData.getEndMessageFlowService())
                 ? workflowData.getEndMessageFlowService()
                 : message.getPayloadWrapper().getMessageService();
@@ -962,9 +981,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      */
     private Single<TLRequestMessageV2> pauseTransactionInvokeMessageHandler(
             DnpContextRx context, TLJsonObject transaction, String messageType) {
-        return createPauseMessage(transaction)
-                .flatMapCompletable(pauseMessage ->
-                        WorldviewWorkflowHelper.invokePauseMessageHandler(context, pauseMessage, messageType))
+        return createPauseOrErrorFactPayload(transaction)
+                .flatMapCompletable(pausePayload ->
+                        WorldviewWorkflowHelper.invokePauseMessageHandler(context, pausePayload, messageType))
                 .toSingleDefault(new TLRequestMessageV2()
                         .withMessageType(TRANSACTION_WORKFLOW_PAUSE_TYPE));
     }
@@ -975,7 +994,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @param transaction the transaction object based on which the pause fact message will be constructed
      * @return a {@link Single} emitting the constructed {@link WorkflowManagerTransactionWorkflowPauseMessagePayloadV1}
      */
-    public static Single<WorkflowManagerTransactionWorkflowPauseMessagePayloadV1> createPauseMessage(
+    public static Single<WorkflowManagerTransactionWorkflowPauseMessagePayloadV1> createPauseOrErrorFactPayload(
             TLJsonObject transaction) {
         var pauseFactMessageTypeDefinitionData = new com.tracelink.dnp.pojos.workflowmanager
                 .transactionworkflowpausemessagepayloadv1.Data();
@@ -1002,14 +1021,15 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
 
 
     /**
-     * Sends a fact message based on the provided transaction workflow object and context.
+     * Sends a fact message on pauseMessageType and decider request on errorMessageType based on
+     * the provided transaction workflow object and context.
      *
      * @param context        the {@link DnpContextRx} instance containing the context information for the operation
      * @param workflowObject the {@link JsonObject} representing the transaction workflow details
      * @return a {@link Completable} that completes when the operation finishes;
      *                           it may complete normally or with an error
      */
-    public Completable errorStatusInvokeFactMessage(DnpContextRx context, JsonObject workflowObject) {
+    public Completable sendErrorFactAndDeciderRequest(DnpContextRx context, JsonObject workflowObject) {
         TLJsonObject transaction = TLJsonObject.of(workflowObject.getMap());
         Map<String, Object> map = transaction.getMap();
         Object dataObject = map.get(JsonAttributes.DATA);
@@ -1025,22 +1045,30 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             transaction.put(JsonAttributes.TRANSACTION_DETAILS, transactionDetails);
         }
 
-        return createPauseMessage(transaction)
-                .flatMapCompletable(errorFactMessage -> {
-                    return getWorkflowData(context, transaction)
-                            .flatMapCompletable(workflowData -> {
-                                String pauseMessageType = workflowData.getPauseMessageFlowTypeFqn();
-                                if (StringUtils.isNotEmpty(pauseMessageType)) {
-                                    return WorldviewWorkflowHelper.invokePauseMessageHandler(
-                                            context, errorFactMessage,
-                                            pauseMessageType);
-                                }
-                                return Completable.complete();
-                            });
-                })
+        return createPauseOrErrorFactPayload(transaction)
+                .flatMapCompletable(errorFactPayload ->
+                        getWorkflowData(context, transaction)
+                                .flatMapCompletable(workflowData -> {
+                                    String pauseMessageType = workflowData.getPauseMessageFlowTypeFqn();
+                                    String errorMessageType = workflowData.getErrorMessageFlowTypeFqn();
+                                    String errorMessageService = workflowData.getErrorMessageFlowService();
+                                    Completable pauseMessageHandler = StringUtils.isNotEmpty(pauseMessageType)
+                                                    ? WorldviewWorkflowHelper.invokePauseMessageHandler(context,
+                                                    errorFactPayload, pauseMessageType)
+                                                    : Completable.complete();
+
+                                    return pauseMessageHandler
+                                            .andThen(Completable.defer(() -> StringUtils.isNotEmpty(errorMessageType)
+                                                            ? WorldviewWorkflowHelper.invokeDeciderRequest(context,
+                                                            errorMessageType, errorMessageService, transaction
+                                                    ).onErrorComplete()
+                                                            : Completable.complete()
+                                            ));
+                                })
+                )
                 .doOnError(err -> {
-                    context.log().warn("Publishing the fact to app for errorProcessStatus is failed. "
-                            + "Continuing with legacy behaviour. Error : " + err);
+                    context.log().warn(() -> "Failed while the publishing the fact or sending the decider request.",
+                            err);
                 }).onErrorComplete();
     }
 }

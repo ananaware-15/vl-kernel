@@ -27,6 +27,7 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
@@ -35,6 +36,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.Facet;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Metadata;
+import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
@@ -54,6 +56,8 @@ import com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.WorkflowMan
 import com.tracelink.dnp.routemanager.impl.RedisRouteEntryManager;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.result.TLS3WriteResultEntryImpl;
+import com.tracelink.dnp.sdk.context.worldview.result.TLS3WriteResultImp;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -155,6 +159,7 @@ public class WorldviewWorkflowHelperTest {
     private static WorldviewClientRx worldview;
     private static TLDBClientRxImpl tldb;
     private static S3ClientRxImpl s3Client;
+    private static TLS3ClientRxImpl tls3ClientRx;
     private final S3ClientRx s3ClientRx = mock(S3ClientRx.class);
     private static EventClientRx eventClient;
     private static Headers headers;
@@ -213,6 +218,8 @@ public class WorldviewWorkflowHelperTest {
         tldb = spy(new TLDBClientRxImpl(TLDBDelegator.builder().withAppName("TLDBWorkflowHelperTest").build()));
         s3Client = mock(S3ClientRxImpl.class);
         when(worldview.s3()).thenReturn(s3Client);
+        tls3ClientRx = mock(TLS3ClientRxImpl.class);
+        when(context.worldview().tls3()).thenReturn(tls3ClientRx);
         javascript = mock(JavaScriptClientRx.class);
         when(context.javaScript()).thenReturn(javascript);
         solution = mock(SolutionClient.class);
@@ -234,10 +241,7 @@ public class WorldviewWorkflowHelperTest {
         when(context.worldview().s3()).thenReturn(s3ClientRx);
         subWorkflowId = "mockSubWorkflowId";
         PutObjectResponse putObjectResponse = createPutObjectResponse();
-        PowerMockito.when(s3ClientRx.putModeledObject(any(), anyString(), any(), any()))
-                .thenReturn(Single.just(putObjectResponse));
-        PowerMockito.when(s3ClientRx.updateModeledObject(any(), anyString(), any(), any()))
-                .thenReturn(Single.just(putObjectResponse));
+        when(tls3ClientRx.upsert(any(), any(), any(), any(), any())).thenReturn(Single.just(mockWriteResult()));
         when(tlRedisClient.rxGetHashFieldValue(eq(String.join("", "default", APP_OWNER_SOLUTION_ASSOCIATION)),
                 eq(String.join("|", APP_NAME, PROMETHEUS_OWNER_ID)), any()))
                 .thenReturn(Single.just("mockSolutionId2"));
@@ -2632,7 +2636,8 @@ public class WorldviewWorkflowHelperTest {
         assertTrue(!transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).containsKey(JsonAttributes.TRANSACTION_PROCESSING_DURATION));
         assertTrue(!transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).containsKey(JsonAttributes.IS_RESPONSE_SENT));
 
-        verify(s3ClientRx, times(1)).putModeledObject(any(), any(), any(), any());
+        verify(context.worldview().tls3(), times(1))
+                .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
 
     }
 
@@ -2662,7 +2667,8 @@ public class WorldviewWorkflowHelperTest {
                 .assertNoErrors();
         assertTrue(!transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).containsKey(JsonAttributes.IS_RESPONSE_SENT));
 
-        verify(s3ClientRx, times(2)).updateModeledObject(any(), any(), any(), any());
+        verify(context.worldview().tls3(), times(2))
+                .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
 
     }
 
@@ -3028,6 +3034,12 @@ public class WorldviewWorkflowHelperTest {
         startingStates.add(state3);
         startingStates.add(state4);
         return startingStates;
+    }
+
+    public TLS3WriteResultImp mockWriteResult() {
+        List<WriteResultEntry> mockEntries = new ArrayList<>();
+        mockEntries.add(new TLS3WriteResultEntryImpl("some-id", "success", "1"));
+        return new TLS3WriteResultImp(mockEntries);
     }
 
     private Single<String> mockJavascriptResponse(boolean success) {

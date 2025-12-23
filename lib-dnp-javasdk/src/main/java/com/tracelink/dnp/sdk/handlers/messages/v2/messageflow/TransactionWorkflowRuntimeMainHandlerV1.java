@@ -325,7 +325,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      */
     private Single<TLRequestMessageV2> saveTransactionToS3(
             DnpContextRx context, TLJsonObject transaction, String objectId, TLRequestMessageV2 deciderMessage) {
-        return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction,
+
+        return context.worldview().tls3().upsert(
+                        S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, objectId, transaction,
                         S3Options.builder().withEnableOptimisticLocking(true).build())
                 .onErrorResumeNext(err -> {
                     if (err instanceof OptimisticLockingException) {
@@ -339,14 +341,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     }
                     return Single.error(new NonRetryableException(err.getMessage(), err));
                 })
-                .flatMap(s3Response -> {
-                    JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
-                            transaction);
-                    return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                            List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2);
-                })
                 .map(esResponse -> deciderMessage);
     }
+
 
     /**
      * Checks if a message to TWR is replaying a BTPA from paused.
@@ -586,7 +583,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
             }
             String objectId = message.getPayloadWrapper().getTransactionObjectId();
-            return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction,
+            return context.worldview().tls3().upsert(
+                            S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, objectId, transaction,
                             S3Options.builder().withEnableOptimisticLocking(true).build())
                     .onErrorResumeNext(err -> {
                         if (err instanceof OptimisticLockingException) {
@@ -599,12 +597,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                             return Single.error(err);
                         }
                         return Single.error(new NonRetryableException(err.getMessage(), err));
-                    })
-                    .flatMap(s3Response -> {
-                        JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
-                                transaction);
-                        return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                                List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2);
                     })
                     .flatMap(esResponse -> Single.just(transaction));
         } else {
@@ -730,7 +722,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                         .put(JsonAttributes.IS_RESPONSE_SENT, Boolean.TRUE);
             }
-            return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction,
+            return context.worldview().tls3().upsert(
+                            S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, objectId, transaction,
                             S3Options.builder().withEnableOptimisticLocking(true).build())
                     .onErrorResumeNext(err -> {
                         if (err instanceof OptimisticLockingException) {
@@ -741,8 +734,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         }
                         return Single.error(err);
                     })
-                    .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                            List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
                     .flatMap(putObjectResponse -> {
                         context.log().debug("Transaction moved to End state and object stored with ID: "
                                 + objectId);
@@ -808,8 +799,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             SingleMessage<TLJsonObject> message, TLJsonObject transaction,
             Triple<String, String, String> subWorkflowVersionAndOwner) {
         context.log().debug("Processing workflow transition for: " + subWorkflowVersionAndOwner);
-        return WorldviewWorkflowHelper.getWorkflowData(
-                context, subWorkflowVersionAndOwner.getLeft(), subWorkflowVersionAndOwner.getMiddle(), redisClient)
+        return WorldviewWorkflowHelper.getWorkflowData(context, subWorkflowVersionAndOwner.getLeft(),
+                        subWorkflowVersionAndOwner.getMiddle(), redisClient)
                 .flatMap(workflowData -> {
                     context.log().debug("Workflow data retrieved: " + workflowData);
                     CommonConditionV1 workflowStateInfo = getTransitionMessageInfo(
@@ -841,11 +832,12 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                 context.log().debug("Message Type: {}", messageType);
                                 JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
                                         transaction);
+                                String keyRelative = message.getPayloadWrapper().getTransactionObjectId();
                                 context.log().debug("Writing transaction workflow to "
-                                        + message.getPayloadWrapper().getTransactionObjectId()
+                                        + keyRelative
                                         + " direct ending with transaction: " + transaction);
-                                return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
-                                                message.getPayloadWrapper().getTransactionObjectId(), transaction,
+                                return context.worldview().tls3().upsert(
+                                                S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, keyRelative, transaction,
                                                 S3Options.builder().withEnableOptimisticLocking(true).build())
                                         .onErrorResumeNext(err -> {
                                             if (err instanceof OptimisticLockingException) {
@@ -854,13 +846,10 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                                 return WorldviewWorkflowHelper
                                                         .updateTransactionInS3WithUpdatedDataVersion(
                                                                 context, transaction,
-                                                                message.getPayloadWrapper().getTransactionObjectId());
+                                                                keyRelative);
                                             }
                                             return Single.error(err);
                                         })
-                                        .flatMap(ignored -> context.worldview().elasticsearch()
-                                                .index(ESIndexTypeEnum.MUTABLE, List.of(elasticSearchJson.toString()),
-                                                        ESApiVersionEnum.V2))
                                         .map(objectResponse -> deciderMessage
                                                 .withMessageService(messageService).withMessageType(messageType));
                             }));
@@ -913,14 +902,14 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @param message                Incoming message
      */
     private Single<TLRequestMessageV2> pauseTransactionWorkflow(DnpContextRx context, TLJsonObject transaction,
-                                          TransactionProcessStatus processStatus,
-                                          SingleMessage<TLJsonObject> message) {
+                                                                TransactionProcessStatus processStatus,
+                                                                SingleMessage<TLJsonObject> message) {
         JsonObject transactionDetails = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
         transactionDetails.put(JsonAttributes.PROCESS_STATUS, processStatus.value());
         transactionDetails.put(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID, message.getMessageProcessingId());
+        String keyRelative = message.getPayloadWrapper().getTransactionObjectId();
         context.log().debug("Pausing transaction: " + transaction);
-        context.log().debug("Writing transaction workflow to "
-                + message.getPayloadWrapper().getTransactionObjectId()
+        context.log().debug("Writing transaction workflow to " + keyRelative
                 + " pausing with transaction: " + transaction);
         if (transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)) {
             transactionDetails.put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli());
@@ -928,29 +917,24 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     WorldviewWorkflowHelper.calculateTransactionProcessingTime(
                             transactionDetails, transaction.getLong(JsonAttributes.LAST_UPDATE_DATE)));
         }
-        return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
-                message.getPayloadWrapper().getTransactionObjectId(), transaction,
+        return context.worldview().tls3().upsert(
+                        S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, keyRelative, transaction,
                         S3Options.builder().withEnableOptimisticLocking(true).build())
                 .onErrorResumeNext(err -> {
                     if (err instanceof OptimisticLockingException) {
                         context.log().warn("Found the optimisticLockingException while updating transaction object.");
                         return WorldviewWorkflowHelper.updateTransactionInS3WithUpdatedDataVersion(
-                                context, transaction, message.getPayloadWrapper().getTransactionObjectId());
+                                context, transaction, keyRelative);
                     }
                     if (err instanceof RetryableException) {
                         return Single.error(err);
                     }
                     return Single.error(new NonRetryableException(err.getMessage(), err));
                 })
-                .flatMap(s3Response -> {
-                    JsonObject json = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
-                    return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                            List.of(json.toString()), ESApiVersionEnum.V2);
-                })
                 .flatMap(resp -> WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(
                         context, transaction, redisClient, false))
                 .flatMap(subWorkflowVersionOwner -> WorldviewWorkflowHelper.getWorkflowData(
-                                context, subWorkflowVersionOwner.getLeft(),
+                        context, subWorkflowVersionOwner.getLeft(),
                         subWorkflowVersionOwner.getMiddle(), redisClient))
                 .flatMap(workflowData -> {
                     String pauseMessageType = workflowData.getPauseMessageFlowTypeFqn();

@@ -1,10 +1,10 @@
 {
   "id": "12345",
-  "schemaId": "dnpCity",
+  "schemaId": "tlqe:dnpCity",
   "schemaVersion": 1,
   "dataVersion": 0,
   "isDocument": true,
-  "objectType": "dnpCity",
+  "objectType": "tlqe:dnpCity",
   "data": {
     "documentDetails":{
       "documentName": "documentName",

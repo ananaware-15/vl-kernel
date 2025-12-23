@@ -67,6 +67,19 @@ public class CallStackUtils {
     }
 
     /**
+     * Push an entry for the given message into the provided headers.
+     *
+     * @param context   Context
+     * @param logger    Context Logger
+     * @param message   Message to add entry for
+     * @param headers   Headers to update with entry
+     */
+    public static void pushMessageToCallStack(ModuleContext context, ContextLogger logger, Message message,
+                                              HeadersInternalRequestHeaderV2 headers) {
+        new CallStackUtils(context, logger).pushMessageToCallStack(message, headers);
+    }
+
+    /**
      * Add current message to the stack.
      *
      * @param context - Module context
@@ -75,6 +88,18 @@ public class CallStackUtils {
      */
     public static void pushMessageToCallStack(ModuleContext context, ContextLogger logger, Message message) {
         new CallStackUtils(context, logger).pushMessageToCallStack(message);
+    }
+
+    /**
+     * Push an entry for the given message into the provided headers.
+     *
+     * @param message   Message to add entry for
+     * @param headers   Headers to update with entry
+     */
+    public void pushMessageToCallStack(Message message, HeadersInternalRequestHeaderV2 headers) {
+        String entry = getMessageStackEntry(message.getMessageType(), message.getMessageService());
+
+        pushToCallStack(headers.getStack(), entry);
     }
 
     /**
@@ -87,14 +112,26 @@ public class CallStackUtils {
             message.getContext().getHeaders().setStack(Maps.newHashMap());
         }
 
+        String entry = getMessageStackEntry(message.getMessageType(), message.getMessageService());
+
+        pushToCallStack(message.getContext().getHeaders().getStack(), entry);
+    }
+
+    /**
+     * Get the entry for a message.
+     *
+     * @param messageType       Message Type
+     * @param messageService    Message Service
+     * @return stack entry
+     */
+    private String getMessageStackEntry(String messageType, String messageService) {
         // Message entry:  env|appName|moduleName|messageType|messageService
-        String entry = String.join(STACK_DELIMITER,
+        return String.join(STACK_DELIMITER,
                 ENVIRONMENT,
                 context.getApplicationName(),
                 context.getModuleName(),
-                message.getMessageType(),
-                message.getMessageService());
-        pushToCallStack(message.getContext().getHeaders().getStack(), entry);
+                messageType,
+                messageService);
     }
 
     private void pushToCallStack(Map<String, Object> callStack, String stackEntry) {

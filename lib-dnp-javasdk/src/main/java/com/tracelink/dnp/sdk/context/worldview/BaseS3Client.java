@@ -2314,8 +2314,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     protected String getUserId() {
-
         return tokenClient.getUserId();
+    }
+
+    protected String getAgentId() {
+        return tokenClient.getAgentId();
     }
 
     /**
@@ -3067,6 +3070,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
         AtomicBoolean processNetworkIdExistsInSchema = new AtomicBoolean(false);
         AtomicBoolean currentStateExistsInSchema = new AtomicBoolean(false);
+        AtomicBoolean isModifiedByAgent = new AtomicBoolean(false);
         AtomicReference<TLCustomizationCache.Customization> customization =
                 new AtomicReference<>(null);
         AtomicReference<TLROTSchemaInfoCache.ROTSchemaInfo> rotSchemaInfo =
@@ -3135,6 +3139,16 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                 contextLogger.debug("currentState field is found in schema");
                                 currentStateExistsInSchema.set(true);
                             }
+                            if (Objects.nonNull(schema) && Objects.nonNull(schema.getSchemaNode())
+                                    && schema.getSchemaNode().get(PROPERTIES_NODE) != null) {
+                                JsonNode schemaPropertiesNode = schema.getSchemaNode().get(PROPERTIES_NODE);
+                                if (schemaPropertiesNode.get(CREATED_BY_AGENT_ID) != null
+                                        && schemaPropertiesNode.get(LAST_UPDATED_BY_AGENT_ID) != null) {
+                                    contextLogger.debug("createdByAgentId field is found in schema");
+                                    contextLogger.debug("lastUpdatedByAgentId field is found in schema");
+                                    isModifiedByAgent.set(true);
+                                }
+                            }
                             return validateJsonObject(jsonObject,
                                     customization.get() != null
                                             && customization.get().isPrimaryObjectType(),
@@ -3154,9 +3168,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             Schema schema = fetchSchema(keyToGetSchema, schemaVersion);
                             return filterPartnerNetworkFieldsFromMetadata(metadata, schema);
                         }).map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,
-                                processNetworkIdExistsInSchema, currentStateExistsInSchema,
-                                jsonObject, objectFromStore, update, keyRelative,
-                                ownerId, contextualOwner, processNetworkId, getUserId()))
+                                processNetworkIdExistsInSchema, currentStateExistsInSchema, isModifiedByAgent,
+                                jsonObject, objectFromStore, update, keyRelative, ownerId,
+                                contextualOwner, processNetworkId, getUserId(), getAgentId()))
                         // get byte array of the object to store on S3
                         .flatMap(metadataToS3 -> {
                             if (!hasAccess(keyRelative, true, metadataToS3, update)) {

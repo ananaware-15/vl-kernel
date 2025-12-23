@@ -1664,6 +1664,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             if (oldDoc.containsKey(CREATED_BY_USER_ID)) {
                                 docMap.put(CREATED_BY_USER_ID, oldDoc.get(CREATED_BY_USER_ID));
                             }
+                            docMap.put(LAST_UPDATED_BY_AGENT_ID, getAgentId());
+                            // if the existing document already contains CREATED_BY_AGENT_ID, use the same
+                            if (oldDoc.containsKey(CREATED_BY_AGENT_ID)) {
+                                docMap.put(CREATED_BY_AGENT_ID, oldDoc.get(CREATED_BY_AGENT_ID));
+                            }
 
                             String existingSubType = (String) oldDoc.get("subType");
                             if (!Objects.equals(existingSubType, requestedSubType)) {
@@ -1679,6 +1684,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     ? payloadJson.getValue(LAST_UPDATED_DATE_TIME) : String.valueOf(DnpUtils.utcNow());
                             docMap.put(CREATION_DATE_TIME, creationTime);
                             docMap.put(CREATED_BY_USER_ID, getUserId());
+                            docMap.put(CREATED_BY_AGENT_ID, getAgentId());
                             docMap.put(LAST_UPDATED_DATE_TIME, updatedDateTime);
                         }
                         // removal of 2 additional fields related to cache and podname, those were added for S3 and

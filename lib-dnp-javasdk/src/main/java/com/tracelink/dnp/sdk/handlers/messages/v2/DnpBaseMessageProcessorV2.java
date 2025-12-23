@@ -395,6 +395,11 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         if (Objects.nonNull(owner)) {
             builder.withS3ClientOwner(owner);
         }
+        if (StringUtils.isNotBlank(mpfIntermediateMessage.getMessage().getTransactionObjectId())
+                && Objects.isNull(owner)) {
+            mpfIntermediateMessage.getContextLogger().debug("Setting the S3ClientOwner value for TWR");
+            builder.withS3ClientOwner(S3ClientOwner.TRACELINK_TWF);
+        }
         return builder.build()
                 .doOnSuccess(mpfIntermediateMessage::setContext)
                 // Throw an error if context is not built

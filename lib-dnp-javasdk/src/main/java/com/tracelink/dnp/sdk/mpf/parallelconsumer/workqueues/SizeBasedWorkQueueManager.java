@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.SizeBasedWorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
+import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
@@ -47,6 +48,7 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
     private final TreeMap<Long, WorkClassification> sizeToClassification = new TreeMap<>();
     private final Map<String, SizeBasedWorkClassification> workClassificationMap;
     private WorkClassification defaultWorkClassification;
+    private final ConcurrentHashSet<TopicPartition> partitionsAwareOf = new ConcurrentHashSet<>();
 
     /**
      * Constructor
@@ -124,6 +126,8 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
                 return Optional.empty();
             }
 
+            partitionsAwareOf.remove(topicPartition);
+
             Optional<MessageHolder> record = partitionQueueManager.takeRecord(topicPartition);
             if (record.isPresent()) {
                 // to track partitions that are in the middle of processing
@@ -162,9 +166,10 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
         if (canAddToWorkQueue(workClass, topicPartition)) {
             synchronized (addToWorkQueueLock) {
                 if (canAddToWorkQueue(workClass, topicPartition)) {
-                logger.debug(() -> "Queueing partition: " + topicPartition
+                    logger.debug(() -> "Queueing partition: " + topicPartition
                         + " with work classification: " + workClass +  " for processing.");
                     workQueueMap.get(workClass).add(topicPartition);
+                    partitionsAwareOf.add(topicPartition);
                     return;
                 }
             }
@@ -183,7 +188,8 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
      */
     private boolean canAddToWorkQueue(WorkClassification workClass, TopicPartition topicPartition) {
         return !workQueueMap.get(workClass).contains(topicPartition)
-                && !partitionsCurrentlyProcessingMessage.contains(topicPartition);
+                && !partitionsCurrentlyProcessingMessage.contains(topicPartition)
+                && !partitionsAwareOf.contains(topicPartition);
     }
 
     /**

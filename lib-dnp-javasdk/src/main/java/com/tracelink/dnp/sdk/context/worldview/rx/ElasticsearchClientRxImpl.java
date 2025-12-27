@@ -1803,40 +1803,55 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             return;
         }
 
-        if (!originalValue.isArray()) {
+        if (!originalValue.isArray() || originalValue.isEmpty()) {
             contextLogger.debug("Field is not an array, skipping transformation: {}", fieldPath);
             return;
         }
 
-        transformVectorArrayToEmbeddingStructure(currentNode, fieldName, originalValue, fieldPath);
+        JsonNode firstElement = originalValue.get(0);
+
+        if (firstElement.isArray() && !firstElement.isEmpty()
+                && firstElement.get(0).isArray()) {
+            // Nest vector field
+            transformNestedVectorArray(currentNode, fieldName, originalValue, fieldPath);
+        } else {
+            // flat vector field
+            transformFlatVectorArray(currentNode, fieldName, originalValue, fieldPath);
+        }
+
     }
 
     /**
-     * Transforms the vector array into the embedding structure format.
-     *
-     * @param parentNode the parent node containing the vector field
-     * @param fieldName the name of the vector field
-     * @param originalValue the original vector array value
-     * @param fieldPath the full field path for error reporting
-     * @throws BadRequestException if the vector data format is invalid
+     * Transforms a flat vector array into the embedding structure.
+     * Input  : [[v1, V2, V3], [v11, v12]]
+     * Output : fieldName_vectors -> fieldName_vector
      */
-    private void transformVectorArrayToEmbeddingStructure(ObjectNode parentNode, String fieldName,
-                                                          JsonNode originalValue, String fieldPath)
+    private void transformFlatVectorArray(ObjectNode parentNode, String fieldName,
+                                          JsonNode originalValue, String fieldPath)
             throws BadRequestException {
+
+        int vectorCount = originalValue.size();
         String vectorsFieldName = fieldName + "_vectors";
         String vectorFieldName = fieldName + "_vector";
 
+        contextLogger.debug(
+                "Transforming flat vector field: {}, vectorCount={}",
+                fieldPath, vectorCount
+        );
+
         ArrayNode vectorsArray = parentNode.arrayNode();
 
-        // Process each vector in the original array
-        for (int i = 0; i < originalValue.size(); i++) {
+        for (int i = 0; i < vectorCount; i++) {
             JsonNode vectorNode = originalValue.get(i);
 
             if (!vectorNode.isArray()) {
+                contextLogger.debug(
+                        "Invalid flat vector at {}[{}], foundType={}",
+                        fieldPath, i, vectorNode.getNodeType()
+                );
                 throw new BadRequestException(
-                        String.format("Invalid vector data at path '%s[%d]': expected array but found %s. "
-                                        + "Each vector embedding must be an array of numbers.",
-                                fieldPath, i, vectorNode.getNodeType()));
+                        "Invalid vector data at " + fieldPath + "[" + i + "]"
+                );
             }
 
             // Create an object for each vector
@@ -1849,8 +1864,88 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         parentNode.set(vectorsFieldName, vectorsArray);
         parentNode.remove(fieldName);
 
-        contextLogger.debug("Transformed vector field: {} -> {} with {} vectors",
-                fieldPath, vectorsFieldName, vectorsArray.size());
+        contextLogger.debug(
+                "Completed flat vector transformation: {} -> {}, vectors={}",
+                fieldPath, vectorsFieldName, vectorCount
+        );
+    }
+
+
+    /**
+     * Transforms a nested (array-of-arrays) vector field into the embedding structure.
+     *
+     * Input  : [[[v1, V2, V3], [v11, V12]], [[v21, V22, V23]]]
+     * Output : fieldName_vectors_array -> fieldName_vectors -> fieldName_vector
+     */
+    private void transformNestedVectorArray(ObjectNode parentNode,
+                                            String fieldName,
+                                            JsonNode originalValue,
+                                            String fieldPath)
+            throws BadRequestException {
+
+        int groupCount = originalValue.size();
+        String outerFieldName = fieldName + "_vectors_array";
+        String innerFieldName = fieldName + "_vectors";
+        String vectorFieldName = fieldName + "_vector";
+
+        contextLogger.debug(
+                "Transforming nested vector field: {}, groupCount={}",
+                fieldPath, groupCount
+        );
+
+        ArrayNode outerArray = parentNode.arrayNode();
+
+        for (int i = 0; i < groupCount; i++) {
+            JsonNode groupNode = originalValue.get(i);
+
+            if (!groupNode.isArray()) {
+                contextLogger.debug(
+                        "Invalid nested vector group at {}[{}], foundType={}",
+                        fieldPath, i, groupNode.getNodeType()
+                );
+                throw new BadRequestException(
+                        "Invalid nested vector structure at " + fieldPath + "[" + i + "]"
+                );
+            }
+
+            int innerCount = groupNode.size();
+            ObjectNode outerObj = parentNode.objectNode();
+            ArrayNode innerArray = parentNode.arrayNode();
+
+            contextLogger.debug(
+                    "Processing vector group {} at {}, vectorCount={}",
+                    i, fieldPath, innerCount
+            );
+
+            for (int j = 0; j < innerCount; j++) {
+                JsonNode vectorNode = groupNode.get(j);
+
+                if (!vectorNode.isArray()) {
+                    contextLogger.debug(
+                            "Invalid nested vector at {}[{}][{}], foundType={}",
+                            fieldPath, i, j, vectorNode.getNodeType()
+                    );
+                    throw new BadRequestException(
+                            "Invalid vector at " + fieldPath + "[" + i + "][" + j + "]"
+                    );
+                }
+
+                ObjectNode vectorObject = parentNode.objectNode();
+                vectorObject.set(vectorFieldName, vectorNode);
+                innerArray.add(vectorObject);
+            }
+
+            outerObj.set(innerFieldName, innerArray);
+            outerArray.add(outerObj);
+        }
+
+        parentNode.set(outerFieldName, outerArray);
+        parentNode.remove(fieldName);
+
+        contextLogger.debug(
+                "Completed nested vector transformation: {} -> {}, groups={}",
+                fieldPath, outerFieldName, groupCount
+        );
     }
 
     private Map<String, Map<String, Object>> getDocMapWithLookupKey(

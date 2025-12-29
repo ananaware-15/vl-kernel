@@ -97,13 +97,19 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(this.moduleContext))
                 .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS, Schedulers.io())
                 .onErrorResumeNext(this::formatTimeoutError)
-                .onErrorResumeNext(err -> buildTlContext(getBuilderType(), messageV2,
-                        StringUtils.isNotBlank(messageV2.getMessage().getTransactionObjectId())
-                                ? S3ClientOwner.TRACELINK_TWF
-                                : null)
-                        .flatMap(messageWithContext ->
-                                MPFErrorHandlingUtil.handleMessageError(messageWithContext, originalMessageStack,
-                                        originalCallStack, moduleContext, disableTranslate, err, mpfS3Helper)));
+                .onErrorResumeNext(err ->
+                        (StringUtils.isNotBlank(messageV2.getMessage().getTransactionObjectId())
+                                ? buildTlContext(getBuilderType(), messageV2, S3ClientOwner.TRACELINK_TWF)
+                                : Single.just(messageV2))
+                                .flatMap(messageWithContext ->
+                                        MPFErrorHandlingUtil.handleMessageError(
+                                                messageWithContext,
+                                                originalMessageStack,
+                                                originalCallStack,
+                                                moduleContext,
+                                                disableTranslate,
+                                                err,
+                                                mpfS3Helper)));
     }
 
     /**

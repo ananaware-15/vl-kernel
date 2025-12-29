@@ -166,7 +166,7 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
             synchronized (modifyWorkQueueLock) {
                 if (canAddToWorkQueue(workClass, topicPartition)) {
                     logger.debug(() -> "Queueing partition: " + topicPartition
-                        + " with work classification: " + workClass +  " for processing.");
+                            + " with work classification: " + workClass +  " for processing.");
                     workQueueMap.get(workClass).add(topicPartition);
                     partitionsAwareOf.add(topicPartition);
                     return;

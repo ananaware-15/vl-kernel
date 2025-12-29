@@ -3467,7 +3467,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                 String filename = attachment.getRight().getFileName();
                                 if (filename != null && (filename.contains("/") || filename.contains(";"))) {
                                     return Single.error(new BadRequestException(
-                                            "Invalid characters in filename. '/' and ';' are not allowed: " + filename));
+                                            "Invalid characters in filename. '/' and ';' are not allowed: "
+                                                    + filename));
                                 }
 
                                 // Check MIME type validation
@@ -3475,8 +3476,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                         .flatMap(isMimeBlacklisted -> {
                                             if (isMimeBlacklisted) {
                                                 return Single.error(new BadRequestException(
-                                                        "File type not allowed. MIME type is blacklisted for attachment at path: "
-                                                                + attachment.getLeft()));
+                                                        "File type not allowed. MIME type is blacklisted for "
+                                                                + "attachment at path: " + attachment.getLeft()));
                                             }
                                             return Single.just(attachment);
                                         });
@@ -3491,7 +3492,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return Single.fromCallable(() -> BLACKLISTED_FILE_TYPES.contains(mimeType));
     }
 
-    private Single<Boolean> getMimeTypeAndCheckBlacklist(RftFileAttachment rftFileAttachment, S3TypeEnum s3TypeEnum){
+    private Single<Boolean> getMimeTypeAndCheckBlacklist(RftFileAttachment rftFileAttachment, S3TypeEnum s3TypeEnum) {
         // Extract S3 information from the attachment
         String s3Key = rftFileAttachment.getS3FileReference();
         return dnpContextRx.worldview().s3()

@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.response.TLActivityReturnV2;
+import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -102,13 +103,18 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(this.moduleContext))
                 .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS, Schedulers.io())
                 .onErrorResumeNext(this::formatTimeoutError)
-                .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2,
-                        messageV2.getMessage().getStack(),
-                        originalCallStack,
-                        moduleContext,
-                        disableTranslate,
-                        err,
-                        mpfS3Helper));
+                .onErrorResumeNext(err -> buildTlContext(getBuilderType(), messageV2,
+                        StringUtils.isNotBlank(messageV2.getMessage().getTransactionObjectId())
+                                ? S3ClientOwner.TRACELINK_TWF
+                                : null)
+                        .flatMap(messageWithContext ->
+                                MPFErrorHandlingUtil.handleMessageError(messageWithContext,
+                                        messageV2.getMessage().getStack(),
+                                        originalCallStack,
+                                        moduleContext,
+                                        disableTranslate,
+                                        err,
+                                        mpfS3Helper)));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,

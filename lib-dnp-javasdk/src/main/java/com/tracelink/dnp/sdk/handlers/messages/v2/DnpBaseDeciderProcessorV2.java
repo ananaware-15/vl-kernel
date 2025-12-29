@@ -32,6 +32,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
+import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.exceptions.MPFIllegalArgumentException;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
@@ -150,8 +151,13 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(this.moduleContext))
                 .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS, Schedulers.io())
                 .onErrorResumeNext(this::formatTimeoutError)
-                .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
-                       originalCallStack, moduleContext, disableTranslate, err, mpfS3Helper));
+                .onErrorResumeNext(err -> buildTlContext(getBuilderType(), messageV2,
+                        StringUtils.isNotBlank(messageV2.getMessage().getTransactionObjectId())
+                                ? S3ClientOwner.TRACELINK_TWF
+                                : null)
+                        .flatMap(messageWithContext ->
+                                MPFErrorHandlingUtil.handleMessageError(messageWithContext, originalMessageStack,
+                                        originalCallStack, moduleContext, disableTranslate, err, mpfS3Helper)));
     }
 
     /**

@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
+import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -29,6 +30,7 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -102,8 +104,13 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(this.moduleContext))
                 .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS, Schedulers.io())
                 .onErrorResumeNext(this::formatTimeoutError)
-                .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
-                        originalCallStack, moduleContext, disableTranslate, err, mpfs3Helper));
+                .onErrorResumeNext(err -> buildTlContext(getBuilderType(), messageV2,
+                StringUtils.isNotBlank(messageV2.getMessage().getTransactionObjectId())
+                        ? S3ClientOwner.TRACELINK_TWF
+                        : null)
+                .flatMap(messageWithContext ->
+                        MPFErrorHandlingUtil.handleMessageError(messageWithContext, originalMessageStack,
+                                originalCallStack, moduleContext, disableTranslate, err, mpfs3Helper)));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,

@@ -43,8 +43,7 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
     public static final String MPF_TOTAL_MESSAGE_SIZE_HEADER = "MPF_TOTAL_MESSAGE_SIZE";
     public static final Long BYTES_IN_KB = 1000L;
     private final Map<WorkClassification, ConcurrentLinkedQueue<TopicPartition>> workQueueMap = new HashMap<>();
-    private final Object addToWorkQueueLock = new Object();
-    private final Object pollFromWorkQueueLock = new Object();
+    private final Object modifyWorkQueueLock = new Object();
     private final TreeMap<Long, WorkClassification> sizeToClassification = new TreeMap<>();
     private final Map<String, SizeBasedWorkClassification> workClassificationMap;
     private WorkClassification defaultWorkClassification;
@@ -120,7 +119,7 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
      * @return Message holder of Kafka record if one exists
      */
     protected Optional<MessageHolder> takeRecordForClass(WorkClassification workClassification) {
-        synchronized (pollFromWorkQueueLock) {
+        synchronized (modifyWorkQueueLock) {
             TopicPartition topicPartition = workQueueMap.get(workClassification).poll();
             if (Objects.isNull(topicPartition)) {
                 return Optional.empty();
@@ -164,7 +163,7 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
      */
     private void addPartitionToWorkQueue(WorkClassification workClass, TopicPartition topicPartition) {
         if (canAddToWorkQueue(workClass, topicPartition)) {
-            synchronized (addToWorkQueueLock) {
+            synchronized (modifyWorkQueueLock) {
                 if (canAddToWorkQueue(workClass, topicPartition)) {
                     logger.debug(() -> "Queueing partition: " + topicPartition
                         + " with work classification: " + workClass +  " for processing.");

@@ -36,8 +36,7 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
     private final WorkClassification simpleWorkClassification;
     public static final String SIMPLE_CLASS_NAME = "SIMPLE_CLASS";
     private final ConcurrentLinkedQueue<TopicPartition> workQueue = new ConcurrentLinkedQueue<>();
-    private final Object addToWorkQueueLock = new Object();
-    private final Object pollFromWorkQueueLock = new Object();
+    private final Object modifyWorkQueueLock = new Object();
 
     /**
      * Constructor.
@@ -74,7 +73,7 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
             return Optional.empty();
         }
 
-        synchronized (pollFromWorkQueueLock) {
+        synchronized (modifyWorkQueueLock) {
             TopicPartition topicPartition = workQueue.poll();
             if (Objects.isNull(topicPartition)) {
                 return Optional.empty();
@@ -100,7 +99,7 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
     protected void queuePartitionForProcessing(KafkaConsumerRecord<String, String> record,
                                                TopicPartition topicPartition) {
         if (canAddToWorkQueue(topicPartition)) {
-            synchronized (addToWorkQueueLock) {
+            synchronized (modifyWorkQueueLock) {
                 if (canAddToWorkQueue(topicPartition)) {
                     logger.debug(() -> "Queueing partition " + topicPartition + " for processing.");
                     workQueue.add(topicPartition);
@@ -108,7 +107,7 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
                 }
             }
         }
-        logger.debug(() -> "Skipping the queueing of partition " + topicPartition + "since it's already queued"
+        logger.debug(() -> "Skipping the queueing of partition " + topicPartition + " since it's already queued"
                 + " or is currently processing a message.");
     }
 

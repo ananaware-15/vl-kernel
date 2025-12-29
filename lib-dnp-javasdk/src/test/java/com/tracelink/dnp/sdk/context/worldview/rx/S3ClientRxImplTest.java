@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
@@ -8,6 +9,8 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
@@ -61,11 +64,14 @@ import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
+import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
@@ -116,8 +122,19 @@ import static org.mockito.Mockito.when;
 /**
  * Tests for the S3ClientRxImpl class
  */
+
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*","com.sun.jna.*",
+        "org.testcontainers.*",    // TestContainers
+        "com.github.dockerjava.*", // Docker Java client
+        "org.apache.http.*",       // HTTP client used by Docker
+        "javax.net.*",             // Network operations
+        "java.net.*",              // Network operations
+        "sun.security.*",          // Security providers
+        "javax.crypto.*"           // Crypto operations
+})
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
-@PrepareForTest({DefaultMetricRegistry.class, S3Utils.class})
+@PrepareForTest({DefaultMetricRegistry.class, S3Utils.class,S3ClientOwner.class})
 public class S3ClientRxImplTest extends S3ClientTestBase {
     static S3ClientRxImpl s3ClientRxUnderTest;
     static S3ClientRxImpl unauthorizedS3ClientRxUnderTest;
@@ -136,6 +153,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     private static EventClientRx eventClientRxMock;
     private static SolutionClient solutionClientMock;
     private static S3ClientRxImpl s3ClientRx;
+    private static RedisClient redisClientMock;
 
     public static final String AWS_SERVICE_EXCEPTION = "aws service exception.";
 
@@ -167,6 +185,12 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.S3);
 
         dnpContextRxMock = Mockito.mock(DnpContextRx.class);
+
+        WorldviewClientRx worldviewClientRxMock = Mockito.mock(WorldviewClientRx.class);
+        S3ClientRx s3ClientRxMock = Mockito.mock(S3ClientRx.class);
+        Mockito.when(dnpContextRxMock.worldview()).thenReturn(worldviewClientRxMock);
+        Mockito.when(worldviewClientRxMock.s3()).thenReturn(s3ClientRxMock);
+
         dnpPolicyClientRxImplMock = Mockito.mock(DnpPolicyClientRxImpl.class);
         Headers headersMock = Mockito.mock(Headers.class);
         Mockito.when(dnpContextRxMock.headers()).thenReturn(headersMock);
@@ -202,6 +226,12 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                     return Completable.complete();
                 });
 
+        redisClientMock = Mockito.mock(RedisClient.class);
+        TLRedisClient tlRedisClientMock = Mockito.mock(TLRedisClient.class);
+
+        Mockito.when(redisClientMock.init())
+                .thenReturn(Single.just(tlRedisClientMock));
+
         S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(
                 Vertx.vertx(),
                 DnpHeaderDataAdapter.from(eventHeadersMock),
@@ -212,7 +242,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 clientSchemaManager,
                 dnpPolicyClientRxImplMock,
                 solutionClientMock,
-                Mockito.mock(RedisClient.class),
+                redisClientMock,
                 eventClientRxMock,
                 messageClientRxMock,
                 WvFactGenerationConfig.create(false, false),
@@ -1571,6 +1601,73 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 1, 0);
     }
 
+    @Test
+    public void testPutModeledObjectWithBlacklistedFileAttachment() throws Exception {
+        String testKey = "testPutModeledObjectWithBlacklistedFile";
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+
+        // First, put a test file that will be treated as blacklisted
+        String blacklistedFileKey = "ShellScript.sh";
+        byte[] executableBytes = new byte[]{0x23, 0x21, 0x2F, 0x62}; // "#!/b" - shell script header (application/x-sh)
+
+        // Put the blacklisted file to S3 first
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, blacklistedFileKey, executableBytes)
+                .test().awaitCount(1).assertNoErrors();
+
+        // Create a modeled object with file attachment referencing the blacklisted file
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("maliciousFile", new JsonObject()
+                                .put("fileName", "malicious_script")
+                                .put("fileExtension", "sh")
+                                .put("mimeType", "application/x-sh")
+                                .put("s3FileReference", blacklistedFileKey) // Reference to actual S3 file
+                        )
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        // try to put the object -> expected to fail (blacklisted file type)
+        final Object[] out = {null};
+        final Throwable[] err = {null};
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    out[0] = response;
+                    Assert.fail("Must have failed, blacklisted file type");
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                })
+                .test().awaitCount(1);
+
+        Assert.assertNull(out[0]);
+        Assert.assertNotNull(err[0]);       // expecting to fail
+        Assert.assertTrue("Error should mention blacklisted file type",
+                err[0].getMessage().contains("blacklisted") ||
+                        err[0].getMessage().contains("not allowed") ||
+                        err[0].getMessage().contains("executable") ||
+                        err[0].getMessage().contains("File type is blacklisted"));
+
+        // verify metrics (should count as error)
+        verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 0, 1);
+
+        // Clean up - delete the test file
+        s3ClientRxUnderTest.deleteObject(S3TypeEnum.DYNAMIC, blacklistedFileKey)
+                .test().awaitCount(1).assertNoErrors();
+    }
     @Test
     public void testPutModeledObjectWithLargePayload() throws Exception {
         String testKey = "testPutAndGetModeledData";

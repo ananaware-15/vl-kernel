@@ -40,6 +40,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.tika.TikaProcessor;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3MultiPartUploadWithJsonParser;
@@ -250,6 +251,15 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     public static final String SCHEMA_PREFIX = "schema-";
     protected static final String HTTP_HEADER_CONTENT_TYPE = "Content-Type";
     protected static final String HTTP_HEADER_CONTENT_DISPOSITION = "Content-Disposition";
+    // Set of blacklisted MIME types (executable files and others you want to block)
+    public static final Set<String> BLACKLISTED_FILE_TYPES = Set.of(
+            "application/x-msdownload", "application/x-msdos-program", "application/octet-stream",
+            "application/x-msi", "application/x-windows-installer",
+            "application/x-ms-installer", "application/x-ole-storage", "application/x-sh",
+            "application/x-shar", "text/x-shellscript", "application/bat",
+            "application/x-bat", "application/textedit", "zz-application/zz-winassoc-ini",
+            "application/x-shellscript", "application/vnd.microsoft.portable-executable"
+    );
 
 
     protected BaseS3Client(Vertx vertx,
@@ -3450,9 +3460,51 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     contextLogger.info("putModeledObjectWithAttachments: attachmentsFieldsList: {}",
                             attachmentsFieldsList.get());
 
-                    return proceedWithTaggingAndPutObject(jsonObject, attachmentsFieldsList.get(), s3TypeEnum,
-                            keyRelative,
-                            contentEncoding, metadata, update, s3ETag);
+                    // Validate attachments
+                    return Observable.fromIterable(attachmentsFieldsList.get())
+                            .flatMapSingle(attachment -> {
+                                // Check filename validation
+                                String filename = attachment.getRight().getFileName();
+                                if (filename != null && (filename.contains("/") || filename.contains(";"))) {
+                                    return Single.error(new BadRequestException(
+                                            "Invalid characters in filename. '/' and ';' are not allowed: " + filename));
+                                }
+
+                                // Check MIME type validation
+                                return getMimeTypeAndCheckBlacklist(attachment.getRight(), s3TypeEnum)
+                                        .flatMap(isMimeBlacklisted -> {
+                                            if (isMimeBlacklisted) {
+                                                return Single.error(new BadRequestException(
+                                                        "File type not allowed. MIME type is blacklisted for attachment at path: "
+                                                                + attachment.getLeft()));
+                                            }
+                                            return Single.just(attachment);
+                                        });
+                            })
+                            .ignoreElements()
+                            .andThen(proceedWithTaggingAndPutObject(jsonObject, attachmentsFieldsList.get(), s3TypeEnum,
+                                    keyRelative, contentEncoding, metadata, update, s3ETag));
+                });
+    }
+
+    private Single<Boolean> isMimeTypeBlacklisted(String mimeType) {
+        return Single.fromCallable(() -> BLACKLISTED_FILE_TYPES.contains(mimeType));
+    }
+
+    private Single<Boolean> getMimeTypeAndCheckBlacklist(RftFileAttachment rftFileAttachment, S3TypeEnum s3TypeEnum){
+        // Extract S3 information from the attachment
+        String s3Key = rftFileAttachment.getS3FileReference();
+        return dnpContextRx.worldview().s3()
+                .getUnmodeledObjectAsBytes(s3TypeEnum,s3Key)
+                .flatMapSingle(bytes -> TikaProcessor.getInstance().getMimeType(bytes))
+                .flatMap(mimeType -> {
+                    contextLogger.debug("Detected MIME type: {} for S3 key: {}", mimeType, s3Key);
+                    return isMimeTypeBlacklisted(mimeType);
+                })
+                .onErrorReturn(throwable -> {
+                    contextLogger.warn("Failed to get MIME type for {}: {}", s3Key, throwable.getMessage());
+                    // If we can't determine MIME type, assume it's not blacklisted to be safe
+                    return false;
                 });
     }
 

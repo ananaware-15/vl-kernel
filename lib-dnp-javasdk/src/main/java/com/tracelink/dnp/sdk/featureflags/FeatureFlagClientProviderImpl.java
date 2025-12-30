@@ -23,7 +23,7 @@ import java.util.function.Function;
 @AutoService(FeatureFlagClientProvider.class)
 public class FeatureFlagClientProviderImpl implements FeatureFlagClientProvider {
     static final String USE_AWS_APP_CONFIG_REDIS_KEY = "OpusFeatureFlagsAWS";
-    static final Boolean USE_AWS_APP_CONFIG_DEFAULT = Boolean.FALSE;
+    static final Boolean USE_AWS_APP_CONFIG_DEFAULT = Boolean.TRUE;
 
     private static FeatureFlagClientProvider provider;
     private static TLRedisClientConfig redisClientConfig = new TLRedisClientConfig();

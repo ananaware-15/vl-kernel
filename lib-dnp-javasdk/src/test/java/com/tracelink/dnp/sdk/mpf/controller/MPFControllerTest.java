@@ -1190,11 +1190,13 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-        verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).uploadMessagesToS3(s3UploadCaptor.capture());
         verify(adapterV2, atLeastOnce()).setMessageStateInRedis();
         verify(adapterV2, atLeastOnce()).setErrorMessageState();
         verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
+
+        veridyStackEntry();
     }
 
     @Test
@@ -1217,11 +1219,13 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-        verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).uploadMessagesToS3(s3UploadCaptor.capture());
         verify(adapterV2).setMessageStateInRedis();
         verify(adapterV2, atLeastOnce()).setErrorMessageState();
         verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
+
+        veridyStackEntry();
     }
 
     @Test
@@ -1406,11 +1410,13 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-        verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).uploadMessagesToS3(s3UploadCaptor.capture());
         verify(adapterV2).setErrorMessageState();
         verify(offsetTracker).setMessageAdapterOnMessageTracker(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
         verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
+
+        veridyStackEntry();
     }
 
     @Test
@@ -2290,5 +2296,13 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         List<MPFPayloadBase> uploadedMessages = s3UploadCaptor.getValue();
         assertEquals(1, uploadedMessages.size());
         assertEquals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V6, ((Message) uploadedMessages.get(0)).getMessageType());
+    }
+
+    private void veridyStackEntry() {
+        List<MPFPayloadBase> uploads = s3UploadCaptor.getValue();
+        assertEquals(1, uploads.size());
+        Map<String, Object> stack = ((Message) uploads.get(0)).getContext().getHeaders().getStack();
+        assertEquals(3, stack.size());
+        assertEquals("local|app-name|ammodule|app-name:decider:v1|app-name:decider-service:v1", stack.get("2"));
     }
 }

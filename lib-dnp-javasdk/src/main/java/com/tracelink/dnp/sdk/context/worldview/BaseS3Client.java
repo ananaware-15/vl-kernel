@@ -3460,8 +3460,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     contextLogger.info("putModeledObjectWithAttachments: attachmentsFieldsList: {}",
                             attachmentsFieldsList.get());
 
+                    return Single.just(collectedAttachments);
+                })
+                // Now validate attachments outside the Redis client chain
+                .flatMap(collectedAttachments -> {
                     // Validate attachments
-                    return Observable.fromIterable(attachmentsFieldsList.get())
+                    return Observable.fromIterable(collectedAttachments)
                             .flatMapSingle(attachment -> {
                                 // Check filename validation
                                 String filename = attachment.getRight().getFileName();
@@ -3483,9 +3487,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                         });
                             })
                             .ignoreElements()
-                            .andThen(proceedWithTaggingAndPutObject(jsonObject, attachmentsFieldsList.get(), s3TypeEnum,
-                                    keyRelative, contentEncoding, metadata, update, s3ETag));
-                });
+                            .andThen(Single.just(collectedAttachments));
+                })
+                // Finally proceed with tagging and put object
+                .flatMap(validatedAttachments ->
+                        proceedWithTaggingAndPutObject(jsonObject, validatedAttachments, s3TypeEnum,
+                                keyRelative, contentEncoding, metadata, update, s3ETag));
     }
 
     private Single<Boolean> isMimeTypeBlacklisted(String mimeType) {

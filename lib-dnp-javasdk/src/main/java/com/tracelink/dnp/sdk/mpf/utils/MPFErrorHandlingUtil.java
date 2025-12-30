@@ -18,6 +18,9 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.context.worldview.s3.S3Options;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
@@ -554,9 +557,11 @@ public class MPFErrorHandlingUtil {
                     }
                     transactionDetails.put(PROCESS_STATUS, status);
 
-                    return mpfS3Helper.saveTransactionWorkflowObject(
-                                    messageInError, moduleContext.getApplicationName(), workflowObject)
-                            .andThen(Maybe.just(status)
+                    return ((DnpContextRx) context).worldview().tls3().upsert(S3TypeEnum.STATIC,
+                                    ESIndexTypeEnum.MUTABLE, messageInError.getTransactionObjectId(), workflowObject,
+                                    S3Options.builder().withEnableOptimisticLocking(true).build())
+                            .flatMapCompletable(ing ->
+                                    Maybe.just(status)
                                             .filter(TransactionProcessStatus.ERROR::equals)
                                             .flatMap(txStatus -> Maybe.just(context))
                                             .flatMap(tlContext -> {

@@ -2,16 +2,21 @@ package com.tracelink.dnp.sdk.context.diag;
 
 import com.tracelink.dnp.api.context.diag.TLTraceOperation;
 import com.tracelink.dnp.api.context.diag.TracingClient;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.polyglot.annotations.PolyglotHostAccess;
 import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
 import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
 import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsError;
 import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
+import com.tracelink.dnp.sdk.tracing.operation.impl.InternalOperationInformation;
+import io.vertx.core.tracing.TracingPolicy;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -23,9 +28,15 @@ import java.util.stream.Collectors;
 public class TracingClientImpl implements TracingClient {
 
     private final TLOpenTelemetryClientVertxImpl openTelemetryClient;
+    private final ContextLogger logger;
+    private final ModuleContext moduleContext;
+    private final HeadersInternalRequestHeaderV2 header;
 
     public TracingClientImpl(DnpContextBuilder builder) {
         this.openTelemetryClient = new TLOpenTelemetryClientVertxImpl(builder.getVertx(), builder.getLogger());
+        this.logger = builder.getLogger();
+        this.moduleContext = builder.getModuleContext();
+        this.header = builder.getHeader();
     }
 
     @JsFunction(description = "Initiate a new span for a specific operation",
@@ -50,7 +61,9 @@ public class TracingClientImpl implements TracingClient {
      */
     @Override
     public TLTraceOperation initiateSpan(String operationName, Map<String, String> tags) {
-        throw new UnsupportedOperationException("Not yet supported");
+        var operationInfo = createOperationInformation(operationName, tags);
+        return openTelemetryClient.initiateInternalSpan(operationInfo, TracingPolicy.ALWAYS)
+                .get(); // TODO replace with throwing exception
     }
 
     @JsFunction(description = "Initiate a new span for a specific operation",
@@ -68,7 +81,6 @@ public class TracingClientImpl implements TracingClient {
         if (tags == null) {
             return initiateSpan(operationName, (Map<String, String>) null);
         }
-
         Map<String, String> tagsMap = tags.getMap().entrySet().stream()
                 .filter(TracingClientImpl::isValidEntry)
                 .map(entry -> Pair.of(entry.getKey(), entry.getValue().toString()))
@@ -107,6 +119,20 @@ public class TracingClientImpl implements TracingClient {
 
     private static boolean isValidEntry(Map.Entry<String, Object> entry) {
         return StringUtils.isNotBlank(entry.getKey()) && Objects.nonNull(entry.getValue());
+    }
+
+    private InternalOperationInformation createOperationInformation(String operationName, Map<String, String> tags) {
+        return new InternalOperationInformation()
+                .withOperationIdentifier(operationName)
+                .withCustomAttributes(tags)
+                .withApplicationId(moduleContext.getApplicationId())
+                .withApplicationName(moduleContext.getApplicationName())
+                .withDeploymentId(moduleContext.getDeploymentName())
+                .withManifestId(moduleContext.getManifestId())
+                .withModuleName(moduleContext.getModuleName())
+                .withContextualOwnerId(header.getContextualOwner())
+                .withLicensePlate(header.getLicensePlate())
+                .withOwnerId(header.getContext().getOwnerId());
     }
 
     @JsClass(displayName = "TLTraceOperation", description = "Trace operation")

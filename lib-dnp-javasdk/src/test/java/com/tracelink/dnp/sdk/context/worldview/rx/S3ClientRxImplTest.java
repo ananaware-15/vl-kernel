@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
@@ -10,7 +12,6 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
@@ -37,7 +38,6 @@ import com.tracelink.dnp.sdk.context.worldview.utils.MockHttpResponseImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
-import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
@@ -50,6 +50,7 @@ import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.utils.common.schema.SchemaType;
 import com.tracelink.wv.utils.factgen.FactGenerator;
+import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.rule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
@@ -64,14 +65,11 @@ import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
-import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
-import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
@@ -116,25 +114,15 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
  * Tests for the S3ClientRxImpl class
  */
-
-@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*","com.sun.jna.*",
-        "org.testcontainers.*",    // TestContainers
-        "com.github.dockerjava.*", // Docker Java client
-        "org.apache.http.*",       // HTTP client used by Docker
-        "javax.net.*",             // Network operations
-        "java.net.*",              // Network operations
-        "sun.security.*",          // Security providers
-        "javax.crypto.*"           // Crypto operations
-})
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
-@PrepareForTest({DefaultMetricRegistry.class, S3Utils.class,S3ClientOwner.class})
+@PrepareForTest({DefaultMetricRegistry.class, S3Utils.class, S3ClientOwner.class, TLRedisClientRegistry.class})
 public class S3ClientRxImplTest extends S3ClientTestBase {
     static S3ClientRxImpl s3ClientRxUnderTest;
     static S3ClientRxImpl unauthorizedS3ClientRxUnderTest;
@@ -154,6 +142,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     private static SolutionClient solutionClientMock;
     private static S3ClientRxImpl s3ClientRx;
     private static RedisClient redisClientMock;
+    private static TLRedisClient tlRedisClientMock;
 
     public static final String AWS_SERVICE_EXCEPTION = "aws service exception.";
 
@@ -185,9 +174,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.S3);
 
         dnpContextRxMock = Mockito.mock(DnpContextRx.class);
-
-        WorldviewClientRx worldviewClientRxMock = Mockito.mock(WorldviewClientRx.class);
         S3ClientRx s3ClientRxMock = Mockito.mock(S3ClientRx.class);
+        WorldviewClientRxImpl worldviewClientRxMock = Mockito.mock(WorldviewClientRxImpl.class);
         Mockito.when(dnpContextRxMock.worldview()).thenReturn(worldviewClientRxMock);
         Mockito.when(worldviewClientRxMock.s3()).thenReturn(s3ClientRxMock);
 
@@ -251,7 +239,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 moduleContext,
                 cacheAdapterMock,
                 dnpContextRxMock,
-                Mockito.mock(S3ClientOwner.class));
+                null);
 
         s3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
         unauthorizedS3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
@@ -262,6 +250,15 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         PowerMockito.doReturn(Single.just(false))
                 .when((BaseS3Client) unauthorizedS3ClientRxUnderTest, "hasAccess", Mockito.any(),
                         Mockito.anyString(), Mockito.anyBoolean());
+        PowerMockito.doReturn(false)
+                .when((BaseS3Client) s3ClientRxUnderTest, "isDeltaCalculationNeeded", nullable(TLCustomizationCache.Customization.class),
+                        nullable(TLROTSchemaInfoCache.ROTSchemaInfo.class));
+        PowerMockito.mockStatic(TLRedisClientRegistry.class);
+        TLRedisClientProvider tlRedisClientProvider = Mockito.mock(TLRedisClientProvider.class);
+        PowerMockito.when(TLRedisClientRegistry.getProvider())
+                .thenReturn(tlRedisClientProvider);
+        tlRedisClientMock = Mockito.mock(TLRedisClient.class);
+        Mockito.when(tlRedisClientProvider.getClient()).thenReturn(Single.just(tlRedisClientMock));
 
         PowerMockito.doAnswer(invocation -> {
             TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
@@ -316,7 +313,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .doOnError(throwable -> {
                     err1[0] = throwable;
                 })
-                .test().awaitCount(1);
+                .blockingGet();
         Assert.assertNotNull(out1[0]);
         Assert.assertNotNull(out1[0].serverSideEncryption());
         Assert.assertEquals(ServerSideEncryption.AES256, out1[0].serverSideEncryption());
@@ -342,7 +339,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .doOnError(throwable -> {
                     err2[0] = throwable;
                 })
-                .test().awaitCount(1);
+                .blockingGet();
         Assert.assertNotNull(out2[0]);
         Assert.assertNotNull(out2[0].serverSideEncryption());
         Assert.assertEquals(ServerSideEncryption.AES256, out2[0].serverSideEncryption());
@@ -4350,7 +4347,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Future<PutObjectResponse> future1 = executor.submit(task1);
         Future<PutObjectResponse> future2 = executor.submit(task2);
 
-        Thread.sleep(60000);
+        Thread.sleep(6000);
 
         future1.get();
         future2.get();

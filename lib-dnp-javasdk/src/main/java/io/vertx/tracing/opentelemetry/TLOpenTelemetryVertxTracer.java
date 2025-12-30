@@ -24,6 +24,8 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.Map;
 import java.util.function.BiConsumer;
 
+import static com.tracelink.dnp.sdk.tracing.utils.TracingUtils.*;
+
 /**
  * Custom implementation of <code>VertxTracer</code> for greater ease of use and injection of logging, etc.
  * Primarily based on <code>io.vertx.tracing.opentelemetry.OpenTelemetryTracer</code>.
@@ -36,7 +38,6 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
     private static final String SEND_REQ_METHOD_NAME = "SRQ";
     private static final String RECEIVE_RES_METHOD_NAME = "RRS";
     private static final String SEND_RES_METHOD_NAME = "SRS";
-    private static final String INITIATE_SPAN_METHOD_NAME = "IIS";
 
     private final Tracer tracer;
     private final ContextPropagators propagators;
@@ -52,68 +53,6 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
         this.tracer = openTelemetry.getTracer("io.vertx");
         this.propagators = openTelemetry.getPropagators();
         this.logger = logger;
-    }
-
-    // TODO Put in another class
-    public <R> TLOperation initiateInternalSpan(
-            final TracingPolicy policy,
-            final R request,
-            final String operation,
-            final TagExtractor<R> tagExtractor) {
-
-        if (logger.isDebugEnabled()) {
-            logger.debug(formatLog(INITIATE_SPAN_METHOD_NAME, operation, "Initiating internal span..."));
-        }
-
-        // Filter out operations with tracing policy set to IGNORE
-        if (TracingPolicy.IGNORE.equals(policy)) {
-            if (logger.isDebugEnabled()) {
-                logger.debug(formatLog(INITIATE_SPAN_METHOD_NAME, operation,
-                        "Tracing policy is set to IGNORE, not creating span."));
-            }
-            return null;
-        }
-
-        // Extract tags from input
-        Pair<Attributes, String> attributesAndProcessingId = processTags(request, tagExtractor, true);
-        if (logger.isDebugEnabled()) {
-            logger.debug(formatLog(INITIATE_SPAN_METHOD_NAME, operation,
-                    "Processing ID: " + attributesAndProcessingId.getRight()));
-        }
-
-        // Get OTel context from local map
-        io.opentelemetry.context.Context otelCtx =
-                LocalOTelContextMap.get(attributesAndProcessingId.getRight());
-
-        if (otelCtx == null) {
-            if (!TracingPolicy.ALWAYS.equals(policy)) {
-                if (logger.isDebugEnabled()) {
-                    logger.debug(formatLog(INITIATE_SPAN_METHOD_NAME, operation,
-                            "OTel context is null and tracing policy is not ALWAYS, not creating span."));
-                }
-                return null;
-            }
-            otelCtx = io.opentelemetry.context.Context.root();
-        }
-
-        io.opentelemetry.api.trace.SpanKind spanKind = io.opentelemetry.api.trace.SpanKind.INTERNAL;
-
-        SpanBuilder spanBuilder = tracer.spanBuilder(operation)
-                .setParent(otelCtx)
-                .setSpanKind(spanKind);
-
-        if (logger.isDebugEnabled()) {
-            logger.debug(formatLog(INITIATE_SPAN_METHOD_NAME, operation, "Creating span..."));
-        }
-        Span span = startSpan(spanBuilder, attributesAndProcessingId.getLeft());
-
-        // Put OTel context in local map. This way, it can be retrieved when downstream spans are generated.
-        LocalOTelContextMap.put(attributesAndProcessingId.getRight(), otelCtx);
-
-        if (logger.isDebugEnabled()) {
-            logger.debug(formatLog(INITIATE_SPAN_METHOD_NAME, operation, "Processed internal span."));
-        }
-        return new TLOperation(span, Scope.noop());
     }
 
     @Override
@@ -353,10 +292,6 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
         }
     }
 
-    private String formatLog(String methodName, String operationName, String logString) {
-        return String.format("TLOpenTelemetryVertxTracer: [%s] [%s] %s", methodName, operationName, logString);
-    }
-
     // Tags need to be set before start, otherwise any sampler registered won't have access to it
     private <T> Pair<Span, String> reportTagsAndStart(SpanBuilder span,
                                                       T obj,
@@ -364,114 +299,6 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                                                       boolean client) {
         Pair<Attributes, String> attributesAndProcessingId = processTags(obj, tagExtractor, client);
         return Pair.of(startSpan(span, attributesAndProcessingId.getLeft()), attributesAndProcessingId.getRight());
-    }
-
-    private static Span startSpan(SpanBuilder span, Attributes attributes) {
-        span.setAllAttributes(attributes);
-        return span.startSpan();
-    }
-
-    private static <T> Pair<Attributes, String> processTags(T obj, TagExtractor<T> tagExtractor, boolean client) {
-        AttributesBuilder builder = Attributes.builder();
-        int len = tagExtractor.len(obj);
-        boolean receivedDbSystem = false;
-        String processingId = "";
-        for (int idx = 0; idx < len; idx++) {
-            String name = tagExtractor.name(obj, idx);
-            String value = tagExtractor.value(obj, idx);
-            switch (name) {
-                case "peer.address":
-                    builder.put("network.peer.address", value);
-                    builder.put(name, value);
-                    break;
-                case "peer.port":
-                    builder.put("network.peer.port", value);
-                    builder.put(name, value);
-                    break;
-                case "message_bus.destination":
-                    builder.put("messaging.destination.name", value);
-                    builder.put(name, value);
-                    break;
-                case "message_bus.system":
-                    builder.put("messaging.system", value);
-                    break;
-                case "message_bus.operation":
-                    builder.put("messaging.operation", value);
-                    break;
-                case "db.type":
-                    if (!receivedDbSystem) {
-                        builder.put("db.system", value);
-                    }
-                    builder.put(name, value);
-                    break;
-                case "db.system":
-                    receivedDbSystem = true;
-                    builder.put(name, value);
-                    break;
-                case "http.method":
-                    builder.put("http.request.method", value);
-                    builder.put(name, value);
-                    break;
-                case "http.url":
-                    if (client) {
-                        builder.put("url.full", value);
-                    }
-                    builder.put(name, value);
-                    break;
-                case "http.status_code":
-                    builder.put("http.response.status_code", value);
-                    builder.put(name, value);
-                    break;
-                case "http.path":
-                    builder.put("url.path", value);
-                    break;
-                case "http.query":
-                    builder.put("url.query", value);
-                    break;
-                case "spanOperationType":
-                    builder.put("opus.spanOperationType", value);
-                    break;
-                case "operationIdentifier":
-                    builder.put("opus.operationIdentifier", value);
-                    break;
-                case "processingIdentifier":
-                    builder.put("opus.processingIdentifier", value);
-                    processingId = value;
-                    break;
-                case "moduleName":
-                    builder.put("opus.moduleName", value);
-                    break;
-                case "applicationName":
-                    builder.put("opus.applicationName", value);
-                    break;
-                case "applicationId":
-                    builder.put("opus.applicationId", value);
-                    break;
-                case "manifestId":
-                    builder.put("opus.manifestId", value);
-                    break;
-                case "ownerId":
-                    builder.put("opus.ownerId", value);
-                    break;
-                case "contextualOwnerId":
-                    builder.put("opus.contextualOwnerId", value);
-                    break;
-                case "licensePlate":
-                    builder.put("opus.licensePlate", value);
-                    processingId = value;
-                    break;
-                case "eventTopic":
-                    builder.put("opus.eventTopic", value);
-                    break;
-                case "targetEventPrefix":
-                    builder.put("opus.targetEventPrefix", value);
-                    break;
-                default:
-                    builder.put(name, value);
-                    break;
-            }
-        }
-        return Pair.of(builder.build(), processingId);
     }
 
     private void logTraceParentAndState(Iterable<Map.Entry<String, String>> headers, String operation) {

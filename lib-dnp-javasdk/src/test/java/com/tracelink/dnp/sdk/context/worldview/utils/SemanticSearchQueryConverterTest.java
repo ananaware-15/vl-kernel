@@ -239,8 +239,17 @@ public class SemanticSearchQueryConverterTest {
                 vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
                 mockRedisClient, dnpContextRx).test();
 
-        queryObjectObserver.assertError(BadRequestException.class);
-        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Query string value cannot be null or empty.");
+        queryObjectObserver.assertComplete();
+        queryObjectObserver.assertNoErrors();
+
+        QueryObject queryObject = queryObjectObserver.values().get(0);
+
+        // Asserts
+        Assert.assertNotNull(queryObject);
+        Assert.assertEquals(query.getSchemaId(), queryObject.getSchemaId());
+        Assert.assertEquals(query.getMaximumResults(), queryObject.getResultSize());
+        Assert.assertEquals(null, queryObject.getQueryStringQuery());
+        Assert.assertNotNull(queryObject.getVectorQuery());
     }
 
     @Test
@@ -256,8 +265,17 @@ public class SemanticSearchQueryConverterTest {
                 vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
                 mockRedisClient, dnpContextRx).test();
 
-        queryObjectObserver.assertError(BadRequestException.class);
-        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Query string value cannot be null or empty.");
+        queryObjectObserver.assertComplete();
+        queryObjectObserver.assertNoErrors();
+
+        QueryObject queryObject = queryObjectObserver.values().get(0);
+
+        // Asserts
+        Assert.assertNotNull(queryObject);
+        Assert.assertEquals(query.getSchemaId(), queryObject.getSchemaId());
+        Assert.assertEquals(query.getMaximumResults(), queryObject.getResultSize());
+        Assert.assertEquals(null, queryObject.getQueryStringQuery());
+        Assert.assertNotNull(queryObject.getVectorQuery());
     }
 
     @Test
@@ -335,6 +353,57 @@ public class SemanticSearchQueryConverterTest {
         } catch (Exception e) {
             Assert.fail("Unexpected exception: " + e.getMessage());
         }
+    }
+
+    @Test
+    public void testConvertToQueryObject_MaximumResultsZero() {
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
+        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
+        SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
+        query.setMaximumResults(0);
+
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                mockRedisClient, dnpContextRx).test();
+
+        queryObjectObserver.assertError(BadRequestException.class);
+        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Maximum results must be greater than 0.");
+    }
+
+    @Test
+    public void testConvertToQueryObject_MaximumResultsNegative() {
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
+        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
+        SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
+        query.setMaximumResults(-1);
+
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                mockRedisClient, dnpContextRx).test();
+
+        queryObjectObserver.assertError(BadRequestException.class);
+        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Maximum results must be greater than 0.");
+    }
+
+    @Test
+    public void testConvertToQueryObject_MaximumResultsValid() {
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
+        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
+        SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
+        query.setMaximumResults(10);
+
+
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                mockRedisClient, dnpContextRx).test();
+
+        queryObjectObserver.assertComplete();
+        queryObjectObserver.assertNoErrors();
+
+        QueryObject queryObject = queryObjectObserver.values().get(0);
+
+        // Asserts
+        Assert.assertEquals(query.getMaximumResults(), queryObject.getResultSize());
     }
 
 }

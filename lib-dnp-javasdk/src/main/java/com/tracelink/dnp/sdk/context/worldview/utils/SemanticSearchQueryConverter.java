@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.List;
 import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -63,14 +64,20 @@ public class SemanticSearchQueryConverter {
                                     .filter(id -> !id.isEmpty())
                                     .orElseThrow(() -> new BadRequestException("Schema ID cannot be null or empty."));
 
-                            String queryStringQueryValue = Optional.ofNullable(query.getFtsInfo().getValue())
-                                    .filter(value -> !value.isEmpty())
-                                    .orElseThrow(() -> new BadRequestException("Query string value cannot be null "
-                                            + "or empty."));
+                            if (query.getMaximumResults() <= 0) {
+                                throw new BadRequestException("Maximum results must be greater than 0.");
+                            }
 
+                            String queryStringQueryValue = Optional.ofNullable(query.getFtsInfo().getValue())
+                                    .orElse(null);
+
+                            List<String> indexSubTypeValues = new ArrayList<>();
                             // Identify subType value from the Query
-                            List<String> indexSubTypeValues = QueryConverter
-                                    .identifySubTypeValuesFromQuery(queryStringQueryValue);
+                            if (queryStringQueryValue != null && !queryStringQueryValue.isEmpty()) {
+                                indexSubTypeValues = QueryConverter
+                                        .identifySubTypeValuesFromQuery(queryStringQueryValue);
+                            }
+
 
                             // Get the schema
                             Schema schema = QueryConverter.getSchema(clientSchemaManager, tlCustomizationCache,

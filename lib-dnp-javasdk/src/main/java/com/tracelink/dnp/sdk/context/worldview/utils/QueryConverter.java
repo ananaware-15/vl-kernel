@@ -172,7 +172,7 @@ public class QueryConverter {
                 + inputQueryStringQuery);
 
         // handles case where only * is part of the query
-        if (inputQueryStringQuery.equals("*")) {
+        if (!Objects.isNull(inputQueryStringQuery) && inputQueryStringQuery.equals("*")) {
             return null;
         }
 
@@ -195,6 +195,9 @@ public class QueryConverter {
                                                   String multiFieldSearchFieldName,
                                                   Set<String> fieldsWithMultipleIndexes)
             throws BadRequestException {
+        if (inputQueryStringQuery == null || inputQueryStringQuery.isEmpty()) {
+            return null;
+        }
         Pattern pattern = Pattern.compile("([^\\s:()]+):(\"(?:[^\"]|\\\\\")*\"|\\([^)]*\\)|[^()\\s]+(?::[^()\\s]+)*)");
         Matcher matcher = pattern.matcher(inputQueryStringQuery);
 

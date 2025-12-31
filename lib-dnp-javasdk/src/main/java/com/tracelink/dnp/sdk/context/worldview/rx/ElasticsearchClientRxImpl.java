@@ -367,7 +367,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                             new String[]{APP_NAME, DATASPACE,
                                                     TIEBREAKER_ID,
                                                     EXTRACTED_TERMS,
-                                                    COMPLEX_RFT_PROPERTIES_PATTERN})))
+                                                    COMPLEX_RFT_PROPERTIES_PATTERN,
+                                                    VECTORS, VECTORS_ARRAY})))
                             .forEach(request::add);
                     return request;
                 })
@@ -747,7 +748,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             includeFieldsWithSubstitution.add(includeFields[index]);
                         }
                         var defaultExcludeFields = new String[]{APP_NAME,
-                                DATASPACE, TIEBREAKER_ID, EXTRACTED_TERMS, COMPLEX_RFT_PROPERTIES_PATTERN};
+                                DATASPACE, TIEBREAKER_ID, EXTRACTED_TERMS, COMPLEX_RFT_PROPERTIES_PATTERN,
+                                VECTORS, VECTORS_ARRAY};
                         var userExcludeFields = Optional.ofNullable(queryObject.getExcludeFields())
                                 .orElse(new String[]{});
                         var excludeFields = ArrayUtils.addAll(defaultExcludeFields, userExcludeFields);

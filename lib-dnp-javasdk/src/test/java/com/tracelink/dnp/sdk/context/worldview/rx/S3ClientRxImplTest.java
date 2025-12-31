@@ -35,7 +35,6 @@ import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
-import com.tracelink.dnp.sdk.context.worldview.tika.TikaProcessor;
 import com.tracelink.dnp.sdk.context.worldview.utils.MockHttpResponseImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
@@ -51,8 +50,6 @@ import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.utils.common.schema.SchemaType;
-import com.tracelink.wv.utils.common.util.schema.ROTProperties;
-import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.rule.BusinessRuleValidatorManager;
@@ -97,7 +94,15 @@ import java.lang.reflect.Method;
 import java.net.URI;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -107,7 +112,12 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.ID;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -115,7 +125,7 @@ import static org.mockito.Mockito.when;
  * Tests for the S3ClientRxImpl class
  */
 //@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
-@PrepareForTest({DefaultMetricRegistry.class, S3Utils.class, S3ClientOwner.class, TLRedisClientRegistry.class, TikaProcessor.class})
+@PrepareForTest({DefaultMetricRegistry.class, S3Utils.class, S3ClientOwner.class, TLRedisClientRegistry.class})
 public class S3ClientRxImplTest extends S3ClientTestBase {
     static S3ClientRxImpl s3ClientRxUnderTest;
     static S3ClientRxImpl unauthorizedS3ClientRxUnderTest;
@@ -135,7 +145,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     private static SolutionClient solutionClientMock;
     private static S3ClientRxImpl s3ClientRx;
     private static RedisClient redisClientMock;
-    private static TLRedisClient tlRedisClientMock;
 
     public static final String AWS_SERVICE_EXCEPTION = "aws service exception.";
 
@@ -1622,14 +1631,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         when(s3ClientRxUnderTest.getUnmodeledObjectAsBytes(any(S3TypeEnum.class), eq(blacklistedFileKey)))
                 .thenReturn(Maybe.just(executableBytes));
 
-        //Mock the tika
-//        TikaProcessor tikaProcessorMock= Mockito.mock(TikaProcessor.class);
-//        // Mock the static getInstance() method
-//        PowerMockito.mockStatic(TikaProcessor.class);
-//        PowerMockito.when(TikaProcessor.getInstance()).thenReturn(tikaProcessorMock);
-//        // FIX 1: Stub the getMimeType method to return the blacklisted mime type
-//        Mockito.when(tikaProcessorMock.getMimeType(any())).thenReturn(Single.just("application/x-sh"));
-
         JsonObject fileAttachment = new JsonObject()
                 .put("fileName", "malicious_script")
                 .put("fileExtension", "sh")
@@ -1655,7 +1656,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                         .put("lastName", "Duck")
                         .put("phone", "1234567890")
                         .put("documentDetails", documentDetails) // This makes isDocument = true
-                        .put("maliciousFile", fileAttachment) // Keep this for additional testing
+                        .put("maliciousFile", fileAttachment) 
                         .put("address", new JsonObject()
                                 .put("addressLine1", "123 New Street")
                                 .put("city", "Boston")
@@ -1665,7 +1666,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                         )
                 );
 
-        // try to put the object -> expected to fail (blacklisted file type)
         final Object[] out = {null};
         final Throwable[] err = {null};
         s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
@@ -1686,13 +1686,14 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                         err[0].getMessage().contains("executable") ||
                         err[0].getMessage().contains("File type is blacklisted"));
 
-        // verify metrics (should count as error)
+        // verify metrics
         verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 0, 1);
 
         // Clean up - delete the test file
         s3ClientRxUnderTest.deleteObject(S3TypeEnum.DYNAMIC, blacklistedFileKey)
                 .test().awaitCount(1).assertNoErrors();
     }
+
     @Test
     public void testPutModeledObjectWithLargePayload() throws Exception {
         String testKey = "testPutAndGetModeledData";

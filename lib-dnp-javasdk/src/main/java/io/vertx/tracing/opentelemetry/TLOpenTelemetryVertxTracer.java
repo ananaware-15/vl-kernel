@@ -39,6 +39,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
     private static final String RECEIVE_RES_METHOD_NAME = "RRS";
     private static final String SEND_RES_METHOD_NAME = "SRS";
     private static final String INITIATE_SPAN_METHOD_NAME = "IIS";
+    private static final String END_SPAN_METHOD_NAME = "EIS";
 
     private final Tracer tracer;
     private final ContextPropagators propagators;
@@ -297,7 +298,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
     }
 
     /**
-     * Initiate a span around internal code.
+     * Initiate a span around internal code, defined by the caller.
      *
      * @param policy       - tracing policy
      * @param request      - object containing tags to be passed into span
@@ -363,6 +364,27 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
             logger.debug(formatLog(INITIATE_SPAN_METHOD_NAME, operation, "Processed internal span."));
         }
         return new TLOperation(span, Scope.noop());
+    }
+
+    /**
+     * End a span around internal code, defined by the caller.
+     *
+     * @param response     - object containing tags associated with the span
+     * @param operation    - object containing pointer to active span to be ended
+     * @param failure      - optional failure to be recorded in the span if the operation failed
+     * @param tagExtractor - object containing logic to extract tags from the above object
+     * @param <R>          - type of object containing tags
+     */
+    public <R> void endInternalSpan(final R response,
+                                    final TLOperation operation,
+                                    final Throwable failure,
+                                    final TagExtractor<R> tagExtractor) {
+        if (operation != null) {
+            String processingId = end(operation, response, tagExtractor, failure, true);
+            if (logger.isDebugEnabled()) {
+                logger.debug(formatLog(END_SPAN_METHOD_NAME, "-", "Processing ID: " + processingId));
+            }
+        }
     }
 
     // Tags need to be set before start, otherwise any sampler registered won't have access to it

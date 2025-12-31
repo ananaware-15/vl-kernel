@@ -53,9 +53,9 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
     }
 
     /**
-     * Initiate a new span via OpenTelemetry.
+     * Initiate a new span around internal code via OpenTelemetry.
      *
-     * @param operationInformation - the Internal Operation Info
+     * @param operationInformation - the Internal operation info
      * @param tracingPolicy        - the Tracing Policy
      * @return Try containing an object (TLOperation) representing the operation
      */
@@ -68,12 +68,40 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                             tracerImpl.initiateInternalSpan(
                                     tracingPolicy,
                                     operationInformation,
-                                    "replaceWithNewParameter",
+                                    operationInformation.getOperationIdentifier(),
                                     INTERNAL_TAG_EXTRACTOR_INSTANCE))
                     .onFailure(ex -> logger.warn(
                             formatLog("Failed to initiate internal span", operationInformation), ex));
         } else {
             logger.warn(formatLog("Tracer is null, not initiating span.", operationInformation));
+            return Try.success(null);
+        }
+    }
+
+    /**
+     * End a span around internal code via OpenTelemetry.
+     *
+     * @param operation            - object containing reference to span
+     * @param operationInformation - the Internal operation info
+     * @param failure              - operation failure to be recorded in the span, if the internal code failed
+     * @return Try containing the success value of the operation
+     */
+    public Try<Void> endInternalSpan(TLOperation operation,
+                                     InternalOperationInformation operationInformation,
+                                     Throwable failure) {
+        if (tracer != null) {
+            logger.debug(formatLog("Ending internal span...", operationInformation));
+            var tracerImpl = (TLOpenTelemetryVertxTracer) tracer;
+            return Try.run(() ->
+                            tracerImpl.endInternalSpan(
+                                    operationInformation,
+                                    operation,
+                                    failure,
+                                    INTERNAL_TAG_EXTRACTOR_INSTANCE))
+                    .onFailure(ex -> logger.warn(
+                            formatLog("Failed to end internal span", operationInformation), ex));
+        } else {
+            logger.warn(formatLog("Tracer is null, not ending span.", operationInformation));
             return Try.success(null);
         }
     }

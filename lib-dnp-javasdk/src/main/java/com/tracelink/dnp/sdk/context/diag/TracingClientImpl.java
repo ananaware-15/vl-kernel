@@ -1,8 +1,10 @@
 package com.tracelink.dnp.sdk.context.diag;
 
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.context.diag.TLTraceOperation;
 import com.tracelink.dnp.api.context.diag.TracingClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.polyglot.annotations.PolyglotHostAccess;
@@ -48,7 +50,7 @@ public class TracingClientImpl implements TracingClient {
             returnType = @JsReturnType(type = TLTraceOperationJs.class, description = "Trace operation"))
     @PolyglotHostAccess
     @Override
-    public TLTraceOperation initiateSpan(String operationName) {
+    public TLTraceOperation initiateSpan(String operationName) throws InternalServerErrorException {
         return initiateSpan(operationName, (Map<String, String>) null);
     }
 
@@ -57,13 +59,15 @@ public class TracingClientImpl implements TracingClient {
      *
      * @param operationName Name of the operation being traced
      * @param tags          Additional tags to be associated with the span
+     * @throws InternalServerErrorException If an error is returned from OpenTelemetry
      * @return A new trace operation
      */
     @Override
-    public TLTraceOperation initiateSpan(String operationName, Map<String, String> tags) {
+    public TLTraceOperation initiateSpan(String operationName, Map<String, String> tags)
+            throws InternalServerErrorException {
         var operationInfo = createOperationInformation(operationName, tags);
         return openTelemetryClient.initiateInternalSpan(operationInfo, TracingPolicy.ALWAYS)
-                .get(); // TODO replace with throwing exception
+                .orElseThrow(ex -> new InternalServerErrorException("Failed to initiate span", ex));
     }
 
     @JsFunction(description = "Initiate a new span for a specific operation",
@@ -77,7 +81,7 @@ public class TracingClientImpl implements TracingClient {
             },
             returnType = @JsReturnType(type = TLTraceOperationJs.class, description = "Trace operation"))
     @PolyglotHostAccess
-    public TLTraceOperation initiateSpan(String operationName, TLJsonObject tags) {
+    public TLTraceOperation initiateSpan(String operationName, TLJsonObject tags) throws InternalServerErrorException {
         if (tags == null) {
             return initiateSpan(operationName, (Map<String, String>) null);
         }
@@ -97,7 +101,7 @@ public class TracingClientImpl implements TracingClient {
             returnType = @JsReturnType(type = Void.class))
     @Override
     @PolyglotHostAccess
-    public void endSpan(TLTraceOperation traceOperation) {
+    public void endSpan(TLTraceOperation traceOperation) throws InternalServerErrorException {
         endSpan(traceOperation, null);
     }
 
@@ -113,8 +117,10 @@ public class TracingClientImpl implements TracingClient {
             returnType = @JsReturnType(type = Void.class))
     @Override
     @PolyglotHostAccess
-    public void endSpan(TLTraceOperation traceOperation, Throwable throwable) {
-        throw new UnsupportedOperationException("Not yet supported");
+    public void endSpan(TLTraceOperation traceOperation, Throwable throwable) throws InternalServerErrorException {
+        TLOperation tlOperation = (TLOperation) traceOperation;
+        openTelemetryClient.endInternalSpan(tlOperation, new InternalOperationInformation(), throwable)
+                .orElseThrow(ex -> new InternalServerErrorException("Failed to end span", ex));
     }
 
     private static boolean isValidEntry(Map.Entry<String, Object> entry) {
@@ -137,5 +143,14 @@ public class TracingClientImpl implements TracingClient {
 
     @JsClass(displayName = "TLTraceOperation", description = "Trace operation")
     private static class TLTraceOperationJs implements TLTraceOperation {
+        private TLOperation delegate;
+
+        public void setDelegate(TLOperation delegate) {
+            this.delegate = delegate;
+        }
+
+        public TLOperation getDelegate() {
+            return delegate;
+        }
     }
 }

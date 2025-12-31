@@ -60,8 +60,8 @@ public class TracingClientImpl implements TracingClient {
      *
      * @param operationName Name of the operation being traced
      * @param tags          Additional tags to be associated with the span
-     * @throws InternalServerErrorException If an error is returned from OpenTelemetry
      * @return A new trace operation
+     * @throws InternalServerErrorException If an error is returned from OpenTelemetry
      */
     @Override
     public TLTraceOperation initiateSpan(String operationName, Map<String, String> tags)

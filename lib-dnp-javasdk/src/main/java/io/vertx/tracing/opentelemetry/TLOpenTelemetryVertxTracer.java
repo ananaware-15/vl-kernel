@@ -24,7 +24,9 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.Map;
 import java.util.function.BiConsumer;
 
-import static com.tracelink.dnp.sdk.tracing.utils.TracingUtils.*;
+import static com.tracelink.dnp.sdk.tracing.utils.TracingUtils.formatLog;
+import static com.tracelink.dnp.sdk.tracing.utils.TracingUtils.processTags;
+import static com.tracelink.dnp.sdk.tracing.utils.TracingUtils.startSpan;
 
 /**
  * Custom implementation of <code>VertxTracer</code> for greater ease of use and injection of logging, etc.
@@ -304,8 +306,8 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
      * @param request      - object containing tags to be passed into span
      * @param operation    - name of operation being traced
      * @param tagExtractor - object containing logic to extract tags from the above object
-     * @return Operation object with reference to span
      * @param <R>          - type of object containing tags
+     * @return Operation object with reference to span
      */
     public <R> TLOperation initiateInternalSpan(final TracingPolicy policy,
                                                 final R request,

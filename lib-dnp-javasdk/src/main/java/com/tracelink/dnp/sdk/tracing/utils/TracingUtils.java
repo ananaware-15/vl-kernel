@@ -27,8 +27,8 @@ public class TracingUtils {
      * @param obj          - object containing key/value pairs of tags
      * @param tagExtractor - object containing logic to extract tags from the above object
      * @param client       - true if this operation is on the client side
-     * @return Pair of Attributes and operation identifier
      * @param <T>          - type of object containing tags
+     * @return Pair of Attributes and operation identifier
      */
     public static <T> Pair<Attributes, String> processTags(T obj, TagExtractor<T> tagExtractor, boolean client) {
         AttributesBuilder builder = Attributes.builder();

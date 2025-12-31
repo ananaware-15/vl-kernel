@@ -5,7 +5,11 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.sdk.tracing.TLOpenTelemetryClient;
 import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
-import com.tracelink.dnp.sdk.tracing.operation.impl.*;
+import com.tracelink.dnp.sdk.tracing.operation.impl.DispatchMemoOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.InternalOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessEventOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMemoOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.SendEventOperationInformation;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.spi.tracing.SpanKind;
@@ -17,7 +21,6 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.tracing.opentelemetry.TLOpenTelemetryVertxTracer;
 
 import java.util.HashMap;
-import java.util.Map;
 
 public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 

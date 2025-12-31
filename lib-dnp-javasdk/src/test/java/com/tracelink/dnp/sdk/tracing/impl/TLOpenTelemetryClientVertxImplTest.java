@@ -20,9 +20,10 @@ import io.vertx.core.impl.ContextInternal;
 import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.spi.tracing.SpanKind;
 import io.vertx.core.spi.tracing.TagExtractor;
-import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.core.tracing.TracingPolicy;
 import io.vertx.reactivex.core.Vertx;
+import io.vertx.tracing.opentelemetry.TLOpenTelemetryVertxTracer;
+import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
@@ -62,13 +63,14 @@ public class TLOpenTelemetryClientVertxImplTest {
     private ArgumentCaptor<SendEventOperationInformation> sendEventOpInfoCaptor;
     private ArgumentCaptor<DispatchMemoOperationInformation> dispatchMemoOpInfoCaptor;
     private ArgumentCaptor<ProcessMemoOperationInformation> processMemoOpInfoCaptor;
+    private ArgumentCaptor<InternalOperationInformation> internalOpInfoCaptor;
     private ArgumentCaptor<String> operationIdCaptor;
     private ArgumentCaptor<Iterable<Map.Entry<String, String>>> vertxHeadersCaptor;
     private ArgumentCaptor<TLOperation> operationCaptor;
     private ArgumentCaptor<Throwable> failureCaptor;
 
     @Mock
-    private VertxTracer mockedVertxTracer;
+    private TLOpenTelemetryVertxTracer mockedVertxTracer;
     @Mock
     private ContextInternal mockedVertxContext;
 
@@ -84,6 +86,7 @@ public class TLOpenTelemetryClientVertxImplTest {
         sendEventOpInfoCaptor = ArgumentCaptor.forClass(SendEventOperationInformation.class);
         dispatchMemoOpInfoCaptor = ArgumentCaptor.forClass(DispatchMemoOperationInformation.class);
         processMemoOpInfoCaptor = ArgumentCaptor.forClass(ProcessMemoOperationInformation.class);
+        internalOpInfoCaptor = ArgumentCaptor.forClass(InternalOperationInformation.class);
         operationIdCaptor = ArgumentCaptor.forClass(String.class);
         vertxHeadersCaptor = ArgumentCaptor.forClass(Iterable.class);
         operationCaptor = ArgumentCaptor.forClass(TLOperation.class);
@@ -375,6 +378,77 @@ public class TLOpenTelemetryClientVertxImplTest {
     }
 
     @Test
+    public void testInitiateInternalSpan_Success() {
+        Vertx mockedVertx = mockVertxForTracing(true);
+        ContextLogger mockedLogger = mock(ContextLogger.class);
+
+        InternalOperationInformation operationInformation = buildInternalOperationInfo(null);
+        TLOpenTelemetryClientVertxImpl openTelemetryClient =
+                new TLOpenTelemetryClientVertxImpl(mockedVertx, mockedLogger);
+
+        openTelemetryClient.initiateInternalSpan(operationInformation, TracingPolicy.PROPAGATE)
+                .onSuccess(op -> {
+                    assertThat(op, notNullValue());
+                    verifyInitiateInternalSpanArguments(operationInformation);
+                })
+                .onFailure(ex -> fail("Initiate Internal Span operation failed."));
+    }
+
+    @Test
+    public void testInitiateInternalSpan_Failure() {
+        Vertx mockedVertx = mockVertxForTracing(false);
+        ContextLogger mockedLogger = mock(ContextLogger.class);
+
+        InternalOperationInformation operationInformation = buildInternalOperationInfo(null);
+        TLOpenTelemetryClientVertxImpl openTelemetryClient =
+                new TLOpenTelemetryClientVertxImpl(mockedVertx, mockedLogger);
+
+        openTelemetryClient.initiateInternalSpan(operationInformation, TracingPolicy.PROPAGATE)
+                .onSuccess(op -> fail("Initiate Internal Span operation incorrectly succeeded."))
+                .onFailure(ex -> {
+                    assertThat(ex.getMessage(), is(SPAN_FAILURE_MESSAGE));
+                    verifyInitiateInternalSpanArguments(operationInformation);
+                });
+    }
+
+    @Test
+    public void testEndInternalSpan_Success() {
+        Vertx mockedVertx = mockVertxForTracing(true);
+        ContextLogger mockedLogger = mock(ContextLogger.class);
+
+        InternalOperationInformation operationInformation = buildInternalOperationInfo(null);
+        TLOperation operation = createTLOperation();
+        Throwable failure = new BadRequestException("Request is very bad.");
+
+        TLOpenTelemetryClientVertxImpl openTelemetryClient =
+                new TLOpenTelemetryClientVertxImpl(mockedVertx, mockedLogger);
+
+        openTelemetryClient.endInternalSpan(operation, operationInformation, failure)
+                .onSuccess(() -> verifyEndInternalSpanArguments(operationInformation, operation, failure))
+                .onFailure(ex -> fail("End Internal Span operation failed."));
+    }
+
+    @Test
+    public void testEndInternalSpan_Failure() {
+        Vertx mockedVertx = mockVertxForTracing(false);
+        ContextLogger mockedLogger = mock(ContextLogger.class);
+
+        InternalOperationInformation operationInformation = buildInternalOperationInfo(null);
+        TLOperation operation = createTLOperation();
+        Throwable failure = new BadRequestException("Failed miserably.");
+
+        TLOpenTelemetryClientVertxImpl openTelemetryClient =
+                new TLOpenTelemetryClientVertxImpl(mockedVertx, mockedLogger);
+
+        openTelemetryClient.endInternalSpan(operation, operationInformation, failure)
+                .onSuccess(op -> fail("End Internal Span operation incorrectly succeeded."))
+                .onFailure(ex -> {
+                    assertThat(ex.getMessage(), is(SPAN_FAILURE_MESSAGE));
+                    verifyEndInternalSpanArguments(operationInformation, operation, failure);
+                });
+    }
+
+    @Test
     public void testInternalOperationTagExtractor_NoCustomTags() {
         var operationInfo = createInternalOperationInfo();
         var tagExtractor = new TLOpenTelemetryClientVertxImpl.InternalOperationTagExtractor();
@@ -456,7 +530,7 @@ public class TLOpenTelemetryClientVertxImplTest {
     }
 
     private Vertx mockVertxForTracing(boolean success) {
-        mockedVertxTracer = mock(VertxTracer.class);
+        mockedVertxTracer = mock(TLOpenTelemetryVertxTracer.class);
         if (success) {
             when(mockedVertxTracer.receiveRequest(
                     any(Context.class), any(SpanKind.class),
@@ -477,6 +551,9 @@ public class TLOpenTelemetryClientVertxImplTest {
                     any(Context.class), any(SpanKind.class),
                     any(TracingPolicy.class), any(DispatchMemoOperationInformation.class),
                     any(String.class), any(BiConsumer.class), any(TagExtractor.class)))
+                    .thenReturn(createTLOperation());
+            when(mockedVertxTracer.initiateInternalSpan(any(TracingPolicy.class),
+                    any(InternalOperationInformation.class), any(String.class), any(TagExtractor.class)))
                     .thenReturn(createTLOperation());
         } else {
             when(mockedVertxTracer.receiveRequest(
@@ -515,6 +592,13 @@ public class TLOpenTelemetryClientVertxImplTest {
                     .when(mockedVertxTracer)
                     .receiveResponse(any(Context.class), any(DispatchMemoOperationInformation.class),
                             any(TLOperation.class), any(Throwable.class), any(TagExtractor.class));
+            when(mockedVertxTracer.initiateInternalSpan(any(TracingPolicy.class),
+                    any(InternalOperationInformation.class), any(String.class), any(TagExtractor.class)))
+                    .thenThrow(new RuntimeException(SPAN_FAILURE_MESSAGE));
+            doThrow(new RuntimeException(SPAN_FAILURE_MESSAGE))
+                    .when(mockedVertxTracer)
+                    .endInternalSpan(any(InternalOperationInformation.class), any(TLOperation.class),
+                            any(Throwable.class), any(TagExtractor.class));
         }
 
         VertxInternal mockedVertx = mock(VertxInternal.class);
@@ -569,6 +653,16 @@ public class TLOpenTelemetryClientVertxImplTest {
                 .withVertxHeaders(vertxHeaders)
                 .withInternalRequestHeaders(new HeadersInternalRequestHeaderV2()
                         .withTraceparent("xyz").withTracestate("xyz"));
+    }
+
+    private InternalOperationInformation buildInternalOperationInfo(Map<String, String> customAttributes) {
+        return new InternalOperationInformation()
+                .withOperationIdentifier("Query Post Processing")
+                .withSpanOperationType(OperationInformation.SpanOperationType.INTERNAL)
+                .withDeploymentId(DnpUtils.uuid())
+                .withApplicationId(DnpUtils.uuid())
+                .withLicensePlate(RandomStringUtils.randomAlphanumeric(6))
+                .withCustomAttributes(customAttributes);
     }
 
     private TLOperation createTLOperation() {
@@ -682,6 +776,28 @@ public class TLOpenTelemetryClientVertxImplTest {
 
         assertThat(vertxContextCaptor.getValue(), is(mockedVertxContext));
         assertThat(processMemoOpInfoCaptor.getValue(), is(operationInformation));
+        assertThat(operationCaptor.getValue(), is(operation));
+        assertThat(failureCaptor.getValue(), is(failure));
+    }
+
+    private void verifyInitiateInternalSpanArguments(InternalOperationInformation operationInformation) {
+        verify(mockedVertxTracer, times(1))
+                .initiateInternalSpan(tracingPolicyCaptor.capture(), internalOpInfoCaptor.capture(),
+                        operationIdCaptor.capture(), any(TagExtractor.class));
+
+        assertThat(tracingPolicyCaptor.getValue(), is(TracingPolicy.PROPAGATE));
+        assertThat(internalOpInfoCaptor.getValue(), is(operationInformation));
+        assertThat(operationIdCaptor.getValue(), is(operationInformation.getOperationIdentifier()));
+    }
+
+    private void verifyEndInternalSpanArguments(InternalOperationInformation operationInformation,
+                                                TLOperation operation,
+                                                Throwable failure) {
+        verify(mockedVertxTracer, times(1))
+                .endInternalSpan(internalOpInfoCaptor.capture(), operationCaptor.capture(),
+                        failureCaptor.capture(), any(TagExtractor.class));
+
+        assertThat(internalOpInfoCaptor.getValue(), is(operationInformation));
         assertThat(operationCaptor.getValue(), is(operation));
         assertThat(failureCaptor.getValue(), is(failure));
     }

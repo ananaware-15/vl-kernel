@@ -3462,7 +3462,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
                     return Single.just(collectedAttachments);
                 })
-                // Now validate attachments outside the Redis client chain
                 .flatMap(collectedAttachments -> {
                     // Validate attachments
                     return Observable.fromIterable(collectedAttachments)
@@ -3489,7 +3488,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             .ignoreElements()
                             .andThen(Single.just(collectedAttachments));
                 })
-                // Finally proceed with tagging and put object
                 .flatMap(validatedAttachments ->
                         proceedWithTaggingAndPutObject(jsonObject, validatedAttachments, s3TypeEnum,
                                 keyRelative, contentEncoding, metadata, update, s3ETag));

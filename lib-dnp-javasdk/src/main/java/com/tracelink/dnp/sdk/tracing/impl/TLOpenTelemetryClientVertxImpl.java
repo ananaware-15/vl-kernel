@@ -363,7 +363,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 
         @Override
         public int len(ProcessEventOperationInformation operation) {
-            return 10;
+            return 11;
         }
 
         @Override
@@ -434,7 +434,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 
         @Override
         public int len(SendEventOperationInformation operation) {
-            return 10;
+            return 11;
         }
 
         @Override
@@ -506,7 +506,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 
         @Override
         public int len(DispatchMemoOperationInformation operation) {
-            return 10;
+            return 11;
         }
 
         @Override
@@ -578,7 +578,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 
         @Override
         public int len(ProcessMemoOperationInformation operation) {
-            return 10;
+            return 11;
         }
 
         @Override
@@ -652,9 +652,9 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
         public int len(InternalOperationInformation operation) {
             var customAttributes = operation.getCustomAttributes();
             if (customAttributes != null) {
-                return 9 + customAttributes.size();
+                return 10 + customAttributes.size();
             } else {
-                return 9;
+                return 10;
             }
         }
 
@@ -683,7 +683,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                     return "licensePlate";
                 default: // check if there is a custom tag, otherwise throw an exception
                     var customAttributes = operation.getCustomAttributes();
-                    var entry = customAttributes.get(index);
+                    var entry = customAttributes.get(index - 10);
 
                     if (entry != null) {
                         return entry.getKey();
@@ -718,7 +718,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                     return operation.getLicensePlate();
                 default: // check if there is a custom tag, otherwise throw an exception
                     var customAttributes = operation.getCustomAttributes();
-                    var entry = customAttributes.get(index);
+                    var entry = customAttributes.get(index - 10);
 
                     if (entry != null) {
                         return entry.getValue();

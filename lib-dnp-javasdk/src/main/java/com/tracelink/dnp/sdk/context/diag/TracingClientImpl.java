@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsError;
 import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
+import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.InternalOperationInformation;
 import io.vertx.core.tracing.TracingPolicy;
 import org.apache.commons.lang3.StringUtils;
@@ -129,6 +130,7 @@ public class TracingClientImpl implements TracingClient {
 
     private InternalOperationInformation createOperationInformation(String operationName, Map<String, String> tags) {
         return new InternalOperationInformation()
+                .withSpanOperationType(OperationInformation.SpanOperationType.INTERNAL)
                 .withOperationIdentifier(operationName)
                 .withCustomAttributes(tags)
                 .withApplicationId(moduleContext.getApplicationId())

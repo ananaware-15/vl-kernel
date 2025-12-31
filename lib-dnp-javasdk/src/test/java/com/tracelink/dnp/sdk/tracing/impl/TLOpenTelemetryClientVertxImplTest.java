@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.DispatchMemoOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.InternalOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessEventOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMemoOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.SendEventOperationInformation;
@@ -27,6 +28,7 @@ import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.function.BiConsumer;
 
@@ -43,6 +45,14 @@ import static org.mockito.Mockito.when;
 
 @SuppressWarnings("unchecked")
 public class TLOpenTelemetryClientVertxImplTest {
+
+    private static final String OPERATION_IDENTIFIER = "Query Post Processing";
+    private static final String LICENSE_PLATE = "123456-abc";
+    private static final String MODULE_NAME = "module-environment-manager";
+    private static final String APP_NAME = "environment-manager";
+    private static final String APP_ID = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";
+    private static final String MANIFEST_ID = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";
+    private static final String OWNER_ID = "00000000-0000-0000-0000-000000000000";
 
     private Iterable<Map.Entry<String, String>> vertxHeaders;
     private ArgumentCaptor<Context> vertxContextCaptor;
@@ -362,6 +372,87 @@ public class TLOpenTelemetryClientVertxImplTest {
                     assertThat(ex.getMessage(), is(SPAN_FAILURE_MESSAGE));
                     verifyEndMemoProcessingArguments(operationInformation, operation, failure);
                 });
+    }
+
+    @Test
+    public void testInternalOperationTagExtractor_NoCustomTags() {
+        var operationInfo = createInternalOperationInfo();
+        var tagExtractor = new TLOpenTelemetryClientVertxImpl.InternalOperationTagExtractor();
+
+        assertThat(tagExtractor.len(operationInfo), is(10));
+        assertDefaultTags(tagExtractor, operationInfo);
+    }
+
+    @Test
+    public void testInternalOperationTagExtractor_MultipleCustomTags() {
+        var customTags = new HashMap<String, String>();
+
+        var customTag1Key = "fromId";
+        customTags.put(customTag1Key, OWNER_ID);
+
+        var customTag2Key = "queryResultCount";
+        var customTag2Value = "200";
+        customTags.put(customTag2Key, customTag2Value);
+
+        var operationInfo = createInternalOperationInfo().withCustomAttributes(customTags);
+        var tagExtractor = new TLOpenTelemetryClientVertxImpl.InternalOperationTagExtractor();
+
+        assertThat(tagExtractor.len(operationInfo), is(12));
+        assertDefaultTags(tagExtractor, operationInfo);
+
+        // Assert custom tags
+        assertThat(tagExtractor.name(operationInfo, 10), is(customTag1Key));
+        assertThat(tagExtractor.value(operationInfo, 10), is(OWNER_ID));
+
+        assertThat(tagExtractor.name(operationInfo, 11), is(customTag2Key));
+        assertThat(tagExtractor.value(operationInfo, 11), is(customTag2Value));
+    }
+
+    private InternalOperationInformation createInternalOperationInfo() {
+        return new InternalOperationInformation()
+                .withSpanOperationType(OperationInformation.SpanOperationType.INTERNAL)
+                .withOperationIdentifier(OPERATION_IDENTIFIER)
+                .withProcessingIdentifier(LICENSE_PLATE)
+                .withModuleName(MODULE_NAME)
+                .withApplicationName(APP_NAME)
+                .withApplicationId(APP_ID)
+                .withManifestId(MANIFEST_ID)
+                .withOwnerId(OWNER_ID)
+                .withContextualOwnerId(OWNER_ID)
+                .withLicensePlate(LICENSE_PLATE);
+    }
+
+    private void assertDefaultTags(TagExtractor tagExtractor, OperationInformation operationInfo) {
+        // Assert all default tags provided by the SDK are present
+        assertThat(tagExtractor.name(operationInfo, 0), is("spanOperationType"));
+        assertThat(tagExtractor.value(operationInfo, 0), is("INTERNAL"));
+
+        assertThat(tagExtractor.name(operationInfo, 1), is("operationIdentifier"));
+        assertThat(tagExtractor.value(operationInfo, 1), is(OPERATION_IDENTIFIER));
+
+        assertThat(tagExtractor.name(operationInfo, 2), is("processingIdentifier"));
+        assertThat(tagExtractor.value(operationInfo, 2), is(LICENSE_PLATE));
+
+        assertThat(tagExtractor.name(operationInfo, 3), is("moduleName"));
+        assertThat(tagExtractor.value(operationInfo, 3), is(MODULE_NAME));
+
+        assertThat(tagExtractor.name(operationInfo, 4), is("applicationName"));
+        assertThat(tagExtractor.value(operationInfo, 4), is(APP_NAME));
+
+        assertThat(tagExtractor.name(operationInfo, 5), is("applicationId"));
+        assertThat(tagExtractor.value(operationInfo, 5), is(APP_ID));
+
+        assertThat(tagExtractor.name(operationInfo, 6), is("manifestId"));
+        assertThat(tagExtractor.value(operationInfo, 6), is(MANIFEST_ID));
+
+        assertThat(tagExtractor.name(operationInfo, 7), is("ownerId"));
+        assertThat(tagExtractor.value(operationInfo, 7), is(OWNER_ID));
+
+        assertThat(tagExtractor.name(operationInfo, 8), is("contextualOwnerId"));
+        assertThat(tagExtractor.value(operationInfo, 8), is(OWNER_ID));
+
+        assertThat(tagExtractor.name(operationInfo, 9), is("licensePlate"));
+        assertThat(tagExtractor.value(operationInfo, 9), is(LICENSE_PLATE));
     }
 
     private Vertx mockVertxForTracing(boolean success) {

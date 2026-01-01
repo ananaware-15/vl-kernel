@@ -667,15 +667,15 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
     public static class InternalOperationTagExtractor
             implements TagExtractor<InternalOperationInformation> {
 
-        private static final int defaultLength = 11;
+        private static final int DEFAULT_LENGTH = 11;
 
         @Override
         public int len(InternalOperationInformation operation) {
             var customAttributes = operation.getCustomAttributes();
             if (customAttributes != null) {
-                return defaultLength + customAttributes.size();
+                return DEFAULT_LENGTH + customAttributes.size();
             } else {
-                return defaultLength;
+                return DEFAULT_LENGTH;
             }
         }
 
@@ -706,7 +706,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                     return "licensePlate";
                 default: // check if there is a custom tag, otherwise throw an exception
                     var customAttributes = operation.getCustomAttributes();
-                    var entry = customAttributes.get(index - defaultLength);
+                    var entry = customAttributes.get(index - DEFAULT_LENGTH);
 
                     if (entry != null) {
                         return entry.getKey();
@@ -743,7 +743,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                     return operation.getLicensePlate();
                 default: // check if there is a custom tag, otherwise throw an exception
                     var customAttributes = operation.getCustomAttributes();
-                    var entry = customAttributes.get(index - defaultLength);
+                    var entry = customAttributes.get(index - DEFAULT_LENGTH);
 
                     if (entry != null) {
                         return entry.getValue();

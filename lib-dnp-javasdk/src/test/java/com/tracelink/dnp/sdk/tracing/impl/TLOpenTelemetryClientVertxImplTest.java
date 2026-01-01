@@ -11,7 +11,6 @@ import com.tracelink.dnp.sdk.tracing.operation.impl.InternalOperationInformation
 import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessEventOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMemoOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.SendEventOperationInformation;
-import com.tracelink.dnp.utils.DnpUtils;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.context.Scope;
 import io.vertx.core.Context;
@@ -33,6 +32,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.BiConsumer;
 
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
@@ -51,9 +51,10 @@ public class TLOpenTelemetryClientVertxImplTest {
     private static final String LICENSE_PLATE = "123456-abc";
     private static final String MODULE_NAME = "module-environment-manager";
     private static final String APP_NAME = "environment-manager";
-    private static final String APP_ID = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";
-    private static final String MANIFEST_ID = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";
-    private static final String OWNER_ID = "00000000-0000-0000-0000-000000000000";
+    private static final String APP_ID = uuid();
+    private static final String MANIFEST_ID = uuid();
+    private static final String DEPLOYMENT_ID = uuid();
+    private static final String OWNER_ID = uuid();
 
     private Iterable<Map.Entry<String, String>> vertxHeaders;
     private ArgumentCaptor<Context> vertxContextCaptor;
@@ -453,7 +454,7 @@ public class TLOpenTelemetryClientVertxImplTest {
         var operationInfo = createInternalOperationInfo();
         var tagExtractor = new TLOpenTelemetryClientVertxImpl.InternalOperationTagExtractor();
 
-        assertThat(tagExtractor.len(operationInfo), is(10));
+        assertThat(tagExtractor.len(operationInfo), is(11));
         assertDefaultTags(tagExtractor, operationInfo);
     }
 
@@ -471,15 +472,15 @@ public class TLOpenTelemetryClientVertxImplTest {
         var operationInfo = createInternalOperationInfo().withCustomAttributes(customTags);
         var tagExtractor = new TLOpenTelemetryClientVertxImpl.InternalOperationTagExtractor();
 
-        assertThat(tagExtractor.len(operationInfo), is(12));
+        assertThat(tagExtractor.len(operationInfo), is(13));
         assertDefaultTags(tagExtractor, operationInfo);
 
         // Assert custom tags
-        assertThat(tagExtractor.name(operationInfo, 10), is(customTag1Key));
-        assertThat(tagExtractor.value(operationInfo, 10), is(OWNER_ID));
+        assertThat(tagExtractor.name(operationInfo, 11), is(customTag1Key));
+        assertThat(tagExtractor.value(operationInfo, 11), is(OWNER_ID));
 
-        assertThat(tagExtractor.name(operationInfo, 11), is(customTag2Key));
-        assertThat(tagExtractor.value(operationInfo, 11), is(customTag2Value));
+        assertThat(tagExtractor.name(operationInfo, 12), is(customTag2Key));
+        assertThat(tagExtractor.value(operationInfo, 12), is(customTag2Value));
     }
 
     private InternalOperationInformation createInternalOperationInfo() {
@@ -491,6 +492,7 @@ public class TLOpenTelemetryClientVertxImplTest {
                 .withApplicationName(APP_NAME)
                 .withApplicationId(APP_ID)
                 .withManifestId(MANIFEST_ID)
+                .withDeploymentId(DEPLOYMENT_ID)
                 .withOwnerId(OWNER_ID)
                 .withContextualOwnerId(OWNER_ID)
                 .withLicensePlate(LICENSE_PLATE);
@@ -516,17 +518,20 @@ public class TLOpenTelemetryClientVertxImplTest {
         assertThat(tagExtractor.name(operationInfo, 5), is("applicationId"));
         assertThat(tagExtractor.value(operationInfo, 5), is(APP_ID));
 
-        assertThat(tagExtractor.name(operationInfo, 6), is("manifestId"));
-        assertThat(tagExtractor.value(operationInfo, 6), is(MANIFEST_ID));
+        assertThat(tagExtractor.name(operationInfo, 6), is("deploymentId"));
+        assertThat(tagExtractor.value(operationInfo, 6), is(DEPLOYMENT_ID));
 
-        assertThat(tagExtractor.name(operationInfo, 7), is("ownerId"));
-        assertThat(tagExtractor.value(operationInfo, 7), is(OWNER_ID));
+        assertThat(tagExtractor.name(operationInfo, 7), is("manifestId"));
+        assertThat(tagExtractor.value(operationInfo, 7), is(MANIFEST_ID));
 
-        assertThat(tagExtractor.name(operationInfo, 8), is("contextualOwnerId"));
+        assertThat(tagExtractor.name(operationInfo, 8), is("ownerId"));
         assertThat(tagExtractor.value(operationInfo, 8), is(OWNER_ID));
 
-        assertThat(tagExtractor.name(operationInfo, 9), is("licensePlate"));
-        assertThat(tagExtractor.value(operationInfo, 9), is(LICENSE_PLATE));
+        assertThat(tagExtractor.name(operationInfo, 9), is("contextualOwnerId"));
+        assertThat(tagExtractor.value(operationInfo, 9), is(OWNER_ID));
+
+        assertThat(tagExtractor.name(operationInfo, 10), is("licensePlate"));
+        assertThat(tagExtractor.value(operationInfo, 10), is(LICENSE_PLATE));
     }
 
     private Vertx mockVertxForTracing(boolean success) {
@@ -616,8 +621,8 @@ public class TLOpenTelemetryClientVertxImplTest {
         return new ProcessEventOperationInformation()
                 .withOperationIdentifier("environment-manager:modify-deploymentInformation:v1")
                 .withSpanOperationType(OperationInformation.SpanOperationType.PROCESS_EVENT)
-                .withDeploymentId(DnpUtils.uuid())
-                .withApplicationId(DnpUtils.uuid())
+                .withDeploymentId(uuid())
+                .withApplicationId(uuid())
                 .withLicensePlate("z7Yui0")
                 .withVertxHeaders(vertxHeaders);
     }
@@ -626,8 +631,8 @@ public class TLOpenTelemetryClientVertxImplTest {
         return new SendEventOperationInformation()
                 .withOperationIdentifier("environment-manager:modify-deploymentInformation:v1")
                 .withSpanOperationType(OperationInformation.SpanOperationType.SEND_EVENT)
-                .withDeploymentId(DnpUtils.uuid())
-                .withApplicationId(DnpUtils.uuid())
+                .withDeploymentId(uuid())
+                .withApplicationId(uuid())
                 .withLicensePlate("z7Yui0")
                 .withVertxHeaders(vertxHeaders);
     }
@@ -636,8 +641,8 @@ public class TLOpenTelemetryClientVertxImplTest {
         return new DispatchMemoOperationInformation()
                 .withOperationIdentifier("memo1")
                 .withSpanOperationType(OperationInformation.SpanOperationType.DISPATCH_MEMO)
-                .withDeploymentId(DnpUtils.uuid())
-                .withApplicationId(DnpUtils.uuid())
+                .withDeploymentId(uuid())
+                .withApplicationId(uuid())
                 .withLicensePlate("z7Yui0")
                 .withVertxHeaders(vertxHeaders)
                 .withOutgoingHeaders(new TLJsonObject());
@@ -647,8 +652,8 @@ public class TLOpenTelemetryClientVertxImplTest {
         return new ProcessMemoOperationInformation()
                 .withOperationIdentifier("memo1")
                 .withSpanOperationType(OperationInformation.SpanOperationType.PROCESS_MEMO)
-                .withDeploymentId(DnpUtils.uuid())
-                .withApplicationId(DnpUtils.uuid())
+                .withDeploymentId(uuid())
+                .withApplicationId(uuid())
                 .withLicensePlate("z7Yui0")
                 .withVertxHeaders(vertxHeaders)
                 .withInternalRequestHeaders(new HeadersInternalRequestHeaderV2()
@@ -659,8 +664,8 @@ public class TLOpenTelemetryClientVertxImplTest {
         return new InternalOperationInformation()
                 .withOperationIdentifier("Query Post Processing")
                 .withSpanOperationType(OperationInformation.SpanOperationType.INTERNAL)
-                .withDeploymentId(DnpUtils.uuid())
-                .withApplicationId(DnpUtils.uuid())
+                .withDeploymentId(uuid())
+                .withApplicationId(uuid())
                 .withLicensePlate(RandomStringUtils.randomAlphanumeric(6))
                 .withCustomAttributes(customAttributes);
     }

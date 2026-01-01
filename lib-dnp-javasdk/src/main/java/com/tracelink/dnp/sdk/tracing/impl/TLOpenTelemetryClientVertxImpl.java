@@ -366,7 +366,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 
         @Override
         public int len(ProcessEventOperationInformation operation) {
-            return 11;
+            return 12;
         }
 
         @Override
@@ -385,14 +385,16 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                 case 5:
                     return "applicationId";
                 case 6:
-                    return "manifestId";
+                    return "deploymentId";
                 case 7:
-                    return "ownerId";
+                    return "manifestId";
                 case 8:
-                    return "contextualOwnerId";
+                    return "ownerId";
                 case 9:
-                    return "licensePlate";
+                    return "contextualOwnerId";
                 case 10:
+                    return "licensePlate";
+                case 11:
                     return "eventTopic";
                 default:
                     throw new IndexOutOfBoundsException("Invalid tag index " + index);
@@ -415,14 +417,16 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                 case 5:
                     return operation.getApplicationId();
                 case 6:
-                    return operation.getManifestId();
+                    return operation.getDeploymentId();
                 case 7:
-                    return operation.getOwnerId();
+                    return operation.getManifestId();
                 case 8:
-                    return operation.getContextualOwnerId();
+                    return operation.getOwnerId();
                 case 9:
-                    return operation.getLicensePlate();
+                    return operation.getContextualOwnerId();
                 case 10:
+                    return operation.getLicensePlate();
+                case 11:
                     return operation.getEventTopic();
                 default:
                     throw new IndexOutOfBoundsException("Invalid tag index " + index);
@@ -437,7 +441,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 
         @Override
         public int len(SendEventOperationInformation operation) {
-            return 11;
+            return 12;
         }
 
         @Override
@@ -456,14 +460,16 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                 case 5:
                     return "applicationId";
                 case 6:
-                    return "manifestId";
+                    return "deploymentId";
                 case 7:
-                    return "ownerId";
+                    return "manifestId";
                 case 8:
-                    return "contextualOwnerId";
+                    return "ownerId";
                 case 9:
-                    return "licensePlate";
+                    return "contextualOwnerId";
                 case 10:
+                    return "licensePlate";
+                case 11:
                     return "targetEventPrefix";
                 default:
                     throw new IndexOutOfBoundsException("Invalid tag index " + index);
@@ -486,14 +492,16 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                 case 5:
                     return operation.getApplicationId();
                 case 6:
-                    return operation.getManifestId();
+                    return operation.getDeploymentId();
                 case 7:
-                    return operation.getOwnerId();
+                    return operation.getManifestId();
                 case 8:
-                    return operation.getContextualOwnerId();
+                    return operation.getOwnerId();
                 case 9:
-                    return operation.getLicensePlate();
+                    return operation.getContextualOwnerId();
                 case 10:
+                    return operation.getLicensePlate();
+                case 11:
                     return operation.getTargetEventPrefix();
                 default:
                     throw new IndexOutOfBoundsException("Invalid tag index " + index);
@@ -509,7 +517,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 
         @Override
         public int len(DispatchMemoOperationInformation operation) {
-            return 11;
+            return 12;
         }
 
         @Override
@@ -528,14 +536,16 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                 case 5:
                     return "applicationId";
                 case 6:
-                    return "manifestId";
+                    return "deploymentId";
                 case 7:
-                    return "ownerId";
+                    return "manifestId";
                 case 8:
-                    return "contextualOwnerId";
+                    return "ownerId";
                 case 9:
-                    return "licensePlate";
+                    return "contextualOwnerId";
                 case 10:
+                    return "licensePlate";
+                case 11:
                     return "topic";
                 default:
                     throw new IndexOutOfBoundsException("Invalid tag index " + index);
@@ -558,14 +568,16 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                 case 5:
                     return operation.getApplicationId();
                 case 6:
-                    return operation.getManifestId();
+                    return operation.getDeploymentId();
                 case 7:
-                    return operation.getOwnerId();
+                    return operation.getManifestId();
                 case 8:
-                    return operation.getContextualOwnerId();
+                    return operation.getOwnerId();
                 case 9:
-                    return operation.getLicensePlate();
+                    return operation.getContextualOwnerId();
                 case 10:
+                    return operation.getLicensePlate();
+                case 11:
                     return operation.getTopic();
                 default:
                     throw new IndexOutOfBoundsException("Invalid tag index " + index);
@@ -581,7 +593,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 
         @Override
         public int len(ProcessMemoOperationInformation operation) {
-            return 11;
+            return 12;
         }
 
         @Override
@@ -600,14 +612,16 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                 case 5:
                     return "applicationId";
                 case 6:
-                    return "manifestId";
+                    return "deploymentId";
                 case 7:
-                    return "ownerId";
+                    return "manifestId";
                 case 8:
-                    return "contextualOwnerId";
+                    return "ownerId";
                 case 9:
-                    return "licensePlate";
+                    return "contextualOwnerId";
                 case 10:
+                    return "licensePlate";
+                case 11:
                     return "topic";
                 default:
                     throw new IndexOutOfBoundsException("Invalid tag index " + index);
@@ -630,14 +644,16 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                 case 5:
                     return operation.getApplicationId();
                 case 6:
-                    return operation.getManifestId();
+                    return operation.getDeploymentId();
                 case 7:
-                    return operation.getOwnerId();
+                    return operation.getManifestId();
                 case 8:
-                    return operation.getContextualOwnerId();
+                    return operation.getOwnerId();
                 case 9:
-                    return operation.getLicensePlate();
+                    return operation.getContextualOwnerId();
                 case 10:
+                    return operation.getLicensePlate();
+                case 11:
                     return operation.getTopic();
                 default:
                     throw new IndexOutOfBoundsException("Invalid tag index " + index);
@@ -651,13 +667,15 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
     public static class InternalOperationTagExtractor
             implements TagExtractor<InternalOperationInformation> {
 
+        private static final int defaultLength = 11;
+
         @Override
         public int len(InternalOperationInformation operation) {
             var customAttributes = operation.getCustomAttributes();
             if (customAttributes != null) {
-                return 10 + customAttributes.size();
+                return defaultLength + customAttributes.size();
             } else {
-                return 10;
+                return defaultLength;
             }
         }
 
@@ -677,16 +695,18 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                 case 5:
                     return "applicationId";
                 case 6:
-                    return "manifestId";
+                    return "deploymentId";
                 case 7:
-                    return "ownerId";
+                    return "manifestId";
                 case 8:
-                    return "contextualOwnerId";
+                    return "ownerId";
                 case 9:
+                    return "contextualOwnerId";
+                case 10:
                     return "licensePlate";
                 default: // check if there is a custom tag, otherwise throw an exception
                     var customAttributes = operation.getCustomAttributes();
-                    var entry = customAttributes.get(index - 10);
+                    var entry = customAttributes.get(index - defaultLength);
 
                     if (entry != null) {
                         return entry.getKey();
@@ -712,16 +732,18 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                 case 5:
                     return operation.getApplicationId();
                 case 6:
-                    return operation.getManifestId();
+                    return operation.getDeploymentId();
                 case 7:
-                    return operation.getOwnerId();
+                    return operation.getManifestId();
                 case 8:
-                    return operation.getContextualOwnerId();
+                    return operation.getOwnerId();
                 case 9:
+                    return operation.getContextualOwnerId();
+                case 10:
                     return operation.getLicensePlate();
                 default: // check if there is a custom tag, otherwise throw an exception
                     var customAttributes = operation.getCustomAttributes();
-                    var entry = customAttributes.get(index - 10);
+                    var entry = customAttributes.get(index - defaultLength);
 
                     if (entry != null) {
                         return entry.getValue();

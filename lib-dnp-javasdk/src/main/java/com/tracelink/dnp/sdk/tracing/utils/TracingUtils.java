@@ -106,6 +106,9 @@ public class TracingUtils {
                 case "applicationId":
                     builder.put("opus.applicationId", value);
                     break;
+                case "deploymentId":
+                    builder.put("opus.deploymentId", value);
+                    break;
                 case "manifestId":
                     builder.put("opus.manifestId", value);
                     break;

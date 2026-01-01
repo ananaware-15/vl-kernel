@@ -261,7 +261,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
             compartmentPrefix + "tlqe:dnpUser_sheetal_4523426000000045450");
 
 
-    private static final String defaultAppName = "ESClientAppRx-Tester";
+    private static final String defaultAppName = "datamesh-pipeline-manager";
     private static final String defaultDataspace = "default";
     private static final String defaultOwnerId = "00000000-0000-0000-0000-000000000000";
     private static final String defaultContextualOwnerId = "contextualOwnerId";

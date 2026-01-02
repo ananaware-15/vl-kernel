@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
-import com.google.common.collect.Lists;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
@@ -14,8 +13,8 @@ import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import io.reactivex.Completable;
 
-import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAME;
@@ -26,7 +25,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAM
 public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
 
     private static final ResourceCircuitBreakerRegistry INSTANCE = new ResourceCircuitBreakerRegistry();
-    private final List<VerticleMessenger> messengers = Lists.newArrayList();
+    private final CopyOnWriteArrayList<VerticleMessenger> messengers = new CopyOnWriteArrayList<>();
     private final ResourceConfigurationCollection resourceConfigCollection = new ResourceConfigurationCollection();
 
     private ResourceCircuitBreakerRegistry() {

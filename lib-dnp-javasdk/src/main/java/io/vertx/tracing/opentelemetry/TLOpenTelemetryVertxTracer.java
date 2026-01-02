@@ -152,6 +152,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
         // triggers sending a request to another app, thereby associating the SEND_EVENT operation with the
         // same trace as this PROCESS_EVENT operation.
         LocalOTelContextMap.put(processingId, otelCtx);
+        logger.info("Just put processing id for this event: " + processingId);
 
         if (logger.isDebugEnabled()) {
             logger.debug(formatLog(RECEIVE_REQ_METHOD_NAME, operation, "Processed request receipt."));

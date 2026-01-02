@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.context.diag;
 import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.context.diag.TLTraceOperation;
 import com.tracelink.dnp.api.context.diag.TracingClient;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -31,13 +30,15 @@ import java.util.stream.Collectors;
 public class TracingClientImpl implements TracingClient {
 
     private final TLOpenTelemetryClientVertxImpl openTelemetryClient;
-    private final ContextLogger logger;
     private final ModuleContext moduleContext;
     private final HeadersInternalRequestHeaderV2 header;
 
     public TracingClientImpl(DnpContextBuilder builder) {
-        this.openTelemetryClient = new TLOpenTelemetryClientVertxImpl(builder.getVertx(), builder.getLogger());
-        this.logger = builder.getLogger();
+        this(builder, new TLOpenTelemetryClientVertxImpl(builder.getVertx(), builder.getLogger()));
+    }
+
+    TracingClientImpl(DnpContextBuilder builder, TLOpenTelemetryClientVertxImpl openTelemetryClient) {
+        this.openTelemetryClient = openTelemetryClient;
         this.moduleContext = builder.getModuleContext();
         this.header = builder.getHeader();
     }

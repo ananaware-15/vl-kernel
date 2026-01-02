@@ -12,9 +12,12 @@ import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InvalidTransitionConditionsException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
@@ -26,7 +29,10 @@ import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.networkadministration.readnetworknoderesponsev1.Data;
 import com.tracelink.dnp.pojos.networkadministration.readnetworknoderesponsev1.NetworkAdministrationReadNetworkNodeResponseV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
+import com.tracelink.dnp.sdk.context.worldview.result.TLS3WriteResultEntryImpl;
+import com.tracelink.dnp.sdk.context.worldview.result.TLS3WriteResultImp;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLS3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -108,6 +114,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
     private final Headers headers = mock(Headers.class);
     private final MessageHeaders messageHeaders = mock(MessageHeaders.class);
     private final S3ClientRx s3ClientRx = mock(S3ClientRx.class);
+    private final TLS3ClientRxImpl tls3ClientRx = mock(TLS3ClientRxImpl.class);
     private final MemcachedClientRx memcache = mock(MemcachedClientRx.class);
     private final ElasticsearchClientRxImpl elasticSearchClientRx = mock(ElasticsearchClientRxImpl.class);
     private final String DEFAULT_OBJECT_TYPE = "appname:objectType";
@@ -146,19 +153,15 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(messageHeaders.contextualOwner()).thenReturn("CONTEXTUAL_OWNER");
         when(context.worldview()).thenReturn(mock(WorldviewClientRx.class));
         when(context.worldview().s3()).thenReturn(s3ClientRx);
+        when(context.worldview().tls3()).thenReturn(tls3ClientRx);
         when(context.worldview().memcached()).thenReturn(memcache);
         events = mock(EventClientRx.class);
         when(context.transport()).thenReturn(mock(TransportClientRx.class));
         when(context.transport().events()).thenReturn(events);
 
-        PutObjectResponse putObjectResponse = createPutObjectResponse();
-        PowerMockito.when(s3ClientRx.putModeledObject(any(), anyString(), any(), any()))
-                .thenReturn(Single.just(putObjectResponse));
-        PowerMockito.when(s3ClientRx.updateModeledObject(any(), anyString(), any(), any()))
-                .thenReturn(Single.just(putObjectResponse));
-        when(context.worldview().elasticsearch()).thenReturn(elasticSearchClientRx);
-        when(elasticSearchClientRx.index(any(), any())).thenReturn(mockBulkResponse());
-        when(elasticSearchClientRx.index(any(), any(), any())).thenReturn(mockBulkResponse());
+        when(tls3ClientRx.upsert(any(), any(), any(), any(), any()))
+                .thenReturn(Single.just(mockWriteResult()));
+
         MetricClient metric = spy(MetricClient.class);
         when(context.metric()).thenReturn(metric);
         Counter counter = mock(Counter.class);
@@ -187,7 +190,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(WorldviewWorkflowHelper.findPerformedTransition(any(), any(), any(), any())).thenCallRealMethod();
         when(WorldviewWorkflowHelper.convertGuidToS3Identifier(any(), any())).thenCallRealMethod();
         when(WorldviewWorkflowHelper.updateTransactionInS3WithUpdatedDataVersion(any(), any(), any()))
-                .thenReturn(Single.just(PutObjectResponse.builder().build()));
+                .thenReturn(Single.just(mockWriteResult()));
 
         //Power mockito gets mad when you don't try or throw exception and this method is used in other mpf stuff
         // so throwing was less of an option (oh well)
@@ -248,10 +251,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                 .thenReturn(transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
         when(s3ClientRx.getModeledObject(any(), any(), any()))
                 .thenReturn(Maybe.just(transformablePayload));
-        when(s3ClientRx.putModeledObject(any(), any(), any(), any()))
-                .thenReturn(Single.just(createPutObjectResponse()));
-        when(s3ClientRx.updateModeledObject(any(), any(), any(), any()))
-                .thenReturn(Single.just(createPutObjectResponse()));
+        when(tls3ClientRx.upsert(any(), any(), any(), any(), any())).thenReturn(Single.just(mockWriteResult()));
         when(events.send(any(), any(), any(), eq(NetworkAdministrationReadNetworkNodeResponseV1.class)))
                 .thenReturn(Single.just(new NetworkAdministrationReadNetworkNodeResponseV1()
                         .withId("networkNodeId")
@@ -259,6 +259,12 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                                 .withRootNetworkNodeId("partnerCompany"))));
         when(memcache.get(anyString())).thenReturn(Maybe.empty());
         when(memcache.set(anyString(), anyInt(), anyString())).thenReturn(Single.just(true));
+    }
+
+    public TLS3WriteResultImp mockWriteResult() {
+        List<WriteResultEntry> mockEntries = new ArrayList<>();
+        mockEntries.add(new TLS3WriteResultEntryImpl("some-id", "success", "1"));
+        return new TLS3WriteResultImp(mockEntries);
     }
 
     @After
@@ -498,8 +504,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(WorldviewWorkflowHelper.calculateTransactionProcessingTime(any(), any()))
                 .thenReturn(expectedDetails);
         when(WorldviewWorkflowHelper.removeTransactionProcessingFieldsUpdateIntoS3(any(), any(), any(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(createPutObjectResponse()));
-        when(s3ClientRx.updateModeledObject(any(), any(), any(), any()))
+                .thenReturn(Single.just(mockWriteResult()));
+        when(tls3ClientRx.upsert(any(), any(), any(), any(), any()))
                 .thenReturn(Single.error(new SchemaValidationException("validation-failed " + TRANSACTION_START_TIME_VALIDATION)));
         handler.processMessage(context, payload)
                 .test()
@@ -545,9 +551,9 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
     public void testBasicTransitionNoBstpa_emptySubWorkflowOptimisticLockReWrite() {
         initMocksForEmptySubWorkflow("next");
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
-        when(s3ClientRx.updateModeledObject(any(), any(), any(), any()))
+        when(tls3ClientRx.upsert(any(), any(), any(), any(), any()))
                 .thenReturn(Single.error(new OptimisticLockingException("Exception occurred during write into S3")))
-                .thenReturn(Single.just(createPutObjectResponse()));
+                .thenReturn(Single.just(mockWriteResult()));
         handler.processMessage(context, payload)
                 .test()
                 .assertNoErrors()
@@ -574,7 +580,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(1));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
-        verify(s3ClientRx, times(1)).updateModeledObject(any(), any(), any(), any());
+        verify(context.worldview().tls3(), times(1))
+                .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
     }
 
     @Test
@@ -582,12 +589,13 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
     public void testBasicTransitionNoBstpa_emptySubWorkflowSchemaValidationError() {
         initMocksForEmptySubWorkflow("next");
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
-        when(s3ClientRx.updateModeledObject(any(), any(), any(), any()))
+        when(tls3ClientRx.upsert(any(), any(), any(), any(), any()))
                 .thenReturn(Single.error(new RetryableException("Exception occurred during write into S3")));
         handler.processMessage(context, payload)
                 .test()
                 .assertError(err -> err instanceof RetryableException && err.getMessage().contains("Exception occurred during write into S3"));
-        verify(s3ClientRx, times(1)).updateModeledObject(any(), any(), any(), any());
+        verify(context.worldview().tls3(), times(1))
+                .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
     }
 
     @Test
@@ -1198,9 +1206,9 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
                 .thenReturn(Single.just(List.of()));
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
-        when(s3ClientRx.updateModeledObject(any(), any(), any(), any()))
+        when(tls3ClientRx.upsert(any(), any(), any(), any(), any()))
                 .thenReturn(Single.error(new OptimisticLockingException("Exception occurred during write into S3")))
-                .thenReturn(Single.just(createPutObjectResponse()));
+                .thenReturn(Single.just(mockWriteResult()));
 
         handler.processMessage(context, payload)
                 .test()
@@ -1228,7 +1236,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
-        verify(s3ClientRx, times(1)).updateModeledObject(any(), any(), any(), any());
+        verify(context.worldview().tls3(), times(1))
+                .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
     }
 
     @Test
@@ -1698,7 +1707,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
     public void testBeginToNextStateErrorTransition() {
         mpfIntermediateMessage.getMessage().setTransactionObjectId(null);
         transformablePayload.put(JsonAttributes.WORKFLOW_BASE_STATE, "next");
-        PowerMockito.when(s3ClientRx.putModeledObject(any(), anyString(), any(), any()))
+        when(tls3ClientRx.upsert(any(), any(), any(), any(), any()))
                 .thenReturn(Single.error(new BadRequestException("The event saved changes to your object and "
                         + "transitioned, but post-transition events failed.")));
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);

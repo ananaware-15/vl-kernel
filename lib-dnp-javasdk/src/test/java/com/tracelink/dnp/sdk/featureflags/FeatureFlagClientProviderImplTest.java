@@ -95,13 +95,13 @@ public class FeatureFlagClientProviderImplTest {
     @Test
     public void testInitializeRemote_NoRedisKey() {
         FeatureFlagClientProvider provider = initialize(false, "");
-        assertThat(provider, is(instanceOf(LaunchDarklyClientProvider.class)));
+        assertThat(provider, is(instanceOf(AppConfigClientProvider.class)));
     }
 
     @Test
     public void testInitializeRemote_BadRedisValue() {
         FeatureFlagClientProvider provider = initialize(false, "foobar");
-        assertThat(provider, is(instanceOf(LaunchDarklyClientProvider.class)));
+        assertThat(provider, is(instanceOf(AppConfigClientProvider.class)));
     }
 
     @Test

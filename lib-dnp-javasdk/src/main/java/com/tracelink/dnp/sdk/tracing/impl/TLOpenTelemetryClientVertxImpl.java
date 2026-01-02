@@ -65,7 +65,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
     public Try<TLOperation> initiateInternalSpan(InternalOperationInformation operationInformation,
                                                  TracingPolicy tracingPolicy) {
         if (tracer != null) {
-            logger.info(formatLog("Initiating internal span...", operationInformation));
+            logger.debug(formatLog("Initiating internal span...", operationInformation));
             var tracerImpl = (TLOpenTelemetryVertxTracer) tracer;
             return Try.of(() ->
                             tracerImpl.initiateInternalSpan(

@@ -156,7 +156,7 @@ public class JsTestBase extends ContextTestHelper {
         dnpContext = (DnpContextRx) dnpContextBuilder
                 .buildRx()
                 .blockingGet();
-        dnpContextJs = new DnpContextJs(dnpContext, moduleContext);
+        dnpContextJs = Mockito.spy(new DnpContextJs(dnpContext, moduleContext));
         mockStatic(MPFPayloadScanner.class);
         MPFPayloadScanner mpfPayloadScanner = PowerMockito.mock(MPFPayloadScanner.class);
         Mockito.when(mpfPayloadScanner.getPreSignedUrlFields(any(EventClientHolder.class), anyString()))

@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
+import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -27,6 +28,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
@@ -95,8 +97,19 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(this.moduleContext))
                 .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS, Schedulers.io())
                 .onErrorResumeNext(this::formatTimeoutError)
-                .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
-                        originalCallStack, moduleContext, disableTranslate, err, mpfS3Helper));
+                .onErrorResumeNext(err ->
+                        (StringUtils.isNotBlank(messageV2.getMessage().getTransactionObjectId())
+                                ? buildTlContext(getBuilderType(), messageV2, S3ClientOwner.TRACELINK_TWF)
+                                : Single.just(messageV2))
+                                .flatMap(messageWithContext ->
+                                        MPFErrorHandlingUtil.handleMessageError(
+                                                messageWithContext,
+                                                originalMessageStack,
+                                                originalCallStack,
+                                                moduleContext,
+                                                disableTranslate,
+                                                err,
+                                                mpfS3Helper)));
     }
 
     /**

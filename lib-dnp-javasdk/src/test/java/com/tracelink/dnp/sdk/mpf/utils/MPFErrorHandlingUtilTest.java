@@ -15,6 +15,7 @@ import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
@@ -405,6 +406,23 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 anyString(), any(Message.class), any(ContextLogger.class));
 
         assertEquals(intermediateMessageV2.getMessage().getMessageState(), MPFMessageState.ERROR);
+    }
+
+    @Test
+    public void testHandleRequestPreProcessingError() {
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
+                        moduleContext, true,
+                        new KeyNotFoundException("key not found"), mpfS3Helper, false)
+                .test()
+                .assertValue(val -> val.size() == 1)
+                .assertValue(val -> ((Message) val.get(0)).getMessageType()
+                        .equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .assertValue(val -> {
+                    Map<String, Object> stack = ((Message) val.get(0)).getContext().getHeaders().getStack();
+                    return "local|app-name|MPFTestBaseHelper|app-name:decider:v1|app-name:decider-service:v1"
+                            .equals(stack.get((String.valueOf(stack.size() - 1))));
+                });
     }
 
     @Test
@@ -1570,6 +1588,32 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     return errorPayloadData.getInitiatingPayload().contains(PARENT_PAYLOAD_ID);
                 });
         assertEquals(responseIntermediateMessageV2.getMessage().getMessageState(), MPFMessageState.ERROR);
+    }
+
+    @Test
+    public void testHandleResponsePreProcessingError() {
+        when(adapter.determineCallerProcessingId()).thenReturn("parent-id");
+        Message originalParentMessage = MPFBaseUtil.createMockParentDeciderMessage(contextLogger, responseMessage, false)
+                .withMessageProcessingId("originalParentProcessingId")
+                .withMessageService("originalParentMessageService");
+        parentDeciderMessage.setS3VersionId("latestVersionId");
+        when(mpfS3Helper.getAndDecodeS3File(eq(MessageUtils.getLatestMessageStackEntry(responseMessage)), eq(false),
+                any(ContextLogger.class)))
+                .thenReturn(Single.just(originalParentMessage));
+        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
+                        responseIntermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
+                        moduleContext, true,
+                        new KeyNotFoundException("Key not found"), mpfS3Helper, false)
+                .test()
+                .assertValue(val -> val.size() == 1)
+                .assertValue(val -> ((Message) val.get(0)).getMessageType()
+                        .equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .assertValue(val -> {
+                    Map<String, Object> stack = ((Message) val.get(0)).getContext().getHeaders().getStack();
+                    return "local|app-name|MPFTestBaseHelper|app-name:decider-response:v1|app-name:decider-service:v1"
+                            .equals(stack.get(String.valueOf(stack.size() - 1)));
+                });
     }
 
     @Test

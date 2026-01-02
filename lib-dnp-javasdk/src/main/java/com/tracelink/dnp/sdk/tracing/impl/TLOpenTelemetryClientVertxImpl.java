@@ -720,7 +720,8 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
         public String value(InternalOperationInformation operation, int index) {
             switch (index) {
                 case 0:
-                    return operation.getSpanOperationType().toString();
+                    var spanOperationType = operation.getSpanOperationType();
+                    return spanOperationType == null ? null : operation.getSpanOperationType().toString();
                 case 1:
                     return operation.getOperationIdentifier();
                 case 2:

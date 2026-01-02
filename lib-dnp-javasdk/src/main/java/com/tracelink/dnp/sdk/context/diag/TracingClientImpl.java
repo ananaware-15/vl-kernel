@@ -145,14 +145,5 @@ public class TracingClientImpl implements TracingClient {
 
     @JsClass(displayName = "TLTraceOperation", description = "Trace operation")
     private static class TLTraceOperationJs implements TLTraceOperation {
-        private TLOperation delegate;
-
-        public void setDelegate(TLOperation delegate) {
-            this.delegate = delegate;
-        }
-
-        public TLOperation getDelegate() {
-            return delegate;
-        }
     }
 }

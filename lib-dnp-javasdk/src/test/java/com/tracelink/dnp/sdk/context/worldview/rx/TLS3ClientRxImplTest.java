@@ -152,6 +152,7 @@ public class TLS3ClientRxImplTest {
     private String dataspace = "default";
     private String ownerId = "tracelink";
     private String userId = "userId";
+    private String agentId = "agentId";
     private String solutionId = "solutionId";
     private String contextualOwnerId = "contextualOwnerId";
     private final String defaultOwnerId = "00000000-0000-0000-0000-000000000000";
@@ -229,12 +230,14 @@ public class TLS3ClientRxImplTest {
         TLAuthzTokenClient tokenClientMock = Mockito.mock(TLAuthzTokenClient.class);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
+        Mockito.when(tokenClientMock.getAgentId()).thenReturn(agentId);
         return tokenClientMock;
     }
 
     private WvAccessControls setupAccessControls(TLAuthzTokenClient tokenClientMock) throws Exception {
         WvAccessControls wvAccessControls = Mockito.mock(WvAccessControls.class);
         when(wvAccessControls.hasAccess(anyString(), anyMap(), any(), anyBoolean(), any(), anyBoolean())).thenReturn(true);
+        when(wvAccessControls.getTokenClient()).thenReturn(tokenClientMock);
         return wvAccessControls;
     }
 

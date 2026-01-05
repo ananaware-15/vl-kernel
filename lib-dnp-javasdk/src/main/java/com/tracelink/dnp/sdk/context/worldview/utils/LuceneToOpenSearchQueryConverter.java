@@ -57,7 +57,7 @@ public class LuceneToOpenSearchQueryConverter {
                                                                TLRedisClient tlRedisClient) {
         return Single.fromCallable(() -> {
             // Validate parameters
-            QueryConverter.validate(clientSchemaManager, tlCustomizationCache, solutionId, tlRedisClient);
+            ESQueryConverterUtils.validate(clientSchemaManager, tlCustomizationCache, solutionId, tlRedisClient);
 
             LOGGER.debug("LuceneToOpenSearchConverter.convertToOpenSearchQuery query : {}", query);
 
@@ -74,11 +74,12 @@ public class LuceneToOpenSearchQueryConverter {
                     .orElseThrow(() -> new BadRequestException("Query string value cannot be null or empty."));
 
             // Identify subType value from the Query
-            List<String> indexSubTypeValues = QueryConverter.identifySubTypeValuesFromQuery(queryStringQueryValue);
+            List<String> indexSubTypeValues = ESQueryConverterUtils
+                    .identifySubTypeValuesFromQuery(queryStringQueryValue);
 
             // Get the schema
-            Schema schema = QueryConverter.getSchema(clientSchemaManager, tlCustomizationCache,
-                    solutionId, tlRedisClient, schemaId, indexSubTypeValues);
+            Schema schema = ESQueryConverterUtils.getSchema(clientSchemaManager, tlCustomizationCache,
+                    solutionId, tlRedisClient, schemaId, indexSubTypeValues, LOGGER);
 
             // Get the index-name vs index definition for base / customized ES Schema
             Map<String, IndexDef> indexMap = schema.getIndexMap();
@@ -91,15 +92,15 @@ public class LuceneToOpenSearchQueryConverter {
                     fieldsWithMultipleIndexes);
 
             // Construct ES Query String Query from Lucene Query
-            String finalESQueryStringQuery = QueryConverter.constructESQueryStringQuery(queryStringQueryValue,
-                    indexMap, schemaId + ".\\*", fieldsWithMultipleIndexes);
+            String finalESQueryStringQuery = ESQueryConverterUtils.constructESQueryStringQuery(queryStringQueryValue,
+                    indexMap, schemaId + ".\\*", fieldsWithMultipleIndexes, LOGGER);
 
             // Construct ES Sort Query from Lucene one
             String finalESSortedQuery = constructESSortQuery(term.getFtsInfo().getSortFieldMap(),
                     indexMap, fieldsWithMultipleIndexes);
 
             // Construct ES IncludeFields from Lucene one
-            String[] includeFields = QueryConverter.constructESIncludeFields(query.getIncludeFields(), schemaId);
+            String[] includeFields = ESQueryConverterUtils.constructESIncludeFields(query.getIncludeFields(), schemaId);
 
             // Build and return the final query object
             return buildQueryObject(query, schemaId, finalESQueryStringQuery, finalESSortedQuery, includeFields);
@@ -279,7 +280,7 @@ public class LuceneToOpenSearchQueryConverter {
                     indexName);
 
             fieldPath = fieldPath.replaceAll("/\\*/", "/");
-            fieldPath = QueryConverter.normalizeComplexRFTFieldPath(fieldPath);
+            fieldPath = ESQueryConverterUtils.normalizeComplexRFTFieldPath(fieldPath);
             String convertedFieldPath = fieldPath.replaceFirst("^/", "").replace("/", ".");
             String order = entry.getValue() ? "asc" : "desc";
 

@@ -446,7 +446,7 @@
       "indexValues": [],
       "dataType": "string",
       "style": "DNP",
-      "category": "ELASTICSEARCH_STORED_FIELDS",
+      "category": "VECTORDB_EMBEDDING",
       "isEmptyAllowed": false,
       "fields": [
         "/demo-motd:testPersisterEngine20/extractedTerms"

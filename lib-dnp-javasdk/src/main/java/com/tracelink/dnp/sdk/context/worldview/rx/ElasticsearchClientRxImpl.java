@@ -37,7 +37,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexGenerator
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.LuceneToOpenSearchQueryConverter;
 import com.tracelink.dnp.sdk.context.worldview.utils.QueryStringQueryToDSLConverter;
-import com.tracelink.dnp.sdk.context.worldview.utils.SemanticSearchQueryConverter;
+import com.tracelink.dnp.sdk.context.worldview.utils.SemanticSearchToOpenSearchQueryConverter;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
@@ -590,7 +590,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     }
 
     /**
-     * Search for documents matching given vector query
+     * Performs vector similarity search for documents using the given query
      *
      * @param indexType type of index. In this case VECTOR for vector specific search
      * @param query     object that contains query details to search for documents
@@ -626,7 +626,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param vdbClientSchemaManager vdbClientSchemaManager
      * @return QueryObject that is in the format that opensearch understands
      */
-    public Single<QueryObject> translateVectorQuery(SemanticSearchQuery query,
+    private Single<QueryObject> translateVectorQuery(SemanticSearchQuery query,
                                                     ClientSchemaManager vdbClientSchemaManager) {
         return Single.fromCallable(() -> {
             try {
@@ -635,20 +635,18 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 throw new InternalServerErrorException("Failed to get solution ID", e);
             }
         }).flatMap(solutionId -> {
-            contextLogger.info("SchemaManager: vdbClientSchemaManager:schemaInfoMap size: {}",
-                    vdbClientSchemaManager.schemaInfoMap.size());
-
-            contextLogger.info("SchemaManager: vdbClientSchemaManager:schemaInfoMap keys: {}",
+            contextLogger.debug("SchemaManager: vdbClientSchemaManager:schemaInfoMap size: {}, keys: {}",
+                    vdbClientSchemaManager.schemaInfoMap.size(),
                     vdbClientSchemaManager.schemaInfoMap.keySet());
 
-
-            return SemanticSearchQueryConverter.convertToQueryObject(
+            return SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(
                     query,
                     vdbClientSchemaManager,
                     tlCustomizationCache,
                     solutionId,
                     this.redisClient.init().blockingGet(),
-                    dnpContextRx
+                    dnpContextRx,
+                    contextLogger
             );
         });
     }

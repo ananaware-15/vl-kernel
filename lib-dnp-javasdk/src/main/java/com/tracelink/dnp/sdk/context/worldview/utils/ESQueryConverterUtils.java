@@ -22,10 +22,10 @@ import java.util.ArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-public class QueryConverter {
-
-    private static final ContextLogger LOGGER = DnpLoggerFactory
-            .builder().createLogger(QueryConverter.class);
+/**
+ * Utility class for converting and processing Elasticsearch queries.
+ */
+public class ESQueryConverterUtils {
 
     public static final String TO = "TO";
 
@@ -57,23 +57,25 @@ public class QueryConverter {
      * @param schemaId             the schema ID, identifying the schema to retrieve, must not be null or empty
      * @param indexSubTypeValues   the list of index sub-type values, used to determine schema variations, must not
      *                             be null
+     * @param contextLogger contextLogger
      * @return the retrieved schema based on the provided parameters
      * @throws BadRequestException if the schema cannot be found
      * @throws Exception           if an unexpected error occurs during schema retrieval
      */
     public static Schema getSchema(ClientSchemaManager clientSchemaManager,
-                                    TLCustomizationCache tlCustomizationCache,
-                                    String solutionId, TLRedisClient tlRedisClient,
-                                    String schemaId, List<String> indexSubTypeValues) throws Exception {
+                                   TLCustomizationCache tlCustomizationCache,
+                                   String solutionId, TLRedisClient tlRedisClient,
+                                   String schemaId, List<String> indexSubTypeValues,
+                                   ContextLogger contextLogger) throws Exception {
         if (indexSubTypeValues.size() == 1
                 && !indexSubTypeValues.get(0).equals("\"\"")
                 && !indexSubTypeValues.get(0).equals("null")) {
             String subType = indexSubTypeValues.get(0);
             loadCustomizationFromRedis(schemaId, subType, tlCustomizationCache,
-                    solutionId, tlRedisClient, LOGGER);
-            return getCustomizedSchema(clientSchemaManager, schemaId, subType, solutionId);
+                    solutionId, tlRedisClient, contextLogger);
+            return getCustomizedSchema(clientSchemaManager, schemaId, subType, solutionId, contextLogger);
         } else {
-            return getSchema(clientSchemaManager, schemaId);
+            return getSchema(clientSchemaManager, schemaId, contextLogger);
         }
     }
 
@@ -82,11 +84,13 @@ public class QueryConverter {
      *
      * @param clientSchemaManager the client schema manager
      * @param schemaId            the schema ID
+     * @param contextLogger contextLogger
      * @return the schema based on the provided schema ID
      * @throws Exception if an unexpected error occurs during schema retrieval
      */
-    public static Schema getSchema(ClientSchemaManager clientSchemaManager, String schemaId) throws Exception {
-        LOGGER.debug("QueryConverter.getSchema schemaId : " + schemaId);
+    public static Schema getSchema(ClientSchemaManager clientSchemaManager, String schemaId,
+                                   ContextLogger contextLogger) throws Exception {
+        contextLogger.debug("ESQueryConverterUtils.getSchema schemaId : " + schemaId);
 
         Schema schema = clientSchemaManager.getSchema(schemaId);
         if (schema == null) {
@@ -108,18 +112,20 @@ public class QueryConverter {
      * @param schemaId            the schema ID
      * @param subType             the subtype
      * @param solutionId           the solution ID, representing the current solution
+     * @param contextLogger contextLogger
      * @return the customized es schema based on the provided schema ID and sub-type
      * @throws Exception if an unexpected error occurs during schema retrieval
      */
     public static Schema getCustomizedSchema(ClientSchemaManager clientSchemaManager, String schemaId,
-                                              String subType, String solutionId) throws Exception {
+                                             String subType, String solutionId,
+                                             ContextLogger contextLogger) throws Exception {
         String owningAppName = schemaId.split(":")[0];
 
         if (!StringUtils.isEmpty(subType)) {
             schemaId = solutionId + SchemaUtils.SUBTYPE_KEY_JOINER + owningAppName + ":" + subType;
         }
 
-        return getSchema(clientSchemaManager, schemaId);
+        return getSchema(clientSchemaManager, schemaId, contextLogger);
     }
 
 
@@ -160,15 +166,17 @@ public class QueryConverter {
      * @param indexMap                    a map of index definitions used to resolve field indexes
      * @param multiFieldSearchFieldName   the name of the field used for multi-field searches
      * @param fieldsWithMultipleIndexes   a set of field names that have multiple indexes
+     * @param contextLogger contextLogger
      * @return the constructed OpenSearch query string, or {@code null} if the input query is a wildcard
      * @throws BadRequestException if the input query is invalid or cannot be processed
      */
     public static String constructESQueryStringQuery(String inputQueryStringQuery, Map<String, IndexDef> indexMap,
-                                                      String multiFieldSearchFieldName,
-                                                      Set<String> fieldsWithMultipleIndexes)
+                                                     String multiFieldSearchFieldName,
+                                                     Set<String> fieldsWithMultipleIndexes,
+                                                     ContextLogger contextLogger)
             throws BadRequestException {
 
-        LOGGER.debug("QueryConverter.constructESQueryStringQuery Query String Query (Original): "
+        contextLogger.debug("ESQueryConverterUtils.constructESQueryStringQuery Query String Query (Original): "
                 + inputQueryStringQuery);
 
         // handles case where only * is part of the query
@@ -177,7 +185,7 @@ public class QueryConverter {
         }
 
         return buildESQueryStringQuery(inputQueryStringQuery, indexMap, multiFieldSearchFieldName,
-                fieldsWithMultipleIndexes);
+                fieldsWithMultipleIndexes, contextLogger);
 
     }
 
@@ -188,12 +196,14 @@ public class QueryConverter {
      * @param indexMap                    a map of index definitions used to resolve field paths
      * @param multiFieldSearchFieldName   the name of the field used for multi-field searches
      * @param fieldsWithMultipleIndexes   a set of field names that have multiple indexes
+     * @param contextLogger contextLogger
      * @return the constructed OpenSearch query string, fully transformed and ready for execution
      * @throws BadRequestException if an unsupported index type is encountered or a field is not found in the index map
      */
     public static String buildESQueryStringQuery(String inputQueryStringQuery, Map<String, IndexDef> indexMap,
-                                                  String multiFieldSearchFieldName,
-                                                  Set<String> fieldsWithMultipleIndexes)
+                                                 String multiFieldSearchFieldName,
+                                                 Set<String> fieldsWithMultipleIndexes,
+                                                 ContextLogger contextLogger)
             throws BadRequestException {
         if (inputQueryStringQuery == null || inputQueryStringQuery.isEmpty()) {
             return null;
@@ -226,7 +236,7 @@ public class QueryConverter {
                 String convertedFieldPath = fieldPath.replaceFirst("^/", "").replace("/", ".");
                 convertedFieldPath = convertedFieldPath.replace(":", "\\\\\\:") + fieldSuffix;
                 fieldValue =  fieldValue == null ? "" : fieldValue.replace(":", "\\\\:");
-                LOGGER.debug("QueryConverter. prepareFinalQueryStringQuery convertedFieldPath:"
+                contextLogger.debug("ESQueryConverterUtils. prepareFinalQueryStringQuery convertedFieldPath:"
                         + convertedFieldPath);
                 matcher.appendReplacement(sb, convertedFieldPath + ":" + fieldValue);
             }
@@ -234,11 +244,11 @@ public class QueryConverter {
         matcher.appendTail(sb);
 
         String modifiedQueryStringQuery = sb.toString();
-        LOGGER.debug("QueryConverter.prepareFinalQueryStringQuery Query String Query Level 1:"
+        contextLogger.debug("ESQueryConverterUtils.prepareFinalQueryStringQuery Query String Query Level 1:"
                 + modifiedQueryStringQuery);
         String finalQueryStringQuery = handleMultiFieldSearchTerms(modifiedQueryStringQuery,
                 multiFieldSearchFieldName);
-        LOGGER.debug("QueryConverter.prepareFinalQueryStringQuery Query String Query Level 2:"
+        contextLogger.debug("ESQueryConverterUtils.prepareFinalQueryStringQuery Query String Query Level 2:"
                 + finalQueryStringQuery);
         return finalQueryStringQuery;
     }

@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.tracelink.bedrock.utils.EmbeddingUtils;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.SemanticSearchQuery;
@@ -42,7 +43,7 @@ import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({RedisManager.class, EmbeddingUtils.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-public class SemanticSearchQueryConverterTest {
+public class SemanticSearchToOpenSearchQueryConverterTest {
 
     @Mock
     private TLRedisClient mockRedisClient;
@@ -52,6 +53,9 @@ public class SemanticSearchQueryConverterTest {
 
     @Mock
     private ConfigurationClient mockConfiguration;
+
+    @Mock
+    private ContextLogger contextLogger;
 
     private TLCustomizationCache tlCustomizationCache;
     private ClientSchemaManager vdbClientSchemaManager;
@@ -136,9 +140,9 @@ public class SemanticSearchQueryConverterTest {
             String expectedVectorQuery = "demo-motd\\:testPersisterEngine20.extractedTerms:[1.0,2.0,3.0]";
 
             // Call the method and test
-            TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
+            TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
                     vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                    mockRedisClient, dnpContextRx).test();
+                    mockRedisClient, dnpContextRx, contextLogger).test();
 
             queryObjectObserver.assertComplete();
             queryObjectObserver.assertNoErrors();
@@ -147,7 +151,6 @@ public class SemanticSearchQueryConverterTest {
 
             // Asserts
             Assert.assertNotNull(queryObject);
-            System.out.println(queryObject.getQueryStringQuery());
             Assert.assertEquals(query.getSchemaId(), queryObject.getSchemaId());
             Assert.assertEquals(query.getMaximumResults(), queryObject.getResultSize());
             Assert.assertEquals(expectedVectorQuery, queryObject.getVectorQuery());
@@ -175,9 +178,9 @@ public class SemanticSearchQueryConverterTest {
         String expectedFinalQueryStringQuery = "(subType:\"\")";
 
         // Call the method and test
-        TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
                 vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, dnpContextRx).test();
+                mockRedisClient, dnpContextRx, contextLogger).test();
 
         queryObjectObserver.assertComplete();
         queryObjectObserver.assertNoErrors();
@@ -201,9 +204,9 @@ public class SemanticSearchQueryConverterTest {
         // Set schema ID to null
         query.setSchemaId(null);
 
-        TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
                 vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, dnpContextRx).test();
+                mockRedisClient, dnpContextRx, contextLogger).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Schema ID cannot be null or empty.");
@@ -218,9 +221,9 @@ public class SemanticSearchQueryConverterTest {
         // Set schema ID to empty string
         query.setSchemaId("");
 
-        TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
                 vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, dnpContextRx).test();
+                mockRedisClient, dnpContextRx, contextLogger).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Schema ID cannot be null or empty.");
@@ -235,9 +238,9 @@ public class SemanticSearchQueryConverterTest {
         // Set query string value to null
         query.getFtsInfo().setValue(null);
 
-        TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
                 vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, dnpContextRx).test();
+                mockRedisClient, dnpContextRx, contextLogger).test();
 
         queryObjectObserver.assertComplete();
         queryObjectObserver.assertNoErrors();
@@ -261,9 +264,9 @@ public class SemanticSearchQueryConverterTest {
         // Set query string value to empty string
         query.getFtsInfo().setValue("");
 
-        TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
                 vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, dnpContextRx).test();
+                mockRedisClient, dnpContextRx, contextLogger).test();
 
         queryObjectObserver.assertComplete();
         queryObjectObserver.assertNoErrors();
@@ -287,9 +290,9 @@ public class SemanticSearchQueryConverterTest {
         // Set vector query to null
         query.getFtsInfo().setVectorQuery(null);
 
-        TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
                 vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, dnpContextRx).test();
+                mockRedisClient, dnpContextRx, contextLogger).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: vectorQuery cannot be null or empty.");
@@ -304,9 +307,9 @@ public class SemanticSearchQueryConverterTest {
         // Set vector query to empty string
         query.getFtsInfo().setVectorQuery("");
 
-        TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
                 vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, dnpContextRx).test();
+                mockRedisClient, dnpContextRx, contextLogger).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: vectorQuery cannot be null or empty.");
@@ -322,9 +325,9 @@ public class SemanticSearchQueryConverterTest {
         PowerMockito.when(EmbeddingUtils.getEmbeddings(any(), anyString(), any(), anyString(), anyString()))
                 .thenReturn(Single.error(new RuntimeException("Embedding service unavailable")));
 
-        TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
                 vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, dnpContextRx).test();
+                mockRedisClient, dnpContextRx, contextLogger).test();
 
         queryObjectObserver.assertError(InternalServerErrorException.class);
         queryObjectObserver.assertErrorMessage("Unexpected error during Semantic Search query translation: Embedding service unavailable");
@@ -334,7 +337,7 @@ public class SemanticSearchQueryConverterTest {
     public void testGetEmbeddings_Success() {
         try {
             // Use reflection to access the private method for testing
-            java.lang.reflect.Method method = SemanticSearchQueryConverter.class.getDeclaredMethod(
+            java.lang.reflect.Method method = SemanticSearchToOpenSearchQueryConverter.class.getDeclaredMethod(
                     "getEmbeddings", DnpContextRx.class, String.class);
             method.setAccessible(true);
 
@@ -362,9 +365,9 @@ public class SemanticSearchQueryConverterTest {
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
         query.setMaximumResults(0);
 
-        TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
                 vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, dnpContextRx).test();
+                mockRedisClient, dnpContextRx, contextLogger).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Maximum results must be greater than 0.");
@@ -377,9 +380,9 @@ public class SemanticSearchQueryConverterTest {
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
         query.setMaximumResults(-1);
 
-        TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
                 vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, dnpContextRx).test();
+                mockRedisClient, dnpContextRx, contextLogger).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Maximum results must be greater than 0.");
@@ -393,9 +396,9 @@ public class SemanticSearchQueryConverterTest {
         query.setMaximumResults(10);
 
 
-        TestObserver<QueryObject> queryObjectObserver = SemanticSearchQueryConverter.convertToQueryObject(query,
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
                 vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, dnpContextRx).test();
+                mockRedisClient, dnpContextRx, contextLogger).test();
 
         queryObjectObserver.assertComplete();
         queryObjectObserver.assertNoErrors();
@@ -404,6 +407,20 @@ public class SemanticSearchQueryConverterTest {
 
         // Asserts
         Assert.assertEquals(query.getMaximumResults(), queryObject.getResultSize());
+    }
+
+    @Test
+    public void testConvertToQueryObject_IndexModeisInValid() {
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQueryIncorrectIndexMode.json");
+        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
+        SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
+
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                mockRedisClient, dnpContextRx, contextLogger).test();
+
+        queryObjectObserver.assertError(BadRequestException.class);
+        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Index field is not found. Index field name: index-transitionPostActionStatus");
     }
 
 }

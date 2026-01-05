@@ -14,8 +14,6 @@ public class EnvironmentUtils {
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("WV_ENABLE", false);
     private static final List<String> EXCLUDE_TLDB_FOR_APPS =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("EXCLUDE_TLDB_FOR_APPS", new ArrayList<>());
-    private static final int EVENT_RETRIES =
-            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("EVENT_RETRIES", 5);
     private static final int EVENT_PROCESSOR_BUFFER_SIZE =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("EVENT_PROCESSOR_BUFFER_SIZE", 256);
     private static final int MESSAGE_RETRIES =
@@ -106,15 +104,6 @@ public class EnvironmentUtils {
      */
     public static List<String> getExcludeTldbForApps() {
         return EXCLUDE_TLDB_FOR_APPS;
-    }
-
-    /**
-     * Gets the number of retries the event bus should use before passing ServiceTempUnavailable up the stack
-     *
-     * @return Number of retry
-     */
-    public static int getEventRetries() {
-        return EVENT_RETRIES;
     }
 
     /**

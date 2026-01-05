@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.InvalidTransitionConditionsException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
@@ -183,22 +184,22 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                         }
                         context.log().debug("Writing transaction workflow to "
                                 + transactionObjectId + " transition with transaction: " + transaction);
-                        return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
-                                        transactionObjectId, transaction,
+                        return context.worldview().tls3().upsert(
+                                        S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, transactionObjectId, transaction,
                                         S3Options.builder().withEnableOptimisticLocking(true).build())
                                 .onErrorResumeNext(err -> {
                                     String errMessage = err.getMessage();
                                     if (errMessage != null && errMessage.contains(VALIDATION_FAILED)
                                             && (transactionDetails.containsKey(
-                                                    JsonAttributes.TRANSACTION_PROCESSING_START_TIME)
+                                            JsonAttributes.TRANSACTION_PROCESSING_START_TIME)
                                             || transactionDetails.containsKey(
-                                                    JsonAttributes.TRANSACTION_PROCESSING_DURATION)
+                                            JsonAttributes.TRANSACTION_PROCESSING_DURATION)
                                             || transactionDetails.containsKey(
-                                                    JsonAttributes.TRANSACTION_PAUSED_START_TIME)
+                                            JsonAttributes.TRANSACTION_PAUSED_START_TIME)
                                             || transactionDetails.containsKey(
-                                                    JsonAttributes.TRANSACTION_PAUSED_DURATION)
+                                            JsonAttributes.TRANSACTION_PAUSED_DURATION)
                                             || transactionDetails.containsKey(
-                                                    JsonAttributes.IS_RESPONSE_SENT))) {
+                                            JsonAttributes.IS_RESPONSE_SENT))) {
                                         context.log().warn("Schema validation failed for "
                                                 + "transactionProcessingStartTime or isResponseSent, "
                                                 + "skipping field addition.");
@@ -214,8 +215,6 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                     }
                                     return Single.error(err);
                                 })
-                                .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                                        List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
                                 .flatMap(response -> Single.just(Pair.of(null, transaction)));
                     } else if (useBeginState) {
                         return handleBeginTransaction(context, transaction, workflowNextStatesOwner,
@@ -501,7 +500,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                 .sorted().iterator(), ", ");
         String finalErrorMessage = "Zero or More than 1 Conditional Handlers returned True."
                 + " The following transitions would be valid: [" + uniqueTransitionStates + "]";
-        return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction,
+        return context.worldview().tls3().upsert(
+                        S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, transactionObjectId, transaction,
                         S3Options.builder().withEnableOptimisticLocking(true).build())
                 .onErrorResumeNext(err -> {
                     String errMessage = err.getMessage();
@@ -526,8 +526,6 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                     }
                     return Single.error(err);
                 })
-                .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                        List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
                 .flatMap(ignored -> Single.error(new InvalidTransitionConditionsException(
                         finalErrorMessage)));
     }
@@ -570,7 +568,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @param isBeginTransition flag if we are transitioning from begin
      * @return True if handler execution successful
      */
-    private Single<PutObjectResponse> performTransition(
+    private Single<WriteResult> performTransition(
             DnpContextRx context, TLJsonObject transaction, CommonConditionV1 condition, boolean isBeginTransition) {
         context.log().debug(" Last condition log: {}", condition);
         transaction.put(JsonAttributes.WORKFLOW_BASE_STATE, condition.getData().getToState().getBaseState());
@@ -583,7 +581,6 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         String id = WorldviewWorkflowHelper.convertGuidToS3Identifier(transaction.getString(JsonAttributes.ID),
                 transaction.getString(JsonAttributes.SCHEMA_ID));
         context.log().debug("performTransition Transaction Id: " + id);
-        String keyRelative = WorldviewWorkflowHelper.getKeyRelativeFromTransaction(id);
         removeTransactionNullOrEmptyFields(transaction);
         TLJsonObject transactionDetails = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
         if (transactionDetails.getLong(
@@ -599,16 +596,13 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                     WorldviewWorkflowHelper.calculateTransactionProcessingTime(
                             transactionDetails, transaction.getLong(JsonAttributes.LAST_UPDATE_DATE)));
         }
-        return Single.just(isBeginTransition)
-                .flatMap(isBegin -> {
-                    context.log().debug("Writing transaction workflow to " + keyRelative
-                            + " isBegin: " + isBeginTransition + " with transaction: " + transaction);
-                    return isBegin
-                            ? context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, keyRelative, transaction,
-                            S3Options.builder().withEnableOptimisticLocking(true).build())
-                            : context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, keyRelative, transaction,
-                            S3Options.builder().withEnableOptimisticLocking(true).build());
-                })
+
+        String keyRelative = WorldviewWorkflowHelper.getKeyRelativeFromTransaction(id);
+        context.log().debug("Writing transaction workflow to " + keyRelative
+                + " isBegin: " + isBeginTransition + " with transaction: " + transaction);
+        return context.worldview().tls3().upsert(
+                        S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, keyRelative, transaction,
+                        S3Options.builder().withEnableOptimisticLocking(true).build())
                 .onErrorResumeNext(err -> {
                     String errMessage = err.getMessage();
                     if (errMessage != null && errMessage.contains(VALIDATION_FAILED)
@@ -629,12 +623,6 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                 context, transaction, keyRelative);
                     }
                     return Single.error(err);
-                })
-                .flatMap(putResponse -> {
-                    JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
-                    return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                                    List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2)
-                            .map(bulkResponse -> putResponse);
                 });
     }
 

@@ -5,6 +5,7 @@ import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
 import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.InternalOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessEventOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.SendEventOperationInformation;
 import com.tracelink.dnp.utils.DnpUtils;
@@ -317,6 +318,122 @@ public class TLOpenTelemetryVertxTracerTest {
         assertNull(LocalOTelContextMap.get(operationInfo.getLicensePlate()));
     }
 
+    @Test
+    public void testInitiateInternalSpanSuccess() {
+        OpenTelemetry mockedOpenTelemetry = mockOpenTelemetry(true);
+        Logger mockedVertxLogger = mock(Logger.class);
+        TLOpenTelemetryVertxTracer tracer = new TLOpenTelemetryVertxTracer(mockedOpenTelemetry, mockedVertxLogger);
+
+        InternalOperationInformation operationInfo = buildInternalOperationInfo(null);
+
+        // Prior to sending request, set OTel context in local map to ensure span is generated
+        LocalOTelContextMap.put(operationInfo.getLicensePlate(), mockedOtelCtx);
+
+        TLOperation operation = tracer.initiateInternalSpan(
+                TracingPolicy.PROPAGATE, operationInfo, operationInfo.getOperationIdentifier(),
+                new TLOpenTelemetryClientVertxImpl.InternalOperationTagExtractor());
+
+        assertThat(operation, notNullValue());
+        assertThat(operation.span(), is(mockedSpan));
+        assertThat(operation.scope(), notNullValue());
+
+        verify(mockedSpanBuilder).startSpan();
+        assertThat(LocalOTelContextMap.get(operationInfo.getLicensePlate()), notNullValue());
+    }
+
+    @Test
+    public void testInitiateInternalSpanFailure_TracingPolicySetToIgnore() {
+        OpenTelemetry mockedOpenTelemetry = mockOpenTelemetry(true);
+        Logger mockedVertxLogger = mock(Logger.class);
+        TLOpenTelemetryVertxTracer tracer = new TLOpenTelemetryVertxTracer(mockedOpenTelemetry, mockedVertxLogger);
+
+        InternalOperationInformation operationInfo = buildInternalOperationInfo(null);
+
+        // Prior to sending request, set OTel context in local map to ensure span is generated
+        LocalOTelContextMap.put(operationInfo.getLicensePlate(), mockedOtelCtx);
+
+        TLOperation operation = tracer.initiateInternalSpan(
+                TracingPolicy.IGNORE, operationInfo, operationInfo.getOperationIdentifier(),
+                new TLOpenTelemetryClientVertxImpl.InternalOperationTagExtractor());
+
+        assertNull(operation);
+    }
+
+    @Test
+    public void testInitiateInternalSpanFailure_RequestNotOpusGenerated() {
+        OpenTelemetry mockedOpenTelemetry = mockOpenTelemetry(true);
+        Logger mockedVertxLogger = mock(Logger.class);
+        TLOpenTelemetryVertxTracer tracer = new TLOpenTelemetryVertxTracer(mockedOpenTelemetry, mockedVertxLogger);
+
+        InternalOperationInformation operationInfo = buildInternalOperationInfo(null);
+
+        // Prior to sending request, set OTel context in local map to ensure span is generated
+        LocalOTelContextMap.put(operationInfo.getLicensePlate(), mockedOtelCtx);
+
+        TLOperation operation = tracer.initiateInternalSpan(
+                TracingPolicy.PROPAGATE, mock(MessageImpl.class), operationInfo.getOperationIdentifier(),
+                mock(TagExtractor.class));
+
+        assertNull(operation);
+    }
+
+    @Test
+    public void testInitiateInternalSpanFailure_NoExistingOTelContext() {
+        OpenTelemetry mockedOpenTelemetry = mockOpenTelemetry(true);
+        Logger mockedVertxLogger = mock(Logger.class);
+        TLOpenTelemetryVertxTracer tracer = new TLOpenTelemetryVertxTracer(mockedOpenTelemetry, mockedVertxLogger);
+
+        InternalOperationInformation operationInfo = buildInternalOperationInfo(null);
+
+        // Explicitly do not set a value in the local context map prior to sending the request
+        TLOperation operation = tracer.initiateInternalSpan(
+                TracingPolicy.PROPAGATE, operationInfo, operationInfo.getOperationIdentifier(),
+                new TLOpenTelemetryClientVertxImpl.InternalOperationTagExtractor());
+
+        assertNull(operation);
+    }
+
+    @Test
+    public void testEndInternalSpanSuccess() {
+        OpenTelemetry mockedOpenTelemetry = mockOpenTelemetry(true);
+        Logger mockedVertxLogger = mock(Logger.class);
+        TLOpenTelemetryVertxTracer tracer = new TLOpenTelemetryVertxTracer(mockedOpenTelemetry, mockedVertxLogger);
+
+        InternalOperationInformation operationInfo = buildInternalOperationInfo(null);
+        TLOperation operation = createTLOperation();
+
+        // Prior to sending response, set value in local map to ensure it is removed
+        LocalOTelContextMap.put(operationInfo.getLicensePlate(), mock(io.opentelemetry.context.Context.class));
+
+        tracer.endInternalSpan(operationInfo, operation, null,
+                new TLOpenTelemetryClientVertxImpl.InternalOperationTagExtractor());
+
+        verify(mockedSpan).end();
+    }
+
+    @Test
+    public void testEndInternalSpanSuccess_WithException() {
+        OpenTelemetry mockedOpenTelemetry = mockOpenTelemetry(true);
+        Logger mockedVertxLogger = mock(Logger.class);
+        TLOpenTelemetryVertxTracer tracer = new TLOpenTelemetryVertxTracer(mockedOpenTelemetry, mockedVertxLogger);
+
+        InternalOperationInformation operationInfo = buildInternalOperationInfo(null);
+        TLOperation operation = createTLOperation();
+        Throwable failure = new BadRequestException("Failed miserably.");
+
+        // Prior to sending response, set value in local map to ensure it is removed
+        LocalOTelContextMap.put(operationInfo.getLicensePlate(), mock(io.opentelemetry.context.Context.class));
+
+        tracer.endInternalSpan(operationInfo, operation, failure,
+                new TLOpenTelemetryClientVertxImpl.InternalOperationTagExtractor());
+
+        verify(mockedSpan).end();
+
+        ArgumentCaptor<Throwable> failureCaptor = ArgumentCaptor.forClass(Throwable.class);
+        verify(mockedSpan).recordException(failureCaptor.capture());
+        assertThat(failureCaptor.getValue(), is(failure));
+    }
+
     private OpenTelemetry mockOpenTelemetry(boolean partOfExistingSpan) {
         // Mock context propagator
         mockedOtelCtx = mock(io.opentelemetry.context.Context.class);
@@ -374,6 +491,16 @@ public class TLOpenTelemetryVertxTracerTest {
                 .withApplicationId(DnpUtils.uuid())
                 .withLicensePlate(RandomStringUtils.randomAlphanumeric(6))
                 .withVertxHeaders(vertxHeaders);
+    }
+
+    private InternalOperationInformation buildInternalOperationInfo(Map<String, String> customAttributes) {
+        return new InternalOperationInformation()
+                .withOperationIdentifier("Query Post Processing")
+                .withSpanOperationType(OperationInformation.SpanOperationType.INTERNAL)
+                .withDeploymentId(DnpUtils.uuid())
+                .withApplicationId(DnpUtils.uuid())
+                .withLicensePlate(RandomStringUtils.randomAlphanumeric(6))
+                .withCustomAttributes(customAttributes);
     }
 
     private TLOperation createTLOperation() {

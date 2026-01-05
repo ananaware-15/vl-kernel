@@ -1,17 +1,24 @@
 package com.tracelink.dnp.sdk.context.diag;
 
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.context.diag.TLTraceOperation;
 import com.tracelink.dnp.api.context.diag.TracingClient;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.polyglot.annotations.PolyglotHostAccess;
 import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
 import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
 import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsError;
 import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
+import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.InternalOperationInformation;
+import io.vertx.core.tracing.TracingPolicy;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -23,9 +30,17 @@ import java.util.stream.Collectors;
 public class TracingClientImpl implements TracingClient {
 
     private final TLOpenTelemetryClientVertxImpl openTelemetryClient;
+    private final ModuleContext moduleContext;
+    private final HeadersInternalRequestHeaderV2 header;
 
     public TracingClientImpl(DnpContextBuilder builder) {
-        this.openTelemetryClient = new TLOpenTelemetryClientVertxImpl(builder.getVertx(), builder.getLogger());
+        this(builder, new TLOpenTelemetryClientVertxImpl(builder.getVertx(), builder.getLogger()));
+    }
+
+    TracingClientImpl(DnpContextBuilder builder, TLOpenTelemetryClientVertxImpl openTelemetryClient) {
+        this.openTelemetryClient = openTelemetryClient;
+        this.moduleContext = builder.getModuleContext();
+        this.header = builder.getHeader();
     }
 
     @JsFunction(description = "Initiate a new span for a specific operation",
@@ -37,7 +52,7 @@ public class TracingClientImpl implements TracingClient {
             returnType = @JsReturnType(type = TLTraceOperationJs.class, description = "Trace operation"))
     @PolyglotHostAccess
     @Override
-    public TLTraceOperation initiateSpan(String operationName) {
+    public TLTraceOperation initiateSpan(String operationName) throws InternalServerErrorException {
         return initiateSpan(operationName, (Map<String, String>) null);
     }
 
@@ -47,10 +62,14 @@ public class TracingClientImpl implements TracingClient {
      * @param operationName Name of the operation being traced
      * @param tags          Additional tags to be associated with the span
      * @return A new trace operation
+     * @throws InternalServerErrorException If an error is returned from OpenTelemetry
      */
     @Override
-    public TLTraceOperation initiateSpan(String operationName, Map<String, String> tags) {
-        throw new UnsupportedOperationException("Not yet supported");
+    public TLTraceOperation initiateSpan(String operationName, Map<String, String> tags)
+            throws InternalServerErrorException {
+        var operationInfo = createOperationInformation(operationName, tags);
+        return openTelemetryClient.initiateInternalSpan(operationInfo, TracingPolicy.ALWAYS)
+                .orElseThrow(ex -> new InternalServerErrorException("Failed to initiate span", ex));
     }
 
     @JsFunction(description = "Initiate a new span for a specific operation",
@@ -64,11 +83,10 @@ public class TracingClientImpl implements TracingClient {
             },
             returnType = @JsReturnType(type = TLTraceOperationJs.class, description = "Trace operation"))
     @PolyglotHostAccess
-    public TLTraceOperation initiateSpan(String operationName, TLJsonObject tags) {
+    public TLTraceOperation initiateSpan(String operationName, TLJsonObject tags) throws InternalServerErrorException {
         if (tags == null) {
             return initiateSpan(operationName, (Map<String, String>) null);
         }
-
         Map<String, String> tagsMap = tags.getMap().entrySet().stream()
                 .filter(TracingClientImpl::isValidEntry)
                 .map(entry -> Pair.of(entry.getKey(), entry.getValue().toString()))
@@ -85,7 +103,7 @@ public class TracingClientImpl implements TracingClient {
             returnType = @JsReturnType(type = Void.class))
     @Override
     @PolyglotHostAccess
-    public void endSpan(TLTraceOperation traceOperation) {
+    public void endSpan(TLTraceOperation traceOperation) throws InternalServerErrorException {
         endSpan(traceOperation, null);
     }
 
@@ -101,12 +119,29 @@ public class TracingClientImpl implements TracingClient {
             returnType = @JsReturnType(type = Void.class))
     @Override
     @PolyglotHostAccess
-    public void endSpan(TLTraceOperation traceOperation, Throwable throwable) {
-        throw new UnsupportedOperationException("Not yet supported");
+    public void endSpan(TLTraceOperation traceOperation, Throwable throwable) throws InternalServerErrorException {
+        TLOperation tlOperation = (TLOperation) traceOperation;
+        openTelemetryClient.endInternalSpan(tlOperation, new InternalOperationInformation(), throwable)
+                .orElseThrow(ex -> new InternalServerErrorException("Failed to end span", ex));
     }
 
     private static boolean isValidEntry(Map.Entry<String, Object> entry) {
         return StringUtils.isNotBlank(entry.getKey()) && Objects.nonNull(entry.getValue());
+    }
+
+    private InternalOperationInformation createOperationInformation(String operationName, Map<String, String> tags) {
+        return new InternalOperationInformation()
+                .withSpanOperationType(OperationInformation.SpanOperationType.INTERNAL)
+                .withOperationIdentifier(operationName)
+                .withCustomAttributes(tags)
+                .withApplicationId(moduleContext.getApplicationId())
+                .withApplicationName(moduleContext.getApplicationName())
+                .withDeploymentId(moduleContext.getDeploymentName())
+                .withManifestId(moduleContext.getManifestId())
+                .withModuleName(moduleContext.getModuleName())
+                .withContextualOwnerId(header.getContextualOwner())
+                .withLicensePlate(header.getLicensePlate())
+                .withOwnerId(header.getContext().getOwnerId());
     }
 
     @JsClass(displayName = "TLTraceOperation", description = "Trace operation")

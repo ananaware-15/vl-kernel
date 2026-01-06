@@ -141,7 +141,8 @@ public class MemoClientRxImplTest extends JavaTestBase {
 
         memoClientRx.dispatch(TOPIC_NAME, payload)
                 .test()
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(1L);
 
         Mockito.verify(reliableTopicRx).publish(any());
         TLJsonObject publishPayload = TLJsonObject.tlFromJson(redisPayload.get()).get();
@@ -183,13 +184,14 @@ public class MemoClientRxImplTest extends JavaTestBase {
 
         memoClientRx.dispatch(TOPIC_NAME, payload)
                 .test()
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(1L);
 
         Mockito.verify(reliableTopicRx, Mockito.never()).publish(any());
 
         var events = context.transport().events();
         ArgumentCaptor<TLObject> dataCaptor = ArgumentCaptor.forClass(TLObject.class);
-        Mockito.verify(events).send(anyString(), anyString(), dataCaptor.capture());
+        Mockito.verify(events).send(anyString(), anyString(), dataCaptor.capture(), eq(TLJsonObject.class));
         TLJsonObject receivedPayload = (TLJsonObject) dataCaptor.getValue();
         assertThat(receivedPayload.getString("destinationTLRegion"), is(originatingRegion));
         assertThat(receivedPayload.getString("subscriptionTopicName"), is(TOPIC_NAME));
@@ -378,8 +380,8 @@ public class MemoClientRxImplTest extends JavaTestBase {
     private Pair<MemoClientRx, DnpContextRx> createClientAndContext(HeadersInternalRequestHeaderV2 headerV2) {
         ConfigurationClient configurationClient = Mockito.mock(ConfigurationClient.class);
         EventClientRx events = Mockito.mock(EventClientRx.class);
-        Mockito.when(events.send(anyString(), anyString(), any(TLObject.class)))
-                .thenAnswer(inv -> Single.just(new TLJsonObject()));
+        Mockito.when(events.send(anyString(), anyString(), any(TLObject.class), eq(TLJsonObject.class)))
+                .thenAnswer(inv -> Single.just(new TLJsonObject().put("listeners", 1L)));
         TransportClientRxImpl transportClient = Mockito.mock(TransportClientRxImpl.class);
         Mockito.when(transportClient.events()).thenReturn(events);
         DnpContextRx context = Mockito.mock(DnpContextRx.class);

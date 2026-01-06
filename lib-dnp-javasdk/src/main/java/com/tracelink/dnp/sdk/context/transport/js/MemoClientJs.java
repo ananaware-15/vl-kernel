@@ -57,7 +57,7 @@ public class MemoClientJs {
     @HostAccess.Export
     public Value dispatch(String topic, TLJsonObject payload) {
         var result = delegate.dispatch(topic, payload);
-        return polyglotInterop.toAsyncEmpty(result);
+        return polyglotInterop.toAsyncAny(result);
     }
 
     /**

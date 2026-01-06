@@ -614,7 +614,7 @@ public class ElasticsearchCustomizationCache {
 
         Map<String, ElasticSearchCacheEntry> baseTypeMapping;
         String baseTypeCacheKey;
-        if (schemaVersion == null || indexType.equals(ESIndexTypeEnum.VECTOR)) {
+        if (schemaVersion == null) {
             baseTypeCacheKey = getBaseTypeCacheKeyWithoutVersion(indexType, baseSchemaId);
             baseTypeMapping = esMappingAndMappingFieldsMap;
         } else {

@@ -134,14 +134,15 @@ public class MemoClientRxImpl implements MemoClientRx {
             dispatchViaRedisSingle = Single.just(true);
         }
 
-        return dispatchViaRedisSingle.flatMapCompletable(useRedis ->
+        return dispatchViaRedisSingle.flatMap(useRedis ->
                         useRedis ? dispatchViaRedis(topic, redisPayload) : dispatchViaEventBus(topic, redisPayload))
-                .doOnEvent((ex) -> {
+                .doOnEvent((count, ex) -> {
                     var op = operation.get();
                     if (op != null) {
                         endSpan(op, operationInformation, ex);
                     }
-                });
+                })
+                .ignoreElement();
     }
 
     /**
@@ -207,8 +208,8 @@ public class MemoClientRxImpl implements MemoClientRx {
                         logger.error("Failed to remove listener ID [" + listenerId + "]", ex));
     }
 
-    private Completable dispatchViaRedis(String topic, String redisPayload) {
-        return RedissonClientRegistry.getProvider().getClient().flatMapCompletable(client -> {
+    private Single<Long> dispatchViaRedis(String topic, String redisPayload) {
+        return RedissonClientRegistry.getProvider().getClient().flatMap(client -> {
             RReliableTopicRx reliableTopic = client.getReliableTopic(topic);
             return toV2Single(reliableTopic.publish(redisPayload))
                     .doOnEvent((count, ex) -> {
@@ -224,19 +225,18 @@ public class MemoClientRxImpl implements MemoClientRx {
                             logger.warn(String.format("MemoClient dispatch failed topic=%s payload_size=%d",
                                     topic, redisPayload.length()), ex);
                         }
-                    })
-                    .ignoreElement();
+                    });
         });
     }
 
-    private Completable dispatchViaEventBus(String topic, String redisPayload) {
+    private Single<Long> dispatchViaEventBus(String topic, String redisPayload) {
         TLJsonObject event = new TLJsonObject()
                 .put("destinationTLRegion", header.getOriginatingTLRegion())
                 .put("subscriptionTopicName", topic)
                 .put("redisMessage", redisPayload);
 
-        return context.transport().events().send(CROSS_REGION_EVENT, CROSS_REGION_APP, event)
-                .ignoreElement();
+        return context.transport().events().send(CROSS_REGION_EVENT, CROSS_REGION_APP, event, TLJsonObject.class)
+                .map(resp -> resp.getLong("listeners", 0L));
     }
 
     /**

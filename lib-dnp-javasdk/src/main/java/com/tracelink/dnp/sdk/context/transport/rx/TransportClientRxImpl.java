@@ -31,7 +31,7 @@ public class TransportClientRxImpl implements TransportClientRx {
         this.eventClient = createEventClient(builder);
         this.messageClient = createMessageClient(builder);
         this.memoClient = createMemoClient(builder, context);
-        this.httpsClient = createHttpsClient(builder);
+        this.httpsClient = createHttpsClient(builder, context);
         this.sqsSubscriberClient = null;    // TODO
     }
 
@@ -50,7 +50,7 @@ public class TransportClientRxImpl implements TransportClientRx {
         this.eventClient = new EventClientRxImpl(client.events(), headers, logger);
         this.messageClient = new MessageClientRxImpl(client.messages(), headers, logger);
         this.memoClient = new MemoClientRxImpl(client.memos(), headers, logger, context);
-        this.httpsClient = new HttpsClientRxImpl(client.https(), logger);
+        this.httpsClient = new HttpsClientRxImpl(client.https(), logger, context);
         this.sqsSubscriberClient = client.sqsSubscriber();
     }
 
@@ -105,7 +105,7 @@ public class TransportClientRxImpl implements TransportClientRx {
         return new MemoClientRxImpl(builder, context);
     }
 
-    private HttpsClientRx createHttpsClient(DnpContextBuilder builder) {
-        return new HttpsClientRxImpl(builder.getModuleContext(), builder.getLogger(), builder.getVertx());
+    private HttpsClientRx createHttpsClient(DnpContextBuilder builder, DnpContextRx context) {
+        return new HttpsClientRxImpl(builder.getModuleContext(), builder.getLogger(), builder.getVertx(), context);
     }
 }

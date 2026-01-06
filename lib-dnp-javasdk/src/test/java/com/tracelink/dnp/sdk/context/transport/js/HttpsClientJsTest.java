@@ -1,7 +1,5 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
-import com.tracelink.dnp.api.context.transport.rx.HttpsClientRx;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
@@ -11,21 +9,19 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.reactivex.core.http.HttpClient;
-import io.vertx.reactivex.core.http.HttpClientRequest;
-import org.apache.commons.lang3.tuple.Triple;
 import org.hamcrest.Matchers;
-import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 
 import java.util.Map;
 
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 public class HttpsClientJsTest extends JsTestBase {
 
     private static final String SCRIPT_LOCATION = "src/test/resources/js/context/transport/httpsClientTest.js";
+    private static final String HOST = "hooks.slack.com";
 
     /**
      * Construct a HttpsClientJsTest.
@@ -39,15 +35,14 @@ public class HttpsClientJsTest extends JsTestBase {
         super.beforeEach();
 
         HttpsTestHelper httpsTestHelper = new HttpsTestHelper();
-        Triple<HttpsClientRx, HttpClient, HttpClientRequest> clientTriple =
-                httpsTestHelper.mockHttpsClientForPost(true, vertx);
-        httpsClientRx = clientTriple.getLeft();
+        httpsTestHelper.mockMetrics();
+        var mockClients = httpsTestHelper.mockHttpsClientForPost(true, vertx, HOST, dnpContext);
+        httpsClientRx = mockClients.getHttpsClientRx();
         whenNew(HttpsClientRxImpl.class).withAnyArguments().thenReturn((HttpsClientRxImpl) httpsClientRx);
     }
 
     @Test
     public void testPostSuccess() throws InterruptedException {
-        String host = "hooks.slack.com";
         String path = "/services/abc/xyz";
         String testName = "testPostSuccess";
         JsTestEntity jsTestEntity = createEntity("testPost");
@@ -55,24 +50,24 @@ public class HttpsClientJsTest extends JsTestBase {
                 .observeOn(Schedulers.io())
                 .flatMap(ign -> {
                     io.vertx.core.json.JsonObject data = new io.vertx.core.json.JsonObject().put("name", "test");
-                    return jsTestEntity.asyncExecute(createEvent(testName, host, path, data));
+                    return jsTestEntity.asyncExecute(createEvent(testName, HOST, path, data));
                 })
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
                 .map(res -> {
-                    Assert.assertThat(res.size(), Matchers.is(9));
-                    Assert.assertThat(res.getInteger("statusCode"), Matchers.is(200));
-                    Assert.assertThat(res.getString("reasonPhrase"), Matchers.is("OK"));
-                    Assert.assertThat(res.getInteger("contentLength"), Matchers.is(1000));
-                    Assert.assertThat(res.getString("contentType"), Matchers.is("1000"));
-                    Assert.assertThat(res.getString("rawContent"), Matchers.is("{\"message\":\"OK\"}"));
-                    Assert.assertThat(res.getString("headerValue"), Matchers.is("bar"));
-                    Assert.assertThat(res.getString("message"), Matchers.is("OK"));
+                    assertThat(res.size(), Matchers.is(9));
+                    assertThat(res.getInteger("statusCode"), Matchers.is(200));
+                    assertThat(res.getString("reasonPhrase"), Matchers.is("OK"));
+                    assertThat(res.getInteger("contentLength"), Matchers.is(1000));
+                    assertThat(res.getString("contentType"), Matchers.is("1000"));
+                    assertThat(res.getString("rawContent"), Matchers.is("{\"message\":\"OK\"}"));
+                    assertThat(res.getString("headerValue"), Matchers.is("bar"));
+                    assertThat(res.getString("message"), Matchers.is("OK"));
                     JsonObject headers = res.getJsonObject("headers");
-                    Assert.assertThat(headers.size(), Matchers.is(1));
-                    Assert.assertThat(headers.getString("foo"), Matchers.is("bar"));
+                    assertThat(headers.size(), Matchers.is(1));
+                    assertThat(headers.getString("foo"), Matchers.is("bar"));
                     JsonObject jsonContent = res.getJsonObject("jsonContent");
-                    Assert.assertThat(jsonContent.size(), Matchers.is(1));
-                    Assert.assertThat(jsonContent.getString("message"), Matchers.is("OK"));
+                    assertThat(jsonContent.size(), Matchers.is(1));
+                    assertThat(jsonContent.getString("message"), Matchers.is("OK"));
                     return res;
                 })
                 .doOnError(Throwable::printStackTrace)
@@ -82,7 +77,6 @@ public class HttpsClientJsTest extends JsTestBase {
     }
     @Test
     public void testPostSuccess_CustomHeaders() throws Exception {
-        String host = "hooks.slack.com";
         String path = "/services/abc/xyz";
         String testName = "testPostSuccess";
         JsTestEntity jsTestEntity = createEntity("testPostCustomHeaders");
@@ -92,24 +86,24 @@ public class HttpsClientJsTest extends JsTestBase {
                     io.vertx.core.json.JsonObject data = new io.vertx.core.json.JsonObject().put("name", "test");
                     io.vertx.core.json.JsonObject customHeaders =
                             new io.vertx.core.json.JsonObject().put("server", "apache");
-                    return jsTestEntity.asyncExecute(createEvent(testName, host, path, data, customHeaders));
+                    return jsTestEntity.asyncExecute(createEvent(testName, HOST, path, data, customHeaders));
                 })
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
                 .map(res -> {
-                    Assert.assertThat(res.size(), Matchers.is(9));
-                    Assert.assertThat(res.getInteger("statusCode"), Matchers.is(200));
-                    Assert.assertThat(res.getString("reasonPhrase"), Matchers.is("OK"));
-                    Assert.assertThat(res.getInteger("contentLength"), Matchers.is(1000));
-                    Assert.assertThat(res.getString("contentType"), Matchers.is("1000"));
-                    Assert.assertThat(res.getString("rawContent"), Matchers.is("{\"message\":\"OK\"}"));
-                    Assert.assertThat(res.getString("headerValue"), Matchers.is("bar"));
-                    Assert.assertThat(res.getString("message"), Matchers.is("OK"));
+                    assertThat(res.size(), Matchers.is(9));
+                    assertThat(res.getInteger("statusCode"), Matchers.is(200));
+                    assertThat(res.getString("reasonPhrase"), Matchers.is("OK"));
+                    assertThat(res.getInteger("contentLength"), Matchers.is(1000));
+                    assertThat(res.getString("contentType"), Matchers.is("1000"));
+                    assertThat(res.getString("rawContent"), Matchers.is("{\"message\":\"OK\"}"));
+                    assertThat(res.getString("headerValue"), Matchers.is("bar"));
+                    assertThat(res.getString("message"), Matchers.is("OK"));
                     JsonObject headers = res.getJsonObject("headers");
-                    Assert.assertThat(headers.size(), Matchers.is(1));
-                    Assert.assertThat(headers.getString("foo"), Matchers.is("bar"));
+                    assertThat(headers.size(), Matchers.is(1));
+                    assertThat(headers.getString("foo"), Matchers.is("bar"));
                     JsonObject jsonContent = res.getJsonObject("jsonContent");
-                    Assert.assertThat(jsonContent.size(), Matchers.is(1));
-                    Assert.assertThat(jsonContent.getString("message"), Matchers.is("OK"));
+                    assertThat(jsonContent.size(), Matchers.is(1));
+                    assertThat(jsonContent.getString("message"), Matchers.is("OK"));
                     return res;
                 })
                 .doOnError(Throwable::printStackTrace)
@@ -132,8 +126,8 @@ public class HttpsClientJsTest extends JsTestBase {
                     return jsTestEntity.asyncExecute(createEvent(testName, host, path, data));
                 })
                 .doOnError(ex -> {
-                    Assert.assertThat(ex, Matchers.instanceOf(ForbiddenException.class));
-                    Assert.assertThat(ex.getMessage(), Matchers.is("Failed to validate host " + host));
+                    assertThat(ex, Matchers.instanceOf(ForbiddenException.class));
+                    assertThat(ex.getMessage(), Matchers.is("Failed to validate host " + host));
                 })
                 .test()
                 .await()

@@ -1181,8 +1181,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @param schemaIds schemaIds to be queried
      * @return combined schemaIds query
      */
-    protected Single<String> createSchemaQuery(String[] schemaIds) {
-        Single<List<String>> singleOfSchemaIdsQuery = constructSchemaIdsAndAclQuery(schemaIds);
+    protected Single<String> createSchemaQuery(String[] schemaIds, ClientSchemaManager clientSchemaManager) {
+        Single<List<String>> singleOfSchemaIdsQuery = constructSchemaIdsAndAclQuery(schemaIds, clientSchemaManager);
         return singleOfSchemaIdsQuery
                 .map(schemaIdsQueryList ->
                         schemaIdsQueryList
@@ -1199,7 +1199,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @param schemaIds schemaIds to be queried
      * @return list of schemaId query
      */
-    private Single<List<String>> constructSchemaIdsAndAclQuery(String[] schemaIds) {
+    private Single<List<String>> constructSchemaIdsAndAclQuery(String[] schemaIds,
+                                                               ClientSchemaManager clientSchemaManager) {
         return Completable.fromCallable(() -> {
             if (schemaIds == null || schemaIds.length == 0) {
                 throw new BadRequestException(SCHEMA_IDS + " cannot be empty");

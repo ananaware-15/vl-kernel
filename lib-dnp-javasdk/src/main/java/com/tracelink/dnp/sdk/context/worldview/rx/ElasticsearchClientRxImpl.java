@@ -671,7 +671,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
             // Build acl query builder
             Single<QueryBuilder> singleAclQueryBuilder = buildAclQueryBuilder(queryObject,
-                    fieldDataTypesProviders, isDslBasedQueryStringParsingEnabled);
+                    fieldDataTypesProviders, isDslBasedQueryStringParsingEnabled, SCHEMA_MANAGERS.get(indexType));
 
             // Build range query for creationDateTime standard top-level field
             Single<RangeQueryBuilder> singleDateRangeQueryBuilder = buildCreationDateTimeRangeQueryBuilder(fromDate,
@@ -1057,9 +1057,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private Single<QueryBuilder> buildAclQueryBuilder(QueryObject queryObject,
                                                       List<QueryStringQueryToDSLConverter.FieldDataTypeProvider>
                                                               fieldDataTypeProviders,
-                                                      boolean isDslBasedQueryStringParsingEnabled) {
+                                                      boolean isDslBasedQueryStringParsingEnabled,
+                                                      ClientSchemaManager clientSchemaManager) {
 
-        return createSchemaQuery(queryObject.getSchemaIds())
+        return createSchemaQuery(queryObject.getSchemaIds(), clientSchemaManager)
                 .map((schemaIdsQuery) -> {
                     contextLogger.debug("Elasticsearch ACL Query string query: " + schemaIdsQuery);
                     if (isDslBasedQueryStringParsingEnabled) {

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025. TraceLink Inc.
+ * Copyright (C) 2026. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -70,6 +70,7 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient.REQUEST_TOO_LARGE_STATUS_CODE;
@@ -118,13 +119,11 @@ public class BatchOffsetManagerTest {
     private MPFKafkaClient mpfKafkaClient;
     private MPFKafkaProducer mpfKafkaProducer;
     private DefaultMetricRegistry metricRegistry;
-    private DistributionSummary summary;
     private Counter counter;
     private Counter sqsSendRetryCounter;
     private Counter sqsSendSkipCounter;
     private Vertx vertx;
     private TLMessagePipelineManager pipelineManager;
-    private ContextLogger logger;
     private MPFConfigRetriever mpfConfigRetriever;
     private DnpNotificationProcessorRxV2 processor;
     private DnpNotificationProcessorRxV2 processor2;
@@ -189,7 +188,7 @@ public class BatchOffsetManagerTest {
 
         MPFKafkaConfig kafkaConfig = new MPFKafkaConfig().withConsumerGroupName(CONSUMER_GROUP_NAME);
 
-        logger = UnitTestUtils.createUnitTestLogger(this.getClass());
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(this.getClass());
 
         vertx = mock(Vertx.class);
 
@@ -213,7 +212,7 @@ public class BatchOffsetManagerTest {
         mpfKafkaClient = mock(MPFKafkaClient.class);
         when(mpfKafkaClient.closeKafkaConsumer()).thenReturn(Completable.complete());
 
-        summary = mock(DistributionSummary.class);
+        DistributionSummary summary = mock(DistributionSummary.class);
         counter = mock(Counter.class);
         sqsSendRetryCounter = mock(Counter.class);
         sqsSendSkipCounter = mock(Counter.class);
@@ -366,7 +365,6 @@ public class BatchOffsetManagerTest {
 
     @Test
     public void testBatchCommitMultipleProcessors() {
-        int numOutgoingMessages = 3;
         List<Pair<String, String>> mpIdMsgTypePairs = new ArrayList<>();
         List<Pair<String, String>> mpIdMsgTypePairs2 = new ArrayList<>();
         DnpDeciderProcessorRxV2 processor2 = mock(DnpDeciderProcessorRxV2.class);
@@ -387,7 +385,7 @@ public class BatchOffsetManagerTest {
                 mpIdMsgTypePairs2.add(Pair.of(mpId, MESSAGE_TYPE));
             }
             batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i, messageAdapter, processorToUse)
-                    .withOutgoingMessages(MPFBaseUtil.getMockKafkaOutboundMessageWrappers(numOutgoingMessages)));
+                    .withOutgoingMessages(MPFBaseUtil.getMockKafkaOutboundMessageWrappers(i)));
         }
 
         testIoScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
@@ -407,8 +405,9 @@ public class BatchOffsetManagerTest {
         assertEquals(2, captured.get(1).size());
         assertTrue(captured.get(1).containsAll(mpIdMsgTypePairs2));
 
-        verify(mpfKafkaProducer, times(BATCH_MAX_SIZE)).publishKafkaMessages(publishMessageCaptor.capture(), any(), any(ContextLogger.class));
-        assertTrue(publishMessageCaptor.getAllValues().stream().allMatch(messageList -> messageList.size() == numOutgoingMessages));
+        verify(mpfKafkaProducer, times(BATCH_MAX_SIZE - 1)).publishKafkaMessages(publishMessageCaptor.capture(), any(), any(ContextLogger.class));
+        List<Integer> messageBatchSizes = publishMessageCaptor.getAllValues().stream().map(List::size).collect(Collectors.toList());
+        assertTrue(messageBatchSizes.containsAll(IntStream.range(1, BATCH_MAX_SIZE).boxed().collect(Collectors.toSet())));
     }
 
     @Test
@@ -509,11 +508,9 @@ public class BatchOffsetManagerTest {
     public void testExceptionInPreCommitHook() {
         when(processor.preCommitHook(any(DnpContextRx.class), anyList()))
                 .thenReturn(Completable.error(new RetryableException("Error in pre commit hook")));
-        List<Pair<String, String>> mpIdMsgTypePairs = new ArrayList<>();
         for (int i = 0; i < BATCH_MAX_SIZE; i++) {
             String mpId = "mpId-" + i;
             MessageAdapter messageAdapter = mockAdapter(mpId);
-            mpIdMsgTypePairs.add(Pair.of(mpId, MESSAGE_TYPE));
             batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i, messageAdapter));
         }
 
@@ -560,11 +557,9 @@ public class BatchOffsetManagerTest {
     public void tests3ThrottlingExceptionInPreCommitHook() {
         when(processor.preCommitHook(any(DnpContextRx.class), anyList()))
                 .thenReturn(Completable.error(getMockS3ThrottlingException()));
-        List<Pair<String, String>> mpIdMsgTypePairs = new ArrayList<>();
         for (int i = 0; i < BATCH_MAX_SIZE; i++) {
             String mpId = "mpId-" + i;
             MessageAdapter messageAdapter = mockAdapter(mpId);
-            mpIdMsgTypePairs.add(Pair.of(mpId, MESSAGE_TYPE));
             batchOffsetManager.onCompletedProcessing(getMessageHolder(i, messageAdapter,1));
         }
 

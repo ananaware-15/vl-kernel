@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025. TraceLink Inc.
+ * Copyright (C) 2026. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -101,9 +101,9 @@ public class MPFBatchController extends MPFController {
 
         return Single.zip(coupledKafkaMessagesSingle, nonCoupledKafkaMessagesSingle,
                 (coupledKafkaMessages, nonCoupledMessages) -> {
-            holder.setOutgoingMessages(coupledKafkaMessages);
-            return nonCoupledMessages;
-        });
+                    holder.setOutgoingMessages(coupledKafkaMessages);
+                    return nonCoupledMessages;
+                });
     }
 
     /**

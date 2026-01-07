@@ -672,7 +672,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @return access control string
      * @throws Exception Exception
      */
-    protected String injectAccessControl(String schemaId) throws Exception {
+    protected String injectAccessControl(String schemaId, ClientSchemaManager clientSchemaManager) throws Exception {
 
         boolean isLinkingEnabled = AccessControlHelper.isLinkingEnabled(schemaId,
                 wvAccessControls.isLinkingOn(),
@@ -1221,7 +1221,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                             .append(":\"")
                             .append(schemaId)
                             .append("\"")
-                            .append(!PropertiesUtils.isLocal() ? injectAccessControl(schemaId) : "")
+                            .append(!PropertiesUtils.isLocal()
+                                    ? injectAccessControl(schemaId, clientSchemaManager) : "")
                             .append(")")
                             .toString();
                 })

@@ -123,7 +123,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
                                 fieldName + ":" + embeddings;
 
                         String finalVectorQuery =
-                                constructVectoQuery(
+                                constructVectorQuery(
                                         embeddedVectorQuery,
                                         ctx.indexMap,
                                         ctx.schemaId,
@@ -152,10 +152,10 @@ public class SemanticSearchToOpenSearchQueryConverter {
     }
 
 
-    private static String constructVectoQuery(String vectorQuery,
-                                                      Map<String, IndexDef> indexMap,
-                                                      String schemaId,
-                                              ContextLogger contextLogger) throws BadRequestException {
+    private static String constructVectorQuery(String vectorQuery,
+                                               Map<String, IndexDef> indexMap,
+                                               String schemaId,
+                                               ContextLogger contextLogger) throws BadRequestException {
         contextLogger.debug("SemanticSearchToOpenSearchQueryConverter.constructVectoQuery vectorQuery (Original): "
                 + vectorQuery);
 

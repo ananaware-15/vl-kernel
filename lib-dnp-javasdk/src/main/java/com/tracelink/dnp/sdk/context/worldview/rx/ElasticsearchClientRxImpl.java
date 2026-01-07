@@ -624,7 +624,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return QueryObject that is in the format that opensearch understands
      */
     private Single<QueryObject> translateVectorQuery(SemanticSearchQuery query,
-                                                    ClientSchemaManager vdbClientSchemaManager) {
+                                                     ClientSchemaManager vdbClientSchemaManager) {
         return Single.fromCallable(() -> {
             try {
                 return getSolutionId();

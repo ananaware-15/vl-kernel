@@ -53,7 +53,9 @@ public class MemoClientJs {
                             type = GenericTLObject.class,
                             description = "Data to send")
             },
-            returnType = @JsReturnType(type = Promise.class, genericType = Void.class))
+            returnType = @JsReturnType(type = Promise.class,
+                    genericType = Long.class,
+                    description = "The number of listeners that received the message"))
     @HostAccess.Export
     public Value dispatch(String topic, TLJsonObject payload) {
         var result = delegate.dispatch(topic, payload);

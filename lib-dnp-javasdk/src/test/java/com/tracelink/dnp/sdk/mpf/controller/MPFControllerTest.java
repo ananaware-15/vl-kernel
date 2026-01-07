@@ -18,6 +18,9 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
@@ -30,12 +33,15 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
+import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ApplicationManagerFetchAppMessageInfoResponseV6;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -70,8 +76,6 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.controller.MPFBatchController;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
-import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.DnpUtils;
@@ -79,6 +83,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.exceptions.CompositeException;
 import io.reactivex.observers.TestObserver;
@@ -122,7 +127,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.DEFAULT_MAX_WAIT_CYCLES;
@@ -134,6 +141,8 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_MAX_POLL_RECORDS;
@@ -156,9 +165,17 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMultiRegionMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityOutboundMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderResponseMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockErrorMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockMultiRegionResponseMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockTimerMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockTimerMessageError;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockTimerRequestMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockTransactionWorkflowMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields;
@@ -218,8 +235,8 @@ import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({MPFKafkaProducer.class, MessageAdapterV2Impl.class, JsonSchemaManager.class, RedisClientHolder.class,
-        DefaultMetricRegistry.class, MPFRedisClient.class})
+@PrepareForTest({MPFKafkaProducer.class, MessageAdapterV2Impl.class, JsonSchemaManager.class,
+        DefaultMetricRegistry.class})
 public class MPFControllerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
@@ -239,7 +256,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     private DistributionSummary messageSizeSummary;
     private DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor1;
     private DnpBaseDeciderErrorMessageProcessorV2 dnpBaseDeciderErrorMessageProcessorV2;
-    private MPFRedisClient mpfRedisClient;
     private MPFBatchController batchController;
     private MPFKafkaConfig consumerConfig;
     private ArgumentCaptor<List<MPFPayloadBase>> s3UploadCaptor;
@@ -430,11 +446,14 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     public void beforeEach() throws Exception {
         init();
         Vertx vertx = VERTX;
-        mpfRedisClient = mock(MPFRedisClient.class);
-        Mockito.doReturn(Single.just("nil")).when(mpfRedisClient).rxGetKey(anyString(), any(ContextLogger.class));
-        Mockito.doReturn(Single.just("OK")).when(mpfRedisClient).setKeyWithExpiry(anyString(),anyLong(), anyString(), any(ContextLogger.class));
-        mockStatic(MPFRedisClient.class);
-        when(MPFRedisClient.getInstance()).thenReturn(mpfRedisClient);
+
+        MemcachedClientRx memcachedClientRx = mock(MemcachedClientRx.class);
+        when(memcachedClientRx.set(anyString(), anyInt(), anyString())).thenReturn(Single.just(true));
+        when(memcachedClientRx.get(anyString())).thenReturn(Maybe.empty());
+        WorldviewClientRx worldviewClientRx = mock(WorldviewClientRx.class);
+        when(worldviewClientRx.memcached()).thenReturn(memcachedClientRx);
+        DnpContextRx context = mock(DnpContextRx.class);
+        when(context.worldview()).thenReturn(worldviewClientRx);
 
         s3UploadCaptor = ArgumentCaptor.forClass(List.class);
 
@@ -498,6 +517,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         when(pipelineManager.getApplicationType())
                 .thenReturn(ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.SYSTEM);
         pipelineManager.setContextReqs(contextReqs);
+        pipelineManager.setTLContext(context);
 
         TLErrorDeciderTest errorDeciderHandler = new TLErrorDeciderTest();
         DnpMessageProcessorV2Builder messageProcessorV2Builder =
@@ -586,7 +606,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
         doReturn(Single.just(new ArrayList<>())).when(adapterV2)
                 .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
-        doReturn(Single.just(new HashMap<>())).when(adapterV2).uploadMessagesToS3(anyList());
         doReturn(Single.just(getMockKafkaOutboundMessageWrappers()))
                 .when(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         when(adapterV2.uploadMessagesToS3(anyList())).thenReturn(Single.just(new HashMap<>()));
@@ -603,15 +622,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     private List<KafkaOutboundMessageWrapper> getMockKafkaOutboundMessageWrappers() {
-        return List.of(KafkaOutboundMessageWrapper.builder()
-                .withTopicName("topicName")
-                .withKafkaMessageJson("kafkaMessageJson")
-                .withMessageType("messageType")
-                .withPauseDuration(0)
-                .withCallingAppName("anApp")
-                .withTotalMessageSize(1023L)
-                .withMessageSizeBucket("10.0 KB - 50.0 KB")
-                .build());
+        return MPFBaseUtil.getMockKafkaOutboundMessageWrappers(1);
     }
 
     @Test
@@ -744,7 +755,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(adapterV2).retrievePayload();
-        verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, times(2)).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(adapterV2, never()).setMessageStateInMemcached();
         verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
@@ -849,7 +860,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                         new MPFBadRequestException("Topic not found"))))
                 .thenReturn(Single.just(getMockKafkaOutboundMessageWrappers()));
         when(adapterV2.setMessageStateInMemcached())
-                .thenReturn(Completable.error(new RedisTimeoutException("Timeout connecting to redis")));
+                .thenReturn(Completable.error(new TimeoutException("Timeout connecting to memcached")));
 
         when(adapterV2.uploadMessagesToS3(anyList()))
                 .thenReturn(Single.just(Map.of("id", new Message())));
@@ -857,7 +868,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         spiedController.processConsumerRecord(getMockMessageHolderV2(),"consumerClientId", "consumerBatchId")
                 .test()
                 .awaitCount(1)
-                .assertError(RedisTimeoutException.class);
+                .assertError(TimeoutException.class);
         verify(adapterV2).retrievePayload();
         verify(adapterV2, times(2)).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2, times(2)).uploadMessagesToS3(anyList());
@@ -961,7 +972,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(spiedController, times(1)).handleMPFPoisonMessageException(
-                eq(adapterV2), eq(record.getConsumerRecord()), eq(mockPoisonException));
+                eq(record), eq(record.getConsumerRecord()), eq(mockPoisonException));
         verify(adapterV2, never()).setErrorMessageState();
     }
 
@@ -980,7 +991,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(spiedController, times(1)).handleMPFPoisonMessageException(
-                eq(adapterV2), eq(record.getConsumerRecord()), eq(mockPoisonException));
+                eq(record), eq(record.getConsumerRecord()), eq(mockPoisonException));
         verify(adapterV2, never()).setErrorMessageState();
     }
 
@@ -993,7 +1004,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         String mockRuntimeErrorMessage = "Mock error message";
         RuntimeException mockRuntimeException = new RuntimeException(mockRuntimeErrorMessage);
         doReturn(Completable.error(mockRuntimeException)).when(spiedController)
-                .handleMPFPoisonMessageException(eq(adapterV2), eq(record.getConsumerRecord()), eq(mockPoisonException));
+                .handleMPFPoisonMessageException(eq(record), eq(record.getConsumerRecord()), eq(mockPoisonException));
 
         spiedController.processConsumerRecord(record, "consumerClientId", "consumerBatchId")
                 .test()
@@ -1011,7 +1022,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         String mockRuntimeErrorMessage = "Mock error message";
         RuntimeException mockRuntimeException = new RuntimeException(mockRuntimeErrorMessage);
         doReturn(Completable.error(mockRuntimeException)).when(spiedController)
-                .handleMPFPoisonMessageException(eq(adapterV2), eq(record.getConsumerRecord()), eq(mockPoisonException));
+                .handleMPFPoisonMessageException(eq(record), eq(record.getConsumerRecord()), eq(mockPoisonException));
 
         spiedController.processConsumerRecordWithBatchProcessing(record, offsetTracker,
                         "consumerClientId", "consumerBatchId")
@@ -2214,6 +2225,127 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
         batchController.shouldMessageBeSkipped(adapterV2).test().assertNoErrors();
         verify(adapterV2).shouldMessageBeSkipped(eq(true));
+    }
+
+    @Test
+    public void testGetKafkaMessageNonCoupledRequests() {
+        Map<String, MPFPayloadBase> messagesToPublish = new HashMap<>();
+        messagesToPublish.put("coupledResponseId", createMockDeciderResponseMessage(contextLogger));
+        messagesToPublish.put("factMessageId", createMockNotificationMessage(contextLogger));
+        messagesToPublish.put("decoupledRequestId", createMockDeciderMessage(contextLogger)
+                .withStack(List.of()).withMessageType("app:decoupled-request-messageType"));
+        assertGetKafkaMessagesToPublish(messagesToPublish, 0, 3);
+    }
+
+    @Test
+    public void testGetKafkaMessageCoupledRequest() {
+        Map<String, MPFPayloadBase> messagesToPublish = new HashMap<>();
+        messagesToPublish.put("coupledActivityRequestId", createMockActivityMessage(contextLogger));
+        messagesToPublish.put("coupledDeciderRequestId", createMockDeciderMessage(contextLogger));
+        assertGetKafkaMessagesToPublish(messagesToPublish, 2, 0);
+    }
+
+    @Test
+    public void testGetKafkaMessageMultiRegionMessages() {
+        Map<String, MPFPayloadBase> messagesToPublish = new HashMap<>();
+        messagesToPublish.put("coupledMrRequest", createMockActivityOutboundMessage(createMockActivityMultiRegionMessage(contextLogger),
+                new ForwardingOutboundMpfMessageV1().withData(new Data().withAppS3Message("messageFile")), contextLogger));
+        // MR response is wrapped in outbound request and not worth distinguishing from MR request
+        messagesToPublish.put("coupledMrResponse", createMockActivityOutboundMessage(createMockMultiRegionResponseMessage(createMockDeciderResponseMessage(contextLogger)),
+                new ForwardingOutboundMpfMessageV1().withData(new Data().withAppS3Message("messageFile")), contextLogger));
+        assertGetKafkaMessagesToPublish(messagesToPublish, 2, 0);
+    }
+
+    @Test
+    public void testGetKafkaMessageCoupledTimerRequestMessages() {
+        when(mpfConfigRetriever.useServiceIdInTimers()).thenReturn(true);
+        Map<String, MPFPayloadBase> messagesToPublish = new HashMap<>();
+        messagesToPublish.put("coupledTimerRequestId", createMockTimerRequestMessage(contextLogger, new TLTimerMessageV2()
+                .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                .withMsUntilExecute(60000)
+                .withPayload(new MPFBaseUtil.MessagePayload())
+                .withTimerName("CoupledTimerRequest")));
+        assertGetKafkaMessagesToPublish(messagesToPublish, 1, 0);
+    }
+
+    @Test
+    public void testGetKafkaMessageLegacyCoupledTimerRequestMessages() {
+        when(mpfConfigRetriever.useServiceIdInTimers()).thenReturn(false);
+        Map<String, MPFPayloadBase> messagesToPublish = new HashMap<>();
+        messagesToPublish.put("coupledTimerRequestId", createMockTimerRequestMessage(contextLogger, new TLTimerMessageV2()
+                .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                .withMsUntilExecute(60000)
+                .withPayload(new MPFBaseUtil.MessagePayload())
+                .withTimerName("CoupledTimerRequest")));
+        assertGetKafkaMessagesToPublish(messagesToPublish, 1, 0);
+    }
+
+    @Test
+    public void testGetKafkaMessageNonCoupledTimerMessages() {
+        Map<String, MPFPayloadBase> messagesToPublish = new HashMap<>();
+        messagesToPublish.put("decoupledTimerRequestId", createMockTimerRequestMessage(contextLogger, new TLTimerMessageV2()
+                .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                .withMsUntilExecute(60000)
+                .withPayload(new MPFBaseUtil.MessagePayload())
+                .withTimerName("DecoupledTimerRequest")
+                .withSendNoResponse(true)));
+        messagesToPublish.put("timerFactId", createMockTimerMessage(contextLogger, new MPFBaseUtil.MessagePayload()));
+        messagesToPublish.put("retryTimerId", createMockTimerMessageError(contextLogger, "{}", mock(TranslateClient.class)));
+        assertGetKafkaMessagesToPublish(messagesToPublish, 0, 3);
+    }
+
+    @Test
+    public void testGetKafkaMessageMultipleMessageTypes() {
+        Map<String, MPFPayloadBase> messagesToPublish = new HashMap<>();
+        messagesToPublish.put("factMessageId", createMockNotificationMessage(contextLogger));
+        messagesToPublish.put("decoupledRequestId", createMockDeciderMessage(contextLogger)
+                .withStack(List.of()).withMessageType("app:decoupled-request-messageType"));
+        messagesToPublish.put("coupledActivityRequestId", createMockActivityMessage(contextLogger));
+        assertGetKafkaMessagesToPublish(messagesToPublish, 1, 2);
+    }
+
+    /**
+     * Verify the number of coupled request messages and non-coupled request messages to be published to Kafka
+     *
+     * @param messagesToPublish             Map of message id to messages to publish
+     * @param numExpectedCoupledRequests    Number of coupled request messages expected to publish later
+     * @param numExpectedNonCoupledRequests Number of messages that are not coupled request messages expected.
+     */
+    private void assertGetKafkaMessagesToPublish(Map<String, MPFPayloadBase> messagesToPublish,
+                                                 int numExpectedCoupledRequests,
+                                                 int numExpectedNonCoupledRequests) {
+        batchController = new MPFBatchController(pipeline, consumerConfig);
+        MessageHolder messageHolder = getMessageHolder(TOPIC, 0).withMessageAdapter(adapterV2);
+
+        when(adapterV2.uploadMessagesToS3(anyList())).thenReturn(Single.just(messagesToPublish));
+        when(adapterV2.createKafkaMessages(anyMap(), any(MPFKafkaConfig.class)))
+                .thenAnswer(inv -> {
+                    Map<String, MPFPayloadBase> messages = inv.getArgument(0);
+                    return Single.just(MPFBaseUtil.getMockKafkaOutboundMessageWrappers(messages.size()));
+                });
+
+        ArgumentCaptor<List<KafkaOutboundMessageWrapper>> outgoingMessagesCaptor = ArgumentCaptor.forClass(List.class);
+
+        spiedController.processConsumerRecord(messageHolder, "ccId", "cbId")
+                .test().awaitCount(1).assertNoErrors();
+        assertTrue(messageHolder.getOutgoingMessages().isEmpty());
+
+        verify(kafkaProducer).publishKafkaMessages(outgoingMessagesCaptor.capture(), any(), any(ContextLogger.class));
+        assertEquals(messagesToPublish.size(), outgoingMessagesCaptor.getValue().size());
+
+        batchController.processConsumerRecord(messageHolder, "ccId", "cbId")
+                .test().awaitCount(1).assertNoErrors();
+
+        if (numExpectedNonCoupledRequests > 0) {
+            verify(kafkaProducer, times(2)).publishKafkaMessages(outgoingMessagesCaptor.capture(), any(), any(ContextLogger.class));
+            assertEquals(numExpectedNonCoupledRequests, outgoingMessagesCaptor.getValue().size());
+        } else {
+            verify(kafkaProducer).publishKafkaMessages(anyList(), any(), any(ContextLogger.class));
+        }
+        assertEquals(numExpectedCoupledRequests, messageHolder.getOutgoingMessages().size());
     }
 
     private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords() {

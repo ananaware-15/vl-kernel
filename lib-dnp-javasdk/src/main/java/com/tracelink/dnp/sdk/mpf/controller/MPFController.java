@@ -107,7 +107,7 @@ public class MPFController {
     private final MPFKafkaConfig config;
     private final TLMessagePipelineManager pipelineManager;
     private final TLMessagePipeline pipeline;
-    private final String appName;
+    protected final String appName;
 
     private final DefaultMetricRegistry defaultMetricRegistry;
     private final Map<MPFMessageClass, Counter> successCounters = new HashMap<>();
@@ -309,13 +309,13 @@ public class MPFController {
                     Timer.Sample sample = Timer.start();
                     return updateAndReturnMessageForError(messageAdapter, consumerRecord, err, sample)
                             .flatMapCompletable(messages -> uploadAndPublishMessages(
-                                    messageAdapter, messages, consumerRecord, true, sample))
+                                    messageHolder, messages, consumerRecord, true, sample))
                             .andThen(Single.defer(() -> Single.just("")));
                 })
                 : Single.just(""))
                 .flatMapCompletable(messageServices -> Completable.fromAction(() ->
                         checkIfNeedToBeSkipped(messageAdapter, messageServices)))
-                .andThen(Completable.defer(() -> checkIfNeedToThrottle(consumerRecord, messageAdapter)))
+                .andThen(Completable.defer(() -> checkIfNeedToThrottle(consumerRecord, messageHolder)))
         .andThen(Single.defer(() -> shouldMessageBeSkipped(messageAdapter))
                 .flatMapCompletable(shouldBeSkipped -> {
                     if (shouldBeSkipped && !messageAdapter.isInconclusiveTransactionConfig()) {
@@ -330,14 +330,14 @@ public class MPFController {
                                                 + " message to kafka with s3 object id: {}",
                                         messageAdapter.getS3ObjectId()));
                     } else if (messageAdapter.isInconclusiveTransactionConfig()) {
-                        return setMessageStateInRedis(messageHolder)
+                        return setMessageStateInMemcached(messageHolder)
                                 .doOnComplete(() -> messageAdapter.getMessageLogger()
                                         .info("Successfully processed message with s3 object id: {}",
                                                 messageAdapter.getS3ObjectId()));
                     } else {
                         return messageAdapter.retrievePayload()
                                 .andThen(Completable.defer(() -> processRecord(messageHolder, null)
-                                        .andThen(Completable.defer(() -> setMessageStateInRedis(messageHolder)))
+                                        .andThen(Completable.defer(() -> setMessageStateInMemcached(messageHolder)))
                                         .doOnComplete(() ->  messageAdapter.getMessageLogger().info("Successfully "
                                                         + "processed message with s3 object id: {}",
                                                 messageAdapter.getS3ObjectId()))
@@ -354,7 +354,7 @@ public class MPFController {
                 // bubble up error to retry with wait cycles
                 return Completable.error(err);
             } else if (isMPFPoisonMessageException(err)) {
-                return handleMPFPoisonMessageException(messageAdapter, consumerRecord, err);
+                return handleMPFPoisonMessageException(messageHolder, consumerRecord, err);
             }
             messageAdapter.setErrorMessageState();
             messageAdapter.getMessageLogger().error("Error occurred while processing message with key "
@@ -427,13 +427,13 @@ public class MPFController {
                     sample.set(Timer.start());
                     return updateAndReturnMessageForError(messageAdapter, consumerRecord, err, sample.get())
                             .flatMapCompletable(messages -> uploadAndPublishMessages(
-                                    messageAdapter, messages, consumerRecord, true, sample.get()))
+                                    messageHolder, messages, consumerRecord, true, sample.get()))
                             .andThen(Single.defer(() -> Single.just("")));
                 })
                 : Single.just(""))
                 .flatMapCompletable(messageServices -> Completable.fromAction(() ->
                         checkIfNeedToBeSkipped(messageAdapter, messageServices)))
-                .andThen(Completable.defer(() -> checkIfNeedToThrottle(consumerRecord, messageAdapter)))
+                .andThen(Completable.defer(() -> checkIfNeedToThrottle(consumerRecord, messageHolder)))
         .andThen(Single.defer(() -> messageAdapter.shouldMessageBeSkipped(true))
                 .flatMapCompletable(shouldBeSkipped -> {
                     if (shouldBeSkipped && !messageAdapter.isInconclusiveTransactionConfig()) {
@@ -480,7 +480,7 @@ public class MPFController {
             if (err instanceof MPFWaitCycleException) {
                 return Completable.error(err);
             } else if (isMPFPoisonMessageException(err)) {
-                return handleMPFPoisonMessageException(messageAdapter, consumerRecord, err);
+                return handleMPFPoisonMessageException(messageHolder, consumerRecord, err);
             }
             messageAdapter.setErrorMessageState();
             offsetTracker.setMessageAdapterOnMessageTracker(consumerRecord, messageAdapter);
@@ -502,7 +502,7 @@ public class MPFController {
      * @param messageHolder The Message Holder
      * @return Completable
      */
-    protected Completable setMessageStateInRedis(MessageHolder messageHolder) {
+    protected Completable setMessageStateInMemcached(MessageHolder messageHolder) {
         return messageHolder.getMessageAdapter().setMessageStateInMemcached();
     }
 
@@ -519,23 +519,24 @@ public class MPFController {
      * Checks if the message should be skipped because it is too large to process.
      * If it is skipped and won't be retried with a wait cycle, send an error message to caller or DLQ.
      *
-     * @param record         Kafka consumer record for message to check for memory throttling.
-     * @param messageAdapter MessageAdapter with decoded message for record.
+     * @param record        Kafka consumer record for message to check for memory throttling.
+     * @param messageHolder MessageHolder with adapter and decoded message for record.
      * @return Error completable if message is to retry with wait cycle or fail to publish DLQ message.
      *         Successful completable otherwise.
      */
     private Completable checkIfNeedToThrottle(KafkaConsumerRecord<String, String> record,
-                                              MessageAdapter messageAdapter) {
-        return Completable.fromAction(() -> checkIfSpaceToProcessMessage(record, messageAdapter))
+                                              MessageHolder messageHolder) {
+        return Completable.fromAction(() -> checkIfSpaceToProcessMessage(record, messageHolder.getMessageAdapter()))
                 .onErrorResumeNext(throttlingError -> {
                     if (throttlingError instanceof MPFWaitCycleException) {
                         // Bubble up wait cycle error if max wait cycles is not exceeded.
                         return Completable.error(throttlingError);
                     }
+                    MessageAdapter messageAdapter = messageHolder.getMessageAdapter();
                     Timer.Sample sample = Timer.start();
                     messageAdapter.setSkipMessage(true);
                     return updateAndReturnMessageForError(messageAdapter, record, throttlingError, sample)
-                            .flatMapCompletable(messages -> uploadAndPublishMessages(messageAdapter, messages, record,
+                            .flatMapCompletable(messages -> uploadAndPublishMessages(messageHolder, messages, record,
                                     true, sample))
                             .andThen(Completable.defer(messageAdapter::setMessageStateInMemcached));
                 });
@@ -740,7 +741,7 @@ public class MPFController {
                 })
                 .onErrorResumeNext(err -> {
                     return updateAndReturnMessageForError(messageAdapter, consumerRecord, err, sample).toObservable();
-                }).flatMapCompletable(messages -> uploadAndPublishMessages(messageAdapter, messages, consumerRecord,
+                }).flatMapCompletable(messages -> uploadAndPublishMessages(messageHolder, messages, consumerRecord,
                         true, sample));
     }
 
@@ -830,19 +831,20 @@ public class MPFController {
     /**
      * Upload outgoing messages to s3 and publish them to kafka. Handle errors encountered during this process.
      *
-     * @param adapter           Message Adapter
-     * @param messages          List of messages to publish
-     * @param consumerRecord    ConsumerRecord of message that its processing lead to publishing
-     * @param isFirstCall       Indicate if this is the first call to this method. If it is, handle the encountered
-     *                          error, else return it
-     * @param sample            Timer sample
+     * @param holder         Message Holder
+     * @param messages       List of messages to publish
+     * @param consumerRecord ConsumerRecord of message that its processing lead to publishing
+     * @param isFirstCall    Indicate if this is the first call to this method. If it is, handle the encountered
+     *                       error, else return it
+     * @param sample         Timer sample
      * @return Completable
      */
-    private Completable uploadAndPublishMessages(MessageAdapter adapter, List<MPFPayloadBase> messages,
+    private Completable uploadAndPublishMessages(MessageHolder holder, List<MPFPayloadBase> messages,
                                                  KafkaConsumerRecord<String, String> consumerRecord,
                                                  boolean isFirstCall, Timer.Sample sample) {
+        MessageAdapter adapter = holder.getMessageAdapter();
         return adapter.uploadMessagesToS3(messages)
-                .flatMap(kafkaMessageList -> adapter.createKafkaMessages(kafkaMessageList, config))
+                .flatMap(kafkaMessageList -> getKafkaMessagesToPublish(holder, kafkaMessageList))
                 .flatMapCompletable(outboundKafkaList -> processOutgoingMessages(adapter, outboundKafkaList,
                         consumerRecord))
                 .onErrorResumeNext(err -> {
@@ -851,12 +853,24 @@ public class MPFController {
                         return handlePreOrPostMessageProcessingError(adapter, err)
                                 .onErrorResumeNext(error -> updateAndReturnMessageForError(
                                         adapter, consumerRecord, error, sample))
-                                .flatMapCompletable(errorMsgs -> uploadAndPublishMessages(adapter, errorMsgs,
+                                .flatMapCompletable(errorMsgs -> uploadAndPublishMessages(holder, errorMsgs,
                                         consumerRecord, false, sample));
                     } else {
                         return Completable.error(err);
                     }
                 });
+    }
+
+    /**
+     * Get the list of Kafka message wrappers to publish to Kafka now.
+     *
+     * @param messageHolder                  Message holder
+     * @param s3MessageKeyToMessageMap Map of s3MessageKey to outgoing message
+     * @return Single list of wrapped Kafka messages to publish
+     */
+    protected Single<List<KafkaOutboundMessageWrapper>> getKafkaMessagesToPublish(
+            MessageHolder messageHolder, Map<String, MPFPayloadBase> s3MessageKeyToMessageMap) {
+        return messageHolder.getMessageAdapter().createKafkaMessages(s3MessageKeyToMessageMap, config);
     }
 
     /**
@@ -933,7 +947,7 @@ public class MPFController {
      * never happen but is a catch-all in case a message is sent with an incorrect destination.
      *
      * @param messageAdapter message adapter
-     * @param transactionRuntimeServicesArray string of message services array for transacton workflows
+     * @param transactionRuntimeServicesArray string of message services array for transaction workflows
      */
     private void checkIfNeedToBeSkipped(MessageAdapter messageAdapter, String transactionRuntimeServicesArray) {
         String messageService = messageAdapter.getMessageService();
@@ -1299,17 +1313,17 @@ public class MPFController {
     /**
      * Handles error for SQS retry or DLQ when MPFPoisonMessageException is thrown
      *
-     * @param messageAdapter Message adapter
+     * @param messageHolder  Message holder
      * @param consumerRecord Consumer record
      * @param err The MPFPoisonMessageException that was thrown
      * @return Completable
      */
     public Completable handleMPFPoisonMessageException(
-            MessageAdapter messageAdapter, KafkaConsumerRecord<String, String> consumerRecord, Throwable err) {
+            MessageHolder messageHolder, KafkaConsumerRecord<String, String> consumerRecord, Throwable err) {
         Timer.Sample sample = Timer.start();
-        return updateAndReturnMessageForError(messageAdapter, consumerRecord, err, sample)
+        return updateAndReturnMessageForError(messageHolder.getMessageAdapter(), consumerRecord, err, sample)
                 .flatMapCompletable(messages -> uploadAndPublishMessages(
-                    messageAdapter, messages, consumerRecord, true, sample
+                    messageHolder, messages, consumerRecord, true, sample
                 ));
     }
 

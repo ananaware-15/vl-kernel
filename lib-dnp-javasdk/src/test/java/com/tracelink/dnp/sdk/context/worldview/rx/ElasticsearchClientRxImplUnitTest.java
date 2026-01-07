@@ -616,7 +616,7 @@ public class ElasticsearchClientRxImplUnitTest {
 
         JsonNode vectorNode = root
                 .get("knn")
-                .get("owningModule:schemaName.embedding_vector")
+                .get("owningModule:schemaName.embedding_vectors.embedding_vector")
                 .get("vector");
 
         assertEquals(3, vectorNode.size());
@@ -625,7 +625,7 @@ public class ElasticsearchClientRxImplUnitTest {
         assertEquals(0.45f, vectorNode.get(2).floatValue(), 0.0001f);
 
         JsonNode kNode = root.get("knn")
-                .get("owningModule:schemaName.embedding_vector")
+                .get("owningModule:schemaName.embedding_vectors.embedding_vector")
                 .get("k");
 
         assertEquals(5, kNode.intValue());

@@ -541,9 +541,9 @@ public class MPFBaseUtil {
         headersInternalRequestHeaderV2.setFromMethod(FROM_METHOD);
         headersInternalRequestHeaderV2.setIsMock(IS_MOCK);
         headersInternalRequestHeaderV2.setContextualOwner(CONTEXTUAL_OWNER_ID);
-        headersInternalRequestHeaderV2.setStack(Map.of(
+        headersInternalRequestHeaderV2.setStack(new HashMap<>(Map.of(
                 "0", "plattest03|eventgateway|module-eventgateway|mpf-test:create-helloWorld-rx:v1",
-                "1", "plattest03|mpf-test|module-mpf-test|mpf-test:create-helloWorld-rx:v1"));
+                "1", "plattest03|mpf-test|module-mpf-test|mpf-test:create-helloWorld-rx:v1")));
         return headersInternalRequestHeaderV2;
     }
 

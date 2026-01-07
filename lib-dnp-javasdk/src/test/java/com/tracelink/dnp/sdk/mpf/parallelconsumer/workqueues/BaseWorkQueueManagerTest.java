@@ -572,6 +572,27 @@ public class BaseWorkQueueManagerTest {
     }
 
     @Test
+    public void testOnCompletedProcessingRemovesPartitionsFromPartitionsCurrentlyProcessingMessage() {
+        KafkaConsumerRecord<String, String> mockRecord = mock(KafkaConsumerRecord.class);
+        TopicPartition mockTopicPartition = new TopicPartition(TOPIC_NAME, 0);
+
+        when(mockRecord.topic()).thenReturn(TOPIC_NAME);
+        when(mockRecord.partition()).thenReturn(0);
+        when(partitionQueueManager.peekRecord(mockTopicPartition)).thenReturn(Optional.empty());
+
+        spiedWorkQueueManager.partitionsCurrentlyProcessingMessage.add(mockTopicPartition);
+
+        spiedWorkQueueManager.assignPartitions(Set.of(mockTopicPartition));
+
+        spiedWorkQueueManager.onCompletedProcessing(mockRecord);
+
+        Set<TopicPartition> partitionsNotProcessing = Whitebox.getInternalState(spiedWorkQueueManager, "partitionsNotProcessing");
+        assertFalse(partitionsNotProcessing.contains(mockTopicPartition));
+
+        assertTrue(spiedWorkQueueManager.partitionsCurrentlyProcessingMessage.isEmpty());
+    }
+
+    @Test
     public void testOnThrottledProcessingForAssignedPartition() {
         long timerId = 12345L;
         when(vertx.setTimer(anyLong(), any())).thenReturn(timerId);

@@ -50,6 +50,7 @@ public abstract class BaseWorkQueueManager {
     protected final PartitionQueueManager partitionQueueManager;
     protected final Map<TopicPartition, Long> lockedPartitionToAssignmentTimeMap = new ConcurrentHashMap<>();
     protected final Set<TopicPartition> partitionsNotProcessing = new ConcurrentHashSet<>();
+    protected final Set<TopicPartition> partitionsCurrentlyProcessingMessage = new ConcurrentHashSet<>();
     protected final Map<TopicPartition, Long> partitionToWaitCycleTimerId = new ConcurrentHashMap<>();
     protected final ContextLogger logger;
     protected final Set<WorkClassification> workClassifications;
@@ -209,6 +210,7 @@ public abstract class BaseWorkQueueManager {
     public void onCompletedProcessing(KafkaConsumerRecord<String, String> record) {
         TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
         Optional<KafkaConsumerRecord<String, String>> recordOptional = peekPartition(topicPartition);
+        partitionsCurrentlyProcessingMessage.remove(topicPartition);
         if (recordOptional.isPresent()) {
             queuePartitionForProcessing(recordOptional.get(), topicPartition);
         } else {

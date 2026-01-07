@@ -2229,7 +2229,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).shouldMessageBeSkipped();
 
         batchController.shouldMessageBeSkipped(adapterV2).test().assertNoErrors();
-        verify(adapterV2).shouldMessageBeSkipped(eq(true));
+        verify(adapterV2, times(2)).shouldMessageBeSkipped();
     }
 
     @Test

@@ -12,7 +12,6 @@ import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
@@ -66,11 +65,6 @@ public class MPFBatchController extends MPFController {
     @Override
     public void trimMessageHolder(MessageHolder messageHolder) {
         // No-op. Adapter needed to set message state after pre commit hook executes
-    }
-
-    @Override
-    public Single<Boolean> shouldMessageBeSkipped(MessageAdapter adapter) {
-        return adapter.shouldMessageBeSkipped(true);
     }
 
     /**

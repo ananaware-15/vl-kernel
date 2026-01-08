@@ -612,7 +612,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * If messageProcessingStartedTime in the message state is older than the incoming message or cannot be determined
      * then don't skip the message in case the message state is stale.
      *
-     * @param messageState               Awaiting response message state of form AWAITING_RESPONSE:messageId:startedTime
+     * @param messageState               Awaiting response message state of AWAITING_RESPONSE:app:messageId:startedTime
      * @param messageProcessingIdToCheck MessageProcessingId
      * @return True if message should be skipped based on message state. False if message shouldn't be skipped.
      */
@@ -623,7 +623,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
         if (!isResponse) {
             return true;
-        } else if (messageStateParts.length < 3) {
+        } else if (messageStateParts.length < 4) {
             messageLogger.debug(() -> "Message state " + messageState + " of message with id "
                     + messageProcessingIdToCheck + " does not contain a messageProcessingStartedTime, "
                     + "will not skip incoming message with id " + incomingMessage.getMessageProcessingId()
@@ -631,10 +631,11 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             return false;
         }
         long messageProcessingStartedTime;
+        String messageProcessingId = String.join(COLON_DELIMITER, messageStateParts[1], messageStateParts[2]);
         try {
-            messageProcessingStartedTime = Long.parseLong(messageStateParts[2]);
+            messageProcessingStartedTime = Long.parseLong(messageStateParts[3]);
         } catch (NumberFormatException err) {
-            messageLogger.warn("Invalid format found for messageProcessingStartedTime " + messageStateParts[2]
+            messageLogger.warn("Invalid format found for messageProcessingStartedTime " + messageStateParts[3]
                     + " from message state " + messageState + " of message with id " + messageProcessingIdToCheck
                     + ", will not skip incoming message with id " + incomingMessage.getMessageProcessingId() + ".",
                     err);
@@ -650,7 +651,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     + incomingMessage.getMessageProcessingId() + ".");
             return false;
         } else {
-            return !messageStateParts[1].equals(incomingMessage.getMessageProcessingId());
+            return !messageProcessingId.equals(incomingMessage.getMessageProcessingId());
         }
     }
 

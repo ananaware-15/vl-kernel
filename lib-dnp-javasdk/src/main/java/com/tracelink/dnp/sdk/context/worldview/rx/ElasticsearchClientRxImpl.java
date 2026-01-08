@@ -659,7 +659,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
         return getElasticsearchCustomizationCacheDetails(indexType, queryObject).flatMap(triple -> {
             var subTypeNameToSubstitute = triple.getLeft();
-            var fieldDataTypesProviders = triple.getMiddle();
+            var cacheEntries = triple.getMiddle();
+            var fieldDataTypesProviders = cacheEntries.stream()
+                    .map(ElasticsearchCustomizationCache.ElasticSearchCacheEntry::getFieldDataTypesProvider)
+                    .collect(Collectors.toList());
             var isProviderNameSet = triple.getRight();
 
             boolean isDslBasedQueryStringParsingEnabled = FeatureToggleClient.check(
@@ -882,7 +885,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         int resultSize = queryObject.getResultSize();
         contextLogger.debug("Result size (k) for KNN query={}", resultSize);
 
-        String nestedPath = vectorField + "_vectors";
+        String objectName = vectorField.substring(vectorField.lastIndexOf('.')).trim();
+
+        boolean isArray = false; // TODO: check if object type is 'array'
+
+        String nestedPath = isArray
+                ? vectorField + "_vectors_array." + objectName + "_vectors"
+                : vectorField + "_vectors";
 
         // extract leaf field name (after last dot)
         int lastDot = vectorField.lastIndexOf('.');
@@ -970,8 +979,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         return mean;
     }
 
-    private Single<Triple<String, List<QueryStringQueryToDSLConverter
-            .FieldDataTypeProvider>, Boolean>> getElasticsearchCustomizationCacheDetails(
+    private Single<Triple<String, List<ElasticsearchCustomizationCache
+            .ElasticSearchCacheEntry>, Boolean>> getElasticsearchCustomizationCacheDetails(
                     ESIndexTypeEnum indexType,
                     QueryObject queryObject) {
 
@@ -1027,7 +1036,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
                                 var cacheEntries = bundledEntries.stream()
                                         .map(bundledEntry -> bundledEntry.getCacheEntry())
-                                        .map(cacheEntry -> cacheEntry.getFieldDataTypesProvider())
                                         .collect(Collectors.toList());
 
                                 contextLogger.debug("OS_SUBTYPE: isProviderNameSet value to be used for "

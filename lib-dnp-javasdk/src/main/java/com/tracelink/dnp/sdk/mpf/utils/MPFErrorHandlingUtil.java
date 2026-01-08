@@ -98,6 +98,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOrigina
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.unwrapMessageIfOutbound;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.WAS_TRANSACTION_IN_ERROR_STATE;
 import static org.apache.commons.lang3.StringUtils.split;
 
 public class MPFErrorHandlingUtil {
@@ -531,19 +532,23 @@ public class MPFErrorHandlingUtil {
                             : JsonObject.fromJson(schemaWeWant).toSingle();
                 })
                 .flatMapCompletable(schemaJson -> {
+                    boolean wasTransactionInErrorState = transactionDetails.getString(PROCESS_STATUS)
+                            .equals(TransactionProcessStatus.ERROR.value());
                     if (StringUtils.isEmpty(transactionDetails.getString(ERROR_MESSAGE))) {
                         logger.debug("Error message info for transaction will be populated");
                         transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] "
                                 + error.getMessage());
                     }
                     TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
-                    if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {
+                    if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))
+                            && !wasTransactionInErrorState) {
                         logger.debug("Error message info for transaction population skipped");
                         return Completable.complete();
                     }
 
                     if (TransactionProcessStatus.ERROR == status
-                            && transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)) {
+                            && transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)
+                            && !wasTransactionInErrorState) {
                         transactionDetails.put(
                                 JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli());
                         workflowObject.put(
@@ -551,38 +556,45 @@ public class MPFErrorHandlingUtil {
                                         transactionDetails, workflowObject.getLong(JsonAttributes.LAST_UPDATE_DATE)));
                     }
                     if (TransactionProcessStatus.ERROR == status
-                            && transactionDetails.containsKey(JsonAttributes.IS_RESPONSE_SENT)) {
+                            && transactionDetails.containsKey(JsonAttributes.IS_RESPONSE_SENT)
+                            && !wasTransactionInErrorState) {
                         workflowObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(
                                 JsonAttributes.IS_RESPONSE_SENT, Boolean.TRUE);
                     }
                     transactionDetails.put(PROCESS_STATUS, status);
+                    workflowObject.put(WAS_TRANSACTION_IN_ERROR_STATE , wasTransactionInErrorState);
 
-                    return ((DnpContextRx) context).worldview().tls3().upsert(S3TypeEnum.STATIC,
-                                    ESIndexTypeEnum.MUTABLE, messageInError.getTransactionObjectId(), workflowObject,
-                                    S3Options.builder().withEnableOptimisticLocking(true).build())
-                            .flatMapCompletable(ing ->
-                                    Maybe.just(status)
-                                            .filter(TransactionProcessStatus.ERROR::equals)
-                                            .flatMap(txStatus -> Maybe.just(context))
-                                            .flatMap(tlContext -> {
-                                                if (tlContext instanceof DnpContextRx) {
-                                                    logger.debug("DnpContext is from Java Application");
-                                                    return Maybe.just((DnpContextRx) tlContext);
-                                                }
-                                                if (tlContext instanceof DnpContextJs) {
-                                                    logger.debug("DnpContext is from JS Application");
-                                                    return Maybe.just(
-                                                            ((DnpContextJs) tlContext).contextRx()
-                                                    );
-                                                }
-                                                return Maybe.empty();
-                                            })
-                                            .flatMapCompletable(contextRx ->
-                                                    new TransactionWorkflowRuntimeMainHandlerV1()
-                                                            .withRedisClient(
-                                                                    ((DnpContextRxImpl) contextRx).getRedisClient())
-                                                            .sendErrorFactAndDeciderRequest(contextRx, workflowObject)
-                                                            .onErrorComplete()
+                    return Maybe.just(context)
+                            .flatMap(tlContext -> {
+                                if (tlContext instanceof DnpContextRx) {
+                                    logger.debug("DnpContext is from Java Application");
+                                    return Maybe.just((DnpContextRx) tlContext);
+                                }
+                                if (tlContext instanceof DnpContextJs) {
+                                    logger.debug("DnpContext is from JS Application");
+                                    return Maybe.just(((DnpContextJs) tlContext).contextRx());
+                                }
+                                return Maybe.empty();
+                            })
+                            .flatMapCompletable(contextRx ->
+                                    contextRx.worldview().tls3().upsert(S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE,
+                                                    messageInError.getTransactionObjectId(), workflowObject,
+                                                    S3Options.builder().withEnableOptimisticLocking(true).build()
+                                            )
+                                            .flatMapCompletable(ing ->
+                                                    Maybe.just(status)
+                                                            .filter(state ->
+                                                                    TransactionProcessStatus.ERROR.equals(state)
+                                                                            && !wasTransactionInErrorState)
+                                                            .flatMapCompletable(ignored ->
+                                                                    new TransactionWorkflowRuntimeMainHandlerV1()
+                                                                            .withRedisClient(
+                                                                                    ((DnpContextRxImpl) contextRx)
+                                                                                            .getRedisClient()
+                                                                            )
+                                                                            .sendErrorFact(contextRx, workflowObject)
+                                                                            .onErrorComplete()
+                                                            )
                                             )
                             );
                 });

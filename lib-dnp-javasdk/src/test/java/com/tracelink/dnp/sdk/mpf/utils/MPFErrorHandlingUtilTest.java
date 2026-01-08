@@ -444,6 +444,37 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testHandleTwrErrorRequestError() {
+        intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
+        when(WorldviewWorkflowHelper.calculateTransactionProcessingTime(any(), any()))
+                .thenReturn(expectedDetails(TransactionProcessStatus.ERROR.value()));
+        intermediateMessageV2.setContext(contextImp);
+
+        JsonObject jsonData = getTransactionWorkflowObject().get();
+        JsonObject transactionDetails = jsonData.at(TRANSACTION_DETAILS, JsonObject.class);
+        transactionDetails.put(ERROR_MESSAGE, "existing error message");
+        transactionDetails.put(PROCESS_STATUS, TransactionProcessStatus.ERROR);
+
+        when(mpfS3Helper.getTransactionWorkflowObject(any(Message.class), anyString())).thenReturn(Maybe.just(jsonData));
+
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
+                        moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
+                .test()
+                .assertNoErrors();
+
+        JsonObject jsonObject = jsonObjectCaptor.getValue();
+        assertEquals(TransactionProcessStatus.ERROR.toString(),
+                jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
+        assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getString(ERROR_MESSAGE),"existing error message"));
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(0));
+        WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(0));
+        WorldviewWorkflowHelper.invokeDeciderRequest(any(), any(), any(), any());
+    }
+
+    @Test
     public void testHandleTwrRetryableResponseError() {
         responseIntermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
         responseIntermediateMessageV2.getMessage().setRetrialConfiguration(new MessageRetrialConfiguration()
@@ -508,8 +539,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .getString(ERROR_MESSAGE),"app.resource.err"));
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
-        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
-        WorldviewWorkflowHelper.invokeDeciderRequest(any(), any(), any(), any());
     }
 
     @Test
@@ -622,8 +651,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .getString(ERROR_MESSAGE),"app.resource.err"));
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
-        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
-        WorldviewWorkflowHelper.invokeDeciderRequest(any(), any(), any(), any());
     }
 
     @Test
@@ -644,8 +671,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .getString(ERROR_MESSAGE),"app.resource.err"));
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
-        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
-        WorldviewWorkflowHelper.invokeDeciderRequest(any(), any(), any(), any());
     }
 
     @Test
@@ -675,8 +700,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
-        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
-        WorldviewWorkflowHelper.invokeDeciderRequest(any(), any(), any(), any());
     }
 
     @Test
@@ -708,8 +731,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
-        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
-        WorldviewWorkflowHelper.invokeDeciderRequest(any(), any(), any(), any());
     }
 
     @Test
@@ -731,8 +752,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
-        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
-        WorldviewWorkflowHelper.invokeDeciderRequest(any(), any(), any(), any());
     }
 
 

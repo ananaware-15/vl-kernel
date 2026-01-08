@@ -4,17 +4,19 @@ import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.adminutils.workflow.TransitionPostActionStatus;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
+import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.workflowmanager.transactionworkflowpausemessagepayloadv1.WorkflowManagerTransactionWorkflowPauseMessagePayloadV1;
@@ -39,6 +41,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -61,6 +64,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     protected static final String BTPA_REPEAT_COUNT = "btpaRepeatCount";
     private static final String MAX_BTPA_PERSIST_CONFIG = "maxBaseStateTransitionPostActionPersistAndRepeatCount";
     private static final Integer DEFAULT_MAX_BTPA_REPEATS = 101;
+    public static final String ERROR_MESSAGE = "errorMessage";
     private RedisClient redisClient;
 
     /**
@@ -195,6 +199,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             context.log().debug("TWF Start the workflow for: {}", message.getMessageProcessingId());
             beginTransactionWorkflow(context, message, transaction);
             return Single.just(deciderMessage);
+        } else if (TransactionProcessStatus.ERROR.equals(processStatus)) {
+            return errorTransactionWorkflow(context, transaction, response, deciderMessage, message);
         } else if (TransactionProcessStatus.DONE.equals(processStatus)) {
             context.log().debug("TWF ProcessStatus is DONE, processing End TWF");
             return endTransactionWorkflow(transaction, context, response, deciderMessage, message, false);
@@ -673,6 +679,43 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     }
 
     /**
+     * Save the transaction payload into S3 and ES from errorMessageHandler response
+     *
+     * @param transaction    workflow object
+     * @param context        DNP Context
+     * @param response       TLDeciderReturn
+     * @param deciderMessage Outgoing response
+     * @param message        Message being processed
+     * @return Modified TLRequestMessage
+     */
+    protected Single<TLRequestMessageV2> errorTransactionWorkflow(
+            DnpContextRx context, TLJsonObject transaction, TLDeciderReturnV2 response,
+            TLRequestMessageV2 deciderMessage, SingleMessage<TLJsonObject> message) {
+        context.log().debug("Returning from Error message handler and updating the transaction " + transaction);
+        String keyRelative = message.getPayloadWrapper().getTransactionObjectId();
+        response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+        return context.worldview().tls3().upsert(
+                        S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, keyRelative, transaction,
+                        S3Options.builder().withEnableOptimisticLocking(true).build())
+                .onErrorResumeNext(err -> {
+                    if (err instanceof OptimisticLockingException) {
+                        context.log().warn("Found the optimisticLockingException while updating transaction "
+                                + "object for errorTransaction.");
+                        return WorldviewWorkflowHelper.updateTransactionInS3WithUpdatedDataVersion(
+                                context, transaction, keyRelative);
+                    }
+                    return Single.error(err);
+                })
+                .flatMap(writeResult -> {
+                    ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper())
+                            .setTransactionObjectId(null);
+                    String errorMessage = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                            .getString(ERROR_MESSAGE);
+                    return Single.error(new InternalServerErrorException(errorMessage));
+                });
+    }
+
+    /**
      * Start a transaction from the workflow last state to End state and notify caller
      *
      * @param transaction    workflow object
@@ -1029,7 +1072,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @return a {@link Completable} that completes when the operation finishes;
      *                           it may complete normally or with an error
      */
-    public Completable sendErrorFactAndDeciderRequest(DnpContextRx context, JsonObject workflowObject) {
+    public Completable sendErrorFact(DnpContextRx context, JsonObject workflowObject) {
         TLJsonObject transaction = TLJsonObject.of(workflowObject.getMap());
         Map<String, Object> map = transaction.getMap();
         Object dataObject = map.get(JsonAttributes.DATA);
@@ -1050,25 +1093,72 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         getWorkflowData(context, transaction)
                                 .flatMapCompletable(workflowData -> {
                                     String pauseMessageType = workflowData.getPauseMessageFlowTypeFqn();
-                                    String errorMessageType = workflowData.getErrorMessageFlowTypeFqn();
-                                    String errorMessageService = workflowData.getErrorMessageFlowService();
-                                    Completable pauseMessageHandler = StringUtils.isNotEmpty(pauseMessageType)
+                                    return StringUtils.isNotEmpty(pauseMessageType)
                                                     ? WorldviewWorkflowHelper.invokePauseMessageHandler(context,
                                                     errorFactPayload, pauseMessageType)
                                                     : Completable.complete();
 
-                                    return pauseMessageHandler
-                                            .andThen(Completable.defer(() -> StringUtils.isNotEmpty(errorMessageType)
-                                                            ? WorldviewWorkflowHelper.invokeDeciderRequest(context,
-                                                            errorMessageType, errorMessageService, transaction
-                                                    ).onErrorComplete()
-                                                            : Completable.complete()
-                                            ));
                                 })
                 )
                 .doOnError(err -> {
-                    context.log().warn(() -> "Failed while the publishing the fact or sending the decider request.",
+                    context.log().warn(() -> "Failed while the publishing the fact on pause message type.",
                             err);
                 }).onErrorComplete();
+    }
+
+
+    /**
+     * Sends an error-related decider request for a transaction workflow.
+     *
+     * @param context
+     *        the {@link DnpContextRx} used to access transport, Redis, and workflow services
+     * @param workflowObject
+     *        the workflow transaction object containing error context and metadata
+     *
+     * @return a {@link Single} emitting {@link TLDeciderReturnV2} upon successful
+     *         execution of the error decider request
+     */
+    public Single<TLDeciderReturnV2> sendErrorDeciderRequest(DnpContextRx context, JsonObject workflowObject) {
+        TLJsonObject transaction = TLJsonObject.of(workflowObject.getMap());
+        Map<String, Object> map = transaction.getMap();
+        Object dataObject = map.get(JsonAttributes.DATA);
+        Object transactionDetailsObj = map.get(JsonAttributes.TRANSACTION_DETAILS);
+
+        if (dataObject instanceof JsonObject) {
+            TLJsonObject data = TLJsonObject.tlMapFrom(workflowObject.getMap().get(JsonAttributes.DATA)).get();
+            transaction.put(JsonAttributes.DATA, data);
+        }
+        if (transactionDetailsObj instanceof JsonObject) {
+            TLJsonObject transactionDetails = TLJsonObject.tlMapFrom(
+                    workflowObject.getMap().get(JsonAttributes.TRANSACTION_DETAILS)).get();
+            transaction.put(JsonAttributes.TRANSACTION_DETAILS, transactionDetails);
+        }
+
+        List<TLRequestMessageV2> requestList = new ArrayList();
+        TLDeciderReturnV2 deciderReturnV2 = new TLDeciderReturnV2();
+        return getWorkflowData(context, transaction)
+                .flatMap(workflowData -> {
+                    String errorMessageType = workflowData.getErrorMessageFlowTypeFqn();
+                    String errorMessageService = workflowData.getErrorMessageFlowService();
+
+                    if (StringUtils.isNotBlank(errorMessageType)) {
+                        TLRequestMessageV2 requestMessageV2 = new TLRequestMessageV2();
+                        requestMessageV2.setMessageService(errorMessageService);
+                        requestMessageV2.setMessageType(errorMessageType);
+                        requestMessageV2.setPayload(transaction);
+                        requestList.add(requestMessageV2);
+                        deciderReturnV2.setRequestList(requestList);
+                    }
+
+                    if (requestList.isEmpty()) {
+                        return Single.error(new NotFoundException(
+                                "ErrorMessageType is not defined in workflowVersion."));
+                    }
+                    return Single.just(deciderReturnV2);
+                })
+                .doOnError(err -> {
+                    context.log().warn(() -> "Failed while the sending the decider request.",
+                            err);
+                });
     }
 }

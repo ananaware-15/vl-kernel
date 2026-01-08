@@ -3468,8 +3468,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             .flatMapSingle(attachment -> {
                                 // Check filename validation
                                 String filename = attachment.getRight().getFileName();
-                                contextLogger.info("Filename: {}",filename);
-                                contextLogger.info("S3FileReference: {}",attachment.getRight().getS3FileReference());
+                                contextLogger.debug("Filename: {}",filename);
                                 if (filename != null && (filename.contains("/") || filename.contains(";"))) {
                                     return Single.error(new BadRequestException(
                                             "Invalid characters in filename. '/' and ';' are not allowed: "
@@ -3480,10 +3479,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                 return getMimeTypeAndCheckBlacklist(attachment.getRight(), s3TypeEnum)
                                         .flatMap(isMimeBlacklisted -> {
                                             if (isMimeBlacklisted) {
-                                                contextLogger.info("Filename: {} , isMimeBlacklisted:{}",filename,isMimeBlacklisted);
+                                                contextLogger.debug("S3FileReference: {}, isMimeBlacklisted:{}",
+                                                        attachment.getRight().getS3FileReference(),isMimeBlacklisted);
                                                 return Single.error(new BadRequestException(
-                                                        "File type not allowed. MIME type is blacklisted for "
-                                                                + "attachment at path: " + attachment.getLeft()));
+                                                        "The file attachment referenced has blacklisted MIME Type :"
+                                                                + attachment.getRight().getS3FileReference()));
                                             }
                                             return Single.just(attachment);
                                         });

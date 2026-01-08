@@ -469,7 +469,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .getString(ERROR_MESSAGE),"existing error message"));
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(0));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
-        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(0));
     }
 
     @Test

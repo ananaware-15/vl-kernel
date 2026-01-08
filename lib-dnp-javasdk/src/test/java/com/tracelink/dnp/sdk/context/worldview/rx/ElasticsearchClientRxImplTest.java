@@ -2631,8 +2631,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         String alias = "write_once_write";
         String docId = compartmentPrefix + "tlqe:dnpUser_123";
-//        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE,
-//                true, container.getHttpHostAddress(), Pair.of(true, false));
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE,
+                true, container.getHttpHostAddress(), Pair.of(true, false));
 
         // Step1: get current write index before rollover
         GetAliasesRequest getAliasesRequestBefore = new GetAliasesRequest(alias);

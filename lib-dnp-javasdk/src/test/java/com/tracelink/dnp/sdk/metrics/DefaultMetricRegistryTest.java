@@ -83,7 +83,7 @@ public class DefaultMetricRegistryTest {
         assertThat(meterId.getName(), is("com.tracelink.dnp.sdk.metrics.DefaultMetricRegistryTest.test"));
 
         List<Tag> tags = meterId.getTags();
-        assertThat(tags.size(), is(7));
+        assertThat(tags.size(), is(6));
 
         Optional<Tag> optionalTag = tags.stream().filter(tag -> tag.getKey().equals("tag1")).findFirst();
         assertThat(optionalTag.isPresent(), is(true));
@@ -100,10 +100,6 @@ public class DefaultMetricRegistryTest {
         optionalTag = tags.stream().filter(tag -> tag.getKey().equals("applicationName")).findFirst();
         assertThat(optionalTag.isPresent(), is(true));
         assertThat(optionalTag.get().getValue(), is(APP_NAME));
-
-        optionalTag = tags.stream().filter(tag -> tag.getKey().equals("buildName")).findFirst();
-        assertThat(optionalTag.isPresent(), is(true));
-        assertThat(optionalTag.get().getValue(), is(BUILD_NAME));
 
         optionalTag = tags.stream().filter(tag -> tag.getKey().equals("moduleName")).findFirst();
         assertThat(optionalTag.isPresent(), is(true));

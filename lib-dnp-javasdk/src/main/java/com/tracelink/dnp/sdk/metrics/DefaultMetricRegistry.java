@@ -26,7 +26,6 @@ public class DefaultMetricRegistry implements MetricClient {
     private static final String MANIFEST_ID_TAG_NAME = "manifestId";
     private static final String APP_NAME_TAG_NAME = "applicationName";
     private static final String APP_ID_TAG_NAME = "applicationId";
-    private static final String BUILD_NAME_TAG_NAME = "buildName";
     private static final String MODULE_NAME_TAG_NAME = "moduleName";
 
     private final List<Pair<String, String>> defaultTags = Lists.newArrayList();
@@ -42,7 +41,6 @@ public class DefaultMetricRegistry implements MetricClient {
         addDefaultTag(MANIFEST_ID_TAG_NAME, manifestId);
         addDefaultTag(APP_NAME_TAG_NAME, moduleContext.getApplicationName());
         addDefaultTag(APP_ID_TAG_NAME, moduleContext.getApplicationId());
-        addDefaultTag(BUILD_NAME_TAG_NAME, moduleContext.getBuildName());
         addDefaultTag(MODULE_NAME_TAG_NAME, moduleContext.getModuleName());
     }
 

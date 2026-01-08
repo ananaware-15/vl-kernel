@@ -9,7 +9,7 @@ import java.time.Duration;
 
 public class MeterBuilder {
 
-    private static final double[] PUBLISH_PERCENTILES = {0.50, 0.90, 0.95, 0.99};
+    private static final double[] PUBLISH_PERCENTILES = {0.90, 0.99};
     private static final Duration MAX_TIMER_VALUE = Duration.ofMinutes(5);
     private static final Duration EXPIRY = Duration.ofMinutes(10);
     private static final int BUFFER_LENGTH = 6;

@@ -191,16 +191,23 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                             (doc1, doc2) -> {
                                 contextLogger.debug("Duplicate documents found with id: {} and indices: {} and {}",
                                         doc1.getRight().get(ID), doc1.getLeft(), doc2.getLeft());
-                                Long timestamp1 = Long.parseLong(doc1.getRight().get(LAST_UPDATED_DATE_TIME).toString());
-                                Long timestamp2 = Long.parseLong(doc2.getRight().get(LAST_UPDATED_DATE_TIME).toString());
+                                Long timestamp1 = Long.parseLong(doc1.getRight()
+                                        .get(LAST_UPDATED_DATE_TIME).toString());
+                                Long timestamp2 = Long.parseLong(doc2.getRight()
+                                        .get(LAST_UPDATED_DATE_TIME).toString());
                                 Pair<String, Map<String, Object>> docToDelete = timestamp1 < timestamp2 ? doc1 : doc2;
                                 contextLogger.debug("Deleting document {} from index {}.",
                                         docToDelete.getRight().get(ID), docToDelete.getLeft());
 
                                 Try.run(() -> restHighLevelClient.delete(
-                                                new DeleteRequest(docToDelete.getLeft(), (String) docToDelete.getRight().get(ID)), RequestOptions.DEFAULT))
+                                                new DeleteRequest(docToDelete.getLeft(),
+                                                        (String) docToDelete.getRight().get(ID)),
+                                                        RequestOptions.DEFAULT))
                                         .onFailure(ex ->
-                                                contextLogger.error("Failed to delete document with id {} from index {}. Error message: {}", docToDelete.getRight().get(ID), docToDelete.getLeft(), ex.getMessage()));
+                                                contextLogger.error("Failed to delete document with "
+                                                                + "id {} from index {}. Error message: {}",
+                                                        docToDelete.getRight().get(ID),
+                                                        docToDelete.getLeft(), ex.getMessage()));
                                 return timestamp1 > timestamp2 ? doc1 : doc2;
                             }
                     ));

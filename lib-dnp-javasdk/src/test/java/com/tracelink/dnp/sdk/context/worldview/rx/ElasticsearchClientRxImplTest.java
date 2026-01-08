@@ -611,7 +611,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         when(dnpContextRx.transport().messages().publishFact(anyString(), any(OpensearchManagerOpensearchBulkRequestV2.class),
                 any(MessageOptions.class))).thenReturn(Completable.complete());
         assertEquals(200, indexResponse.blockingGet().status().getStatus());
-        assertEquals("00000000-0000-0000-0000-000000000000_ESClientAppRx-Tester_default_tlqe:dnpUser_123",
+        assertEquals("00000000-0000-0000-0000-000000000000_datamesh-pipeline-manager_default_tlqe:dnpUser_123",
                 indexResponse.blockingGet().getItems()[0].getResponse().getId());
     }
 
@@ -4656,7 +4656,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         loadData(defaultElasticsearchClientRx, defaultSubTypeData);
         MultiGetResponse getResponse = defaultElasticsearchClientRx
-                .get(ESIndexTypeEnum.MUTABLE, List.of("00000000-0000-0000-0000-000000000000_ESClientAppRx-Tester_default_tlqe:dnpUser_45623423424245"))
+                .get(ESIndexTypeEnum.MUTABLE, List.of("00000000-0000-0000-0000-000000000000_datamesh-pipeline-manager_default_tlqe:dnpUser_45623423424245"))
                 .blockingGet();
         Assert.assertEquals(1, getResponse.getResponses()[0].getResponse().getSourceAsMap().get("schemaVersion"));
         Assert.assertTrue(getResponse.getResponses()[0].getResponse().isExists());
@@ -4703,8 +4703,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(defaultElasticsearchClientRx, defaultMultiSubTypeData);
         MultiGetResponse getResponse = defaultElasticsearchClientRx
                 .get(ESIndexTypeEnum.MUTABLE, List.of(
-                        "00000000-0000-0000-0000-000000000000_ESClientAppRx-Tester_default_tlqe:dnpUser_45623423424245",
-                        "00000000-0000-0000-0000-000000000000_ESClientAppRx-Tester_default_tlqe:dnpUser_34"))
+                        "00000000-0000-0000-0000-000000000000_datamesh-pipeline-manager_default_tlqe:dnpUser_45623423424245",
+                        "00000000-0000-0000-0000-000000000000_datamesh-pipeline-manager_default_tlqe:dnpUser_34"))
                 .blockingGet();
         Assert.assertEquals(1, getResponse.getResponses()[0].getResponse().getSourceAsMap().get("schemaVersion"));
         Assert.assertTrue(getResponse.getResponses()[0].getResponse().isExists());

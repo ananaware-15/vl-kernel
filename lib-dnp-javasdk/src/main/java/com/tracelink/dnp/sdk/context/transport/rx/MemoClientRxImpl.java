@@ -1,10 +1,13 @@
 package com.tracelink.dnp.sdk.context.transport.rx;
 
 import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
+import com.tracelink.dnp.adminutils.region.RegionUtils;
 import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.MemoClientRx;
 import com.tracelink.dnp.api.memos.MemoDispatchListenerRx;
 import com.tracelink.dnp.api.memos.MemoListenerRx;
@@ -41,10 +44,14 @@ import static hu.akarnokd.rxjava3.bridge.RxJavaBridge.toV2Single;
 
 public class MemoClientRxImpl implements MemoClientRx {
 
+    private static final String CROSS_REGION_EVENT = "forwarding:forward-subscription:v1";
+    private static final String CROSS_REGION_APP = "forwarding";
+
     private final DnpContextBuilder dnpContextBuilder;
     private final HeadersInternalRequestHeaderV2 header;
     private final ModuleContext moduleContext;
     private final ContextLogger logger;
+    private final DnpContextRx context;
     private final MetricRegistry metricRegistry;
     private final TLOpenTelemetryClientVertxImpl openTelemetryClient;
 
@@ -52,12 +59,14 @@ public class MemoClientRxImpl implements MemoClientRx {
      * Construct MemoClientRxImpl.
      *
      * @param builder - DNP context builder
+     * @param context - DNP context
      */
-    public MemoClientRxImpl(DnpContextBuilder builder) {
+    public MemoClientRxImpl(DnpContextBuilder builder, DnpContextRx context) {
         this.dnpContextBuilder = builder;
         this.header = builder.getHeader();
         this.moduleContext = builder.getModuleContext();
         this.logger = builder.getLogger();
+        this.context = context;
         this.metricRegistry = ModuleCollection.getItem(builder.getModuleContext(), MetricRegistry.class);
         this.openTelemetryClient = new TLOpenTelemetryClientVertxImpl(builder.getVertx(), logger);
     }
@@ -68,12 +77,14 @@ public class MemoClientRxImpl implements MemoClientRx {
      * @param client  - Memo client
      * @param headers - Headers
      * @param logger  - Context logger
+     * @param context - DNP context
      */
-    public MemoClientRxImpl(MemoClientRx client, Headers headers, ContextLogger logger) {
+    public MemoClientRxImpl(MemoClientRx client, Headers headers, ContextLogger logger, DnpContextRx context) {
         this.dnpContextBuilder = ((MemoClientRxImpl) client).dnpContextBuilder;
         this.header = ((HeadersImpl) headers).getRequestHeader();
         this.moduleContext = dnpContextBuilder.getModuleContext();
         this.logger = logger;
+        this.context = context;
         this.metricRegistry = ((MemoClientRxImpl) client).metricRegistry;
         this.openTelemetryClient = new TLOpenTelemetryClientVertxImpl(dnpContextBuilder.getVertx(), logger);
     }
@@ -87,57 +98,63 @@ public class MemoClientRxImpl implements MemoClientRx {
      * @return The number of listeners that received the message
      */
     @Override
-    public <T extends TLObject> Completable dispatch(String topic, T payload) {
+    public <T extends TLObject> Single<Long> dispatch(String topic, T payload) {
         if (StringUtils.isBlank(topic)) {
-            return Completable.error(new IllegalArgumentException("Topic cannot be null or empty"));
+            return Single.error(new IllegalArgumentException("Topic cannot be null or empty"));
         }
         if (payload == null) {
-            return Completable.error(new IllegalArgumentException("Payload cannot be null"));
+            return Single.error(new IllegalArgumentException("Payload cannot be null"));
         }
 
-        return RedissonClientRegistry.getProvider().getClient().flatMapCompletable(client -> {
-            EventUtils eventUtils = new EventUtils(dnpContextBuilder);
-            var updatedHeader = eventUtils.createHeaderV2(header, null, topic);
-            updatedHeader.getContext().setAppName(null);    // Will be filled in by receiver
+        EventUtils eventUtils = new EventUtils(dnpContextBuilder);
+        var updatedHeader = eventUtils.createHeaderV2(header, null, topic);
+        updatedHeader.getContext().setAppName(null);    // Will be filled in by receiver
 
-            TLJsonObject headerJson = TLJsonObject.tlMapFrom(updatedHeader).get();
-            TLJsonObject payloadJson = TLJsonObject.tlMapFrom(payload).get();
+        TLJsonObject headerJson = TLJsonObject.tlMapFrom(updatedHeader).get();
+        TLJsonObject payloadJson = TLJsonObject.tlMapFrom(payload).get();
 
-            var operationInformation = buildSpanOperationInfo(topic, updatedHeader, headerJson);
-            AtomicReference<TLOperation> operation = new AtomicReference<>();
-            initiateSpan(operationInformation)
-                    .onSuccess(operation::set)
-                    .onFailure(ex -> logger.warn("Failed to initiate span", ex));
+        var operationInformation = buildSpanOperationInfo(topic, updatedHeader, headerJson);
+        AtomicReference<TLOperation> operation = new AtomicReference<>();
+        initiateSpan(operationInformation)
+                .onSuccess(operation::set)
+                .onFailure(ex -> logger.warn("Failed to initiate span", ex));
 
-            var redisPayload = new TLJsonObject()
-                    .put(TOPIC_FIELD_HEADER, headerJson)
-                    .put(TOPIC_FIELD_PAYLOAD, payloadJson)
-                    .toString();
+        var redisPayload = new TLJsonObject()
+                .put(TOPIC_FIELD_HEADER, headerJson)
+                .put(TOPIC_FIELD_PAYLOAD, payloadJson)
+                .toString();
 
-            RReliableTopicRx reliableTopic = client.getReliableTopic(topic);
-            return toV2Single(reliableTopic.publish(redisPayload))
-                    .doOnEvent((count, ex) -> {
-                        Map<String, String> tags = Map.of(
-                                "topic", topic,
-                                "isSuccess", String.valueOf(Objects.isNull(ex)));
-                        String name = METRIC_MEMO_DISPATCH_PREFIX + topic.replaceAll(":", "_");
-                        metricRegistry.summary(name, tags).record(redisPayload.length());
-                        if (ex == null) {
-                            logger.trace(() -> String.format("MemoClient dispatch topic=%s payload_size=%d (rx: %d)",
-                                    topic, redisPayload.length(), count));
-                        } else {
-                            logger.warn(String.format("MemoClient dispatch failed topic=%s payload_size=%d",
-                                    topic, redisPayload.length()), ex);
-                        }
-                    })
-                    .doOnEvent((count, ex) -> {
-                        var op = operation.get();
-                        if (op != null) {
-                            endSpan(op, operationInformation, ex);
-                        }
-                    })
-                    .ignoreElement();
-        });
+        Single<Boolean> dispatchViaRedisSingle;
+        String originatingTLRegion = header.getOriginatingTLRegion();
+        if (StringUtils.isNotEmpty(originatingTLRegion)) {
+            dispatchViaRedisSingle = TLRedisClientRegistry.getProvider().getClient()
+                    .flatMap(client -> new RegionUtils(client, logger).getTlRegion(context.configuration()))
+                    .map(originatingTLRegion::equalsIgnoreCase);
+        } else {
+            dispatchViaRedisSingle = Single.just(true);
+        }
+
+        return dispatchViaRedisSingle.flatMap(useRedis ->
+                        useRedis ? dispatchViaRedis(topic, redisPayload) : dispatchViaEventBus(topic, redisPayload))
+                .doOnEvent((count, ex) -> {
+                    var op = operation.get();
+                    if (op != null) {
+                        endSpan(op, operationInformation, ex);
+                    }
+
+                    Map<String, String> tags = Map.of(
+                            "topic", topic,
+                            "isSuccess", String.valueOf(Objects.isNull(ex)));
+                    String name = METRIC_MEMO_DISPATCH_PREFIX + topic.replaceAll(":", "_");
+                    metricRegistry.summary(name, tags).record(redisPayload.length());
+                    if (ex == null) {
+                        logger.trace(() -> String.format("MemoClient dispatch topic=%s payload_size=%d (rx: %d)",
+                                topic, redisPayload.length(), count));
+                    } else {
+                        logger.warn(String.format("MemoClient dispatch failed topic=%s payload_size=%d",
+                                topic, redisPayload.length()), ex);
+                    }
+                });
     }
 
     /**
@@ -203,6 +220,23 @@ public class MemoClientRxImpl implements MemoClientRx {
                         logger.error("Failed to remove listener ID [" + listenerId + "]", ex));
     }
 
+    private Single<Long> dispatchViaRedis(String topic, String redisPayload) {
+        return RedissonClientRegistry.getProvider().getClient().flatMap(client -> {
+            RReliableTopicRx reliableTopic = client.getReliableTopic(topic);
+            return toV2Single(reliableTopic.publish(redisPayload));
+        });
+    }
+
+    private Single<Long> dispatchViaEventBus(String topic, String redisPayload) {
+        TLJsonObject event = new TLJsonObject()
+                .put("destinationTLRegion", header.getOriginatingTLRegion())
+                .put("subscriptionTopicName", topic)
+                .put("redisMessage", redisPayload);
+
+        return context.transport().events().send(CROSS_REGION_EVENT, CROSS_REGION_APP, event, TLJsonObject.class)
+                .map(resp -> resp.getLong("listeners", 0L));
+    }
+
     /**
      * Add a listener to a reliable topic.
      *
@@ -258,10 +292,10 @@ public class MemoClientRxImpl implements MemoClientRx {
                 .withApplicationId(moduleContext.getApplicationId())
                 .withDeploymentId(moduleContext.getDeploymentName())
                 .withManifestId(moduleContext.getManifestId())
-                .withOwnerId(header.getContext().getOwnerId())
-                .withContextualOwnerId(header.getContextualOwner())
-                .withLicensePlate(header.getLicensePlate())
-                .withInternalRequestHeaders(header)
+                .withOwnerId(headers.getContext().getOwnerId())
+                .withContextualOwnerId(headers.getContextualOwner())
+                .withLicensePlate(headers.getLicensePlate())
+                .withInternalRequestHeaders(headers)
                 .withOutgoingHeaders(headersJson);
     }
 
@@ -277,10 +311,10 @@ public class MemoClientRxImpl implements MemoClientRx {
                 });
     }
 
-    private Try<Void> endSpan(TLOperation operation,
-                              DispatchMemoOperationInformation dispatchMemoOperationInformation,
-                              Throwable exception) {
-        return openTelemetryClient.endMemoDispatch(operation, dispatchMemoOperationInformation, exception)
+    private void endSpan(TLOperation operation,
+                         DispatchMemoOperationInformation dispatchMemoOperationInformation,
+                         Throwable exception) {
+        openTelemetryClient.endMemoDispatch(operation, dispatchMemoOperationInformation, exception)
                 .recover(ex -> {
                     logger.warn("Failed to end span. Proceeding with memo dispatch.", ex);
                     return null;

@@ -70,7 +70,7 @@ public class MetricRegistryTest {
         metricRegistries.clear();
 
         List<Meter> meters = meterRegistry.getMeters();
-        if (meters.size() > 0) {
+        if (!meters.isEmpty()) {
             System.out.println("**** Not all meters were deleted");
             meters.forEach(meter -> System.out.println(">> " + meter.getId().getName()));
         }
@@ -81,17 +81,18 @@ public class MetricRegistryTest {
     public void testNameAndTagsVarargs() {
         String metricName = "testNameAndTagsVarargs";
 
-        MetricRegistry registry = createMetricRegistry(moduleContext);
-        registry.counter(metricName, Pair.of("tag1", "val1"), Pair.of("tag2", "val2"));
+        try (MetricRegistry registry = createMetricRegistry(moduleContext)) {
+            registry.counter(metricName, Pair.of("tag1", "val1"), Pair.of("tag2", "val2"));
 
-        ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<Tags> tagsCaptor = ArgumentCaptor.forClass(Tags.class);
-        Mockito.verify(meterRegistry).counter(nameCaptor.capture(), tagsCaptor.capture());
+            ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
+            ArgumentCaptor<Tags> tagsCaptor = ArgumentCaptor.forClass(Tags.class);
+            Mockito.verify(meterRegistry).counter(nameCaptor.capture(), tagsCaptor.capture());
 
-        String name = nameCaptor.getValue();
-        assertThat(name, is(APP_NAME + "." + MODULE_NAME + "." + metricName));
+            String name = nameCaptor.getValue();
+            assertThat(name, is(APP_NAME + "." + MODULE_NAME + "." + metricName));
 
-        assertTags(tagsCaptor.getValue());
+            assertTags(tagsCaptor.getValue());
+        }
     }
 
     @Test
@@ -99,17 +100,18 @@ public class MetricRegistryTest {
         String metricName = "testNameAndTagsList";
         List<Pair<String, String>> tags = Arrays.asList(Pair.of("tag1", "val1"), Pair.of("tag2", "val2"));
 
-        MetricRegistry registry = createMetricRegistry(moduleContext);
-        registry.counter(metricName, tags);
+        try (MetricRegistry registry = createMetricRegistry(moduleContext)) {
+            registry.counter(metricName, tags);
 
-        ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<Tags> tagsCaptor = ArgumentCaptor.forClass(Tags.class);
-        Mockito.verify(meterRegistry).counter(nameCaptor.capture(), tagsCaptor.capture());
+            ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
+            ArgumentCaptor<Tags> tagsCaptor = ArgumentCaptor.forClass(Tags.class);
+            Mockito.verify(meterRegistry).counter(nameCaptor.capture(), tagsCaptor.capture());
 
-        String name = nameCaptor.getValue();
-        assertThat(name, is(APP_NAME + "." + MODULE_NAME + "." + metricName));
+            String name = nameCaptor.getValue();
+            assertThat(name, is(APP_NAME + "." + MODULE_NAME + "." + metricName));
 
-        assertTags(tagsCaptor.getValue());
+            assertTags(tagsCaptor.getValue());
+        }
     }
 
     @Test
@@ -117,39 +119,38 @@ public class MetricRegistryTest {
         String metricName = "testNameAndTagsMap";
         Map<String, String> tags = Map.of("tag1", "val1", "tag2", "val2");
 
-        MetricRegistry registry = createMetricRegistry(moduleContext);
-        registry.counter(metricName, tags);
+        try (MetricRegistry registry = createMetricRegistry(moduleContext)) {
+            registry.counter(metricName, tags);
 
-        ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<Tags> tagsCaptor = ArgumentCaptor.forClass(Tags.class);
-        Mockito.verify(meterRegistry).counter(nameCaptor.capture(), tagsCaptor.capture());
+            ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
+            ArgumentCaptor<Tags> tagsCaptor = ArgumentCaptor.forClass(Tags.class);
+            Mockito.verify(meterRegistry).counter(nameCaptor.capture(), tagsCaptor.capture());
 
-        String name = nameCaptor.getValue();
-        assertThat(name, is(APP_NAME + "." + MODULE_NAME + "." + metricName));
+            String name = nameCaptor.getValue();
+            assertThat(name, is(APP_NAME + "." + MODULE_NAME + "." + metricName));
 
-        assertTags(tagsCaptor.getValue());
+            assertTags(tagsCaptor.getValue());
+        }
     }
 
     @Test
     public void testNameAndTagsNoContext() {
         String metricName = "testNameAndTagsNoContext";
 
-        MetricRegistry registry = createMetricRegistry();
-        registry.counter(metricName);
+        try (MetricRegistry registry = createMetricRegistry()) {
+            registry.counter(metricName);
 
-        ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<Tags> tagsCaptor = ArgumentCaptor.forClass(Tags.class);
-        Mockito.verify(meterRegistry).counter(nameCaptor.capture(), tagsCaptor.capture());
+            ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
+            ArgumentCaptor<Tags> tagsCaptor = ArgumentCaptor.forClass(Tags.class);
+            Mockito.verify(meterRegistry).counter(nameCaptor.capture(), tagsCaptor.capture());
 
-        String name = nameCaptor.getValue();
-        assertThat(name, is("opus.runtime." + metricName));
+            String name = nameCaptor.getValue();
+            assertThat(name, is("opus.runtime." + metricName));
 
-        Tags tags = tagsCaptor.getValue();
-        assertThat(tags, is(not(nullValue())));
-        assertThat(tags.stream().count(), is(1L));
-
-        Optional<Tag> optionalTag = tags.stream().filter(tag -> tag.getKey().equals("sdkVersion")).findFirst();
-        assertThat(optionalTag.isPresent(), is(true));
+            Tags tags = tagsCaptor.getValue();
+            assertThat(tags, is(not(nullValue())));
+            assertThat(tags.stream().count(), is(0L));
+        }
     }
 
     @Test
@@ -189,27 +190,28 @@ public class MetricRegistryTest {
         String metricName0 = metricNameBase0 + "counter";
         String metricName1 = metricNameBase1 + "counter";
 
-        MetricRegistry registry = createMetricRegistry(moduleContext);
-        registry.counter(metricName0);
-        registry.counter(metricName1);
+        try (MetricRegistry registry = createMetricRegistry(moduleContext)) {
+            registry.counter(metricName0);
+            registry.counter(metricName1);
 
-        // Both metrics should exist
-        List<Meter> meters = meterRegistry.getMeters();
-        assertThat(meters.size(), is(2));
+            // Both metrics should exist
+            List<Meter> meters = meterRegistry.getMeters();
+            assertThat(meters.size(), is(2));
 
-        // Remove the first metric
-        registry.removeAll(metricNameBase0);
+            // Remove the first metric
+            registry.removeAll(metricNameBase0);
 
-        // Only 1 metric should exist
-        meters = meterRegistry.getMeters();
-        assertThat(meters.size(), is(1));
-        assertThat(meters.get(0).getId().getName(),
-                is(String.format("%s.%s.%s", moduleContext.getApplicationName(), moduleContext.getModuleName(), metricName1)));
+            // Only 1 metric should exist
+            meters = meterRegistry.getMeters();
+            assertThat(meters.size(), is(1));
+            assertThat(meters.get(0).getId().getName(),
+                    is(String.format("%s.%s.%s", moduleContext.getApplicationName(), moduleContext.getModuleName(), metricName1)));
+        }
     }
 
     private void assertTags(Tags tags) {
         assertThat(tags, is(not(nullValue())));
-        assertThat(tags.stream().count(), is(8L));
+        assertThat(tags.stream().count(), is(6L));
 
         Optional<Tag> optionalTag = tags.stream().filter(tag -> tag.getKey().equals("tag1")).findFirst();
         assertThat(optionalTag.isPresent(), is(true));
@@ -227,10 +229,6 @@ public class MetricRegistryTest {
         assertThat(optionalTag.isPresent(), is(true));
         assertThat(optionalTag.get().getValue(), is(APP_NAME));
 
-        optionalTag = tags.stream().filter(tag -> tag.getKey().equals("buildName")).findFirst();
-        assertThat(optionalTag.isPresent(), is(true));
-        assertThat(optionalTag.get().getValue(), is(BUILD_NAME));
-
         optionalTag = tags.stream().filter(tag -> tag.getKey().equals("manifestId")).findFirst();
         assertThat(optionalTag.isPresent(), is(true));
         assertThat(optionalTag.get().getValue(), is(MANIFEST_ID));
@@ -238,9 +236,6 @@ public class MetricRegistryTest {
         optionalTag = tags.stream().filter(tag -> tag.getKey().equals("moduleName")).findFirst();
         assertThat(optionalTag.isPresent(), is(true));
         assertThat(optionalTag.get().getValue(), is(MODULE_NAME));
-
-        optionalTag = tags.stream().filter(tag -> tag.getKey().equals("sdkVersion")).findFirst();
-        assertThat(optionalTag.isPresent(), is(true));
     }
 
     private MetricRegistry createMetricRegistry() {

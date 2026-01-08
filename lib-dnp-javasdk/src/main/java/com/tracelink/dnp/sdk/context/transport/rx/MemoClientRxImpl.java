@@ -98,12 +98,12 @@ public class MemoClientRxImpl implements MemoClientRx {
      * @return The number of listeners that received the message
      */
     @Override
-    public <T extends TLObject> Completable dispatch(String topic, T payload) {
+    public <T extends TLObject> Single<Long> dispatch(String topic, T payload) {
         if (StringUtils.isBlank(topic)) {
-            return Completable.error(new IllegalArgumentException("Topic cannot be null or empty"));
+            return Single.error(new IllegalArgumentException("Topic cannot be null or empty"));
         }
         if (payload == null) {
-            return Completable.error(new IllegalArgumentException("Payload cannot be null"));
+            return Single.error(new IllegalArgumentException("Payload cannot be null"));
         }
 
         EventUtils eventUtils = new EventUtils(dnpContextBuilder);
@@ -134,12 +134,25 @@ public class MemoClientRxImpl implements MemoClientRx {
             dispatchViaRedisSingle = Single.just(true);
         }
 
-        return dispatchViaRedisSingle.flatMapCompletable(useRedis ->
+        return dispatchViaRedisSingle.flatMap(useRedis ->
                         useRedis ? dispatchViaRedis(topic, redisPayload) : dispatchViaEventBus(topic, redisPayload))
-                .doOnEvent((ex) -> {
+                .doOnEvent((count, ex) -> {
                     var op = operation.get();
                     if (op != null) {
                         endSpan(op, operationInformation, ex);
+                    }
+
+                    Map<String, String> tags = Map.of(
+                            "topic", topic,
+                            "isSuccess", String.valueOf(Objects.isNull(ex)));
+                    String name = METRIC_MEMO_DISPATCH_PREFIX + topic.replaceAll(":", "_");
+                    metricRegistry.summary(name, tags).record(redisPayload.length());
+                    if (ex == null) {
+                        logger.trace(() -> String.format("MemoClient dispatch topic=%s payload_size=%d (rx: %d)",
+                                topic, redisPayload.length(), count));
+                    } else {
+                        logger.warn(String.format("MemoClient dispatch failed topic=%s payload_size=%d",
+                                topic, redisPayload.length()), ex);
                     }
                 });
     }
@@ -207,36 +220,21 @@ public class MemoClientRxImpl implements MemoClientRx {
                         logger.error("Failed to remove listener ID [" + listenerId + "]", ex));
     }
 
-    private Completable dispatchViaRedis(String topic, String redisPayload) {
-        return RedissonClientRegistry.getProvider().getClient().flatMapCompletable(client -> {
+    private Single<Long> dispatchViaRedis(String topic, String redisPayload) {
+        return RedissonClientRegistry.getProvider().getClient().flatMap(client -> {
             RReliableTopicRx reliableTopic = client.getReliableTopic(topic);
-            return toV2Single(reliableTopic.publish(redisPayload))
-                    .doOnEvent((count, ex) -> {
-                        Map<String, String> tags = Map.of(
-                                "topic", topic,
-                                "isSuccess", String.valueOf(Objects.isNull(ex)));
-                        String name = METRIC_MEMO_DISPATCH_PREFIX + topic.replaceAll(":", "_");
-                        metricRegistry.summary(name, tags).record(redisPayload.length());
-                        if (ex == null) {
-                            logger.trace(() -> String.format("MemoClient dispatch topic=%s payload_size=%d (rx: %d)",
-                                    topic, redisPayload.length(), count));
-                        } else {
-                            logger.warn(String.format("MemoClient dispatch failed topic=%s payload_size=%d",
-                                    topic, redisPayload.length()), ex);
-                        }
-                    })
-                    .ignoreElement();
+            return toV2Single(reliableTopic.publish(redisPayload));
         });
     }
 
-    private Completable dispatchViaEventBus(String topic, String redisPayload) {
+    private Single<Long> dispatchViaEventBus(String topic, String redisPayload) {
         TLJsonObject event = new TLJsonObject()
                 .put("destinationTLRegion", header.getOriginatingTLRegion())
                 .put("subscriptionTopicName", topic)
                 .put("redisMessage", redisPayload);
 
-        return context.transport().events().send(CROSS_REGION_EVENT, CROSS_REGION_APP, event)
-                .ignoreElement();
+        return context.transport().events().send(CROSS_REGION_EVENT, CROSS_REGION_APP, event, TLJsonObject.class)
+                .map(resp -> resp.getLong("listeners", 0L));
     }
 
     /**

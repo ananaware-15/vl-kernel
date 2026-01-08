@@ -50,8 +50,6 @@ public class MetricRegistry implements com.tracelink.dnp.common.metrics.MetricRe
     MetricRegistry(MeterRegistry meterRegistry) {
         this.registry = meterRegistry;
         this.namePrefix = String.join(".", DNP_RUNTIME_APP_NAME, DNP_RUNTIME_MODULE_NAME) + ".";
-
-        addDefaultTag("sdkVersion", getSdkVersion());
     }
 
     /**
@@ -73,10 +71,8 @@ public class MetricRegistry implements com.tracelink.dnp.common.metrics.MetricRe
         this.registry = meterRegistry;
         this.namePrefix = String.format("%s.%s.", moduleContext.getApplicationName(), moduleContext.getModuleName());
 
-        addDefaultTag("sdkVersion", getSdkVersion());
         addDefaultTag("applicationId", moduleContext.getApplicationId());
         addDefaultTag("applicationName", moduleContext.getApplicationName());
-        addDefaultTag("buildName", moduleContext.getBuildName());
         addDefaultTag("manifestId", moduleContext.getManifestId());
         addDefaultTag("moduleName", moduleContext.getModuleName());
     }
@@ -384,30 +380,5 @@ public class MetricRegistry implements com.tracelink.dnp.common.metrics.MetricRe
         }
 
         return theTags;
-    }
-
-    private static String getSdkVersion() {
-        String sdkVersion = TLBaseVerticle.class.getPackage().getImplementationVersion();
-        if (isNullOrEmpty(sdkVersion)) {
-            // Try reading the manifest directly
-            sdkVersion = Try.success(new Properties())
-                    .mapTry(props -> {
-                        props.load(TLBaseVerticle.class.getResourceAsStream("/META-INF/MANIFEST.MF"));
-                        return props;
-                    })
-                    .map(props -> {
-                        String version = props.getProperty("Implementation-Version");
-                        if (isNullOrEmpty(version)) {
-                            version = props.getProperty("Version");
-                        }
-                        return StringUtils.defaultIfEmpty(version, DEFAULT_SDK_VERSION);
-                    })
-                    .getOrElseGet(ex -> DEFAULT_SDK_VERSION);
-        }
-        return sdkVersion;
-    }
-
-    private static boolean isNullOrEmpty(String version) {
-        return StringUtils.isEmpty(version) || "null".equals(version);
     }
 }

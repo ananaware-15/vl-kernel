@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.SizeBasedWorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
+import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
@@ -42,9 +43,11 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
     public static final String MPF_TOTAL_MESSAGE_SIZE_HEADER = "MPF_TOTAL_MESSAGE_SIZE";
     public static final Long BYTES_IN_KB = 1000L;
     private final Map<WorkClassification, ConcurrentLinkedQueue<TopicPartition>> workQueueMap = new HashMap<>();
+    private final Object modifyWorkQueueLock = new Object();
     private final TreeMap<Long, WorkClassification> sizeToClassification = new TreeMap<>();
     private final Map<String, SizeBasedWorkClassification> workClassificationMap;
     private WorkClassification defaultWorkClassification;
+    private final ConcurrentHashSet<TopicPartition> partitionsAwareOf = new ConcurrentHashSet<>();
 
     /**
      * Constructor
@@ -116,11 +119,22 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
      * @return Message holder of Kafka record if one exists
      */
     protected Optional<MessageHolder> takeRecordForClass(WorkClassification workClassification) {
-        TopicPartition topicPartition = workQueueMap.get(workClassification).poll();
-        if (Objects.isNull(topicPartition)) {
-            return Optional.empty();
+        synchronized (modifyWorkQueueLock) {
+            TopicPartition topicPartition = workQueueMap.get(workClassification).poll();
+            if (Objects.isNull(topicPartition)) {
+                return Optional.empty();
+            }
+
+            partitionsAwareOf.remove(topicPartition);
+
+            Optional<MessageHolder> record = partitionQueueManager.takeRecord(topicPartition);
+            if (record.isPresent()) {
+                // to track partitions that are in the middle of processing
+                partitionsCurrentlyProcessingMessage.add(topicPartition);
+            }
+
+            return record;
         }
-        return partitionQueueManager.takeRecord(topicPartition);
     }
 
     @Override
@@ -131,14 +145,50 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
         if (Objects.isNull(recordHeader) || Objects.isNull(recordHeader.value())) {
             logger.debug(() -> String.format("No message size present from Kafka record headers: %s",
                     record.getDelegate().headers()));
-            workQueueMap.get(defaultWorkClassification).add(topicPartition);
+            addPartitionToWorkQueue(defaultWorkClassification, topicPartition);
         } else {
             long messageSize = Long.parseLong(new String(recordHeader.value()));
             WorkClassification workClass = classify(messageSize);
             logger.debug(() -> String.format("Message with message size: %s was classified to %s work classification",
                     messageSize, workClass));
-            workQueueMap.get(workClass).add(topicPartition);
+            addPartitionToWorkQueue(workClass, topicPartition);
         }
+    }
+
+    /**
+     * Adds a given partition to the respective work queue based on work classification if not already present in it
+     *
+     * @param workClass Work classification
+     * @param topicPartition Topic partition
+     */
+    private void addPartitionToWorkQueue(WorkClassification workClass, TopicPartition topicPartition) {
+        if (canAddToWorkQueue(workClass, topicPartition)) {
+            synchronized (modifyWorkQueueLock) {
+                if (canAddToWorkQueue(workClass, topicPartition)) {
+                    logger.debug(() -> "Queueing partition: " + topicPartition
+                            + " with work classification: " + workClass +  " for processing.");
+                    workQueueMap.get(workClass).add(topicPartition);
+                    partitionsAwareOf.add(topicPartition);
+                    return;
+                }
+            }
+        }
+        logger.debug(() -> "Skipping the queueing of partition: " + topicPartition
+                + " with work classification: " + workClass + " since it's already queued"
+                + " or is currently processing a message.");
+    }
+
+    /**
+     * Determines whether a partition can be added safely to the work queue
+     *
+     * @param workClass Work classification
+     * @param topicPartition Topic partition
+     * @return boolean indicating whether the partition can be added to the work queue
+     */
+    private boolean canAddToWorkQueue(WorkClassification workClass, TopicPartition topicPartition) {
+        return !workQueueMap.get(workClass).contains(topicPartition)
+                && !partitionsCurrentlyProcessingMessage.contains(topicPartition)
+                && !partitionsAwareOf.contains(topicPartition);
     }
 
     /**

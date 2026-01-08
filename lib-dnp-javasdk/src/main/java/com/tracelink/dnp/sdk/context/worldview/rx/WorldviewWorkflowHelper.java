@@ -1072,31 +1072,6 @@ public class WorldviewWorkflowHelper {
     }
 
     /**
-     * Invokes a Decider request by publishing a message to the specified message service
-     * using the provided message type and workflow payload.
-     * @param contextRx The providing access to transport, configuration,
-     *                  and execution context required to publish the decider request.
-     * @param messageType The message type identifier used to route and process the decider request.
-     * @param messageService The target message service to which the decider request is published.
-     * @param workflowObject The workflow payload containing the data required by the decider to evaluate
-     *
-     * @return A {@link Completable} that completes when the decider request message
-     *        has been successfully published, or emits an error if the publish
-     *        operation fails.
-     */
-    public static Completable invokeDeciderRequest(
-            DnpContextRx contextRx, String messageType, String messageService, TLJsonObject workflowObject) {
-        contextRx.log().debug("Invoking the decider request for for messageType " + messageType);
-        return contextRx.transport().messages()
-                .sendRequest(messageType, messageService, workflowObject)
-                .doOnError(err ->
-                        contextRx.log().warn(
-                                () -> "Sending the decider request failed for messageType "
-                                        + messageType + " and messageService " + messageService, err)
-                );
-    }
-
-    /**
      * Sent event to CommonTransitionEventHandler to delegate the transition.
      *
      * @param condition   Condition request to be populated

@@ -343,7 +343,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
                 .thenReturn(mockWorkflowBlob(false, false));
         when(WorldviewWorkflowHelper.invokePauseMessageHandler(any(),any(), any())).thenReturn(Completable.complete());
-        when(WorldviewWorkflowHelper.invokeDeciderRequest(any(), any(),any(), any())).thenReturn(Completable.complete());
 
     }
 
@@ -471,7 +470,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(0));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(0));
-        WorldviewWorkflowHelper.invokeDeciderRequest(any(), any(), any(), any());
     }
 
     @Test

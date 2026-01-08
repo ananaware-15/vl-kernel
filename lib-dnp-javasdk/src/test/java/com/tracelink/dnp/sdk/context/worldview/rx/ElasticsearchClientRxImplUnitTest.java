@@ -96,7 +96,7 @@ public class ElasticsearchClientRxImplUnitTest {
     private static final String TEST_SCHEMA_ID = "tlqe-jswvtestapp:TlqeVectorDbTesting1:v1";
     private static final String TEST_SOLUTION_ID = "test-solution-id";
     private static final String TEST_OWNER_ID = "test-owner";
-    private static final String TEST_APP_NAME = "test-app";
+    private static final String TEST_APP_NAME = "datamesh-pipeline-manager";
     private static final String TEST_DATASPACE = "test-dataspace";
 
     @Before
@@ -612,5 +612,59 @@ public class ElasticsearchClientRxImplUnitTest {
         } catch (Exception e) {
             throw new RuntimeException("Failed to create vector DB testing payload", e);
         }
+    }
+
+    /**
+     * Tests indexing with VECTOR index type using a non-whitelisted application.
+     * Verifies that access is denied and no request is sent to Elasticsearch.
+     */
+    @Test
+    public void testIndex_VectorIndex_WithNonWhitelistedApp_ShouldFail() throws IOException {
+        // Arrange
+        // Override app name to a non-whitelisted one
+        EventHeaders localHeaders = mock(EventHeaders.class);
+        when(localHeaders.ownerId()).thenReturn(TEST_OWNER_ID);
+        when(localHeaders.appName()).thenReturn("unauthorized-app");
+        when(localHeaders.dataSpace()).thenReturn(TEST_DATASPACE);
+        when(localHeaders.processNetworkId()).thenReturn("test-process-network-id");
+
+        ElasticsearchClientRxImpl localClient =
+                new ElasticsearchClientRxImpl(
+                        contextLogger,
+                        DnpHeaderDataAdapter.from(localHeaders),
+                        new ClientSchemaManager(SchemaType.ELASTICSEARCH),
+                        new ClientSchemaManager(SchemaType.VECTOR),
+                        wvAccessControls,
+                        restHighLevelClient,
+                        worldviewMetricRegistry,
+                        redisClient,
+                        dnpContextRx,
+                        factory
+                );
+
+        String testPayload = createVectorDbTestingPayload(true, false);
+        List<String> payloads = Collections.singletonList(testPayload);
+
+        // Act + Assert
+        try {
+            localClient.index(ESIndexTypeEnum.VECTOR, payloads, ESApiVersionEnum.V1).blockingGet();
+            fail("Expected AccessDeniedException");
+        } catch (Exception e) {
+            Throwable root = unwrap(e);
+            assertTrue(root instanceof com.tracelink.dnp.api.exceptions.AccessDeniedException);
+            assertTrue(root.getMessage().contains("not authorized to access VECTOR index type"));
+        }
+
+        // ES should never be called
+        verify(restHighLevelClient, never())
+                .bulk(any(BulkRequest.class), any(RequestOptions.class));
+    }
+
+    private Throwable unwrap(Throwable t) {
+        Throwable current = t;
+        while (current.getCause() != null) {
+            current = current.getCause();
+        }
+        return current;
     }
 }

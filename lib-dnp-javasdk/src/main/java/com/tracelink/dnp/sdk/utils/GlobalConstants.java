@@ -78,6 +78,7 @@ public class GlobalConstants {
     public static final String MPF_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_TYPE =
             "opensearch-manager:document-object-message-type:v1";
     public static final String CURRENT_STATE = "currentState";
+    public static final String WAS_TRANSACTION_IN_ERROR_STATE = "wasTransactionInErrorState";
 
     public enum WorkflowType {
         INTERACTIVE("interactive workflow"),

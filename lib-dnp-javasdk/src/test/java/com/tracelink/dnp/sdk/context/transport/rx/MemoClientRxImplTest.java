@@ -2,8 +2,16 @@ package com.tracelink.dnp.sdk.context.transport.rx;
 
 import com.tracelink.dnp.adminutils.redis.RedissonClientProvider;
 import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
+import com.tracelink.dnp.adminutils.region.RegionUtils;
+import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MemoClientRx;
 import com.tracelink.dnp.api.memos.MemoDispatchListenerRx;
 import com.tracelink.dnp.api.memos.MemoListenerRx;
@@ -20,16 +28,19 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.micrometer.backends.BackendRegistries;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.redisson.api.RPatternTopicRx;
 import org.redisson.api.RReliableTopicRx;
@@ -43,8 +54,10 @@ import static com.tracelink.dnp.sdk.memos.MemoConstants.TOPIC_FIELD_HEADER;
 import static com.tracelink.dnp.sdk.memos.MemoConstants.TOPIC_FIELD_PAYLOAD;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.blankOrNullString;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
@@ -52,10 +65,11 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 
-@SuppressWarnings("unchecked")
+@SuppressWarnings({"unchecked", "Junit4RunWithInspection"})
+@RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({RedissonClientRegistry.class})
+@PrepareForTest({RedissonClientRegistry.class, TLRedisClientRegistry.class, MemoClientRxImpl.class})
 public class MemoClientRxImplTest extends JavaTestBase {
 
     private static final String TOPIC_NAME = "foo-bar-" + uuid();
@@ -63,6 +77,7 @@ public class MemoClientRxImplTest extends JavaTestBase {
     private RPatternTopicRx patternTopicRx;
     private MetricRegistry metricRegistry;
     private MemoListenerCollection memoListenerCollection;
+    private RegionUtils regionUtils;
 
     @BeforeClass
     public static void beforeAll() {
@@ -82,6 +97,15 @@ public class MemoClientRxImplTest extends JavaTestBase {
         Mockito.when(provider.getClient()).thenReturn(Single.just(redissonRxClient));
         PowerMockito.mockStatic(RedissonClientRegistry.class);
         PowerMockito.when(RedissonClientRegistry.getProvider()).thenReturn(provider);
+
+        TLRedisClient tlRedisClient = Mockito.mock(TLRedisClient.class);
+        TLRedisClientProvider tlProvider = Mockito.mock(TLRedisClientProvider.class);
+        Mockito.when(tlProvider.getClient()).thenReturn(Single.just(tlRedisClient));
+        PowerMockito.mockStatic(TLRedisClientRegistry.class);
+        PowerMockito.when(TLRedisClientRegistry.getProvider()).thenReturn(tlProvider);
+
+        regionUtils = Mockito.mock(RegionUtils.class);
+        PowerMockito.whenNew(RegionUtils.class).withAnyArguments().thenReturn(regionUtils);
 
         memoListenerCollection = Mockito.mock(MemoListenerCollection.class);
         Mockito.when(memoListenerCollection.addListener(any(), any(), anyString())).thenReturn(uuid());
@@ -117,7 +141,8 @@ public class MemoClientRxImplTest extends JavaTestBase {
 
         memoClientRx.dispatch(TOPIC_NAME, payload)
                 .test()
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(1L);
 
         Mockito.verify(reliableTopicRx).publish(any());
         TLJsonObject publishPayload = TLJsonObject.tlFromJson(redisPayload.get()).get();
@@ -141,6 +166,40 @@ public class MemoClientRxImplTest extends JavaTestBase {
         ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);
         Mockito.verify(contextLogger, Mockito.atLeast(1)).trace(logMsg.capture());
         assertThat(logMsg.getValue(), is(startsWith("MemoClient dispatch topic=" + TOPIC_NAME)));
+    }
+
+    @Test
+    public void testDispatchViaEventClientSuccess() {
+        String currentRegion = "testRegion";
+        Mockito.when(regionUtils.getTlRegion(any(ConfigurationClient.class))).thenReturn(Single.just(currentRegion));
+
+        String originatingRegion = "originatingRegion";
+        var header = createRequestHeader().withOriginatingTLRegion(originatingRegion);
+        var pair = createClientAndContext(header);
+        MemoClientRx memoClientRx = pair.getLeft();
+        DnpContextRx context = pair.getRight();
+        TLJsonObject payload = new TLJsonObject()
+                .put("key1", "value1")
+                .put("key2", "value2");
+
+        memoClientRx.dispatch(TOPIC_NAME, payload)
+                .test()
+                .assertNoErrors()
+                .assertValue(1L);
+
+        Mockito.verify(reliableTopicRx, Mockito.never()).publish(any());
+
+        var events = context.transport().events();
+        ArgumentCaptor<TLObject> dataCaptor = ArgumentCaptor.forClass(TLObject.class);
+        Mockito.verify(events).send(anyString(), anyString(), dataCaptor.capture(), eq(TLJsonObject.class));
+        TLJsonObject receivedPayload = (TLJsonObject) dataCaptor.getValue();
+        assertThat(receivedPayload.getString("destinationTLRegion"), is(originatingRegion));
+        assertThat(receivedPayload.getString("subscriptionTopicName"), is(TOPIC_NAME));
+        String redisMessage = receivedPayload.getString("redisMessage");
+        assertThat(redisMessage, is(not(blankOrNullString())));
+        TLJsonObject redisMessageObj = TLJsonObject.tlFromJson(redisMessage).get();
+        assertThat(redisMessageObj.getJsonObject("header"), is(notNullValue()));
+        assertThat(redisMessageObj.getJsonObject("payload"), is(payload));
     }
 
     @Test
@@ -309,11 +368,25 @@ public class MemoClientRxImplTest extends JavaTestBase {
         TLAuthzTokenClient tokenClient = Mockito.mock(TLAuthzTokenClient.class);
         MPFContext mpfContext = Mockito.mock(MPFContext.class);
         Headers headers = new HeadersImpl(moduleContext, requestHeader, tokenClient, mpfContext, contextLogger);
-        MemoClientRx copyClient = new MemoClientRxImpl(memoClientRx, headers, contextLogger);
+        DnpContextRx context = Mockito.mock(DnpContextRx.class);
+        MemoClientRx copyClient = new MemoClientRxImpl(memoClientRx, headers, contextLogger, context);
         assertThat(copyClient, (is(notNullValue())));
     }
 
     private MemoClientRx createClient(HeadersInternalRequestHeaderV2 headerV2) {
-        return new MemoClientRxImpl(dnpContextBuilder.withHeader(headerV2));
+        return createClientAndContext(headerV2).getLeft();
+    }
+
+    private Pair<MemoClientRx, DnpContextRx> createClientAndContext(HeadersInternalRequestHeaderV2 headerV2) {
+        ConfigurationClient configurationClient = Mockito.mock(ConfigurationClient.class);
+        EventClientRx events = Mockito.mock(EventClientRx.class);
+        Mockito.when(events.send(anyString(), anyString(), any(TLObject.class), eq(TLJsonObject.class)))
+                .thenAnswer(inv -> Single.just(new TLJsonObject().put("listeners", 1L)));
+        TransportClientRxImpl transportClient = Mockito.mock(TransportClientRxImpl.class);
+        Mockito.when(transportClient.events()).thenReturn(events);
+        DnpContextRx context = Mockito.mock(DnpContextRx.class);
+        Mockito.when(context.configuration()).thenReturn(configurationClient);
+        Mockito.when(context.transport()).thenReturn(transportClient);
+        return Pair.of(new MemoClientRxImpl(dnpContextBuilder.withHeader(headerV2), context), context);
     }
 }

@@ -25,7 +25,8 @@ async function testDispatch(context, event) {
     };
 
     return context.transport().memos().dispatch(event.topic, payload)
-        .then(() => {
+        .then((count) => {
+            payload.count = count;
             return payload;
         });
 }

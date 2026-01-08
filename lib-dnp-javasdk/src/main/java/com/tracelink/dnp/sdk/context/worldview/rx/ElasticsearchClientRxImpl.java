@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEn
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
@@ -144,6 +145,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private static final ScheduledExecutorService SCHEDULER = Executors.newScheduledThreadPool(1);
     private static final Map<ESIndexTypeEnum, ClientSchemaManager> SCHEMA_MANAGERS = new HashMap<>();
 
+    private static final Set<String> VECTOR_WRITE_WHITELIST_APPS  = Set.of("datamesh-pipeline-manager");
+    private static final Set<String> VECTOR_DELETE_WHITELIST_APPS = Set.of("datamesh-pipeline-manager");
+    private static final Set<String> VECTOR_SEARCH_WHITELIST_APPS = Set.of("semantic-search-manager");
+    private static final Set<String> VECTOR_GET_WHITELIST_APPS = Set.of("datamesh-pipeline-manager",
+            "semantic-search-manager");
+
     /**
      * Constructor
      *
@@ -252,7 +259,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.bulk.BulkResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.bulk.BulkResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_WRITE_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX, apiVersion,
                         false)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
@@ -293,7 +301,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.bulk.BulkResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.bulk.BulkResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_WRITE_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX, apiVersion,
                         isTLS3Request)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
@@ -311,7 +320,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.bulk.BulkResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.bulk.BulkResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_WRITE_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE, apiVersion,
                         false)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
@@ -331,7 +341,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.bulk.BulkResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.bulk.BulkResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_WRITE_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE, apiVersion,
                                 false)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
@@ -347,7 +358,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.get.MultiGetResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.get.MultiGetResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_GET_WHITELIST_APPS, isRetryWithNewESClient)
                 .toSingle(() -> {
                     var idToContentMap = validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
                     // if any of the key is not found, use the first index of the alias as the default value for index
@@ -416,7 +428,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.bulk.BulkResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.bulk.BulkResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_DELETE_WHITELIST_APPS, isRetryWithNewESClient)
                 .toSingle(() -> {
                     var idToContentMap = validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
                     // if any of the key is not found, use the first index of the alias as the default value for index
@@ -501,7 +514,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.search.SearchResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.search.SearchResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_SEARCH_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(defer(() -> buildSearchSourceBuilder(indexType,
                         queryObject, fromDate, toDate)))
                 .map((searchSourceBuilder) -> {
@@ -1413,7 +1427,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        return initialize(isRetryWithNewESClient)
+        return validateAccessAndInitialize(indexType, VECTOR_DELETE_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(defer(() ->
                         Single.fromCallable(() -> restHighLevelClient.deleteByQuery(deleteByQueryRequest,
                                         RequestOptions.DEFAULT))
@@ -1434,7 +1448,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        return initialize(isRetryWithNewESClient)
+        return validateAccessAndInitialize(indexType, VECTOR_DELETE_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(defer(() ->
                         Single.fromCallable(() -> restHighLevelClient.deleteByQuery(deleteByQueryRequest,
                                         RequestOptions.DEFAULT))
@@ -1973,6 +1987,45 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     restHighLevelClient = factory.getElasticsearchClient(createNewClient.get());
                 }
         );
+    }
+
+    /**
+     * Validates access for index type and initializes OpenSearch client.
+     */
+    protected Completable validateAccessAndInitialize(ESIndexTypeEnum indexType,
+                                                      Set<String> whitelistedApplications,
+                                                      AtomicBoolean createNewClient) {
+
+        return validateIndexAccessForApp(indexType, application, whitelistedApplications)
+                .andThen(initialize(createNewClient));
+    }
+
+    /**
+     * Validates whether the given application is allowed to use VECTOR index type.
+     *
+     * This method is a no-op for non-VECTOR index types.
+     *
+     * @param indexType the Elasticsearch index type
+     * @param application the calling application name
+     * @param whitelistedApplications applications allowed to use VECTOR index
+     * @return Completable that errors if access is denied, otherwise completes
+     */
+    public static Completable validateIndexAccessForApp(ESIndexTypeEnum indexType,
+                                                        String application,
+                                                        Set<String> whitelistedApplications) {
+
+        if (indexType == ESIndexTypeEnum.VECTOR
+                && (whitelistedApplications == null
+                || !whitelistedApplications.contains(application))) {
+
+            return Completable.error(
+                    new AccessDeniedException(
+                            "Your application is not authorized to access VECTOR index type"
+                    )
+            );
+        }
+
+        return Completable.complete();
     }
 
     protected Single<BulkResponse> sendBulkRequests(BulkRequest bulkRequest,

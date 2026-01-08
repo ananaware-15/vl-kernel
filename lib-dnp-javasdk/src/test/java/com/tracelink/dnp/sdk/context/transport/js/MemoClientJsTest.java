@@ -118,6 +118,7 @@ public class MemoClientJsTest extends JsTestBase {
                 .flatMap(result -> TLJsonObject.tlFromJson(result).toSingle())
                 .map(result -> {
                     assertThat(result.containsKey("id"), is(true));
+                    assertThat(result.remove("count"), is(1));
                     payloadRef.set(result);
                     return result;
                 })

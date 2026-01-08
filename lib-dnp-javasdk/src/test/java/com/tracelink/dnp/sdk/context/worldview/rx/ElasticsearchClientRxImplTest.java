@@ -2629,6 +2629,16 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     public void testDuplicateKeyExceptionDuringRolloverLazyFix() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
 
+        PowerMockito.spy(SchemasRepo.class);
+        var mockedSchemaRepo = Mockito.mock(SchemasRepo.class);
+        BDDMockito.given(SchemasRepo.getInstance(nullable(Vertx.class), any()))
+                .willReturn(mockedSchemaRepo);
+        Mockito.when(mockedSchemaRepo.getESMappingsWithSchemaInfo(defaultAppName)).thenReturn(List.of(
+                        Triple.of("tlqe:dnpUser", 1,
+                                ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json"))
+                )
+        );
+
         String alias = "write_once_write";
         String docId = compartmentPrefix + "tlqe:dnpUser_123";
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE,
@@ -2650,7 +2660,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         assertEquals(1, getMappingsResponseWriteOnce.mappings().size());
         var mapping = getMappingsResponseWriteOnce.mappings().values().stream().findFirst();
         Map<String, Object> mappingSource = mapping.get().getSourceAsMap();
-        System.out.println(mappingSource.values().stream().findFirst());
+        //System.out.println(mappingSource.values().stream().findFirst());
 
         assertEquals(200, indexResponseOld.blockingGet().status().getStatus());
         assertEquals(oldIndexName, indexResponseOld.blockingGet().getItems()[0].getIndex());

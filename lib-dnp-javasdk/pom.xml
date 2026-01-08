@@ -185,7 +185,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.103.0-integration-TL-78832-SNAPSHOT</version>
+            <version>4.103.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>org.elasticsearch</groupId>

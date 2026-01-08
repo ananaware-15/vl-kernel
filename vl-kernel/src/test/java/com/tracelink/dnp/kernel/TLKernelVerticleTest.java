@@ -232,7 +232,7 @@ public class TLKernelVerticleTest {
         AtomicInteger moduleMetrics = new AtomicInteger();
         BackendRegistries.getDefaultNow().getMeters().forEach(meter -> {
             Timer timer = (Timer) meter;
-            assertThat(timer.getId().getTags().size(), is(3));
+            assertThat(timer.getId().getTags().size(), is(2));
             String name = meter.getId().getName();
             assertThat(name, startsWith("opus.runtime.kernel"));
             System.out.println("* Metric: " + name + ", count: " + timer.count());

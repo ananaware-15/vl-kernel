@@ -185,13 +185,19 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.103.0</version>
+            <version>4.104.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>org.elasticsearch</groupId>
                     <artifactId>jna</artifactId>
                 </exclusion>
             </exclusions>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>lib-ai-utils</artifactId>
+            <version>1.0.0</version>
         </dependency>
 
         <dependency>

@@ -1308,7 +1308,7 @@ public class BaseElasticsearchClientTest {
         String schemaId = "dnp:nonPBOPickList";
         Mockito.when(eventHeaders.businessObject()).thenReturn("");
         ElasticsearchClientRxImpl elasticsearchClientRx = setUpElasticSearchClient(eventHeaders);
-        String acl = elasticsearchClientRx.injectAccessControl(schemaId);
+        String acl = elasticsearchClientRx.injectAccessControl(schemaId, clientSchemaManager);
         assertTrue(acl.contains(" AND ownerId:\"prometheus\""));
         assertFalse(acl.contains(" AND subType:\""));
     }
@@ -1318,7 +1318,7 @@ public class BaseElasticsearchClientTest {
         Mockito.when(eventHeaders.businessObject()).thenReturn("dpn:ext_subType");
         String schemaId = "dnp:nonPBOPickList";
         ElasticsearchClientRxImpl elasticsearchClientRx = setUpElasticSearchClient(eventHeaders);
-        String acl = elasticsearchClientRx.injectAccessControl(schemaId);
+        String acl = elasticsearchClientRx.injectAccessControl(schemaId, clientSchemaManager);
         assertTrue(acl.contains(" AND ownerId:\"prometheus\""));
         assertTrue(acl.contains(" AND subType:\"ext_subType\""));
     }
@@ -1328,7 +1328,7 @@ public class BaseElasticsearchClientTest {
         Mockito.when(eventHeaders.businessObject()).thenReturn("ext_subType");
         String schemaId = "dnp:nonPBOPickList";
         ElasticsearchClientRxImpl elasticsearchClientRx = setUpElasticSearchClient(eventHeaders);
-        String acl = elasticsearchClientRx.injectAccessControl(schemaId);
+        String acl = elasticsearchClientRx.injectAccessControl(schemaId, clientSchemaManager);
         assertTrue(acl.contains(" AND ownerId:\"prometheus\""));
         assertTrue(acl.contains(" AND subType:\"ext_subType\""));
     }

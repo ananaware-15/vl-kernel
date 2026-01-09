@@ -109,9 +109,15 @@ import org.mockito.Mockito;
 import org.mockito.invocation.InvocationOnMock;
 import org.opensearch.OpenSearchStatusException;
 import org.opensearch.action.DocWriteRequest;
+import org.opensearch.action.admin.indices.alias.IndicesAliasesRequest;
+import org.opensearch.action.admin.indices.alias.get.GetAliasesRequest;
+import org.opensearch.action.admin.indices.delete.DeleteIndexRequest;
 import org.opensearch.action.admin.indices.refresh.RefreshRequest;
 import org.opensearch.action.bulk.BulkRequest;
+import org.opensearch.action.delete.DeleteRequest;
 import org.opensearch.action.index.IndexRequest;
+import org.opensearch.action.support.master.AcknowledgedResponse;
+import org.opensearch.client.GetAliasesResponse;
 import org.opensearch.client.Request;
 import org.opensearch.client.RequestOptions;
 import org.opensearch.client.Response;
@@ -119,12 +125,16 @@ import org.opensearch.client.ResponseException;
 import org.opensearch.client.RestClient;
 import org.opensearch.client.RestHighLevelClient;
 import org.opensearch.client.indices.GetIndexRequest;
+import org.opensearch.client.indices.GetIndexResponse;
 import org.opensearch.client.indices.GetMappingsRequest;
 import org.opensearch.client.indices.GetMappingsResponse;
+import org.opensearch.client.indices.rollover.RolloverRequest;
+import org.opensearch.client.indices.rollover.RolloverResponse;
 import org.opensearch.common.xcontent.XContentFactory;
 import org.opensearch.common.xcontent.XContentType;
 import org.opensearch.common.xcontent.json.JsonXContent;
 import org.elasticsearch.rest.RestStatus;
+import org.opensearch.index.IndexNotFoundException;
 import org.opensearch.index.reindex.BulkByScrollResponse;
 import org.opensearch.search.aggregations.bucket.terms.Terms;
 import org.opensearch.search.aggregations.metrics.Avg;
@@ -2615,6 +2625,130 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
     }
 
+    @Test
+    public void testDuplicateKeyExceptionDuringRolloverLazyFix() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        PowerMockito.spy(SchemasRepo.class);
+        var mockedSchemaRepo = Mockito.mock(SchemasRepo.class);
+        BDDMockito.given(SchemasRepo.getInstance(nullable(Vertx.class), any()))
+                .willReturn(mockedSchemaRepo);
+        Mockito.when(mockedSchemaRepo.getESMappingsWithSchemaInfo(defaultAppName)).thenReturn(List.of(
+                        Triple.of("tlqe:dnpUser", 1,
+                                ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json")))
+        );
+
+        String alias = "write_once_write";
+        String docId = compartmentPrefix + "tlqe:dnpUser_123";
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE,
+                true, container.getHttpHostAddress(), Pair.of(true, false));
+
+        // Step1: get current write index before rollover
+        GetAliasesRequest getAliasesRequestBefore = new GetAliasesRequest(alias);
+        GetAliasesResponse getAliasesResponseBefore = restHighLevelClient.indices().getAlias(getAliasesRequestBefore, RequestOptions.DEFAULT);
+        String oldIndexName = getAliasesResponseBefore.getAliases().keySet().stream().findFirst()
+                .orElseThrow(() -> new RuntimeException("No index found for alias: " + alias));
+
+        // Step2: R1 create document using client not sdk method
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
+        List<String> indexPayload = List.of(dnpUserData);
+        Single<BulkResponse> indexResponseOld = defaultElasticsearchClientRx.index(ESIndexTypeEnum.WRITE_ONCE, indexPayload);
+
+        GetMappingsRequest getMappingsRequestWriteOnce = new GetMappingsRequest().indices(BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE));
+        GetMappingsResponse getMappingsResponseWriteOnce = restHighLevelClient.indices().getMapping(getMappingsRequestWriteOnce, RequestOptions.DEFAULT);
+        assertEquals(1, getMappingsResponseWriteOnce.mappings().size());
+        var mapping = getMappingsResponseWriteOnce.mappings().values().stream().findFirst();
+        Map<String, Object> mappingSource = mapping.get().getSourceAsMap();
+
+        assertEquals(200, indexResponseOld.blockingGet().status().getStatus());
+        assertEquals(oldIndexName, indexResponseOld.blockingGet().getItems()[0].getIndex());
+
+        // Step3: Perform rollover using RolloverRequest
+        RolloverRequest rolloverRequest = new RolloverRequest(alias, null);
+        RolloverResponse rolloverResponse = restHighLevelClient.indices()
+                .rollover(rolloverRequest, RequestOptions.DEFAULT);
+
+        assertTrue("Rollover should succeed", rolloverResponse.isRolledOver());
+        String newIndexName = rolloverResponse.getNewIndex();
+        Assert.assertNotEquals("New index should be different from old index", oldIndexName, newIndexName);
+
+        // Step4: Update read alias to include new index
+        IndicesAliasesRequest aliasRequest = new IndicesAliasesRequest();
+        IndicesAliasesRequest.AliasActions addAction = new IndicesAliasesRequest
+                .AliasActions(IndicesAliasesRequest.AliasActions.Type.ADD)
+                .index(newIndexName)
+                .alias(BaseElasticsearchClient.getIndexAliasByTypeAndAction(ESIndexTypeEnum.WRITE_ONCE,
+                        ElasticsearchActionType.READ));
+        aliasRequest.addAliasAction(addAction);
+        AcknowledgedResponse ackResponse = restHighLevelClient.indices().updateAliases(aliasRequest, RequestOptions.DEFAULT);
+        assertTrue("Update aliases should succeed", ackResponse.isAcknowledged());
+
+        // Step5: Update read alias to exclude old index
+        IndicesAliasesRequest.AliasActions removeAction = new IndicesAliasesRequest
+                .AliasActions(IndicesAliasesRequest.AliasActions.Type.REMOVE)
+                .index(oldIndexName)
+                .alias(BaseElasticsearchClient.getIndexAliasByTypeAndAction(ESIndexTypeEnum.WRITE_ONCE,
+                        ElasticsearchActionType.READ));
+        aliasRequest.addAliasAction(removeAction);
+        restHighLevelClient.indices().updateAliases(aliasRequest, RequestOptions.DEFAULT);
+        AcknowledgedResponse ackResponse2 = restHighLevelClient.indices().updateAliases(aliasRequest, RequestOptions.DEFAULT);
+        assertTrue("Update aliases should succeed", ackResponse2.isAcknowledged());
+
+        // Step6: R2 create same docid on new index using sdk method
+        String dnpUserData2 = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.update.data.json");
+        List<String> indexPayload2 = List.of(dnpUserData2);
+        Single<BulkResponse> indexResponseNew = defaultElasticsearchClientRx.index(ESIndexTypeEnum.WRITE_ONCE, indexPayload2);
+        assertEquals(200, indexResponseNew.blockingGet().status().getStatus());
+        assertEquals(newIndexName, indexResponseNew.blockingGet().getItems()[0].getIndex());
+
+        // Step7: Update alias to again include old index
+        IndicesAliasesRequest.AliasActions addActions = new IndicesAliasesRequest
+                .AliasActions(IndicesAliasesRequest.AliasActions.Type.ADD)
+                .index(oldIndexName)
+                .alias(BaseElasticsearchClient.getIndexAliasByTypeAndAction(ESIndexTypeEnum.WRITE_ONCE,
+                        ElasticsearchActionType.READ));
+        aliasRequest.addAliasAction(addActions);
+        restHighLevelClient.indices().updateAliases(aliasRequest, RequestOptions.DEFAULT);
+        AcknowledgedResponse ackResponse3 = restHighLevelClient.indices().updateAliases(aliasRequest, RequestOptions.DEFAULT);
+        assertTrue("Update aliases should succeed", ackResponse3.isAcknowledged());
+
+        // Step8: get the newer document using get
+        Single<MultiGetResponse> getResponse = defaultElasticsearchClientRx.get(ESIndexTypeEnum.WRITE_ONCE, List.of(docId));
+        assertFalse("Get request should return success", getResponse.blockingGet().getResponses()[0].isFailed());
+        Map<String, Object> sourceMap = getResponse.blockingGet().getResponses()[0].getResponse().getSourceAsMap();
+        Map<String, Object> userData = (Map<String, Object>) sourceMap.get("tlqe:dnpUser");
+        Map<String, String> userAddress = (Map<String, String>) userData.get("address");
+        assertEquals("Cambridge", userAddress.get("city"));
+
+        // Step9: R3 update using sdk method
+        Map<String, Object> userData2Map = Json.IMPL.getMapper().readValue(dnpUserData2, Map.class);
+        Map<String, Object> dnpUserMap = (Map<String, Object>) userData2Map.get("tlqe:dnpUser");
+        Map<String, String> dnpUserCityMap = (Map<String, String>) dnpUserMap.get("address");
+        dnpUserCityMap.put("city", dnpUserCityMap.get("city") + "_updated");
+        String modifiedDnpUserData2 = Json.IMPL.getMapper().writeValueAsString(userData2Map);
+        List<String> updatePayload = List.of(modifiedDnpUserData2);
+        Single<BulkResponse> updateResponse =
+                defaultElasticsearchClientRx.update(ESIndexTypeEnum.WRITE_ONCE, updatePayload);
+
+        assertEquals(200, updateResponse.blockingGet().status().getStatus());
+
+        String updatedIndexName = updateResponse.blockingGet().getItems()[0].getIndex();
+        assertEquals("Update should target the new index", newIndexName, updatedIndexName);
+
+        // Step10: verify if correct document is returned
+        Single<MultiGetResponse> getResponse2 = defaultElasticsearchClientRx.get(ESIndexTypeEnum.WRITE_ONCE, List.of(docId));
+        assertFalse("Get request should return success", getResponse2.blockingGet().getResponses()[0].isFailed());
+        Map<String, Object> sourceMap2 = getResponse2.blockingGet().getResponses()[0].getResponse().getSourceAsMap();
+        Map<String, Object> userData2 = (Map<String, Object>) sourceMap2.get("tlqe:dnpUser");
+        Map<String, String> userAddress2 = (Map<String, String>) userData2.get("address");
+        assertEquals("Cambridge_updated", userAddress2.get("city"));
+
+        DeleteRequest deleteOld = new DeleteRequest(oldIndexName, docId);
+        restHighLevelClient.delete(deleteOld, RequestOptions.DEFAULT);
+
+        DeleteRequest deleteNew = new DeleteRequest(newIndexName, docId);
+        restHighLevelClient.delete(deleteNew, RequestOptions.DEFAULT);
+    }
     @Test
     public void testIndexDocumentWithNoSchema() throws WvClientException {
         System.out.println("***** " + name.getMethodName() + " *****");

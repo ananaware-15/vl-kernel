@@ -203,6 +203,10 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                 new DeleteRequest(docToDelete.getLeft(),
                                                         (String) docToDelete.getRight().get(ID)),
                                                         RequestOptions.DEFAULT))
+                                        .onSuccess(ex ->
+                                                contextLogger.debug("Deleted document {} from index {}.",
+                                                        docToDelete.getRight().get(ID),
+                                                        docToDelete.getLeft()))
                                         .onFailure(ex ->
                                                 contextLogger.error("Failed to delete document with "
                                                                 + "id {} from index {}. Error message: {}",

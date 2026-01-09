@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.ReadResultEntryCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataLoader;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
@@ -230,7 +231,7 @@ public class TLDBDelegatorTrueQueryTest {
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Map<String, String> idToOperationMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> saveSingle =
-                spiedDelegator.saveOne(DNP_USER_TO_INVALIDATE, contextPack, primaryKeyContextualOwnerIdMap,idToOperationMap);
+                spiedDelegator.saveOne(DNP_USER_TO_INVALIDATE, contextPack, primaryKeyContextualOwnerIdMap,idToOperationMap, new ReadResultEntryCache());
 
         //com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult writeResult = saveSingle.blockingGet();
         TestObserver<WriteResult> writeResult = saveSingle.test().assertNoErrors();
@@ -304,7 +305,7 @@ public class TLDBDelegatorTrueQueryTest {
         when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> saveSingle =
-                spiedDelegator.saveMany(usersToInvalidate, contextPack, primaryKeyContextualOwnerIdMap);
+                spiedDelegator.saveMany(usersToInvalidate, contextPack, primaryKeyContextualOwnerIdMap, new ReadResultEntryCache());
 
         TestObserver<WriteResult> writeResult = saveSingle.test().assertNoErrors();
 
@@ -532,7 +533,7 @@ public class TLDBDelegatorTrueQueryTest {
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Single<BatchWriteResult> saveSingle =
                 spiedDelegator.batchWrite(spiedMainWriteBatch, contextPack, primaryKeyContextualOwnerIdMap,
-                        DEFAULT_DELETE_MANY_LIMIT);
+                        DEFAULT_DELETE_MANY_LIMIT, new ReadResultEntryCache());
 
         TestObserver<BatchWriteResult> writeResult = saveSingle.test().assertNoErrors();
 

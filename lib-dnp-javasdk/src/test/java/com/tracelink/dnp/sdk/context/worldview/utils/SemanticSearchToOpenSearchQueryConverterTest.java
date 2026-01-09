@@ -423,4 +423,20 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Index field is not found. Index field name: index-transitionPostActionStatus");
     }
 
+    @Test
+    public void testConvertToVectorQueryStoredField() {
+        // Read json file and create JsonObject and then create Query object
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQueryStoredField.json");
+        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
+        SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
+
+        // Call the method and test
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                mockRedisClient, dnpContextRx, contextLogger).test();
+
+        queryObjectObserver.assertError(BadRequestException.class);
+        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Error in QueryStringQuery: VECTORDB_STORED_FIELDS index type is not supported. Index-field: index-essf-transactionDetails-errorMessage");
+    }
+
 }

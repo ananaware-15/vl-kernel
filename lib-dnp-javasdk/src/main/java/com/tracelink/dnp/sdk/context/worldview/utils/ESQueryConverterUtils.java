@@ -221,8 +221,10 @@ public class ESQueryConverterUtils {
             }
 
             IndexDef indexDef = indexMap.get(fieldName);
-            if (indexDef != null && indexDef.getIndexMode() == IndexMode.ELASTICSEARCH_STORED_FIELDS) {
-                throw new BadRequestException("Error in QueryStringQuery: ELASTICSEARCH_STORED_FIELDS index "
+            if (indexDef != null
+                    && (indexDef.getIndexMode() == IndexMode.ELASTICSEARCH_STORED_FIELDS
+                            || indexDef.getIndexMode() == IndexMode.VECTORDB_STORED_FIELDS)) {
+                throw new BadRequestException("Error in QueryStringQuery: " + indexDef.getIndexMode() + " index "
                         + "type is not supported. Index-field: " + fieldName);
             }
 

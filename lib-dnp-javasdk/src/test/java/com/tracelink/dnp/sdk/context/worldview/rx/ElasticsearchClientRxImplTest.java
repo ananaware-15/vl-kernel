@@ -2635,8 +2635,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .willReturn(mockedSchemaRepo);
         Mockito.when(mockedSchemaRepo.getESMappingsWithSchemaInfo(defaultAppName)).thenReturn(List.of(
                         Triple.of("tlqe:dnpUser", 1,
-                                ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json"))
-                )
+                                ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json")))
         );
 
         String alias = "write_once_write";
@@ -2660,7 +2659,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         assertEquals(1, getMappingsResponseWriteOnce.mappings().size());
         var mapping = getMappingsResponseWriteOnce.mappings().values().stream().findFirst();
         Map<String, Object> mappingSource = mapping.get().getSourceAsMap();
-        //System.out.println(mappingSource.values().stream().findFirst());
 
         assertEquals(200, indexResponseOld.blockingGet().status().getStatus());
         assertEquals(oldIndexName, indexResponseOld.blockingGet().getItems()[0].getIndex());
@@ -2737,7 +2735,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         String updatedIndexName = updateResponse.blockingGet().getItems()[0].getIndex();
         assertEquals("Update should target the new index", newIndexName, updatedIndexName);
 
-        // Step9: verify if correct document is returned
+        // Step10: verify if correct document is returned
         Single<MultiGetResponse> getResponse2 = defaultElasticsearchClientRx.get(ESIndexTypeEnum.WRITE_ONCE, List.of(docId));
         assertFalse("Get request should return success", getResponse2.blockingGet().getResponses()[0].isFailed());
         Map<String, Object> sourceMap2 = getResponse2.blockingGet().getResponses()[0].getResponse().getSourceAsMap();

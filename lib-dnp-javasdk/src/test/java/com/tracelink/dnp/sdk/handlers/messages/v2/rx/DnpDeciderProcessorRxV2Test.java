@@ -2246,7 +2246,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertError(IllegalStateException.class)
                 .assertErrorMessage("Illegal State");
-        logger.info("is retryable: {}", moduleContext.getConfigMap());
 
         verify(deciderMessageHandlerRx, times(4))
                 .processMessage(any(), any());

@@ -642,8 +642,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             return false;
         }
         if (messageProcessingStartedTime < incomingMessage.getMessageProcessingStartedTime()) {
-            // todo switch to debug
-            messageLogger.info(() -> "messageProcessingStartedTime " + messageProcessingStartedTime
+            messageLogger.debug(() -> "messageProcessingStartedTime " + messageProcessingStartedTime
                     + " from message state " + messageState + " of message with id " + messageProcessingIdToCheck
                     + " is older than the messageProcessingStartedTime "
                     + incomingMessage.getMessageProcessingStartedTime() + " of the incoming message indicating the "

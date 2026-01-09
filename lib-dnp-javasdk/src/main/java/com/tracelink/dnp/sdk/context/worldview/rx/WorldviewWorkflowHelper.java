@@ -13,6 +13,7 @@ import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.adminutils.workflow.TransitionPostActionStatus;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
@@ -1064,7 +1065,10 @@ public class WorldviewWorkflowHelper {
             WorkflowManagerTransactionWorkflowPauseMessagePayloadV1 pauseStatusMessage, String messageType) {
         context.log().debug("Workflow TLDBClientRxImpl invoking the pause processStatus message "
                 + "notification on messageType : " + messageType);
-        return context.transport().messages().publishFact(messageType, pauseStatusMessage);
+        return context.transport().messages().publishFact(messageType, pauseStatusMessage)
+                .doOnError(err ->
+                        context.log().warn(() -> "Failed to send the fact on messageType " + messageType, err))
+                .onErrorComplete();
     }
 
     /**

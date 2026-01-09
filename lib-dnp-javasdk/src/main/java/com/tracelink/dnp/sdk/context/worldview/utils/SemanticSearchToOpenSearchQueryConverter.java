@@ -62,8 +62,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
                 throw new BadRequestException("Maximum results must be greater than 0.");
             }
 
-            String queryStringQueryValue = Optional.ofNullable(query.getFtsInfo().getValue())
-                    .orElse(null);
+            String queryStringQueryValue = query.getFtsInfo().getValue();
 
             List<String> indexSubTypeValues = new ArrayList<>();
             // Identify subType value from the Query
@@ -109,21 +108,21 @@ public class SemanticSearchToOpenSearchQueryConverter {
 
             if (parts.length != 2) {
                 return Single.error(
-                        new BadRequestException("Invalid vector query format. Expected key:value")
+                        new BadRequestException("Invalid vector query format. Expected indexName:value")
                 );
             }
 
-            String fieldName = parts[0];
+            String indexName = parts[0];
             String vectorText = parts[1];
 
             return getEmbeddings(dnpContextRx, vectorText)
                     .map(embeddings -> {
 
                         String embeddedVectorQuery =
-                                fieldName + ":" + embeddings;
+                                indexName + ":" + embeddings;
 
                         String finalVectorQuery =
-                                constructVectoQuery(
+                                constructVectorQuery(
                                         embeddedVectorQuery,
                                         ctx.indexMap,
                                         ctx.schemaId,
@@ -152,10 +151,10 @@ public class SemanticSearchToOpenSearchQueryConverter {
     }
 
 
-    private static String constructVectoQuery(String vectorQuery,
-                                                      Map<String, IndexDef> indexMap,
-                                                      String schemaId,
-                                              ContextLogger contextLogger) throws BadRequestException {
+    private static String constructVectorQuery(String vectorQuery,
+                                               Map<String, IndexDef> indexMap,
+                                               String schemaId,
+                                               ContextLogger contextLogger) throws BadRequestException {
         contextLogger.debug("SemanticSearchToOpenSearchQueryConverter.constructVectoQuery vectorQuery (Original): "
                 + vectorQuery);
 

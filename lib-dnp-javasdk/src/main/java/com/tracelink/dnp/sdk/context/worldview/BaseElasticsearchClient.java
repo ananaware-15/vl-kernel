@@ -46,6 +46,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.opensearch.action.DocWriteRequest;
 import org.opensearch.action.admin.indices.alias.get.GetAliasesRequest;
+import org.opensearch.action.delete.DeleteRequest;
 import org.opensearch.action.get.MultiGetRequest;
 import org.opensearch.action.index.IndexRequest;
 import org.opensearch.action.update.UpdateRequest;
@@ -186,7 +187,35 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     .filter(resp -> resp.getResponse().isExists())
                     .collect(Collectors.toMap(
                             resp -> resp.getResponse().getId(),
-                            resp -> Pair.of(resp.getResponse().getIndex(), resp.getResponse().getSourceAsMap())
+                            resp -> Pair.of(resp.getResponse().getIndex(), resp.getResponse().getSourceAsMap()),
+                            (doc1, doc2) -> {
+                                contextLogger.debug("Duplicate documents found with id: {} and indices: {} and {}",
+                                        doc1.getRight().get(TIEBREAKER_ID), doc1.getLeft(), doc2.getLeft());
+                                Long timestamp1 = Long.parseLong(doc1.getRight()
+                                        .get(LAST_UPDATED_DATE_TIME).toString());
+                                Long timestamp2 = Long.parseLong(doc2.getRight()
+                                        .get(LAST_UPDATED_DATE_TIME).toString());
+                                Pair<String, Map<String, Object>> docToDelete = timestamp1 < timestamp2 ? doc1 : doc2;
+                                String deleteDocId =
+                                        docToDelete.getRight().get(TIEBREAKER_ID).toString();
+                                contextLogger.debug("Deleting document {} from index {}.",
+                                        deleteDocId, docToDelete.getLeft());
+
+                                Try.run(() -> restHighLevelClient.delete(
+                                                new DeleteRequest(docToDelete.getLeft(),
+                                                        deleteDocId),
+                                                        RequestOptions.DEFAULT))
+                                        .onSuccess(ex ->
+                                                contextLogger.debug("Deleted document {} from index {}.",
+                                                        deleteDocId,
+                                                        docToDelete.getLeft()))
+                                        .onFailure(ex ->
+                                                contextLogger.error(String.format("Failed to delete document with "
+                                                                + "id %s from index %s",
+                                                        deleteDocId,
+                                                        docToDelete.getLeft()), ex));
+                                return timestamp1 > timestamp2 ? doc1 : doc2;
+                            }
                     ));
         } else {
             return Collections.emptyMap();
@@ -672,7 +701,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @return access control string
      * @throws Exception Exception
      */
-    protected String injectAccessControl(String schemaId) throws Exception {
+    protected String injectAccessControl(String schemaId, ClientSchemaManager clientSchemaManager) throws Exception {
 
         boolean isLinkingEnabled = AccessControlHelper.isLinkingEnabled(schemaId,
                 wvAccessControls.isLinkingOn(),
@@ -1181,8 +1210,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @param schemaIds schemaIds to be queried
      * @return combined schemaIds query
      */
-    protected Single<String> createSchemaQuery(String[] schemaIds) {
-        Single<List<String>> singleOfSchemaIdsQuery = constructSchemaIdsAndAclQuery(schemaIds);
+    protected Single<String> createSchemaQuery(String[] schemaIds, ClientSchemaManager clientSchemaManager) {
+        Single<List<String>> singleOfSchemaIdsQuery = constructSchemaIdsAndAclQuery(schemaIds, clientSchemaManager);
         return singleOfSchemaIdsQuery
                 .map(schemaIdsQueryList ->
                         schemaIdsQueryList
@@ -1199,7 +1228,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @param schemaIds schemaIds to be queried
      * @return list of schemaId query
      */
-    private Single<List<String>> constructSchemaIdsAndAclQuery(String[] schemaIds) {
+    private Single<List<String>> constructSchemaIdsAndAclQuery(String[] schemaIds,
+                                                               ClientSchemaManager clientSchemaManager) {
         return Completable.fromCallable(() -> {
             if (schemaIds == null || schemaIds.length == 0) {
                 throw new BadRequestException(SCHEMA_IDS + " cannot be empty");
@@ -1220,7 +1250,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                             .append(":\"")
                             .append(schemaId)
                             .append("\"")
-                            .append(!PropertiesUtils.isLocal() ? injectAccessControl(schemaId) : "")
+                            .append(!PropertiesUtils.isLocal()
+                                    ? injectAccessControl(schemaId, clientSchemaManager) : "")
                             .append(")")
                             .toString();
                 })

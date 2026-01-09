@@ -63,6 +63,7 @@ import static java.lang.Boolean.TRUE;
  */
 public class BatchOffsetManager extends OffsetManager {
     private static final String RETRY_ERROR_MESSAGE_FORMAT = "%s failed, on retry %d";
+    private static final String PRE_COMMIT_HOOK_METHOD_NAME = "preCommitHook";
     static final int BACKPRESSURE_MULTIPLIER = 2;
     private final long batchIntervalMillisec;
     private final int batchMaxSize;
@@ -303,13 +304,13 @@ public class BatchOffsetManager extends OffsetManager {
                         var dnpContextRx = (DnpContextRx) context;
                         return Completable.defer(() -> processor.preCommitHook(dnpContextRx, messageIdTypePairs))
                                 // Indefinite retries for non-s3 throttling errors.
-                                .retryWhen(buildInfiniteRetry("preCommitHook"))
+                                .retryWhen(buildInfiniteRetry(PRE_COMMIT_HOOK_METHOD_NAME))
                                 // Limited retries for s3 throttling errors.
                                 .retryWhen(buildS3ThrottlingRetry());
                     }
                     return Completable.complete();
                     // Continuation of indefinite retries for non-s3 throttling errors.
-                }).retryWhen(buildInfiniteRetry("preCommitHook"))
+                }).retryWhen(buildInfiniteRetry(PRE_COMMIT_HOOK_METHOD_NAME))
                 .onErrorResumeNext(err -> {
                     messageHolders.forEach(messageHolder -> Optional.ofNullable(messageHolder.getMessageAdapter())
                             .ifPresent(MessageAdapter::setErrorMessageState));

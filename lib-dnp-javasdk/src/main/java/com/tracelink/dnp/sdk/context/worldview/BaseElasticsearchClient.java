@@ -207,12 +207,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                         RequestOptions.DEFAULT))
                                         .onSuccess(ex ->
                                                 contextLogger.debug("Deleted document {} from index {}.",
-                                                        docToDelete.getRight().get(ID),
+                                                        deleteDocId,
                                                         docToDelete.getLeft()))
                                         .onFailure(ex ->
                                                 contextLogger.error("Failed to delete document with "
                                                                 + "id {} from index {}. Error message: {}",
-                                                        docToDelete.getRight().get(ID),
+                                                        deleteDocId,
                                                         docToDelete.getLeft(), ex.getMessage()));
                                 return timestamp1 > timestamp2 ? doc1 : doc2;
                             }

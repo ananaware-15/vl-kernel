@@ -674,7 +674,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         return getElasticsearchCustomizationCacheDetails(indexType, queryObject).flatMap(triple -> {
             var subTypeNameToSubstitute = triple.getLeft();
             var cacheEntries = triple.getMiddle();
-            var esMappings = cacheEntries.entrySet().stream()
+            var esOrVdbMappings = cacheEntries.entrySet().stream()
                     .collect(Collectors.toMap(
                             Map.Entry::getKey,
                             entry -> entry.getValue().getEsMapping()
@@ -720,7 +720,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 indexType,
                                 fromDate,
                                 queryObject,
-                                esMappings
+                                esOrVdbMappings
                         );
 
                         return finalQuery;
@@ -835,7 +835,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             ESIndexTypeEnum indexType,
             long fromDate,
             QueryObject queryObject,
-            Map<String, String> esMappings
+            Map<String, String> esOrVdbMappings
     ) throws BadRequestException, JsonProcessingException {
 
         String vectorQuery = queryObject.getVectorQuery();
@@ -914,7 +914,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
         String leafField = vectorField.substring(lastDot + 1);
 
-        JsonNode rootNode = Json.IMPL.getMapper().readTree(esMappings.get(queryObject.getSchemaId()));
+        JsonNode rootNode = Json.IMPL.getMapper().readTree(esOrVdbMappings.get(queryObject.getSchemaId()));
         boolean isArray = rootNode.findValue(leafField + VECTORS_ARRAY_SUFFIX) != null;
 
         String nestedPath = isArray

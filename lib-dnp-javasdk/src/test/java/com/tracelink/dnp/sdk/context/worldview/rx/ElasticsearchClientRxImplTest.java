@@ -2730,7 +2730,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Single<BulkResponse> updateResponse =
                 defaultElasticsearchClientRx.update(ESIndexTypeEnum.WRITE_ONCE, updatePayload);
 
-        assertEquals(200, updateResponse.blockingGet().status().getStatus()); //if this passes then fix is working
+        assertEquals(200, updateResponse.blockingGet().status().getStatus());
 
         String updatedIndexName = updateResponse.blockingGet().getItems()[0].getIndex();
         assertEquals("Update should target the new index", newIndexName, updatedIndexName);

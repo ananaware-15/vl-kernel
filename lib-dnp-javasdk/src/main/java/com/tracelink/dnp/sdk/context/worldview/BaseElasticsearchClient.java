@@ -210,10 +210,10 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                         deleteDocId,
                                                         docToDelete.getLeft()))
                                         .onFailure(ex ->
-                                                contextLogger.error("Failed to delete document with "
-                                                                + "id {} from index {}. Error message: {}",
+                                                contextLogger.error(String.format("Failed to delete document with "
+                                                                + "id %s from index %s",
                                                         deleteDocId,
-                                                        docToDelete.getLeft(), ex.getMessage()));
+                                                        docToDelete.getLeft()), ex));
                                 return timestamp1 > timestamp2 ? doc1 : doc2;
                             }
                     ));

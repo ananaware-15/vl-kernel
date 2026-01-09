@@ -69,8 +69,6 @@ public class RebalanceNotifierTest {
         Set<TopicPartition> partitions = getTopicPartitions();
         rebalanceNotifier.onPartitionsAssigned(partitions);
 
-        TestUtils.sleep(100);
-
         verify(offsetManager).partitionsAssigned(eq(partitions));
         verify(partitionQueueManager).partitionsAssigned(eq(partitions));
         verify(workQueueManager).assignPartitions(eq(partitions));
@@ -81,8 +79,6 @@ public class RebalanceNotifierTest {
     public void partitionsRevokedTest() {
         Set<TopicPartition> partitions = getTopicPartitions();
         rebalanceNotifier.onPartitionsRevoked(partitions);
-
-        TestUtils.sleep(100);
 
         verify(partitionQueueManager).partitionsRevoked(eq(partitions));
         verify(workQueueManager).partitionsRevoked(eq(partitions));

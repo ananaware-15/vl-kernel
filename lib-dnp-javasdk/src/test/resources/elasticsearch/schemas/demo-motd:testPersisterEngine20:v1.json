@@ -152,7 +152,7 @@
       "indexValues": [],
       "dataType": "string",
       "style": "DNP",
-      "category": "ELASTICSEARCH_KEYWORD",
+      "category": "VECTORDB_KEYWORD",
       "isEmptyAllowed": false,
       "fields": [
         "/id"
@@ -166,7 +166,7 @@
       "indexValues": [],
       "dataType": "string",
       "style": "DNP",
-      "category": "ELASTICSEARCH_KEYWORD",
+      "category": "VECTORDB_KEYWORD",
       "isEmptyAllowed": false,
       "fields": [
         "/schemaId"
@@ -180,7 +180,7 @@
       "indexValues": [],
       "dataType": "string",
       "style": "DNP",
-      "category": "ELASTICSEARCH_KEYWORD",
+      "category": "VECTORDB_KEYWORD",
       "isEmptyAllowed": false,
       "fields": [
         "/objectType"
@@ -194,7 +194,7 @@
       "indexValues": [],
       "dataType": "string",
       "style": "DNP",
-      "category": "ELASTICSEARCH_KEYWORD",
+      "category": "VECTORDB_KEYWORD",
       "isEmptyAllowed": false,
       "fields": [
         "/appName"
@@ -208,7 +208,7 @@
       "indexValues": [],
       "dataType": "string",
       "style": "DNP",
-      "category": "ELASTICSEARCH_KEYWORD",
+      "category": "VECTORDB_KEYWORD",
       "isEmptyAllowed": false,
       "fields": [
         "/dataspace"
@@ -222,7 +222,7 @@
       "indexValues": [],
       "dataType": "string",
       "style": "DNP",
-      "category": "ELASTICSEARCH_KEYWORD",
+      "category": "VECTORDB_KEYWORD",
       "isEmptyAllowed": false,
       "fields": [
         "/ownerId"
@@ -236,7 +236,7 @@
       "indexValues": [],
       "dataType": "string",
       "style": "DNP",
-      "category": "ELASTICSEARCH_KEYWORD",
+      "category": "VECTORDB_KEYWORD",
       "isEmptyAllowed": false,
       "fields": [
         "/contextualOwnerId"
@@ -250,7 +250,7 @@
       "indexValues": [],
       "dataType": "string",
       "style": "DNP",
-      "category": "ELASTICSEARCH_KEYWORD",
+      "category": "VECTORDB_KEYWORD",
       "isEmptyAllowed": false,
       "fields": [
         "/subType"
@@ -264,7 +264,7 @@
       "indexValues": [],
       "dataType": "string",
       "style": "DNP",
-      "category": "ELASTICSEARCH_KEYWORD",
+      "category": "VECTORDB_KEYWORD",
       "isEmptyAllowed": false,
       "fields": [
         "/createdByUserId"
@@ -278,7 +278,7 @@
       "indexValues": [],
       "dataType": "long",
       "style": "DNP",
-      "category": "ELASTICSEARCH_NORMAL",
+      "category": "VECTORDB_KEYWORD",
       "isEmptyAllowed": false,
       "fields": [
         "/creationDateTime"
@@ -292,7 +292,7 @@
       "indexValues": [],
       "dataType": "long",
       "style": "DNP",
-      "category": "ELASTICSEARCH_NORMAL",
+      "category": "VECTORDB_KEYWORD",
       "isEmptyAllowed": false,
       "fields": [
         "/lastUpdatedDateTime"
@@ -306,7 +306,7 @@
       "indexValues": [],
       "dataType": "string",
       "style": "DNP",
-      "category": "ELASTICSEARCH_KEYWORD",
+      "category": "VECTORDB_KEYWORD",
       "isEmptyAllowed": false,
       "fields": [
         "/lastUpdatedByUserId"
@@ -320,7 +320,7 @@
       "indexValues": [],
       "dataType": "string",
       "style": "DNP",
-      "category": "ELASTICSEARCH_KEYWORD",
+      "category": "VECTORDB_KEYWORD",
       "isEmptyAllowed": false,
       "fields": [
         "/currentBaseState"
@@ -334,7 +334,7 @@
       "indexValues": [],
       "dataType": "string",
       "style": "DNP",
-      "category": "ELASTICSEARCH_KEYWORD",
+      "category": "VECTORDB_KEYWORD",
       "isEmptyAllowed": false,
       "fields": [
         "/currentSubState"
@@ -348,7 +348,7 @@
       "indexValues": [],
       "dataType": "string",
       "style": "DNP",
-      "category": "ELASTICSEARCH_KEYWORD",
+      "category": "VECTORDB_KEYWORD",
       "isEmptyAllowed": false,
       "fields": [
         "/transactionDetails/processStatus"
@@ -362,7 +362,7 @@
       "indexValues": [],
       "dataType": "string",
       "style": "DNP",
-      "category": "ELASTICSEARCH_STORED_FIELDS",
+      "category": "VECTORDB_STORED_FIELDS",
       "isEmptyAllowed": false,
       "fields": [
         "/transactionDetails/pausedMessageProcessingId"
@@ -376,7 +376,7 @@
       "indexValues": [],
       "dataType": "string",
       "style": "DNP",
-      "category": "ELASTICSEARCH_STORED_FIELDS",
+      "category": "VECTORDB_STORED_FIELDS",
       "isEmptyAllowed": false,
       "fields": [
         "/transactionDetails/messageService"
@@ -390,7 +390,7 @@
       "indexValues": [],
       "dataType": "string",
       "style": "DNP",
-      "category": "ELASTICSEARCH_STORED_FIELDS",
+      "category": "VECTORDB_STORED_FIELDS",
       "isEmptyAllowed": false,
       "fields": [
         "/transactionDetails/baseTransitionPostAction"
@@ -404,7 +404,7 @@
       "indexValues": [],
       "dataType": "string",
       "style": "DNP",
-      "category": "ELASTICSEARCH_STORED_FIELDS",
+      "category": "VECTORDB_STORED_FIELDS",
       "isEmptyAllowed": false,
       "fields": [
         "/transactionDetails/customTransitionPostAction"
@@ -418,7 +418,7 @@
       "indexValues": [],
       "dataType": "string",
       "style": "DNP",
-      "category": "ELASTICSEARCH_STORED_FIELDS",
+      "category": "VECTORDB_STORED_FIELDS",
       "isEmptyAllowed": false,
       "fields": [
         "/transactionDetails/transitionPostActionStatus"
@@ -432,7 +432,7 @@
       "indexValues": [],
       "dataType": "string",
       "style": "DNP",
-      "category": "ELASTICSEARCH_STORED_FIELDS",
+      "category": "VECTORDB_STORED_FIELDS",
       "isEmptyAllowed": false,
       "fields": [
         "/transactionDetails/errorMessage"

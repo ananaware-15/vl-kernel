@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.ReadResultEntryCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WvCacheConfig;
@@ -362,7 +363,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
         Map<String, String> idToOperationMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> saveOneSingle =
                 tldbDelegator.saveOne(DNP_USER_TO_INVALIDATE, contextPack, primaryKeyContextualOwnerIdMap,
-                        idToOperationMap);
+                        idToOperationMap, new ReadResultEntryCache());
 
         com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult batch = saveOneSingle.blockingGet();
     }
@@ -614,7 +615,8 @@ public class TLDBWithCachingTest implements QueryBuilder {
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Map<String, String> idToOperationMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> writeResult
-                    = tldbDelegator.saveOne(user, contextPack, primaryKeyContextualOwnerIdMap,idToOperationMap);
+                    = tldbDelegator.saveOne(user, contextPack, primaryKeyContextualOwnerIdMap,idToOperationMap,
+                new ReadResultEntryCache());
 
         com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult out[]
                 = new com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult[] {null};

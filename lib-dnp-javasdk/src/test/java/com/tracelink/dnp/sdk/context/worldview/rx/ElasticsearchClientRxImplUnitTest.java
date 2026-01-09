@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
@@ -44,6 +45,7 @@ import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.opensearch.client.RestHighLevelClient;
+import org.opensearch.index.query.*;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -51,6 +53,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import io.reactivex.Maybe;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 import static org.junit.Assert.*;
@@ -509,7 +512,7 @@ public class ElasticsearchClientRxImplUnitTest {
      * Creates a test payload for vector database testing.
      * Generates a complete JSON payload with test data including subjects, guardians, and address.
      *
-     * @param withVectorEmbedded whether to include vector embedding fields in the payload
+     * @param withVectorEmbedded     whether to include vector embedding fields in the payload
      * @param withIncorrectValueType whether to include incorrect value types for error testing
      * @return JSON string representation of the test payload
      */
@@ -667,4 +670,185 @@ public class ElasticsearchClientRxImplUnitTest {
         }
         return current;
     }
+
+    /**
+     * Verifies that when no vectorQuery is provided, the method falls back to normal DSL
+     * and applies ACL, inner, typeAhead, and dateRange queries in the must clause.
+     */
+    @Test
+    public void testHybridVectorQuery_NormalMode_NoVectorQuery() throws Exception {
+
+        QueryObject mockQ = mock(QueryObject.class);
+        when(mockQ.getVectorQuery()).thenReturn(null);
+
+        QueryBuilder acl = QueryBuilders.termQuery("acl", "X");
+        QueryBuilder inner = QueryBuilders.termQuery("inner", "Y");
+        QueryBuilder typeAhead = QueryBuilders.matchQuery("name", "abc");
+        RangeQueryBuilder dateRange = QueryBuilders.rangeQuery("ts");
+
+        QueryBuilder result = elasticsearchClient.buildHybridVectorQuery(
+                acl, inner, typeAhead, dateRange,
+                ESIndexTypeEnum.WRITE_ONCE, 50L, mockQ
+        );
+
+        assertTrue(result instanceof BoolQueryBuilder);
+        BoolQueryBuilder bool = (BoolQueryBuilder) result;
+
+        assertTrue(bool.must().contains(acl));
+        assertTrue(bool.must().contains(inner));
+        assertTrue(bool.must().contains(typeAhead));
+        assertTrue(bool.must().contains(dateRange));
+    }
+
+    /**
+     * Verifies that a single-chunk vector query produces a KNN nested query and that
+     * ACL and inner queries are placed in the filter clause.
+     */
+    @Test
+    public void testHybridVectorQuery_VectorMode_SingleChunk() throws Exception {
+
+        QueryObject mockQ = mock(QueryObject.class);
+        when(mockQ.getVectorQuery()).thenReturn("owningModule:schemaName.embedding:[[0.4,0.5,0.6]]");
+        when(mockQ.getResultSize()).thenReturn(5);
+
+        QueryBuilder acl = QueryBuilders.termQuery("acl", "X");
+        QueryBuilder inner = QueryBuilders.termQuery("inner", "Y");
+        QueryBuilder typeAhead = QueryBuilders.matchQuery("name", "abc");
+        RangeQueryBuilder dateRange = QueryBuilders.rangeQuery("ts");
+
+        QueryBuilder result = elasticsearchClient.buildHybridVectorQuery(
+                acl, inner, typeAhead, dateRange,
+                ESIndexTypeEnum.MUTABLE, 0L, mockQ
+        );
+
+        BoolQueryBuilder bool = (BoolQueryBuilder) result;
+
+        // ACL + inner MUST be in filter
+        assertTrue(bool.filter().contains(acl));
+        assertTrue(bool.filter().contains(inner));
+
+        // KNN must be the only MUST clause, but wrapped inside NestedQueryBuilder
+        assertEquals(1, bool.must().size());
+        assertTrue(bool.must().get(0) instanceof NestedQueryBuilder);
+
+        NestedQueryBuilder nested = (NestedQueryBuilder) bool.must().get(0);
+
+        // Assert nested path
+        assertEquals(
+                "owningModule:schemaName.embedding_vectors",
+                nested.path()
+        );
+
+        QueryBuilder innerKnn = nested.query();
+        assertTrue(innerKnn instanceof WrapperQueryBuilder);
+
+        WrapperQueryBuilder wrapper = (WrapperQueryBuilder) innerKnn;
+        String wrapperJson = wrapper.toString();
+
+        // Decode Base64 inside wrapper
+        String decodedJson = decodeWrapperQuery(wrapperJson);
+
+        // Assert vector field name
+        assertTrue(
+                decodedJson.contains(
+                        "\"owningModule:schemaName.embedding_vectors.embedding_vector\""
+                )
+        );
+
+        // Existing assertions
+        assertTrue(decodedJson.contains("\"vector\":[0.4,0.5,0.6]"));
+        assertTrue(decodedJson.contains("\"k\":5"));
+    }
+
+    /**
+     * Verifies that multi-chunk vector queries are mean-pooled into a single vector
+     * and correctly encoded inside the KNN wrapper query.
+     */
+    @Test
+    public void testHybridVectorQuery_VectorMode_MultiChunk_MeanPooling() throws Exception {
+
+        QueryObject mockQ = mock(QueryObject.class);
+        when(mockQ.getVectorQuery())
+                .thenReturn("owningModule:schemaName.embedding:[[0.1,0.2,0.3],[0.4,0.5,0.6]]");
+        when(mockQ.getResultSize()).thenReturn(5);
+
+        QueryBuilder acl = QueryBuilders.termQuery("acl", "A");
+        QueryBuilder inner = QueryBuilders.termQuery("inner", "B");
+        QueryBuilder typeAhead = QueryBuilders.matchQuery("name","abc");
+        RangeQueryBuilder dateRange = QueryBuilders.rangeQuery("ts");
+
+        QueryBuilder result = elasticsearchClient.buildHybridVectorQuery(
+                acl, inner, typeAhead, dateRange,
+                ESIndexTypeEnum.VECTOR, 0L, mockQ
+        );
+
+        BoolQueryBuilder bool = (BoolQueryBuilder) result;
+
+        assertEquals(1, bool.must().size());
+        assertTrue(bool.must().get(0) instanceof NestedQueryBuilder);
+
+        NestedQueryBuilder nested = (NestedQueryBuilder) bool.must().get(0);
+        QueryBuilder innerKnn = nested.query();
+        assertTrue(innerKnn instanceof WrapperQueryBuilder);
+
+        WrapperQueryBuilder wrapper = (WrapperQueryBuilder) innerKnn;
+
+        String wrapperJson = wrapper.toString();
+
+        // Decode Base64 inside wrapper query
+        String decodedJson = decodeWrapperQuery(wrapperJson);
+
+        // Parse JSON
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode root = mapper.readTree(decodedJson);
+
+        JsonNode vectorNode = root
+                .get("knn")
+                .get("owningModule:schemaName.embedding_vectors.embedding_vector")
+                .get("vector");
+
+        assertEquals(3, vectorNode.size());
+        assertEquals(0.25f, vectorNode.get(0).floatValue(), 0.0001f);
+        assertEquals(0.35f, vectorNode.get(1).floatValue(), 0.0001f);
+        assertEquals(0.45f, vectorNode.get(2).floatValue(), 0.0001f);
+
+        JsonNode kNode = root.get("knn")
+                .get("owningModule:schemaName.embedding_vectors.embedding_vector")
+                .get("k");
+
+        assertEquals(5, kNode.intValue());
+    }
+
+    /**
+     * Verifies that an invalid vectorQuery format (missing colon) results in BadRequestException.
+     */
+    @Test(expected = BadRequestException.class)
+    public void testHybridVectorQuery_InvalidFormat_NoColon() throws Exception {
+
+        QueryObject mockQ = mock(QueryObject.class);
+        when(mockQ.getVectorQuery()).thenReturn("badvector");
+
+        elasticsearchClient.buildHybridVectorQuery(
+                QueryBuilders.matchAllQuery(),
+                QueryBuilders.matchAllQuery(),
+                QueryBuilders.boolQuery().mustNot(QueryBuilders.matchAllQuery()),
+                QueryBuilders.rangeQuery("ts"),
+                ESIndexTypeEnum.VECTOR, 0L, mockQ
+        );
+    }
+
+    /**
+     * Extracts and Base64-decodes the underlying KNN JSON from a wrapper query string.
+     */
+    private String decodeWrapperQuery(String wrapperJson) throws Exception {
+        // Extract the Base64 substring
+        int start = wrapperJson.indexOf("\"query\" : \"") + 11;
+        int end = wrapperJson.indexOf("\"", start);
+        String base64 = wrapperJson.substring(start, end);
+
+        // Decode Base64 → string
+        byte[] decoded = Base64.getDecoder().decode(base64);
+        return new String(decoded, StandardCharsets.UTF_8);
+    }
+
 }

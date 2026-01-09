@@ -10,9 +10,11 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.SemanticSearchQuery;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.SemanticSearchQuery;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
@@ -36,6 +38,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexGenerator
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.LuceneToOpenSearchQueryConverter;
 import com.tracelink.dnp.sdk.context.worldview.utils.QueryStringQueryToDSLConverter;
+import com.tracelink.dnp.sdk.context.worldview.utils.SemanticSearchToOpenSearchQueryConverter;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
@@ -376,7 +379,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                             new String[]{APP_NAME, DATASPACE,
                                                     TIEBREAKER_ID,
                                                     EXTRACTED_TERMS,
-                                                    COMPLEX_RFT_PROPERTIES_PATTERN})))
+                                                    COMPLEX_RFT_PROPERTIES_PATTERN,
+                                                    VECTORS, VECTORS_ARRAY})))
                             .forEach(request::add);
                     return request;
                 })
@@ -599,6 +603,69 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         return arrOfSchemaIds;
     }
 
+    /**
+     * Performs vector similarity search for documents using the given query
+     *
+     * @param indexType type of index. In this case VECTOR for vector specific search
+     * @param query     object that contains query details to search for documents
+     * @return ES response object {@code Single<{@link SearchResponse}>}
+     */
+    @Override
+    public Single<org.elasticsearch.action.search.SearchResponse> semanticSearch(ESIndexTypeEnum indexType,
+                                                                                 SemanticSearchQuery query) {
+        ClientSchemaManager schemaManager = SCHEMA_MANAGERS.getOrDefault(indexType, clientSchemaManager);
+        String schemaId = query.getSchemaId();
+        contextLogger.debug("semanticSearch indexType: " + indexType.name());
+
+        return Single.fromCallable(() -> getSolutionId())
+                .flatMap(solutionId ->
+                        ElasticsearchUtils.getElasticsearchCustomizationCacheEntry(
+                                        application, schemaId, 0,
+                                        null, solutionId,
+                                        contextLogger, this.redisClient.init(), indexType, restHighLevelClient,
+                                        dnpContextRx, schemaManager)
+                                .flatMapSingle(cacheEntry ->
+                                        translateVectorQuery(query, schemaManager)
+                                                .flatMap(queryObject ->
+                                                        search(ESIndexTypeEnum.VECTOR, queryObject)
+                                                )
+                                )
+                );
+    }
+
+    /**
+     * Translates the given lucene query into QueryObject that opensearch understands
+     *
+     * @param query object that contains lucene query
+     * @param vdbClientSchemaManager vdbClientSchemaManager
+     * @return QueryObject that is in the format that opensearch understands
+     */
+    private Single<QueryObject> translateVectorQuery(SemanticSearchQuery query,
+                                                     ClientSchemaManager vdbClientSchemaManager) {
+        return Single.fromCallable(() -> {
+            try {
+                return getSolutionId();
+            } catch (WvClientException e) {
+                throw new InternalServerErrorException("Failed to get solution ID", e);
+            }
+        }).flatMap(solutionId -> {
+            contextLogger.debug("SchemaManager: vdbClientSchemaManager:schemaInfoMap size: {}, keys: {}",
+                    vdbClientSchemaManager.schemaInfoMap.size(),
+                    vdbClientSchemaManager.schemaInfoMap.keySet());
+
+            return SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(
+                    query,
+                    vdbClientSchemaManager,
+                    tlCustomizationCache,
+                    solutionId,
+                    this.redisClient.init().blockingGet(),
+                    dnpContextRx,
+                    contextLogger
+            );
+        });
+    }
+
+
     private Single<SearchSourceBuilder> buildSearchSourceBuilder(ESIndexTypeEnum indexType,
                                                                  QueryObject queryObject,
                                                                  long fromDate,
@@ -618,7 +685,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
             // Build acl query builder
             Single<QueryBuilder> singleAclQueryBuilder = buildAclQueryBuilder(queryObject,
-                    fieldDataTypesProviders, isDslBasedQueryStringParsingEnabled);
+                    fieldDataTypesProviders, isDslBasedQueryStringParsingEnabled, SCHEMA_MANAGERS.get(indexType));
 
             // Build range query for creationDateTime standard top-level field
             Single<RangeQueryBuilder> singleDateRangeQueryBuilder = buildCreationDateTimeRangeQueryBuilder(fromDate,
@@ -635,13 +702,19 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             return Single.zip(singleAclQueryBuilder, singleInnerQueryBuilder,
                     singleTypeAheadQueryBuilder, singleDateRangeQueryBuilder,
                     (aclQueryBuilder, innerBoolQueryBuilder, typeAheadQueryBuilder, dateRangeQueryBuilder) -> {
-                        BoolQueryBuilder boolQueryBuilder = QueryBuilders.boolQuery().must(aclQueryBuilder);
-                        // Conditionally include the date range query
-                        if (indexType == ESIndexTypeEnum.WRITE_ONCE && fromDate != 0L) {
-                            boolQueryBuilder.must(dateRangeQueryBuilder);
-                        }
-                        boolQueryBuilder.must(innerBoolQueryBuilder).must(typeAheadQueryBuilder);
-                        return boolQueryBuilder;
+                        // apply vector or normal query
+                        contextLogger.debug("buildSearchSourceBuilder inside Single.zip");
+                        QueryBuilder finalQuery = buildHybridVectorQuery(
+                                aclQueryBuilder,
+                                innerBoolQueryBuilder,
+                                typeAheadQueryBuilder,
+                                dateRangeQueryBuilder,
+                                indexType,
+                                fromDate,
+                                queryObject
+                        );
+
+                        return finalQuery;
                     }).map((boolQueryBuilder) -> {
                 /***
                  * Regex Explanation for include/exclude fields:
@@ -687,7 +760,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             includeFieldsWithSubstitution.add(includeFields[index]);
                         }
                         var defaultExcludeFields = new String[]{APP_NAME,
-                                DATASPACE, TIEBREAKER_ID, EXTRACTED_TERMS, COMPLEX_RFT_PROPERTIES_PATTERN};
+                                DATASPACE, TIEBREAKER_ID, EXTRACTED_TERMS, COMPLEX_RFT_PROPERTIES_PATTERN,
+                                VECTORS, VECTORS_ARRAY};
                         var userExcludeFields = Optional.ofNullable(queryObject.getExcludeFields())
                                 .orElse(new String[]{});
                         var excludeFields = ArrayUtils.addAll(defaultExcludeFields, userExcludeFields);
@@ -737,6 +811,177 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         return searchSourceBuilder;
                     });
         });
+    }
+
+    /**
+     * Builds a query with optional KNN vector search.
+     * Falls back to normal DSL search when vectorQuery is absent.
+     * For vector search, applies ACL and inner queries as filters and KNN as must.
+     */
+    protected QueryBuilder buildHybridVectorQuery(
+            QueryBuilder aclQueryBuilder,
+            QueryBuilder innerBoolQueryBuilder,
+            QueryBuilder typeAheadQueryBuilder,
+            RangeQueryBuilder dateRangeQueryBuilder,
+            ESIndexTypeEnum indexType,
+            long fromDate,
+            QueryObject queryObject
+    ) throws BadRequestException {
+
+        String vectorQuery = queryObject.getVectorQuery();
+        boolean isVectorSearch = vectorQuery != null && !vectorQuery.isEmpty();
+
+        contextLogger.debug("buildHybridVectorQuery invoked. isVectorSearch={}, indexType={}, fromDate={}",
+                isVectorSearch, indexType, fromDate);
+
+        // NORMAL QUERY (NO VECTOR SEARCH)
+        if (!isVectorSearch) {
+            contextLogger.debug("Building normal (non-vector) query");
+
+            BoolQueryBuilder boolQuery = QueryBuilders.boolQuery().must(aclQueryBuilder);
+
+            if (indexType == ESIndexTypeEnum.WRITE_ONCE && fromDate != 0L) {
+                contextLogger.debug("Applying date range filter for WRITE_ONCE index. fromDate={}", fromDate);
+                boolQuery.must(dateRangeQueryBuilder);
+            }
+
+            boolQuery.must(innerBoolQueryBuilder)
+                    .must(typeAheadQueryBuilder);
+
+            contextLogger.debug("Normal query built successfully");
+            return boolQuery;
+        }
+
+        // VECTOR QUERY (KNN + FILTERS)
+        contextLogger.debug("Building vector (KNN) query. Raw vectorQuery={}", vectorQuery);
+
+        String raw = vectorQuery.trim();
+        if (raw.isEmpty()) {
+            contextLogger.debug("vectorQuery is empty after trimming");
+            throw new BadRequestException("vectorQuery must not be empty");
+        }
+
+        // Expected format: <vectorField>:[[...],[...]]
+        int splitIdx = raw.lastIndexOf(":");
+        if (splitIdx <= 0) {
+            contextLogger.debug("Invalid vectorQuery format. raw={}", raw);
+            throw new BadRequestException("Invalid vectorQuery format. Expected fieldName:[[vector]]");
+        }
+
+        String vectorField = raw.substring(0, splitIdx).trim();
+        // Unescape field name (colon is escaped in vectorQuery format)
+        vectorField = vectorField.replace("\\:", ":");
+        String vectorArray = raw.substring(splitIdx + 1).trim();
+
+        contextLogger.debug("Parsed vectorField={}, vectorArray={}", vectorField, vectorArray);
+
+        JsonNode vectorValues;
+        try {
+            vectorValues = JsonUtils.fromString(vectorArray);
+            contextLogger.debug("Vector array parsed successfully");
+        } catch (Exception e) {
+            contextLogger.debug("Failed to parse vector array. vectorArray={}", vectorArray, e);
+            throw new BadRequestException("Invalid vector array format: " + vectorArray);
+        }
+
+        // Mean-pool multiple vector chunks
+        float[] pooledVector = meanPoolVector(vectorValues);
+        contextLogger.debug("Mean pooling completed. vectorDim={}", pooledVector.length);
+
+        ArrayNode pooledJson = Json.IMPL.getMapper().createArrayNode();
+        for (float v : pooledVector) {
+            pooledJson.add(v);
+        }
+
+        int resultSize = queryObject.getResultSize();
+        contextLogger.debug("Result size (k) for KNN query={}", resultSize);
+
+        String nestedPath = vectorField + "_vectors";
+
+        // extract leaf field name (after last dot)
+        int lastDot = vectorField.lastIndexOf('.');
+        if (lastDot <= 0) {
+            throw new BadRequestException("Invalid vector field format: " + vectorField);
+        }
+
+        String leafField = vectorField.substring(lastDot + 1);
+        String vectorFieldName = nestedPath + "." + leafField + "_vector";
+
+        contextLogger.debug("Using nestedPath={}, vectorFieldName={}", nestedPath, vectorFieldName);
+
+        // Build KNN query
+        ObjectNode root = Json.IMPL.getMapper().createObjectNode();
+        ObjectNode knnNode = root.putObject("knn");
+        ObjectNode knnField = knnNode.putObject(vectorFieldName);
+        knnField.set("vector", pooledJson);
+        knnField.put("k", resultSize);
+
+        QueryBuilder knnWrapperQuery = QueryBuilders.wrapperQuery(root.toString());
+        QueryBuilder nestedKnnQuery =
+                QueryBuilders.nestedQuery(nestedPath, knnWrapperQuery, ScoreMode.Max);
+
+        contextLogger.debug("KNN nested query built successfully");
+
+        // Final hybrid query:
+        // filter → ACL + inner
+        // must   → KNN
+        contextLogger.debug("Building final hybrid query with ACL, inner filters and KNN must clause");
+
+        return QueryBuilders.boolQuery()
+                .filter(aclQueryBuilder)
+                .filter(innerBoolQueryBuilder)
+                .must(nestedKnnQuery);
+    }
+
+    /**
+     * Converts multi-dimensional vector array into a single-dimension vector
+     * using mean pooling. Supports:
+     *   [[x,y,z]]  → [x,y,z]
+     *   [[x1,y1,z1], [x2,y2,z2]] → mean pooled 1-D vector
+     */
+    private float[] meanPoolVector(JsonNode vectorNode) throws BadRequestException {
+
+        contextLogger.debug("meanPoolVector invoked");
+
+        if (vectorNode == null || !vectorNode.isArray() || vectorNode.isEmpty()) {
+            contextLogger.debug("Invalid vectorNode. node={}", vectorNode);
+            throw new BadRequestException("Vector array must be non-empty.");
+        }
+
+        // Must be 2D (outer array of chunk arrays)
+        JsonNode first = vectorNode.get(0);
+        if (!first.isArray()) {
+            contextLogger.debug("Vector is not 2D. firstElement={}", first);
+            throw new BadRequestException("Vector must be a 2D array: [[...],[...]]");
+        }
+
+        int chunks = vectorNode.size();
+        int dim = first.size();
+        float[] mean = new float[dim];
+
+        contextLogger.debug("Starting mean pooling. chunks={}, dimension={}", chunks, dim);
+
+        // Sum across chunks
+        for (int c = 0; c < chunks; c++) {
+            JsonNode chunk = vectorNode.get(c);
+
+            if (!chunk.isArray() || chunk.size() != dim) {
+                contextLogger.debug("Invalid vector chunk at index {}. chunk={}", c, chunk);
+                throw new BadRequestException("All vector chunks must have the same dimension.");
+            }
+
+            for (int i = 0; i < dim; i++) {
+                mean[i] += (float) chunk.get(i).asDouble();
+            }
+        }
+
+        // Average (mean pooling)
+        for (int i = 0; i < dim; i++) {
+            mean[i] /= chunks;
+        }
+
+        contextLogger.debug("Mean pooling completed successfully");
+        return mean;
     }
 
     private Single<Triple<String, List<QueryStringQueryToDSLConverter
@@ -826,9 +1071,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private Single<QueryBuilder> buildAclQueryBuilder(QueryObject queryObject,
                                                       List<QueryStringQueryToDSLConverter.FieldDataTypeProvider>
                                                               fieldDataTypeProviders,
-                                                      boolean isDslBasedQueryStringParsingEnabled) {
+                                                      boolean isDslBasedQueryStringParsingEnabled,
+                                                      ClientSchemaManager clientSchemaManager) {
 
-        return createSchemaQuery(queryObject.getSchemaIds())
+        return createSchemaQuery(queryObject.getSchemaIds(), clientSchemaManager)
                 .map((schemaIdsQuery) -> {
                     contextLogger.debug("Elasticsearch ACL Query string query: " + schemaIdsQuery);
                     if (isDslBasedQueryStringParsingEnabled) {

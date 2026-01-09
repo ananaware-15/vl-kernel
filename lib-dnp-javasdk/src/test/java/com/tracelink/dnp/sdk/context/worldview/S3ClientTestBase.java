@@ -59,14 +59,22 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*",
-        "javax.management.*", "javax.net.ssl.*", "javax.crypto.*"})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*","com.sun.jna.*",           // JNA support
+        "org.testcontainers.*",    // TestContainers
+        "com.github.dockerjava.*", // Docker Java client
+        "org.apache.http.*",       // HTTP client used by Docker
+        "javax.net.*",             // Network operations
+        "java.net.*",              // Network operations
+        "sun.security.*",          // Security providers
+        "javax.crypto.*",           // Crypto operations
+        "com.sun.xml.internal.*"
+})
 @PrepareForTest({Schedulers.class})
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientTestBase extends WorldviewClientTestBase {
 
     //localstack docker image version is upgraded to 1.1.0 to support the S3 SSE related UTs
-    static DockerImageName localstackImage = DockerImageName.parse("localstack/localstack:1.1.0");
+    static DockerImageName localstackImage = DockerImageName.parse("localstack/localstack:4.12.0");
     // comment the below if running localstack container locally to run unit tests locally
     @ClassRule
     public static LocalStackContainer localstack = new LocalStackContainer(localstackImage)

@@ -17,6 +17,7 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 
+import java.util.NoSuchElementException;
 import java.util.Optional;
 
 /**
@@ -56,7 +57,13 @@ public class MemcachedClientHolder {
         } else if (rxClientExists()) {
             return memcachedClientRx.get(key);
         } else {
-            return memcachedClient.get(key).toMaybe();
+            return memcachedClient.get(key).toMaybe()
+                    .onErrorResumeNext(err -> {
+                        if (err instanceof NoSuchElementException) {
+                            return Maybe.empty();
+                        }
+                        return Maybe.error(err);
+                    });
         }
     }
 

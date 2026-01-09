@@ -12,9 +12,12 @@ import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.MemcachedClient;
+import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
@@ -57,6 +60,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MetricUtils;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -124,6 +128,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
@@ -132,6 +137,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
@@ -256,9 +262,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         handler = new TLDeciderTest();
         pipelineManager = mock(TLMessagePipelineManager.class);
-        PowerMockito.when(pipelineManager.getModuleContext()).thenReturn(moduleContext);
-        PowerMockito.when(pipelineManager.getContextLogger()).thenReturn(UnitTestUtils.createUnitTestLogger(getClass()));
-        PowerMockito.when(pipelineManager.getTLContext()).thenReturn(contextMock);
+        when(pipelineManager.getModuleContext()).thenReturn(moduleContext);
+        when(pipelineManager.getContextLogger()).thenReturn(UnitTestUtils.createUnitTestLogger(getClass()));
+        when(pipelineManager.getTLContext()).thenReturn(contextMock);
         DnpMessageProcessorV2Builder messageProcessorBuilder =
                 (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
                         .withMessageHandler(handler)
@@ -439,7 +445,33 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         incomingMessage.setMessageClass(MPFMessageClass.ERROR_RESPONSE);
         assertMessageStateResponse();
+    }
 
+    @Test
+    public void testHandleExpectedMessageStateError() {
+        MemcachedClient memcachedClient = mock(MemcachedClient.class);
+        WorldviewClient worldviewClient = mock(WorldviewClient.class);
+        when(worldviewClient.memcached()).thenReturn(memcachedClient);
+        DnpContext mockNonRxContext = mock(DnpContext.class);
+        when(mockNonRxContext.worldview()).thenReturn(worldviewClient);
+        when(pipelineManager.getTLContext()).thenReturn(mockNonRxContext);
+        spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl
+                .createAdapter(incomingMessage, pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins).blockingGet());
+
+        // Mock NoSuchElementException that is thrown from non-rx memcached client for empty memcached key.
+        doReturn(ScheduledRxUtils.tryFromSingle(Maybe.<String>empty().toSingle())).when(memcachedClient).get(anyString());
+        spiedMessageAdapter.setSkipMessage(false);
+        incomingMessage.setMessageClass(MPFMessageClass.FACT);
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        verify(contextLogger, never()).error(contains("Failed to get message state"), any(Throwable.class));
+
+        doReturn(ScheduledRxUtils.tryFromSingle(Maybe.<String>error(new RuntimeException("Mock real error")).toSingle()))
+                .when(memcachedClient).get(anyString());
+        spiedMessageAdapter.setSkipMessage(false);
+        incomingMessage.setMessageClass(MPFMessageClass.FACT);
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        verify(contextLogger, times(1)).error(contains("Failed to get message state"), any(Throwable.class));
     }
 
     @Test

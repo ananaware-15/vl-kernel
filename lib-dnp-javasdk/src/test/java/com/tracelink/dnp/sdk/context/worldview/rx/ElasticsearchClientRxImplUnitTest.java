@@ -688,7 +688,7 @@ public class ElasticsearchClientRxImplUnitTest {
 
         QueryBuilder result = elasticsearchClient.buildHybridVectorQuery(
                 acl, inner, typeAhead, dateRange,
-                ESIndexTypeEnum.WRITE_ONCE, 50L, mockQ
+                ESIndexTypeEnum.WRITE_ONCE, 50L, mockQ, Map.of()
         );
 
         assertTrue(result instanceof BoolQueryBuilder);
@@ -710,6 +710,7 @@ public class ElasticsearchClientRxImplUnitTest {
         QueryObject mockQ = mock(QueryObject.class);
         when(mockQ.getVectorQuery()).thenReturn("owningModule:schemaName.embedding:[[0.4,0.5,0.6]]");
         when(mockQ.getResultSize()).thenReturn(5);
+        when(mockQ.getSchemaId()).thenReturn("owningModule:schemaName");
 
         QueryBuilder acl = QueryBuilders.termQuery("acl", "X");
         QueryBuilder inner = QueryBuilders.termQuery("inner", "Y");
@@ -718,7 +719,7 @@ public class ElasticsearchClientRxImplUnitTest {
 
         QueryBuilder result = elasticsearchClient.buildHybridVectorQuery(
                 acl, inner, typeAhead, dateRange,
-                ESIndexTypeEnum.MUTABLE, 0L, mockQ
+                ESIndexTypeEnum.MUTABLE, 0L, mockQ, Map.of("owningModule:schemaName", ResourceUtils.loadResource("/elasticsearch/vdbMappings/vectorWithArrayFieldType.mapping.json"))
         );
 
         BoolQueryBuilder bool = (BoolQueryBuilder) result;
@@ -761,6 +762,67 @@ public class ElasticsearchClientRxImplUnitTest {
     }
 
     /**
+     * Verifies that a single-chunk vector query for array field produces a KNN nested query and that
+     * ACL and inner queries are placed in the filter clause.
+     */
+    @Test
+    public void testHybridVectorQuery_ArrayField_SingleChunk() throws Exception {
+
+        QueryObject mockQ = mock(QueryObject.class);
+        when(mockQ.getVectorQuery()).thenReturn("owningModule:schemaName.embeddingArray:[[0.4,0.5,0.6]]");
+        when(mockQ.getResultSize()).thenReturn(5);
+        when(mockQ.getSchemaId()).thenReturn("owningModule:schemaName");
+
+        QueryBuilder acl = QueryBuilders.termQuery("acl", "X");
+        QueryBuilder inner = QueryBuilders.termQuery("inner", "Y");
+        QueryBuilder typeAhead = QueryBuilders.matchQuery("name", "abc");
+        RangeQueryBuilder dateRange = QueryBuilders.rangeQuery("ts");
+
+        QueryBuilder result = elasticsearchClient.buildHybridVectorQuery(
+                acl, inner, typeAhead, dateRange,
+                ESIndexTypeEnum.MUTABLE, 0L, mockQ, Map.of("owningModule:schemaName", ResourceUtils.loadResource("/elasticsearch/vdbMappings/vectorWithArrayFieldType.mapping.json"))
+        );
+
+        BoolQueryBuilder bool = (BoolQueryBuilder) result;
+
+        // ACL + inner MUST be in filter
+        assertTrue(bool.filter().contains(acl));
+        assertTrue(bool.filter().contains(inner));
+
+        // KNN must be the only MUST clause, but wrapped inside NestedQueryBuilder
+        assertEquals(1, bool.must().size());
+        assertTrue(bool.must().get(0) instanceof NestedQueryBuilder);
+
+        NestedQueryBuilder nested = (NestedQueryBuilder) bool.must().get(0);
+
+        // Assert nested path
+        assertEquals(
+                "owningModule:schemaName.embeddingArray_vectors_array.embeddingArray_vectors",
+                nested.path()
+        );
+
+        QueryBuilder innerKnn = nested.query();
+        assertTrue(innerKnn instanceof WrapperQueryBuilder);
+
+        WrapperQueryBuilder wrapper = (WrapperQueryBuilder) innerKnn;
+        String wrapperJson = wrapper.toString();
+
+        // Decode Base64 inside wrapper
+        String decodedJson = decodeWrapperQuery(wrapperJson);
+
+        // Assert vector field name
+        assertTrue(
+                decodedJson.contains(
+                        "\"owningModule:schemaName.embeddingArray_vectors_array.embeddingArray_vectors.embeddingArray_vector\""
+                )
+        );
+
+        // Existing assertions
+        assertTrue(decodedJson.contains("\"vector\":[0.4,0.5,0.6]"));
+        assertTrue(decodedJson.contains("\"k\":5"));
+    }
+
+    /**
      * Verifies that multi-chunk vector queries are mean-pooled into a single vector
      * and correctly encoded inside the KNN wrapper query.
      */
@@ -771,6 +833,7 @@ public class ElasticsearchClientRxImplUnitTest {
         when(mockQ.getVectorQuery())
                 .thenReturn("owningModule:schemaName.embedding:[[0.1,0.2,0.3],[0.4,0.5,0.6]]");
         when(mockQ.getResultSize()).thenReturn(5);
+        when(mockQ.getSchemaId()).thenReturn("owningModule:schemaName");
 
         QueryBuilder acl = QueryBuilders.termQuery("acl", "A");
         QueryBuilder inner = QueryBuilders.termQuery("inner", "B");
@@ -779,7 +842,7 @@ public class ElasticsearchClientRxImplUnitTest {
 
         QueryBuilder result = elasticsearchClient.buildHybridVectorQuery(
                 acl, inner, typeAhead, dateRange,
-                ESIndexTypeEnum.VECTOR, 0L, mockQ
+                ESIndexTypeEnum.VECTOR, 0L, mockQ, Map.of("owningModule:schemaName", ResourceUtils.loadResource("/elasticsearch/vdbMappings/vectorWithArrayFieldType.mapping.json"))
         );
 
         BoolQueryBuilder bool = (BoolQueryBuilder) result;
@@ -833,7 +896,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 QueryBuilders.matchAllQuery(),
                 QueryBuilders.boolQuery().mustNot(QueryBuilders.matchAllQuery()),
                 QueryBuilders.rangeQuery("ts"),
-                ESIndexTypeEnum.VECTOR, 0L, mockQ
+                ESIndexTypeEnum.VECTOR, 0L, mockQ, Map.of()
         );
     }
 

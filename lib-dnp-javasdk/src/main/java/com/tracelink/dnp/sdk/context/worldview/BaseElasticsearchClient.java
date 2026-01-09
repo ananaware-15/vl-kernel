@@ -196,10 +196,10 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                 Long timestamp2 = Long.parseLong(doc2.getRight()
                                         .get(LAST_UPDATED_DATE_TIME).toString());
                                 Pair<String, Map<String, Object>> docToDelete = timestamp1 < timestamp2 ? doc1 : doc2;
-                                contextLogger.debug("Deleting document {} from index {}.",
-                                        docToDelete.getRight().get(ID), docToDelete.getLeft());
                                 String deleteDocId = generateDocId(docToDelete.getRight().get(SCHEMA_ID).toString(),
                                         docToDelete.getRight().get(ID).toString());
+                                contextLogger.debug("Deleting document {} from index {}.",
+                                        deleteDocId, docToDelete.getLeft());
 
                                 Try.run(() -> restHighLevelClient.delete(
                                                 new DeleteRequest(docToDelete.getLeft(),

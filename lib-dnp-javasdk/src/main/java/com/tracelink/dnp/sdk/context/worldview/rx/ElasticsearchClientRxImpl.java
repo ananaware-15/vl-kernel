@@ -674,7 +674,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         return getElasticsearchCustomizationCacheDetails(indexType, queryObject).flatMap(triple -> {
             var subTypeNameToSubstitute = triple.getLeft();
             var cacheEntries = triple.getMiddle();
-            var fieldDataTypesProviders = cacheEntries.stream()
+            var esMappings = cacheEntries.entrySet().stream()
+                    .collect(Collectors.toMap(
+                            Map.Entry::getKey,
+                            entry -> entry.getValue().getEsMapping()
+                            ));
+            var fieldDataTypesProviders = cacheEntries.values().stream()
                     .map(ElasticsearchCustomizationCache.ElasticSearchCacheEntry::getFieldDataTypesProvider)
                     .collect(Collectors.toList());
             var isProviderNameSet = triple.getRight();
@@ -714,7 +719,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 dateRangeQueryBuilder,
                                 indexType,
                                 fromDate,
-                                queryObject
+                                queryObject,
+                                esMappings
                         );
 
                         return finalQuery;
@@ -828,8 +834,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             RangeQueryBuilder dateRangeQueryBuilder,
             ESIndexTypeEnum indexType,
             long fromDate,
-            QueryObject queryObject
-    ) throws BadRequestException {
+            QueryObject queryObject,
+            Map<String, String> esMappings
+    ) throws BadRequestException, JsonProcessingException {
 
         String vectorQuery = queryObject.getVectorQuery();
         boolean isVectorSearch = vectorQuery != null && !vectorQuery.isEmpty();
@@ -899,14 +906,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         int resultSize = queryObject.getResultSize();
         contextLogger.debug("Result size (k) for KNN query={}", resultSize);
 
-        String objectName = vectorField.substring(vectorField.lastIndexOf('.')).trim();
-
-        boolean isArray = false; // TODO: check if object type is 'array'
-
-        String nestedPath = isArray
-                ? vectorField + "_vectors_array." + objectName + "_vectors"
-                : vectorField + "_vectors";
-
         // extract leaf field name (after last dot)
         int lastDot = vectorField.lastIndexOf('.');
         if (lastDot <= 0) {
@@ -914,6 +913,15 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         }
 
         String leafField = vectorField.substring(lastDot + 1);
+
+        JsonNode rootNode = Json.IMPL.getMapper().readTree(esMappings.get(queryObject.getSchemaId()));
+        boolean isArray = rootNode.findValue(leafField + VECTORS_ARRAY_SUFFIX) != null;
+
+        String nestedPath = isArray
+                ? vectorField + VECTORS_ARRAY_SUFFIX + "." + leafField + VECTORS_SUFFIX
+                : vectorField + VECTORS_SUFFIX;
+
+
         String vectorFieldName = nestedPath + "." + leafField + "_vector";
 
         contextLogger.debug("Using nestedPath={}, vectorFieldName={}", nestedPath, vectorFieldName);
@@ -993,7 +1001,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         return mean;
     }
 
-    private Single<Triple<String, List<ElasticsearchCustomizationCache
+    private Single<Triple<String, Map<String, ElasticsearchCustomizationCache
             .ElasticSearchCacheEntry>, Boolean>> getElasticsearchCustomizationCacheDetails(
                     ESIndexTypeEnum indexType,
                     QueryObject queryObject) {
@@ -1043,14 +1051,18 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                             baseSchemaId, null, subtypeValueForCustomizationCache,
                                             getSolutionId(), contextLogger, this.redisClient.init(), indexType,
                                             restHighLevelClient, dnpContextRx, clientSchemaManager)
+                                            .map(bundledEntry -> Pair.of(baseSchemaId, bundledEntry))
                             )
-                            .toList()
+                            .toMap(Pair::getLeft, Pair::getRight)
                             .map(bundledEntries -> {
-                                Boolean isProviderNameSet = bundledEntries.get(0).isProviderNameSetForSubtype();
+                                var firstEntry = bundledEntries.entrySet().iterator().next();
+                                Boolean isProviderNameSet = firstEntry.getValue().isProviderNameSetForSubtype();
 
-                                var cacheEntries = bundledEntries.stream()
-                                        .map(bundledEntry -> bundledEntry.getCacheEntry())
-                                        .collect(Collectors.toList());
+                                var cacheEntries = bundledEntries.entrySet().stream()
+                                        .collect(Collectors.toMap(
+                                                Map.Entry::getKey,
+                                                entry -> entry.getValue().getCacheEntry()
+                                        ));
 
                                 contextLogger.debug("OS_SUBTYPE: isProviderNameSet value to be used for "
                                                 + "the query is: {}",

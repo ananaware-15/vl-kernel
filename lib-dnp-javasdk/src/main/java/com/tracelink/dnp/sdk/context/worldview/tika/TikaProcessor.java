@@ -91,7 +91,7 @@ public class TikaProcessor {
         return Single.fromCallable(() -> BLACKLISTED_FILE_TYPES.contains(mimeType));
     }
 
-    private Single<String> getMimeType(byte[] file) {
+    public Single<String> getMimeType(byte[] file) {
         return Single.fromCallable(() -> {
             try (InputStream inputStream = new ByteArrayInputStream(file)) {
                 String mimeType = tika.detect(inputStream);

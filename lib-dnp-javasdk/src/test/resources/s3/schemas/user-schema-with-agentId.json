@@ -1,0 +1,138 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "user-schema-with-agentId",
+  "javaType": "com.tracelink.dnp.user",
+  "id": "user-schema-with-agentId.json",
+  "schemaId": "masterSchema",
+  "schemaVersion": 1,
+  "dataVersion": 1,
+  "objectType": "user-schema-with-agentId",
+  "objectTypeSchemaVersion": 1,
+  "javaInterfaces": [
+    "com.tracelink.dnp.api.TLObject",
+    "com.tracelink.dnp.api.TLPersistence"
+  ],
+  "additionalProperties": false,
+  "definitions" : {
+    "dateTimeType": {
+      "$id": "#dateTimeType",
+      "type": "integer",
+      "format": "utc-millisec",
+      "description": "date created in Epoch time format"
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "partnerNetworkNodeId": {
+          "type": "string"
+        },
+        "firstName": {
+          "type": "string"
+        },
+        "lastName": {
+          "type": "string"
+        },
+        "phone": {
+          "type": "string"
+        },
+        "address": {
+          "type": "object",
+          "properties": {
+            "addressLine1": {
+              "type": "string"
+            },
+            "addressLine2": {
+              "type": "string"
+            },
+            "city": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string"
+            },
+            "country": {
+              "type": "string"
+            },
+            "zip": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "state",
+            "country",
+            "zip"
+          ]
+        }
+      }
+    }
+  },
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "schemaId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "dataVersion": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "objectType": {
+      "type": "string",
+      "description": "name of type definition"
+    },
+    "createdByUserId": {
+      "type": "string",
+      "description": "userId who creates the objectType"
+    },
+    "createdByAgentId": {
+      "type": "string",
+      "description": "agentId who creates the objectType"
+    },
+    "creationDateTime": {
+      "$ref": "#/definitions/dateTimeType"
+    },
+    "lastUpdatedByUserId": {
+      "type": "string",
+      "description": "userId who updates the objectType"
+    },
+    "lastUpdatedByAgentId": {
+      "type": "string",
+      "description": "agentId who updates the objectType"
+    },
+    "lastUpdatedDateTime": {
+      "$ref": "#/definitions/dateTimeType"
+    },
+    "currentBaseState": {
+      "type": "string",
+      "description": "Workflow BaseState used by Workflow API"
+    },
+    "currentSubState": {
+      "type": "string",
+      "description": "WorkFlow SubState used by Workflow API"
+    },
+    "subWorkflowName": {
+      "type": "string",
+      "description": "SubWorkFlow name used by Workflow API"
+    },
+    "contextualOwnerId": {
+      "type": "string",
+      "description": "Contextual Owning company of application"
+    },
+    "ownerId": {
+      "type": "string",
+      "description": "Owning company of application"
+    },
+    "description": {
+      "type": "string"
+    },
+    "data": {
+      "$ref" : "#/definitions/data"
+    }
+  }
+}

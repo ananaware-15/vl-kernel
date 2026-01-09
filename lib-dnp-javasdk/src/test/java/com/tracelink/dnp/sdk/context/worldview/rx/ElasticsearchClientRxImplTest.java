@@ -123,7 +123,6 @@ import org.opensearch.client.RequestOptions;
 import org.opensearch.client.Response;
 import org.opensearch.client.ResponseException;
 import org.opensearch.client.RestClient;
-import org.opensearch.client.RestHighLevelClient;
 import org.opensearch.client.indices.GetIndexRequest;
 import org.opensearch.client.indices.GetIndexResponse;
 import org.opensearch.client.indices.GetMappingsRequest;
@@ -185,7 +184,6 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -2134,6 +2132,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));
         Assert.assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATION_DATE_TIME));
         assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATED_BY_USER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATED_BY_AGENT_ID));
         deleteData(defaultElasticsearchClientRx, defaultKeys);
 
         // verify metrics
@@ -2581,6 +2580,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));
         assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATION_DATE_TIME));
         assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATED_BY_USER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATED_BY_AGENT_ID));
         printPrettyJson(sourceAsString);
 
         // Step #5: Search documents with invalid schema param
@@ -3869,6 +3869,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 beforeUpdateDnpUser
                         .getJsonObject("_source")
                         .getString(BaseWorldviewClient.CREATED_BY_USER_ID));
+        assertNotNull(
+                beforeUpdateDnpUser
+                        .getJsonObject("_source")
+                        .getString(BaseWorldviewClient.CREATED_BY_AGENT_ID));
         assertEquals("Boston",
                 beforeUpdateDnpUser
                         .getJsonObject("_source")
@@ -3907,6 +3911,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                     afterUpdateDnpUser
                             .getJsonObject("_source")
                             .getString(BaseWorldviewClient.LAST_UPDATED_BY_USER_ID));
+            assertNotNull(
+                    afterUpdateDnpUser
+                            .getJsonObject("_source")
+                            .getString(BaseWorldviewClient.LAST_UPDATED_BY_AGENT_ID));
             assertEquals("Cambridge",
                     afterUpdateDnpUser
                             .getJsonObject("_source")
@@ -4805,6 +4813,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Assert.assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATION_DATE_TIME));
         assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.SUBTYPE));
         assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATED_BY_USER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATED_BY_AGENT_ID));
         Map<String, Object> map = JsonObject.fromJson(sourceAsString).get().getMap();
         map.remove(BaseWorldviewClient.CREATION_DATE_TIME);
         // Compare only the data inside the data section since there are some systems field getting added by WV layer
@@ -4856,6 +4865,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         assertNull(JsonObject.fromJson(sourceAsString1).get().getString(BaseWorldviewClient.APP_NAME));
         Assert.assertNotNull(JsonObject.fromJson(sourceAsString1).get().getString(BaseWorldviewClient.CREATION_DATE_TIME));
         assertNotNull(JsonObject.fromJson(sourceAsString1).get().getString(BaseWorldviewClient.CREATED_BY_USER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString1).get().getString(BaseWorldviewClient.CREATED_BY_AGENT_ID));
         assertNotNull(JsonObject.fromJson(sourceAsString1).get().getString(BaseWorldviewClient.SUBTYPE));
 
         Map<String, Object> map1 = JsonObject.fromJson(sourceAsString1).get().getMap();
@@ -4870,6 +4880,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         assertNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.APP_NAME));
         Assert.assertNotNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.CREATION_DATE_TIME));
         assertNotNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.CREATED_BY_USER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.CREATED_BY_AGENT_ID));
         assertNotNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.SUBTYPE));
 
         Map<String, Object> map2 = JsonObject.fromJson(sourceAsString2).get().getMap();

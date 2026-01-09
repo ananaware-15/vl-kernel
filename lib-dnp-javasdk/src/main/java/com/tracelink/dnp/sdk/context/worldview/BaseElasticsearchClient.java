@@ -190,14 +190,14 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                             resp -> Pair.of(resp.getResponse().getIndex(), resp.getResponse().getSourceAsMap()),
                             (doc1, doc2) -> {
                                 contextLogger.debug("Duplicate documents found with id: {} and indices: {} and {}",
-                                        doc1.getRight().get(ID), doc1.getLeft(), doc2.getLeft());
+                                        doc1.getRight().get(TIEBREAKER_ID), doc1.getLeft(), doc2.getLeft());
                                 Long timestamp1 = Long.parseLong(doc1.getRight()
                                         .get(LAST_UPDATED_DATE_TIME).toString());
                                 Long timestamp2 = Long.parseLong(doc2.getRight()
                                         .get(LAST_UPDATED_DATE_TIME).toString());
                                 Pair<String, Map<String, Object>> docToDelete = timestamp1 < timestamp2 ? doc1 : doc2;
-                                String deleteDocId = generateDocId(docToDelete.getRight().get(SCHEMA_ID).toString(),
-                                        docToDelete.getRight().get(ID).toString());
+                                String deleteDocId =
+                                        docToDelete.getRight().get(TIEBREAKER_ID).toString();
                                 contextLogger.debug("Deleting document {} from index {}.",
                                         deleteDocId, docToDelete.getLeft());
 

@@ -672,7 +672,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @return access control string
      * @throws Exception Exception
      */
-    protected String injectAccessControl(String schemaId) throws Exception {
+    protected String injectAccessControl(String schemaId, ClientSchemaManager clientSchemaManager) throws Exception {
 
         boolean isLinkingEnabled = AccessControlHelper.isLinkingEnabled(schemaId,
                 wvAccessControls.isLinkingOn(),
@@ -1181,8 +1181,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @param schemaIds schemaIds to be queried
      * @return combined schemaIds query
      */
-    protected Single<String> createSchemaQuery(String[] schemaIds) {
-        Single<List<String>> singleOfSchemaIdsQuery = constructSchemaIdsAndAclQuery(schemaIds);
+    protected Single<String> createSchemaQuery(String[] schemaIds, ClientSchemaManager clientSchemaManager) {
+        Single<List<String>> singleOfSchemaIdsQuery = constructSchemaIdsAndAclQuery(schemaIds, clientSchemaManager);
         return singleOfSchemaIdsQuery
                 .map(schemaIdsQueryList ->
                         schemaIdsQueryList
@@ -1199,7 +1199,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @param schemaIds schemaIds to be queried
      * @return list of schemaId query
      */
-    private Single<List<String>> constructSchemaIdsAndAclQuery(String[] schemaIds) {
+    private Single<List<String>> constructSchemaIdsAndAclQuery(String[] schemaIds,
+                                                               ClientSchemaManager clientSchemaManager) {
         return Completable.fromCallable(() -> {
             if (schemaIds == null || schemaIds.length == 0) {
                 throw new BadRequestException(SCHEMA_IDS + " cannot be empty");
@@ -1220,7 +1221,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                             .append(":\"")
                             .append(schemaId)
                             .append("\"")
-                            .append(!PropertiesUtils.isLocal() ? injectAccessControl(schemaId) : "")
+                            .append(!PropertiesUtils.isLocal()
+                                    ? injectAccessControl(schemaId, clientSchemaManager) : "")
                             .append(")")
                             .toString();
                 })

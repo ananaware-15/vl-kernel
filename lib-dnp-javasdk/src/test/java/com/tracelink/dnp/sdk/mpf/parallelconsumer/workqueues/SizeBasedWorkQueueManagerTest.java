@@ -50,6 +50,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_SQS_WORKER_QUEUE_SI
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORKER_QUEUE_SIZE;
 import static junit.framework.TestCase.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -155,12 +156,22 @@ public class SizeBasedWorkQueueManagerTest {
         workQueueManager.assignPartitions(Set.of(topicPartition));
         workQueueManager.queuePartitionForProcessing(expectedRecord, topicPartition);
 
+        Set<TopicPartition> partitionsAwareOf = Whitebox.getInternalState(workQueueManager, "partitionsAwareOf");
+        assertEquals(1, partitionsAwareOf.size());
+        assertTrue(partitionsAwareOf.contains(topicPartition));
+
         when(partitionQueueManager.takeRecord(topicPartition)).thenReturn(Optional.empty());
 
         Optional<MessageHolder> result = workQueueManager.takeRecord(small);
 
         TestCase.assertTrue(result.isEmpty());
         verify(partitionQueueManager, atLeastOnce()).takeRecord(topicPartition);
+
+        Set<TopicPartition> partitionsCurrentlyProcessingMessage = Whitebox.getInternalState(workQueueManager, "partitionsCurrentlyProcessingMessage");
+        assertTrue(partitionsCurrentlyProcessingMessage.isEmpty());
+
+        partitionsAwareOf = Whitebox.getInternalState(workQueueManager, "partitionsAwareOf");
+        assertTrue(partitionsAwareOf.isEmpty());
     }
 
     @Test
@@ -180,6 +191,10 @@ public class SizeBasedWorkQueueManagerTest {
         assertEquals(expectedRecord, result.get().getConsumerRecord());
         verify(partitionQueueManager, atLeastOnce()).takeRecord(topicPartition);
         verify(partitionQueueManager, atLeastOnce()).peekRecord(topicPartition);
+
+        Set<TopicPartition> partitionsCurrentlyProcessingMessage = Whitebox.getInternalState(workQueueManager, "partitionsCurrentlyProcessingMessage");
+        assertFalse(partitionsCurrentlyProcessingMessage.isEmpty());
+        assertTrue(partitionsCurrentlyProcessingMessage.contains(topicPartition));
     }
 
     @Test
@@ -200,6 +215,10 @@ public class SizeBasedWorkQueueManagerTest {
         verify(partitionQueueManager, atLeastOnce()).takeRecord(topicPartition);
         verify(partitionQueueManager, atLeastOnce()).peekRecord(topicPartition);
         verify(workQueueManager, times(3)).takeRecordForClass(any());
+
+        Set<TopicPartition> partitionsCurrentlyProcessingMessage = Whitebox.getInternalState(workQueueManager, "partitionsCurrentlyProcessingMessage");
+        assertEquals(1, partitionsCurrentlyProcessingMessage.size());
+        assertTrue(partitionsCurrentlyProcessingMessage.contains(topicPartition));
     }
 
     @Test
@@ -311,6 +330,102 @@ public class SizeBasedWorkQueueManagerTest {
         workQueueManager.resumeWorkQueues();
 
         TestCase.assertTrue(workQueueManager.takeRecord(small).isPresent());
+    }
+
+    @Test
+    public void testPartitionsNotAddedToWorkQueueIfStillProcessingMessage() {
+        TopicPartition partition1 = new TopicPartition(TOPIC_NAME, 1);
+        TopicPartition partition2 = new TopicPartition(TOPIC_NAME, 2);
+        TopicPartition partition3 = new TopicPartition(TOPIC_NAME, 3);
+        TopicPartition partition4 = new TopicPartition(TOPIC_NAME, 4);
+        TopicPartition partition5 = new TopicPartition(TOPIC_NAME, 5);
+        TopicPartition partition6 = new TopicPartition(TOPIC_NAME, 6);
+
+        workQueueManager.partitionsCurrentlyProcessingMessage.add(partition1);
+        workQueueManager.partitionsCurrentlyProcessingMessage.add(partition2);
+        workQueueManager.partitionsCurrentlyProcessingMessage.add(partition5);
+
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 1, 59L * BYTES_IN_KB), partition1);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 2, 99999L), partition2);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 3, 100L * BYTES_IN_KB), partition3);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 4, 999999L), partition4);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 5, 1000L * BYTES_IN_KB), partition5);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 6, 3000L * BYTES_IN_KB), partition6);
+
+        Map<WorkClassification, ConcurrentLinkedQueue<TopicPartition>> workQueueMap = Whitebox.getInternalState(workQueueManager, "workQueueMap");
+
+        assertNotNull(workQueueMap.get(small));
+        assertFalse(workQueueMap.get(small).contains(partition1));
+        assertFalse(workQueueMap.get(small).contains(partition2));
+
+        assertNotNull(workQueueMap.get(medium));
+        assertTrue(workQueueMap.get(medium).contains(partition3));
+        assertTrue(workQueueMap.get(medium).contains(partition4));
+
+        assertNotNull(workQueueMap.get(large));
+        assertFalse(workQueueMap.get(large).contains(partition5));
+        assertTrue(workQueueMap.get(large).contains(partition6));
+    }
+
+    @Test
+    public void testPartitionsNotAddedAgainToWorkQueueIfAlreadyPresent() {
+        TopicPartition partition1 = new TopicPartition(TOPIC_NAME, 1);
+        TopicPartition partition2 = new TopicPartition(TOPIC_NAME, 2);
+        TopicPartition partition3 = new TopicPartition(TOPIC_NAME, 3);
+
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 1, 59L * BYTES_IN_KB), partition1);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 2, 99999L), partition2);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 3, 100L * BYTES_IN_KB), partition3);
+
+        Map<WorkClassification, ConcurrentLinkedQueue<TopicPartition>> workQueueMap = Whitebox.getInternalState(workQueueManager, "workQueueMap");
+        assertNotNull(workQueueMap.get(small));
+        assertEquals(2, workQueueMap.get(small).size());
+        assertTrue(workQueueMap.get(small).contains(partition1));
+        assertTrue(workQueueMap.get(small).contains(partition2));
+
+        assertNotNull(workQueueMap.get(medium));
+        assertEquals(1, workQueueMap.get(medium).size());
+        assertTrue(workQueueMap.get(medium).contains(partition3));
+
+        // try to queue them again
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 1, 59L * BYTES_IN_KB), partition1);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 2, 99999L), partition2);
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 3, 100L * BYTES_IN_KB), partition3);
+
+        workQueueMap = Whitebox.getInternalState(workQueueManager, "workQueueMap");
+        assertNotNull(workQueueMap.get(small));
+        assertEquals(2, workQueueMap.get(small).size());
+        assertTrue(workQueueMap.get(small).contains(partition1));
+        assertTrue(workQueueMap.get(small).contains(partition2));
+
+        assertNotNull(workQueueMap.get(medium));
+        assertEquals(1, workQueueMap.get(medium).size());
+        assertTrue(workQueueMap.get(medium).contains(partition3));
+    }
+
+    @Test
+    public void testPartitionsNotAddedAgainToWorkQueueIfPresentInWorkQueueOfDifferentClass() {
+        TopicPartition partition1 = new TopicPartition(TOPIC_NAME, 1);
+
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 1, 59L * BYTES_IN_KB), partition1);
+
+        Map<WorkClassification, ConcurrentLinkedQueue<TopicPartition>> workQueueMap = Whitebox.getInternalState(workQueueManager, "workQueueMap");
+        assertNotNull(workQueueMap.get(small));
+        assertEquals(1, workQueueMap.get(small).size());
+        assertTrue(workQueueMap.get(small).contains(partition1));
+
+        Set<TopicPartition> partitionsAwareOf = Whitebox.getInternalState(workQueueManager, "partitionsAwareOf");
+        assertEquals(1, partitionsAwareOf.size());
+        assertTrue(partitionsAwareOf.contains(partition1));
+
+        workQueueManager.queuePartitionForProcessing(getKafkaConsumerRecordWithMessageSize(TOPIC_NAME, 1, 100L * BYTES_IN_KB), partition1);
+
+        assertNotNull(workQueueMap.get(small));
+        assertEquals(1, workQueueMap.get(small).size());
+        assertTrue(workQueueMap.get(small).contains(partition1));
+
+        assertNotNull(workQueueMap.get(medium));
+        assertEquals(0, workQueueMap.get(medium).size());
     }
 
     @Test

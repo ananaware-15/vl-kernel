@@ -371,6 +371,11 @@ public class TLS3ClientRxImplTest {
                 anyString()))
                 .thenReturn(Maybe.just("base64EncodedContent"));
 
+        when(s3ClientRx.getUnmodeledObjectAsBytes(
+                any(S3TypeEnum.class),
+                anyString()))
+                .thenReturn(Maybe.just("test file content".getBytes()));
+
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", defaultOwnerId);
         metadata.put("schemaId", "user-schema.json");
@@ -442,6 +447,7 @@ public class TLS3ClientRxImplTest {
         // Set up the mock chain for dnpContextRx.worldview().getRawS3Client()
         when(dnpContextRxMock.worldview()).thenReturn(mockWorldviewClientRx);
         when(mockWorldviewClientRx.getRawS3Client()).thenReturn(s3ClientRxUnderTest);
+        when(mockWorldviewClientRx.s3()).thenReturn(s3ClientRx);
 
         PutTagsResult putTagsResult = new PutTagsResult("tag");
 

@@ -96,7 +96,7 @@ public class ElasticsearchClientRxImplUnitTest {
     private static final String TEST_SCHEMA_ID = "tlqe-jswvtestapp:TlqeVectorDbTesting1:v1";
     private static final String TEST_SOLUTION_ID = "test-solution-id";
     private static final String TEST_OWNER_ID = "test-owner";
-    private static final String TEST_APP_NAME = "test-app";
+    private static final String TEST_APP_NAME = "datamesh-pipeline-manager";
     private static final String TEST_DATASPACE = "test-dataspace";
 
     @Before
@@ -353,6 +353,140 @@ public class ElasticsearchClientRxImplUnitTest {
     }
 
     /**
+     * Tests indexing with nested (array-of-arrays) vector embedded data.
+     *
+     * Verifies that nested vectors are transformed into the structure:
+     *   _vectors_array -> _vectors -> _vector
+     */
+    @Test
+    public void testIndex_WithNestedVectorEmbedded() throws Exception {
+        // Arrange
+        String testPayload = createVectorDbTestingPayloadWithNestedVectors(false);
+
+        ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
+        when(restHighLevelClient.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
+                .thenReturn(mockBulkResponse);
+
+        // Act
+        Single<org.elasticsearch.action.bulk.BulkResponse> result =
+                elasticsearchClient.index(
+                        ESIndexTypeEnum.VECTOR,
+                        Collections.singletonList(testPayload),
+                        ESApiVersionEnum.V1
+                );
+
+        // Assert
+        org.elasticsearch.action.bulk.BulkResponse response = result.blockingGet();
+        assertEquals(org.elasticsearch.rest.RestStatus.OK, response.status());
+
+        BulkRequest capturedRequest = bulkRequestCaptor.getValue();
+        IndexRequest indexRequest = (IndexRequest) capturedRequest.requests().get(0);
+
+        ObjectMapper mapper = Json.IMPL.getMapper();
+        JsonNode payload = mapper.readTree(indexRequest.source().utf8ToString());
+        JsonNode dataSection = payload.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        JsonNode outerArray = dataSection.get("vectorEmbeddingTopLevelField_vectors_array");
+        assertNotNull(outerArray);
+        assertTrue(outerArray.isArray());
+        assertEquals(2, outerArray.size());
+
+        // First group: 2 vectors
+        JsonNode firstGroup = outerArray.get(0).get("vectorEmbeddingTopLevelField_vectors");
+        assertEquals(2, firstGroup.size());
+
+        // Second group: 1 vector
+        JsonNode secondGroup = outerArray.get(1).get("vectorEmbeddingTopLevelField_vectors");
+        assertEquals(1, secondGroup.size());
+
+        // Validate vector structure
+        JsonNode vector =
+                firstGroup.get(0).get("vectorEmbeddingTopLevelField_vector");
+        assertTrue(vector.isArray());
+        assertEquals(8, vector.size());
+    }
+
+    /**
+     * Tests error handling for invalid nested vector structure.
+     *
+     * A non-array value inside a nested vector array should result in failure.
+     */
+    @Test(expected = RuntimeException.class)
+    public void testIndex_WithNestedVectorEmbedded_InvalidStructure() throws Exception {
+
+        String testPayload = createVectorDbTestingPayloadWithNestedVectors(true);
+
+        when(restHighLevelClient.bulk(any(), eq(RequestOptions.DEFAULT)))
+                .thenReturn(mockBulkResponse);
+
+        try {
+            elasticsearchClient.index(
+                    ESIndexTypeEnum.VECTOR,
+                    Collections.singletonList(testPayload),
+                    ESApiVersionEnum.V1
+            ).blockingGet();
+
+            fail("Expected exception for invalid nested vector structure");
+        } catch (Exception e) {
+            assertTrue(containsVectorError(e));
+            throw e;
+        }
+    }
+
+    /**
+     * Creates a test payload containing nested (array-of-arrays) vector embeddings.
+     *
+     * @param invalid whether to inject an invalid nested vector structure
+     */
+    private String createVectorDbTestingPayloadWithNestedVectors(boolean invalid) {
+
+        Map<String, Object> dataSection = new HashMap<>();
+
+        if (invalid) {
+            dataSection.put("vectorEmbeddingTopLevelField", Arrays.asList(
+                    Arrays.asList(
+                            Arrays.asList(0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8),
+                            "invalid-value"
+                    )
+            ));
+        } else {
+            dataSection.put("vectorEmbeddingTopLevelField", Arrays.asList(
+                    Arrays.asList(
+                            Arrays.asList(0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8),
+                            Arrays.asList(0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6)
+                    ),
+                    Arrays.asList(
+                            Arrays.asList(1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4)
+                    )
+            ));
+        }
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("id", "nested-vector-" + System.currentTimeMillis());
+        payload.put("schemaId", TEST_SCHEMA_ID);
+        payload.put("schemaVersion", 1);
+        payload.put("dataVersion", 1);
+        payload.put("objectType", "tlqe-jswvtestapp:TlqeVectorDbTesting1");
+        payload.put("contextualOwnerId", TEST_OWNER_ID);
+        payload.put("appName", TEST_APP_NAME);
+        payload.put("dataspace", TEST_DATASPACE);
+        payload.put("createdByUserId", "test-user");
+        payload.put("creationDateTime", System.currentTimeMillis());
+        payload.put("lastUpdatedByUserId", "test-user");
+        payload.put("lastUpdatedDateTime", System.currentTimeMillis());
+        payload.put("currentBaseState", "ACTIVE");
+        payload.put("currentSubState", "PROCESSING");
+        payload.put("ownerId", TEST_OWNER_ID);
+        payload.put("tlqe-jswvtestapp:TlqeVectorDbTesting1", dataSection);
+
+        try {
+            return Json.IMPL.getMapper().writeValueAsString(payload);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    /**
      * Helper method to check if an exception contains vector-related error information.
      * Traverses the exception chain to find BadRequestException or vector error messages.
      *
@@ -478,5 +612,59 @@ public class ElasticsearchClientRxImplUnitTest {
         } catch (Exception e) {
             throw new RuntimeException("Failed to create vector DB testing payload", e);
         }
+    }
+
+    /**
+     * Tests indexing with VECTOR index type using a non-whitelisted application.
+     * Verifies that access is denied and no request is sent to Elasticsearch.
+     */
+    @Test
+    public void testIndex_VectorIndex_WithNonWhitelistedApp_ShouldFail() throws IOException {
+        // Arrange
+        // Override app name to a non-whitelisted one
+        EventHeaders localHeaders = mock(EventHeaders.class);
+        when(localHeaders.ownerId()).thenReturn(TEST_OWNER_ID);
+        when(localHeaders.appName()).thenReturn("unauthorized-app");
+        when(localHeaders.dataSpace()).thenReturn(TEST_DATASPACE);
+        when(localHeaders.processNetworkId()).thenReturn("test-process-network-id");
+
+        ElasticsearchClientRxImpl localClient =
+                new ElasticsearchClientRxImpl(
+                        contextLogger,
+                        DnpHeaderDataAdapter.from(localHeaders),
+                        new ClientSchemaManager(SchemaType.ELASTICSEARCH),
+                        new ClientSchemaManager(SchemaType.VECTOR),
+                        wvAccessControls,
+                        restHighLevelClient,
+                        worldviewMetricRegistry,
+                        redisClient,
+                        dnpContextRx,
+                        factory
+                );
+
+        String testPayload = createVectorDbTestingPayload(true, false);
+        List<String> payloads = Collections.singletonList(testPayload);
+
+        // Act + Assert
+        try {
+            localClient.index(ESIndexTypeEnum.VECTOR, payloads, ESApiVersionEnum.V1).blockingGet();
+            fail("Expected AccessDeniedException");
+        } catch (Exception e) {
+            Throwable root = unwrap(e);
+            assertTrue(root instanceof com.tracelink.dnp.api.exceptions.AccessDeniedException);
+            assertTrue(root.getMessage().contains("not authorized to access VECTOR index type"));
+        }
+
+        // ES should never be called
+        verify(restHighLevelClient, never())
+                .bulk(any(BulkRequest.class), any(RequestOptions.class));
+    }
+
+    private Throwable unwrap(Throwable t) {
+        Throwable current = t;
+        while (current.getCause() != null) {
+            current = current.getCause();
+        }
+        return current;
     }
 }

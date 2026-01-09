@@ -132,7 +132,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
         this.diagnosticClient = new DiagnosticClientImpl(builder);
         this.logger = builder.getLogger();
-        this.transportClient = new TransportClientRxImpl(builder);
+        this.transportClient = new TransportClientRxImpl(builder, this);
         this.metricClient = DefaultMetricRegistry.instance(builder.getModuleContext());
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         this.synchronizationClient = new SynchronizationClientRxImpl(builder.getModuleContext());
@@ -157,7 +157,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.tokenClient = context.tokenClient;
         this.timerClient = new TimerClientRxImpl(this.vertx, this);
         this.secretClient = context.secretClient;
-        this.transportClient = new TransportClientRxImpl(context.transportClient, this.headers, logger);
+        this.transportClient = new TransportClientRxImpl(context.transportClient, this.headers, logger, this);
         this.instanceCacheClient = context.instanceCacheClient;
         this.metricClient = context.metricClient;
         this.javaScriptClient = context.javaScriptClient;

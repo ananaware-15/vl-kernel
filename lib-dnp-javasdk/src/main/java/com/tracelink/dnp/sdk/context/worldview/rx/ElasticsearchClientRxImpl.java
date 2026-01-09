@@ -13,6 +13,8 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEn
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.SemanticSearchQuery;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
@@ -35,6 +37,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexGenerator
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.LuceneToOpenSearchQueryConverter;
 import com.tracelink.dnp.sdk.context.worldview.utils.QueryStringQueryToDSLConverter;
+import com.tracelink.dnp.sdk.context.worldview.utils.SemanticSearchToOpenSearchQueryConverter;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
@@ -144,6 +147,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private static final ScheduledExecutorService SCHEDULER = Executors.newScheduledThreadPool(1);
     private static final Map<ESIndexTypeEnum, ClientSchemaManager> SCHEMA_MANAGERS = new HashMap<>();
 
+    private static final Set<String> VECTOR_WRITE_WHITELIST_APPS  = Set.of("datamesh-pipeline-manager");
+    private static final Set<String> VECTOR_DELETE_WHITELIST_APPS = Set.of("datamesh-pipeline-manager");
+    private static final Set<String> VECTOR_SEARCH_WHITELIST_APPS = Set.of("semantic-search-manager");
+    private static final Set<String> VECTOR_GET_WHITELIST_APPS = Set.of("datamesh-pipeline-manager",
+            "semantic-search-manager");
+
     /**
      * Constructor
      *
@@ -252,7 +261,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.bulk.BulkResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.bulk.BulkResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_WRITE_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX, apiVersion,
                         false)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
@@ -293,7 +303,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.bulk.BulkResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.bulk.BulkResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_WRITE_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX, apiVersion,
                         isTLS3Request)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
@@ -311,7 +322,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.bulk.BulkResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.bulk.BulkResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_WRITE_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE, apiVersion,
                         false)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
@@ -331,7 +343,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.bulk.BulkResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.bulk.BulkResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_WRITE_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE, apiVersion,
                                 false)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
@@ -347,7 +360,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.get.MultiGetResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.get.MultiGetResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_GET_WHITELIST_APPS, isRetryWithNewESClient)
                 .toSingle(() -> {
                     var idToContentMap = validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
                     // if any of the key is not found, use the first index of the alias as the default value for index
@@ -416,7 +430,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.bulk.BulkResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.bulk.BulkResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_DELETE_WHITELIST_APPS, isRetryWithNewESClient)
                 .toSingle(() -> {
                     var idToContentMap = validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
                     // if any of the key is not found, use the first index of the alias as the default value for index
@@ -501,7 +516,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.search.SearchResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.search.SearchResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_SEARCH_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(defer(() -> buildSearchSourceBuilder(indexType,
                         queryObject, fromDate, toDate)))
                 .map((searchSourceBuilder) -> {
@@ -584,6 +600,68 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         }
         return arrOfSchemaIds;
     }
+
+    /**
+     * Performs vector similarity search for documents using the given query
+     *
+     * @param indexType type of index. In this case VECTOR for vector specific search
+     * @param query     object that contains query details to search for documents
+     * @return ES response object {@code Single<{@link SearchResponse}>}
+     */
+    @Override
+    public Single<org.elasticsearch.action.search.SearchResponse> semanticSearch(ESIndexTypeEnum indexType,
+                                                                                 SemanticSearchQuery query) {
+        ClientSchemaManager schemaManager = SCHEMA_MANAGERS.getOrDefault(indexType, clientSchemaManager);
+        String schemaId = query.getSchemaId();
+
+        return Single.fromCallable(() -> getSolutionId())
+                .flatMap(solutionId ->
+                        ElasticsearchUtils.getElasticsearchCustomizationCacheEntry(
+                                        application, schemaId, 0,
+                                        null, solutionId,
+                                        contextLogger, this.redisClient.init(), indexType, restHighLevelClient,
+                                        dnpContextRx, schemaManager)
+                                .flatMapSingle(cacheEntry ->
+                                        translateVectorQuery(query, schemaManager)
+                                                .flatMap(queryObject ->
+                                                        search(ESIndexTypeEnum.VECTOR, queryObject)
+                                                )
+                                )
+                );
+    }
+
+    /**
+     * Translates the given lucene query into QueryObject that opensearch understands
+     *
+     * @param query object that contains lucene query
+     * @param vdbClientSchemaManager vdbClientSchemaManager
+     * @return QueryObject that is in the format that opensearch understands
+     */
+    private Single<QueryObject> translateVectorQuery(SemanticSearchQuery query,
+                                                     ClientSchemaManager vdbClientSchemaManager) {
+        return Single.fromCallable(() -> {
+            try {
+                return getSolutionId();
+            } catch (WvClientException e) {
+                throw new InternalServerErrorException("Failed to get solution ID", e);
+            }
+        }).flatMap(solutionId -> {
+            contextLogger.debug("SchemaManager: vdbClientSchemaManager:schemaInfoMap size: {}, keys: {}",
+                    vdbClientSchemaManager.schemaInfoMap.size(),
+                    vdbClientSchemaManager.schemaInfoMap.keySet());
+
+            return SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(
+                    query,
+                    vdbClientSchemaManager,
+                    tlCustomizationCache,
+                    solutionId,
+                    this.redisClient.init().blockingGet(),
+                    dnpContextRx,
+                    contextLogger
+            );
+        });
+    }
+
 
     private Single<SearchSourceBuilder> buildSearchSourceBuilder(ESIndexTypeEnum indexType,
                                                                  QueryObject queryObject,
@@ -1413,7 +1491,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        return initialize(isRetryWithNewESClient)
+        return validateAccessAndInitialize(indexType, VECTOR_DELETE_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(defer(() ->
                         Single.fromCallable(() -> restHighLevelClient.deleteByQuery(deleteByQueryRequest,
                                         RequestOptions.DEFAULT))
@@ -1434,7 +1512,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        return initialize(isRetryWithNewESClient)
+        return validateAccessAndInitialize(indexType, VECTOR_DELETE_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(defer(() ->
                         Single.fromCallable(() -> restHighLevelClient.deleteByQuery(deleteByQueryRequest,
                                         RequestOptions.DEFAULT))
@@ -1803,40 +1881,55 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             return;
         }
 
-        if (!originalValue.isArray()) {
+        if (!originalValue.isArray() || originalValue.isEmpty()) {
             contextLogger.debug("Field is not an array, skipping transformation: {}", fieldPath);
             return;
         }
 
-        transformVectorArrayToEmbeddingStructure(currentNode, fieldName, originalValue, fieldPath);
+        JsonNode firstElement = originalValue.get(0);
+
+        if (firstElement.isArray() && !firstElement.isEmpty()
+                && firstElement.get(0).isArray()) {
+            // Nest vector field
+            transformNestedVectorArray(currentNode, fieldName, originalValue, fieldPath);
+        } else {
+            // flat vector field
+            transformFlatVectorArray(currentNode, fieldName, originalValue, fieldPath);
+        }
+
     }
 
     /**
-     * Transforms the vector array into the embedding structure format.
-     *
-     * @param parentNode the parent node containing the vector field
-     * @param fieldName the name of the vector field
-     * @param originalValue the original vector array value
-     * @param fieldPath the full field path for error reporting
-     * @throws BadRequestException if the vector data format is invalid
+     * Transforms a flat vector array into the embedding structure.
+     * Input  : [[v1, V2, V3], [v11, v12]]
+     * Output : fieldName_vectors -> fieldName_vector
      */
-    private void transformVectorArrayToEmbeddingStructure(ObjectNode parentNode, String fieldName,
-                                                          JsonNode originalValue, String fieldPath)
+    private void transformFlatVectorArray(ObjectNode parentNode, String fieldName,
+                                          JsonNode originalValue, String fieldPath)
             throws BadRequestException {
+
+        int vectorCount = originalValue.size();
         String vectorsFieldName = fieldName + "_vectors";
         String vectorFieldName = fieldName + "_vector";
 
+        contextLogger.debug(
+                "Transforming flat vector field: {}, vectorCount={}",
+                fieldPath, vectorCount
+        );
+
         ArrayNode vectorsArray = parentNode.arrayNode();
 
-        // Process each vector in the original array
-        for (int i = 0; i < originalValue.size(); i++) {
+        for (int i = 0; i < vectorCount; i++) {
             JsonNode vectorNode = originalValue.get(i);
 
             if (!vectorNode.isArray()) {
+                contextLogger.debug(
+                        "Invalid flat vector at {}[{}], foundType={}",
+                        fieldPath, i, vectorNode.getNodeType()
+                );
                 throw new BadRequestException(
-                        String.format("Invalid vector data at path '%s[%d]': expected array but found %s. "
-                                        + "Each vector embedding must be an array of numbers.",
-                                fieldPath, i, vectorNode.getNodeType()));
+                        "Invalid vector data at " + fieldPath + "[" + i + "]"
+                );
             }
 
             // Create an object for each vector
@@ -1849,8 +1942,88 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         parentNode.set(vectorsFieldName, vectorsArray);
         parentNode.remove(fieldName);
 
-        contextLogger.debug("Transformed vector field: {} -> {} with {} vectors",
-                fieldPath, vectorsFieldName, vectorsArray.size());
+        contextLogger.debug(
+                "Completed flat vector transformation: {} -> {}, vectors={}",
+                fieldPath, vectorsFieldName, vectorCount
+        );
+    }
+
+
+    /**
+     * Transforms a nested (array-of-arrays) vector field into the embedding structure.
+     *
+     * Input  : [[[v1, V2, V3], [v11, V12]], [[v21, V22, V23]]]
+     * Output : fieldName_vectors_array -> fieldName_vectors -> fieldName_vector
+     */
+    private void transformNestedVectorArray(ObjectNode parentNode,
+                                            String fieldName,
+                                            JsonNode originalValue,
+                                            String fieldPath)
+            throws BadRequestException {
+
+        int groupCount = originalValue.size();
+        String outerFieldName = fieldName + "_vectors_array";
+        String innerFieldName = fieldName + "_vectors";
+        String vectorFieldName = fieldName + "_vector";
+
+        contextLogger.debug(
+                "Transforming nested vector field: {}, groupCount={}",
+                fieldPath, groupCount
+        );
+
+        ArrayNode outerArray = parentNode.arrayNode();
+
+        for (int i = 0; i < groupCount; i++) {
+            JsonNode groupNode = originalValue.get(i);
+
+            if (!groupNode.isArray()) {
+                contextLogger.debug(
+                        "Invalid nested vector group at {}[{}], foundType={}",
+                        fieldPath, i, groupNode.getNodeType()
+                );
+                throw new BadRequestException(
+                        "Invalid nested vector structure at " + fieldPath + "[" + i + "]"
+                );
+            }
+
+            int innerCount = groupNode.size();
+            ObjectNode outerObj = parentNode.objectNode();
+            ArrayNode innerArray = parentNode.arrayNode();
+
+            contextLogger.debug(
+                    "Processing vector group {} at {}, vectorCount={}",
+                    i, fieldPath, innerCount
+            );
+
+            for (int j = 0; j < innerCount; j++) {
+                JsonNode vectorNode = groupNode.get(j);
+
+                if (!vectorNode.isArray()) {
+                    contextLogger.debug(
+                            "Invalid nested vector at {}[{}][{}], foundType={}",
+                            fieldPath, i, j, vectorNode.getNodeType()
+                    );
+                    throw new BadRequestException(
+                            "Invalid vector at " + fieldPath + "[" + i + "][" + j + "]"
+                    );
+                }
+
+                ObjectNode vectorObject = parentNode.objectNode();
+                vectorObject.set(vectorFieldName, vectorNode);
+                innerArray.add(vectorObject);
+            }
+
+            outerObj.set(innerFieldName, innerArray);
+            outerArray.add(outerObj);
+        }
+
+        parentNode.set(outerFieldName, outerArray);
+        parentNode.remove(fieldName);
+
+        contextLogger.debug(
+                "Completed nested vector transformation: {} -> {}, groups={}",
+                fieldPath, outerFieldName, groupCount
+        );
     }
 
     private Map<String, Map<String, Object>> getDocMapWithLookupKey(
@@ -1878,6 +2051,45 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     restHighLevelClient = factory.getElasticsearchClient(createNewClient.get());
                 }
         );
+    }
+
+    /**
+     * Validates access for index type and initializes OpenSearch client.
+     */
+    protected Completable validateAccessAndInitialize(ESIndexTypeEnum indexType,
+                                                      Set<String> whitelistedApplications,
+                                                      AtomicBoolean createNewClient) {
+
+        return validateIndexAccessForApp(indexType, application, whitelistedApplications)
+                .andThen(initialize(createNewClient));
+    }
+
+    /**
+     * Validates whether the given application is allowed to use VECTOR index type.
+     *
+     * This method is a no-op for non-VECTOR index types.
+     *
+     * @param indexType the Elasticsearch index type
+     * @param application the calling application name
+     * @param whitelistedApplications applications allowed to use VECTOR index
+     * @return Completable that errors if access is denied, otherwise completes
+     */
+    public static Completable validateIndexAccessForApp(ESIndexTypeEnum indexType,
+                                                        String application,
+                                                        Set<String> whitelistedApplications) {
+
+        if (indexType == ESIndexTypeEnum.VECTOR
+                && (whitelistedApplications == null
+                || !whitelistedApplications.contains(application))) {
+
+            return Completable.error(
+                    new AccessDeniedException(
+                            "Your application is not authorized to access VECTOR index type"
+                    )
+            );
+        }
+
+        return Completable.complete();
     }
 
     protected Single<BulkResponse> sendBulkRequests(BulkRequest bulkRequest,

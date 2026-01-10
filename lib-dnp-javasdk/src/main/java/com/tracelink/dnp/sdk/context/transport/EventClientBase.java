@@ -505,20 +505,8 @@ public class EventClientBase {
         }
 
         JsonObject payload = Optional.ofNullable(event.payload()).orElse(new JsonObject());
-        ExponentialRetryRx retryRx = ExponentialRetryRx.builder()
-                .withMaximumRetryCount(1)
-                .withFixedDelay(100)
-                .withDoOnError((ex, count) -> {
-                    String msg = String.format("Failed to send event [%s]: %s", event.topic(), ex.getMessage());
-                    logger.error(msg, ex);
-                })
-                .withFailOnExceptionCheck(Throwable.class,
-                        ex -> !(ex instanceof ServiceTemporaryUnavailableException))
-                .build();
-
         Timer.Sample sendEventSample = Timer.start();
         return sendEvent(address, payload, event)
-                .retryWhen(retryRx)
                 .doOnEvent((ign, ex) -> {
                     Map<String, String> tags = Map.of(
                             "address", address,
@@ -527,6 +515,11 @@ public class EventClientBase {
                     String topic = event.topic().replaceAll(":", "_");
                     Timer sendEventTimer = metricRegistry.timer(METRIC_EVENT_SEND_PREFIX + topic, tags);
                     sendEventSample.stop(sendEventTimer);
+
+                    if (ex != null) {
+                        String msg = String.format("Failed to send event [%s]: %s", event.topic(), ex.getMessage());
+                        logger.error(msg, ex);
+                    }
                 });
     }
 

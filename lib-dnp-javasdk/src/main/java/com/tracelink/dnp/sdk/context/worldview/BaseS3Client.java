@@ -40,6 +40,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.tika.TikaProcessor;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3MultiPartUploadWithJsonParser;
@@ -250,6 +251,15 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     public static final String SCHEMA_PREFIX = "schema-";
     protected static final String HTTP_HEADER_CONTENT_TYPE = "Content-Type";
     protected static final String HTTP_HEADER_CONTENT_DISPOSITION = "Content-Disposition";
+    // Set of blacklisted MIME types (executable files and others you want to block)
+    public static final Set<String> BLACKLISTED_FILE_TYPES = Set.of(
+            "application/x-msdownload", "application/x-msdos-program", "application/octet-stream",
+            "application/x-msi", "application/x-windows-installer",
+            "application/x-ms-installer", "application/x-ole-storage", "application/x-sh",
+            "application/x-shar", "text/x-shellscript", "application/bat",
+            "application/x-bat", "application/textedit", "zz-application/zz-winassoc-ini",
+            "application/x-shellscript", "application/vnd.microsoft.portable-executable"
+    );
 
 
     protected BaseS3Client(Vertx vertx,
@@ -2304,8 +2314,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     protected String getUserId() {
-
         return tokenClient.getUserId();
+    }
+
+    protected String getAgentId() {
+        return tokenClient.getAgentId();
     }
 
     /**
@@ -3057,6 +3070,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
         AtomicBoolean processNetworkIdExistsInSchema = new AtomicBoolean(false);
         AtomicBoolean currentStateExistsInSchema = new AtomicBoolean(false);
+        AtomicBoolean isModifiedByAgent = new AtomicBoolean(false);
         AtomicReference<TLCustomizationCache.Customization> customization =
                 new AtomicReference<>(null);
         AtomicReference<TLROTSchemaInfoCache.ROTSchemaInfo> rotSchemaInfo =
@@ -3125,6 +3139,16 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                 contextLogger.debug("currentState field is found in schema");
                                 currentStateExistsInSchema.set(true);
                             }
+                            if (Objects.nonNull(schema) && Objects.nonNull(schema.getSchemaNode())
+                                    && schema.getSchemaNode().get(PROPERTIES_NODE) != null) {
+                                JsonNode schemaPropertiesNode = schema.getSchemaNode().get(PROPERTIES_NODE);
+                                if (schemaPropertiesNode.get(CREATED_BY_AGENT_ID) != null
+                                        && schemaPropertiesNode.get(LAST_UPDATED_BY_AGENT_ID) != null) {
+                                    contextLogger.debug("createdByAgentId field is found in schema");
+                                    contextLogger.debug("lastUpdatedByAgentId field is found in schema");
+                                    isModifiedByAgent.set(true);
+                                }
+                            }
                             return validateJsonObject(jsonObject,
                                     customization.get() != null
                                             && customization.get().isPrimaryObjectType(),
@@ -3144,9 +3168,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             Schema schema = fetchSchema(keyToGetSchema, schemaVersion);
                             return filterPartnerNetworkFieldsFromMetadata(metadata, schema);
                         }).map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,
-                                processNetworkIdExistsInSchema, currentStateExistsInSchema,
-                                jsonObject, objectFromStore, update, keyRelative,
-                                ownerId, contextualOwner, processNetworkId, getUserId()))
+                                processNetworkIdExistsInSchema, currentStateExistsInSchema, isModifiedByAgent,
+                                jsonObject, objectFromStore, update, keyRelative, ownerId,
+                                contextualOwner, processNetworkId, getUserId(), getAgentId()))
                         // get byte array of the object to store on S3
                         .flatMap(metadataToS3 -> {
                             if (!hasAccess(keyRelative, true, metadataToS3, update)) {
@@ -3450,9 +3474,60 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     contextLogger.info("putModeledObjectWithAttachments: attachmentsFieldsList: {}",
                             attachmentsFieldsList.get());
 
-                    return proceedWithTaggingAndPutObject(jsonObject, attachmentsFieldsList.get(), s3TypeEnum,
-                            keyRelative,
-                            contentEncoding, metadata, update, s3ETag);
+                    return Single.just(collectedAttachments);
+                })
+                .flatMap(collectedAttachments -> {
+                    // Validate attachments
+                    return Observable.fromIterable(collectedAttachments)
+                            .flatMapSingle(attachment -> {
+                                // Check filename validation
+                                String filename = attachment.getRight().getFileName();
+                                contextLogger.debug("Filename: {}",filename);
+                                if (filename != null && (filename.contains("/") || filename.contains(";"))) {
+                                    return Single.error(new BadRequestException(
+                                            "Invalid characters in filename. '/' and ';' are not allowed: "
+                                                    + filename));
+                                }
+
+                                // Check MIME type validation
+                                return getMimeTypeAndCheckBlacklist(attachment.getRight(), s3TypeEnum)
+                                        .flatMap(isMimeBlacklisted -> {
+                                            if (isMimeBlacklisted) {
+                                                contextLogger.debug("S3FileReference: {}, isMimeBlacklisted:{}",
+                                                        attachment.getRight().getS3FileReference(),isMimeBlacklisted);
+                                                return Single.error(new BadRequestException(
+                                                        "The file attachment referenced has blacklisted MIME Type :"
+                                                                + attachment.getRight().getS3FileReference()));
+                                            }
+                                            return Single.just(attachment);
+                                        });
+                            })
+                            .ignoreElements()
+                            .andThen(Single.just(collectedAttachments));
+                })
+                .flatMap(validatedAttachments ->
+                        proceedWithTaggingAndPutObject(jsonObject, validatedAttachments, s3TypeEnum,
+                                keyRelative, contentEncoding, metadata, update, s3ETag));
+    }
+
+    private Single<Boolean> isMimeTypeBlacklisted(String mimeType) {
+        return Single.fromCallable(() -> BLACKLISTED_FILE_TYPES.contains(mimeType));
+    }
+
+    private Single<Boolean> getMimeTypeAndCheckBlacklist(RftFileAttachment rftFileAttachment, S3TypeEnum s3TypeEnum) {
+        // Extract S3 information from the attachment
+        String s3Key = rftFileAttachment.getS3FileReference();
+        return dnpContextRx.worldview().s3()
+                .getUnmodeledObjectAsBytes(s3TypeEnum,s3Key)
+                .flatMapSingle(bytes -> TikaProcessor.getInstance().getMimeType(bytes))
+                .flatMap(mimeType -> {
+                    contextLogger.debug("Detected MIME type: {} for S3 key: {}", mimeType, s3Key);
+                    return isMimeTypeBlacklisted(mimeType);
+                })
+                .onErrorReturn(throwable -> {
+                    contextLogger.warn("Failed to get MIME type for {}: {}", s3Key, throwable.getMessage());
+                    // If we can't determine MIME type, assume it's not blacklisted to be safe
+                    return false;
                 });
     }
 

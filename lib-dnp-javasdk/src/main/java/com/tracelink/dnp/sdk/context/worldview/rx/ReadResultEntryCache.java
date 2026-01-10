@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class ReadResultEntryCache {
@@ -30,5 +31,13 @@ public class ReadResultEntryCache {
 
     public void clear() {
         cache.clear();
+    }
+
+    public int cacheSize() {
+        return cache.size();
+    }
+
+    public Set<String> keySet() {
+        return cache.keySet();
     }
 }

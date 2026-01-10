@@ -557,7 +557,13 @@ public class ElasticsearchCustomizationCache {
                     //Default schemaVersion needs to be set when loading into clientSchemaManager
                     SchemaRegistryInfo vdbSchemaRegistryInfo = SchemaRegistryInfo.parse(vdbSchema)
                             .get();
-                    vdbSchemaRegistryInfo.setSchemaVersion(schemaVersion);
+
+                    vdbSchemaRegistryInfo.setSchemaVersion(
+                            schemaVersion != null ? schemaVersion :
+                                    vdbSchemaRegistryInfo.getSchemaVersion() != null
+                                            ? vdbSchemaRegistryInfo.getSchemaVersion() : 0
+                    );
+
                     clientSchemaManager.loadSchema(List.of(vdbSchemaRegistryInfo));
 
                     ElasticSearchCacheEntry redisEntry = this.parseESMapping(vdbMapping, contextLogger,
@@ -608,7 +614,7 @@ public class ElasticsearchCustomizationCache {
 
         Map<String, ElasticSearchCacheEntry> baseTypeMapping;
         String baseTypeCacheKey;
-        if (schemaVersion == null) {
+        if (schemaVersion == null || indexType.equals(ESIndexTypeEnum.VECTOR)) {
             baseTypeCacheKey = getBaseTypeCacheKeyWithoutVersion(indexType, baseSchemaId);
             baseTypeMapping = esMappingAndMappingFieldsMap;
         } else {

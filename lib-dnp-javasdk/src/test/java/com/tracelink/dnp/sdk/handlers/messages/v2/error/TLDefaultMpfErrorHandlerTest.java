@@ -7,7 +7,10 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2.error;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
+import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
@@ -22,28 +25,39 @@ import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.ErrorArguments;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
+import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.vertx.core.json.Json;
+import org.apache.commons.lang3.tuple.Triple;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -54,17 +68,22 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY2;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.WAS_TRANSACTION_IN_ERROR_STATE;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 @PrepareForTest({
-        JsonSchemaManager.class, MPFS3Helper.class, DnpBaseMessageProcessorV2.class, MessageUtils.class
+        JsonSchemaManager.class, MPFS3Helper.class, DnpBaseMessageProcessorV2.class, MessageUtils.class, WorldviewWorkflowHelper.class
 })
 @RunWith(PowerMockRunner.class)
 public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
     private TLDefaultMpfErrorHandler defaultMpfErrorHandler;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
+    private final DnpContextRxImpl contextImp = mock(DnpContextRxImpl.class);
     private DnpContextRx context = mock(DnpContextRx.class);
     private final Headers headers = mock(Headers.class);
     private final EventHeaders eventHeaders = mock(EventHeaders.class);
@@ -101,7 +120,278 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
         when(context.worldview().s3()).thenReturn(s3ClientRx);
         ConfigurationClient cfg = new ConfigurationClientImpl(new JsonObject());
         when(context.configuration()).thenReturn(cfg);
+        when(s3ClientRx.getModeledObject(any(), anyString(), any())).thenReturn(Maybe.just(
+                existingData(false, "false")));
+        when(contextImp.log()).thenReturn(logger);
+        when(contextImp.headers()).thenReturn(headers);
+        when(contextImp.headers().event()).thenReturn(eventHeaders);
+        when(contextImp.getRedisClient()).thenReturn(redisClient);
+        when(contextImp.worldview()).thenReturn(mock(WorldviewClientRx.class));
+        when(contextImp.worldview().s3()).thenReturn(s3ClientRx);
+        when(contextImp.configuration()).thenReturn(cfg);
+        PowerMockito.mockStatic(WorldviewWorkflowHelper.class);
+        when(WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(any(), any(), any(), anyBoolean()))
+                .thenReturn(Single.just(Triple.of("", "wfVersion", "ownerId")));
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob(false, true));
     }
+
+    @Test
+    public void defaultHandlerDeciderRequest() {
+        MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
+                .withMaxRetryCount(3)
+                .withParkBackOffInSeconds(150);
+        Map<String, Object> props = Maps.newHashMap();
+        props.put("key", "value");
+        GenericTLObject genericTLObject = new GenericTLObject(props);
+        String initMsgSrv = "app:init-msg-srv:v1";
+        String initMsgType = DECIDER_MESSAGE_TYPE;
+        EnvironmentManagerMpfErrorPayloadV2 payloadV2 = new EnvironmentManagerMpfErrorPayloadV2().withData(new Data()
+                .withCurrentRetryCount(3)
+                .withInitiatingMessageService(initMsgSrv)
+                .withInitiatingMessageType(initMsgType)
+                .withInitiatingPartitionGroup(PARTITION_GROUP_NAME)
+                .withInitiatingPayload(Json.encode(genericTLObject)));
+        Message message = new Message().withRetrialConfiguration(retrialConfiguration)
+                .withMessageError(new MessageError().withIsRetryableError(false));
+        message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393").withMessagePublishedTime(10)
+                .withMessageService("test_expose_field").withMessageProcessingStartedTime(11)
+                .withOriginatingTLRegion("origin").withDestinationTLRegion(OTHER_REGION)
+                .withPaused(false);
+
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+
+
+        SingleMessageImpl<EnvironmentManagerMpfErrorPayloadV2> spyPayload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2));
+        ((PayloadWrapperImpl) spyPayload.getPayloadWrapper()).setTransactionObjectId("non null");
+
+        defaultMpfErrorHandler.processMessage(contextImp, spyPayload)
+                .test()
+                .assertValue(val -> val.getRequestList().get(0).getMessageType().equals("messageTypeForErrorWorkflow"))
+                .assertValue(val -> val.getRequestList().get(0).getMessageService().equals("serviceForErrorWorkflow"));
+    }
+
+    @Test
+    public void defaultHandlerDeciderRequestAfterRetryExhaust() {
+        MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
+                .withMaxRetryCount(3)
+                .withParkBackOffInSeconds(150);
+        Map<String, Object> props = Maps.newHashMap();
+        props.put("key", "value");
+        GenericTLObject genericTLObject = new GenericTLObject(props);
+        String initMsgSrv = "app:init-msg-srv:v1";
+        String initMsgType = DECIDER_MESSAGE_TYPE;
+        EnvironmentManagerMpfErrorPayloadV2 payloadV2 = new EnvironmentManagerMpfErrorPayloadV2().withData(new Data()
+                .withCurrentRetryCount(4)
+                .withInitiatingMessageService(initMsgSrv)
+                .withInitiatingMessageType(initMsgType)
+                .withInitiatingPartitionGroup(PARTITION_GROUP_NAME)
+                .withInitiatingPayload(Json.encode(genericTLObject)));
+        Message message = new Message().withRetrialConfiguration(retrialConfiguration)
+                .withMessageError(new MessageError().withIsRetryableError(true));
+        message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393").withMessagePublishedTime(10)
+                .withMessageService("test_expose_field").withMessageProcessingStartedTime(11)
+                .withOriginatingTLRegion("origin").withDestinationTLRegion(OTHER_REGION)
+                .withPaused(false);
+
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+
+
+        SingleMessageImpl<EnvironmentManagerMpfErrorPayloadV2> spyPayload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2));
+        ((PayloadWrapperImpl) spyPayload.getPayloadWrapper()).setTransactionObjectId("non null");
+
+        defaultMpfErrorHandler.processMessage(contextImp, spyPayload)
+                .test()
+                .assertValue(val -> val.getRequestList().get(0).getMessageType().equals("messageTypeForErrorWorkflow"))
+                .assertValue(val -> val.getRequestList().get(0).getMessageService().equals("serviceForErrorWorkflow"));
+    }
+
+    @Test
+    public void defaultErrorMessageTypeNotDefinedInWorkflow() {
+        MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
+                .withMaxRetryCount(3)
+                .withParkBackOffInSeconds(150);
+        Map<String, Object> props = Maps.newHashMap();
+        props.put("key", "value");
+        GenericTLObject genericTLObject = new GenericTLObject(props);
+        String initMsgSrv = "app:init-msg-srv:v1";
+        String initMsgType = DECIDER_MESSAGE_TYPE;
+        EnvironmentManagerMpfErrorPayloadV2 payloadV2 = new EnvironmentManagerMpfErrorPayloadV2().withData(new Data()
+                .withCurrentRetryCount(3)
+                .withInitiatingMessageService(initMsgSrv)
+                .withInitiatingMessageType(initMsgType)
+                .withInitiatingPartitionGroup(PARTITION_GROUP_NAME)
+                .withInitiatingPayload(Json.encode(genericTLObject)));
+        Message message = new Message().withRetrialConfiguration(retrialConfiguration)
+                .withMessageError(new MessageError().withIsRetryableError(false));
+        message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393").withMessagePublishedTime(10)
+                .withMessageService("test_expose_field").withMessageProcessingStartedTime(11)
+                .withOriginatingTLRegion("origin").withDestinationTLRegion(OTHER_REGION)
+                .withPaused(false);
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob(false, false));
+
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+
+
+        SingleMessageImpl<EnvironmentManagerMpfErrorPayloadV2> spyPayload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2));
+        ((PayloadWrapperImpl) spyPayload.getPayloadWrapper()).setTransactionObjectId("non null");
+
+        defaultMpfErrorHandler.processMessage(contextImp, spyPayload)
+                .test()
+                .assertError(MPFException.class);
+    }
+
+    @Test
+    public void defaultErrorMessageTypeNotDefinedInWorkflowAfterRetryExhaust() {
+        MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
+                .withMaxRetryCount(3)
+                .withParkBackOffInSeconds(150);
+        Map<String, Object> props = Maps.newHashMap();
+        props.put("key", "value");
+        GenericTLObject genericTLObject = new GenericTLObject(props);
+        String initMsgSrv = "app:init-msg-srv:v1";
+        String initMsgType = DECIDER_MESSAGE_TYPE;
+        EnvironmentManagerMpfErrorPayloadV2 payloadV2 = new EnvironmentManagerMpfErrorPayloadV2().withData(new Data()
+                .withCurrentRetryCount(4)
+                .withInitiatingMessageService(initMsgSrv)
+                .withInitiatingMessageType(initMsgType)
+                .withInitiatingPartitionGroup(PARTITION_GROUP_NAME)
+                .withInitiatingPayload(Json.encode(genericTLObject)));
+        Message message = new Message().withRetrialConfiguration(retrialConfiguration)
+                .withMessageError(new MessageError().withIsRetryableError(true));
+        message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393").withMessagePublishedTime(10)
+                .withMessageService("test_expose_field").withMessageProcessingStartedTime(11)
+                .withOriginatingTLRegion("origin").withDestinationTLRegion(OTHER_REGION)
+                .withPaused(false);
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob(false, false));
+
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+
+
+        SingleMessageImpl<EnvironmentManagerMpfErrorPayloadV2> spyPayload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2));
+        ((PayloadWrapperImpl) spyPayload.getPayloadWrapper()).setTransactionObjectId("non null");
+
+        defaultMpfErrorHandler.processMessage(contextImp, spyPayload)
+                .test()
+                .assertError(MPFException.class);
+    }
+
+    @Test
+    public void defaultWasTransactionInErrorTrue() {
+        MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
+                .withMaxRetryCount(3)
+                .withParkBackOffInSeconds(150);
+        Map<String, Object> props = Maps.newHashMap();
+        props.put("key", "value");
+        GenericTLObject genericTLObject = new GenericTLObject(props);
+        String initMsgSrv = "app:init-msg-srv:v1";
+        String initMsgType = DECIDER_MESSAGE_TYPE;
+        EnvironmentManagerMpfErrorPayloadV2 payloadV2 = new EnvironmentManagerMpfErrorPayloadV2().withData(new Data()
+                .withCurrentRetryCount(3)
+                .withInitiatingMessageService(initMsgSrv)
+                .withInitiatingMessageType(initMsgType)
+                .withInitiatingPartitionGroup(PARTITION_GROUP_NAME)
+                .withInitiatingPayload(Json.encode(genericTLObject)));
+        Message message = new Message().withRetrialConfiguration(retrialConfiguration)
+                .withMessageError(new MessageError().withIsRetryableError(false));
+        message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393").withMessagePublishedTime(10)
+                .withMessageService("test_expose_field").withMessageProcessingStartedTime(11)
+                .withOriginatingTLRegion("origin").withDestinationTLRegion(OTHER_REGION)
+                .withPaused(false);
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob(false, true));
+        when(s3ClientRx.getModeledObject(any(), anyString(), any())).thenReturn(Maybe.just(
+                existingData(false, "true")));
+
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+
+
+        SingleMessageImpl<EnvironmentManagerMpfErrorPayloadV2> spyPayload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2));
+        ((PayloadWrapperImpl) spyPayload.getPayloadWrapper()).setTransactionObjectId("non null");
+
+        defaultMpfErrorHandler.processMessage(contextImp, spyPayload)
+                .test()
+                .assertError(MPFException.class);
+    }
+
+    @Test
+    public void defaultWasTransactionInErrorTrueAfterRetryExhaust() {
+        MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
+                .withMaxRetryCount(3)
+                .withParkBackOffInSeconds(150);
+        Map<String, Object> props = Maps.newHashMap();
+        props.put("key", "value");
+        GenericTLObject genericTLObject = new GenericTLObject(props);
+        String initMsgSrv = "app:init-msg-srv:v1";
+        String initMsgType = DECIDER_MESSAGE_TYPE;
+        EnvironmentManagerMpfErrorPayloadV2 payloadV2 = new EnvironmentManagerMpfErrorPayloadV2().withData(new Data()
+                .withCurrentRetryCount(4)
+                .withInitiatingMessageService(initMsgSrv)
+                .withInitiatingMessageType(initMsgType)
+                .withInitiatingPartitionGroup(PARTITION_GROUP_NAME)
+                .withInitiatingPayload(Json.encode(genericTLObject)));
+        Message message = new Message().withRetrialConfiguration(retrialConfiguration)
+                .withMessageError(new MessageError().withIsRetryableError(true));
+        message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393").withMessagePublishedTime(10)
+                .withMessageService("test_expose_field").withMessageProcessingStartedTime(11)
+                .withOriginatingTLRegion("origin").withDestinationTLRegion(OTHER_REGION)
+                .withPaused(false);
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob(false, true));
+        when(s3ClientRx.getModeledObject(any(), anyString(), any())).thenReturn(Maybe.just(
+                existingData(false, "true")));
+
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+
+
+        SingleMessageImpl<EnvironmentManagerMpfErrorPayloadV2> spyPayload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2));
+        ((PayloadWrapperImpl) spyPayload.getPayloadWrapper()).setTransactionObjectId("non null");
+
+        defaultMpfErrorHandler.processMessage(contextImp, spyPayload)
+                .test()
+                .assertError(MPFException.class);
+    }
+
+
+    @Test
+    public void testTransactionObjectNull() {
+        MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
+                .withMaxRetryCount(3)
+                .withParkBackOffInSeconds(150);
+        Map<String, Object> props = Maps.newHashMap();
+        props.put("key", "value");
+        GenericTLObject genericTLObject = new GenericTLObject(props);
+        String initMsgSrv = "app:init-msg-srv:v1";
+        String initMsgType = DECIDER_MESSAGE_TYPE;
+        EnvironmentManagerMpfErrorPayloadV2 payloadV2 = new EnvironmentManagerMpfErrorPayloadV2().withData(new Data()
+                .withCurrentRetryCount(4)
+                .withInitiatingMessageService(initMsgSrv)
+                .withInitiatingMessageType(initMsgType)
+                .withInitiatingPartitionGroup(PARTITION_GROUP_NAME)
+                .withInitiatingPayload(Json.encode(genericTLObject)));
+        Message message = new Message().withRetrialConfiguration(retrialConfiguration)
+                .withMessageError(new MessageError().withIsRetryableError(false));
+        message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393").withMessagePublishedTime(10)
+                .withMessageService("test_expose_field").withMessageProcessingStartedTime(11)
+                .withOriginatingTLRegion("origin").withDestinationTLRegion(OTHER_REGION)
+                .withPaused(false);
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob(false, true));
+        when(s3ClientRx.getModeledObject(any(), anyString(), any())).thenReturn(Maybe.empty());
+
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+
+
+        SingleMessageImpl<EnvironmentManagerMpfErrorPayloadV2> spyPayload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2));
+        ((PayloadWrapperImpl) spyPayload.getPayloadWrapper()).setTransactionObjectId("non null");
+
+        defaultMpfErrorHandler.processMessage(contextImp, spyPayload)
+                .test()
+                .assertError(MPFException.class);
+    }
+
 
     @Test
     public void defaultHandlerSuccess() {
@@ -452,5 +742,53 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
 
     private long calculateWaitInterval(int currentRetryCount, long parkBackOffInSeconds){
         return Math.round(Math.pow(2, currentRetryCount-1) * parkBackOffInSeconds);
+    }
+
+    private JsonObject existingData(boolean transactionProcessing, String wasTransactionInError) {
+        JsonObject data = new JsonObject();
+        data.put("ExistingAttribute", "AnotherAttribute");
+        JsonObject existing = new JsonObject();
+        existing.put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000");
+        existing.put(JsonAttributes.DATA, data);
+        existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
+        existing.put(JsonAttributes.SCHEMA_ID, "appname:objectType");
+        existing.put(JsonAttributes.SCHEMA_VERSION, 1);
+        existing.put(JsonAttributes.DATA_VERSION, 5);
+        existing.put(JsonAttributes.TRANSACTION_DETAILS, new JsonObject());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.ERROR.value());
+        existing.put(WAS_TRANSACTION_IN_ERROR_STATE, wasTransactionInError);
+        if (transactionProcessing) {
+            existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                    .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli()-200)
+                    .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli())
+                    .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 100L);;
+        }
+        return existing;
+    }
+
+    private Single<WorkflowData> mockWorkflowBlob(boolean addMpfToTransition,  boolean includeErrorWorkflowMessageType) {
+        WorkflowData workflowData = new WorkflowData();
+        workflowData.setBaseStates(new ArrayList<>());
+        workflowData.setObjectTypeId("mockObjectTypeId");
+        workflowData.setApplicationId("mockApplicationId");
+        workflowData.setBaseWorkflowId("baseWorkflowId");
+        ArrayList<WorkflowData.Transition> transitionList = new ArrayList<>();
+        transitionList.add(new WorkflowData.Transition("whatever", "next", "lol", "PreciousBooty", "Unworthy", false));
+        transitionList.add(new WorkflowData.Transition("Begin", "next", "eargddf", "why", "help", false));
+        transitionList.add(new WorkflowData.Transition("Begin", "otherNext", "nosegddf", "what", "ayuda", true));
+        if (addMpfToTransition) {
+            transitionList.get(0).messageService = "IBetThisServiceDoesn'tEvenWork";
+            transitionList.get(0).messageTypeFqn = "NotMYType";
+        }
+
+        if(includeErrorWorkflowMessageType){
+            workflowData.withErrorMessageFlowTypeFqn("messageTypeForErrorWorkflow");
+            workflowData.withErrorMessageFlowService("serviceForErrorWorkflow");
+        }
+
+        workflowData.setTransitions(transitionList);
+        workflowData.setDescription("mockTransition");
+        return Single.just(workflowData);
     }
 }

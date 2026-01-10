@@ -152,6 +152,7 @@ public class TLS3ClientRxImplTest {
     private String dataspace = "default";
     private String ownerId = "tracelink";
     private String userId = "userId";
+    private String agentId = "agentId";
     private String solutionId = "solutionId";
     private String contextualOwnerId = "contextualOwnerId";
     private final String defaultOwnerId = "00000000-0000-0000-0000-000000000000";
@@ -229,12 +230,14 @@ public class TLS3ClientRxImplTest {
         TLAuthzTokenClient tokenClientMock = Mockito.mock(TLAuthzTokenClient.class);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
+        Mockito.when(tokenClientMock.getAgentId()).thenReturn(agentId);
         return tokenClientMock;
     }
 
     private WvAccessControls setupAccessControls(TLAuthzTokenClient tokenClientMock) throws Exception {
         WvAccessControls wvAccessControls = Mockito.mock(WvAccessControls.class);
         when(wvAccessControls.hasAccess(anyString(), anyMap(), any(), anyBoolean(), any(), anyBoolean())).thenReturn(true);
+        when(wvAccessControls.getTokenClient()).thenReturn(tokenClientMock);
         return wvAccessControls;
     }
 
@@ -371,6 +374,11 @@ public class TLS3ClientRxImplTest {
                 anyString()))
                 .thenReturn(Maybe.just("base64EncodedContent"));
 
+        when(s3ClientRx.getUnmodeledObjectAsBytes(
+                any(S3TypeEnum.class),
+                anyString()))
+                .thenReturn(Maybe.just("test file content".getBytes()));
+
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", defaultOwnerId);
         metadata.put("schemaId", "user-schema.json");
@@ -442,6 +450,7 @@ public class TLS3ClientRxImplTest {
         // Set up the mock chain for dnpContextRx.worldview().getRawS3Client()
         when(dnpContextRxMock.worldview()).thenReturn(mockWorldviewClientRx);
         when(mockWorldviewClientRx.getRawS3Client()).thenReturn(s3ClientRxUnderTest);
+        when(mockWorldviewClientRx.s3()).thenReturn(s3ClientRx);
 
         PutTagsResult putTagsResult = new PutTagsResult("tag");
 

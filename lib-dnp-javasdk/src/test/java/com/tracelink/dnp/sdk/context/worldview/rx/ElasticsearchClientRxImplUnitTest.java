@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
@@ -44,6 +45,7 @@ import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.opensearch.client.RestHighLevelClient;
+import org.opensearch.index.query.*;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -51,6 +53,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import io.reactivex.Maybe;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 import static org.junit.Assert.*;
@@ -96,7 +99,7 @@ public class ElasticsearchClientRxImplUnitTest {
     private static final String TEST_SCHEMA_ID = "tlqe-jswvtestapp:TlqeVectorDbTesting1:v1";
     private static final String TEST_SOLUTION_ID = "test-solution-id";
     private static final String TEST_OWNER_ID = "test-owner";
-    private static final String TEST_APP_NAME = "test-app";
+    private static final String TEST_APP_NAME = "datamesh-pipeline-manager";
     private static final String TEST_DATASPACE = "test-dataspace";
 
     @Before
@@ -353,6 +356,140 @@ public class ElasticsearchClientRxImplUnitTest {
     }
 
     /**
+     * Tests indexing with nested (array-of-arrays) vector embedded data.
+     *
+     * Verifies that nested vectors are transformed into the structure:
+     *   _vectors_array -> _vectors -> _vector
+     */
+    @Test
+    public void testIndex_WithNestedVectorEmbedded() throws Exception {
+        // Arrange
+        String testPayload = createVectorDbTestingPayloadWithNestedVectors(false);
+
+        ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
+        when(restHighLevelClient.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
+                .thenReturn(mockBulkResponse);
+
+        // Act
+        Single<org.elasticsearch.action.bulk.BulkResponse> result =
+                elasticsearchClient.index(
+                        ESIndexTypeEnum.VECTOR,
+                        Collections.singletonList(testPayload),
+                        ESApiVersionEnum.V1
+                );
+
+        // Assert
+        org.elasticsearch.action.bulk.BulkResponse response = result.blockingGet();
+        assertEquals(org.elasticsearch.rest.RestStatus.OK, response.status());
+
+        BulkRequest capturedRequest = bulkRequestCaptor.getValue();
+        IndexRequest indexRequest = (IndexRequest) capturedRequest.requests().get(0);
+
+        ObjectMapper mapper = Json.IMPL.getMapper();
+        JsonNode payload = mapper.readTree(indexRequest.source().utf8ToString());
+        JsonNode dataSection = payload.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        JsonNode outerArray = dataSection.get("vectorEmbeddingTopLevelField_vectors_array");
+        assertNotNull(outerArray);
+        assertTrue(outerArray.isArray());
+        assertEquals(2, outerArray.size());
+
+        // First group: 2 vectors
+        JsonNode firstGroup = outerArray.get(0).get("vectorEmbeddingTopLevelField_vectors");
+        assertEquals(2, firstGroup.size());
+
+        // Second group: 1 vector
+        JsonNode secondGroup = outerArray.get(1).get("vectorEmbeddingTopLevelField_vectors");
+        assertEquals(1, secondGroup.size());
+
+        // Validate vector structure
+        JsonNode vector =
+                firstGroup.get(0).get("vectorEmbeddingTopLevelField_vector");
+        assertTrue(vector.isArray());
+        assertEquals(8, vector.size());
+    }
+
+    /**
+     * Tests error handling for invalid nested vector structure.
+     *
+     * A non-array value inside a nested vector array should result in failure.
+     */
+    @Test(expected = RuntimeException.class)
+    public void testIndex_WithNestedVectorEmbedded_InvalidStructure() throws Exception {
+
+        String testPayload = createVectorDbTestingPayloadWithNestedVectors(true);
+
+        when(restHighLevelClient.bulk(any(), eq(RequestOptions.DEFAULT)))
+                .thenReturn(mockBulkResponse);
+
+        try {
+            elasticsearchClient.index(
+                    ESIndexTypeEnum.VECTOR,
+                    Collections.singletonList(testPayload),
+                    ESApiVersionEnum.V1
+            ).blockingGet();
+
+            fail("Expected exception for invalid nested vector structure");
+        } catch (Exception e) {
+            assertTrue(containsVectorError(e));
+            throw e;
+        }
+    }
+
+    /**
+     * Creates a test payload containing nested (array-of-arrays) vector embeddings.
+     *
+     * @param invalid whether to inject an invalid nested vector structure
+     */
+    private String createVectorDbTestingPayloadWithNestedVectors(boolean invalid) {
+
+        Map<String, Object> dataSection = new HashMap<>();
+
+        if (invalid) {
+            dataSection.put("vectorEmbeddingTopLevelField", Arrays.asList(
+                    Arrays.asList(
+                            Arrays.asList(0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8),
+                            "invalid-value"
+                    )
+            ));
+        } else {
+            dataSection.put("vectorEmbeddingTopLevelField", Arrays.asList(
+                    Arrays.asList(
+                            Arrays.asList(0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8),
+                            Arrays.asList(0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6)
+                    ),
+                    Arrays.asList(
+                            Arrays.asList(1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4)
+                    )
+            ));
+        }
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("id", "nested-vector-" + System.currentTimeMillis());
+        payload.put("schemaId", TEST_SCHEMA_ID);
+        payload.put("schemaVersion", 1);
+        payload.put("dataVersion", 1);
+        payload.put("objectType", "tlqe-jswvtestapp:TlqeVectorDbTesting1");
+        payload.put("contextualOwnerId", TEST_OWNER_ID);
+        payload.put("appName", TEST_APP_NAME);
+        payload.put("dataspace", TEST_DATASPACE);
+        payload.put("createdByUserId", "test-user");
+        payload.put("creationDateTime", System.currentTimeMillis());
+        payload.put("lastUpdatedByUserId", "test-user");
+        payload.put("lastUpdatedDateTime", System.currentTimeMillis());
+        payload.put("currentBaseState", "ACTIVE");
+        payload.put("currentSubState", "PROCESSING");
+        payload.put("ownerId", TEST_OWNER_ID);
+        payload.put("tlqe-jswvtestapp:TlqeVectorDbTesting1", dataSection);
+
+        try {
+            return Json.IMPL.getMapper().writeValueAsString(payload);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    /**
      * Helper method to check if an exception contains vector-related error information.
      * Traverses the exception chain to find BadRequestException or vector error messages.
      *
@@ -375,7 +512,7 @@ public class ElasticsearchClientRxImplUnitTest {
      * Creates a test payload for vector database testing.
      * Generates a complete JSON payload with test data including subjects, guardians, and address.
      *
-     * @param withVectorEmbedded whether to include vector embedding fields in the payload
+     * @param withVectorEmbedded     whether to include vector embedding fields in the payload
      * @param withIncorrectValueType whether to include incorrect value types for error testing
      * @return JSON string representation of the test payload
      */
@@ -479,4 +616,302 @@ public class ElasticsearchClientRxImplUnitTest {
             throw new RuntimeException("Failed to create vector DB testing payload", e);
         }
     }
+
+    /**
+     * Tests indexing with VECTOR index type using a non-whitelisted application.
+     * Verifies that access is denied and no request is sent to Elasticsearch.
+     */
+    @Test
+    public void testIndex_VectorIndex_WithNonWhitelistedApp_ShouldFail() throws IOException {
+        // Arrange
+        // Override app name to a non-whitelisted one
+        EventHeaders localHeaders = mock(EventHeaders.class);
+        when(localHeaders.ownerId()).thenReturn(TEST_OWNER_ID);
+        when(localHeaders.appName()).thenReturn("unauthorized-app");
+        when(localHeaders.dataSpace()).thenReturn(TEST_DATASPACE);
+        when(localHeaders.processNetworkId()).thenReturn("test-process-network-id");
+
+        ElasticsearchClientRxImpl localClient =
+                new ElasticsearchClientRxImpl(
+                        contextLogger,
+                        DnpHeaderDataAdapter.from(localHeaders),
+                        new ClientSchemaManager(SchemaType.ELASTICSEARCH),
+                        new ClientSchemaManager(SchemaType.VECTOR),
+                        wvAccessControls,
+                        restHighLevelClient,
+                        worldviewMetricRegistry,
+                        redisClient,
+                        dnpContextRx,
+                        factory
+                );
+
+        String testPayload = createVectorDbTestingPayload(true, false);
+        List<String> payloads = Collections.singletonList(testPayload);
+
+        // Act + Assert
+        try {
+            localClient.index(ESIndexTypeEnum.VECTOR, payloads, ESApiVersionEnum.V1).blockingGet();
+            fail("Expected AccessDeniedException");
+        } catch (Exception e) {
+            Throwable root = unwrap(e);
+            assertTrue(root instanceof com.tracelink.dnp.api.exceptions.AccessDeniedException);
+            assertTrue(root.getMessage().contains("not authorized to access VECTOR index type"));
+        }
+
+        // ES should never be called
+        verify(restHighLevelClient, never())
+                .bulk(any(BulkRequest.class), any(RequestOptions.class));
+    }
+
+    private Throwable unwrap(Throwable t) {
+        Throwable current = t;
+        while (current.getCause() != null) {
+            current = current.getCause();
+        }
+        return current;
+    }
+
+    /**
+     * Verifies that when no vectorQuery is provided, the method falls back to normal DSL
+     * and applies ACL, inner, typeAhead, and dateRange queries in the must clause.
+     */
+    @Test
+    public void testHybridVectorQuery_NormalMode_NoVectorQuery() throws Exception {
+
+        QueryObject mockQ = mock(QueryObject.class);
+        when(mockQ.getVectorQuery()).thenReturn(null);
+
+        QueryBuilder acl = QueryBuilders.termQuery("acl", "X");
+        QueryBuilder inner = QueryBuilders.termQuery("inner", "Y");
+        QueryBuilder typeAhead = QueryBuilders.matchQuery("name", "abc");
+        RangeQueryBuilder dateRange = QueryBuilders.rangeQuery("ts");
+
+        QueryBuilder result = elasticsearchClient.buildHybridVectorQuery(
+                acl, inner, typeAhead, dateRange,
+                ESIndexTypeEnum.WRITE_ONCE, 50L, mockQ, Map.of()
+        );
+
+        assertTrue(result instanceof BoolQueryBuilder);
+        BoolQueryBuilder bool = (BoolQueryBuilder) result;
+
+        assertTrue(bool.must().contains(acl));
+        assertTrue(bool.must().contains(inner));
+        assertTrue(bool.must().contains(typeAhead));
+        assertTrue(bool.must().contains(dateRange));
+    }
+
+    /**
+     * Verifies that a single-chunk vector query produces a KNN nested query and that
+     * ACL and inner queries are placed in the filter clause.
+     */
+    @Test
+    public void testHybridVectorQuery_VectorMode_SingleChunk() throws Exception {
+
+        QueryObject mockQ = mock(QueryObject.class);
+        when(mockQ.getVectorQuery()).thenReturn("owningModule:schemaName.embedding:[[0.4,0.5,0.6]]");
+        when(mockQ.getResultSize()).thenReturn(5);
+        when(mockQ.getSchemaId()).thenReturn("owningModule:schemaName");
+
+        QueryBuilder acl = QueryBuilders.termQuery("acl", "X");
+        QueryBuilder inner = QueryBuilders.termQuery("inner", "Y");
+        QueryBuilder typeAhead = QueryBuilders.matchQuery("name", "abc");
+        RangeQueryBuilder dateRange = QueryBuilders.rangeQuery("ts");
+
+        QueryBuilder result = elasticsearchClient.buildHybridVectorQuery(
+                acl, inner, typeAhead, dateRange,
+                ESIndexTypeEnum.MUTABLE, 0L, mockQ, Map.of("owningModule:schemaName", ResourceUtils.loadResource("/elasticsearch/vdbMappings/vectorWithArrayFieldType.mapping.json"))
+        );
+
+        BoolQueryBuilder bool = (BoolQueryBuilder) result;
+
+        // ACL + inner MUST be in filter
+        assertTrue(bool.filter().contains(acl));
+        assertTrue(bool.filter().contains(inner));
+
+        // KNN must be the only MUST clause, but wrapped inside NestedQueryBuilder
+        assertEquals(1, bool.must().size());
+        assertTrue(bool.must().get(0) instanceof NestedQueryBuilder);
+
+        NestedQueryBuilder nested = (NestedQueryBuilder) bool.must().get(0);
+
+        // Assert nested path
+        assertEquals(
+                "owningModule:schemaName.embedding_vectors",
+                nested.path()
+        );
+
+        QueryBuilder innerKnn = nested.query();
+        assertTrue(innerKnn instanceof WrapperQueryBuilder);
+
+        WrapperQueryBuilder wrapper = (WrapperQueryBuilder) innerKnn;
+        String wrapperJson = wrapper.toString();
+
+        // Decode Base64 inside wrapper
+        String decodedJson = decodeWrapperQuery(wrapperJson);
+
+        // Assert vector field name
+        assertTrue(
+                decodedJson.contains(
+                        "\"owningModule:schemaName.embedding_vectors.embedding_vector\""
+                )
+        );
+
+        // Existing assertions
+        assertTrue(decodedJson.contains("\"vector\":[0.4,0.5,0.6]"));
+        assertTrue(decodedJson.contains("\"k\":5"));
+    }
+
+    /**
+     * Verifies that a single-chunk vector query for array field produces a KNN nested query and that
+     * ACL and inner queries are placed in the filter clause.
+     */
+    @Test
+    public void testHybridVectorQuery_ArrayField_SingleChunk() throws Exception {
+
+        QueryObject mockQ = mock(QueryObject.class);
+        when(mockQ.getVectorQuery()).thenReturn("owningModule:schemaName.embeddingArray:[[0.4,0.5,0.6]]");
+        when(mockQ.getResultSize()).thenReturn(5);
+        when(mockQ.getSchemaId()).thenReturn("owningModule:schemaName");
+
+        QueryBuilder acl = QueryBuilders.termQuery("acl", "X");
+        QueryBuilder inner = QueryBuilders.termQuery("inner", "Y");
+        QueryBuilder typeAhead = QueryBuilders.matchQuery("name", "abc");
+        RangeQueryBuilder dateRange = QueryBuilders.rangeQuery("ts");
+
+        QueryBuilder result = elasticsearchClient.buildHybridVectorQuery(
+                acl, inner, typeAhead, dateRange,
+                ESIndexTypeEnum.MUTABLE, 0L, mockQ, Map.of("owningModule:schemaName", ResourceUtils.loadResource("/elasticsearch/vdbMappings/vectorWithArrayFieldType.mapping.json"))
+        );
+
+        BoolQueryBuilder bool = (BoolQueryBuilder) result;
+
+        // ACL + inner MUST be in filter
+        assertTrue(bool.filter().contains(acl));
+        assertTrue(bool.filter().contains(inner));
+
+        // KNN must be the only MUST clause, but wrapped inside NestedQueryBuilder
+        assertEquals(1, bool.must().size());
+        assertTrue(bool.must().get(0) instanceof NestedQueryBuilder);
+
+        NestedQueryBuilder nested = (NestedQueryBuilder) bool.must().get(0);
+
+        // Assert nested path
+        assertEquals(
+                "owningModule:schemaName.embeddingArray_vectors_array.embeddingArray_vectors",
+                nested.path()
+        );
+
+        QueryBuilder innerKnn = nested.query();
+        assertTrue(innerKnn instanceof WrapperQueryBuilder);
+
+        WrapperQueryBuilder wrapper = (WrapperQueryBuilder) innerKnn;
+        String wrapperJson = wrapper.toString();
+
+        // Decode Base64 inside wrapper
+        String decodedJson = decodeWrapperQuery(wrapperJson);
+
+        // Assert vector field name
+        assertTrue(
+                decodedJson.contains(
+                        "\"owningModule:schemaName.embeddingArray_vectors_array.embeddingArray_vectors.embeddingArray_vector\""
+                )
+        );
+
+        // Existing assertions
+        assertTrue(decodedJson.contains("\"vector\":[0.4,0.5,0.6]"));
+        assertTrue(decodedJson.contains("\"k\":5"));
+    }
+
+    /**
+     * Verifies that multi-chunk vector queries are mean-pooled into a single vector
+     * and correctly encoded inside the KNN wrapper query.
+     */
+    @Test
+    public void testHybridVectorQuery_VectorMode_MultiChunk_MeanPooling() throws Exception {
+
+        QueryObject mockQ = mock(QueryObject.class);
+        when(mockQ.getVectorQuery())
+                .thenReturn("owningModule:schemaName.embedding:[[0.1,0.2,0.3],[0.4,0.5,0.6]]");
+        when(mockQ.getResultSize()).thenReturn(5);
+        when(mockQ.getSchemaId()).thenReturn("owningModule:schemaName");
+
+        QueryBuilder acl = QueryBuilders.termQuery("acl", "A");
+        QueryBuilder inner = QueryBuilders.termQuery("inner", "B");
+        QueryBuilder typeAhead = QueryBuilders.matchQuery("name","abc");
+        RangeQueryBuilder dateRange = QueryBuilders.rangeQuery("ts");
+
+        QueryBuilder result = elasticsearchClient.buildHybridVectorQuery(
+                acl, inner, typeAhead, dateRange,
+                ESIndexTypeEnum.VECTOR, 0L, mockQ, Map.of("owningModule:schemaName", ResourceUtils.loadResource("/elasticsearch/vdbMappings/vectorWithArrayFieldType.mapping.json"))
+        );
+
+        BoolQueryBuilder bool = (BoolQueryBuilder) result;
+
+        assertEquals(1, bool.must().size());
+        assertTrue(bool.must().get(0) instanceof NestedQueryBuilder);
+
+        NestedQueryBuilder nested = (NestedQueryBuilder) bool.must().get(0);
+        QueryBuilder innerKnn = nested.query();
+        assertTrue(innerKnn instanceof WrapperQueryBuilder);
+
+        WrapperQueryBuilder wrapper = (WrapperQueryBuilder) innerKnn;
+
+        String wrapperJson = wrapper.toString();
+
+        // Decode Base64 inside wrapper query
+        String decodedJson = decodeWrapperQuery(wrapperJson);
+
+        // Parse JSON
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode root = mapper.readTree(decodedJson);
+
+        JsonNode vectorNode = root
+                .get("knn")
+                .get("owningModule:schemaName.embedding_vectors.embedding_vector")
+                .get("vector");
+
+        assertEquals(3, vectorNode.size());
+        assertEquals(0.25f, vectorNode.get(0).floatValue(), 0.0001f);
+        assertEquals(0.35f, vectorNode.get(1).floatValue(), 0.0001f);
+        assertEquals(0.45f, vectorNode.get(2).floatValue(), 0.0001f);
+
+        JsonNode kNode = root.get("knn")
+                .get("owningModule:schemaName.embedding_vectors.embedding_vector")
+                .get("k");
+
+        assertEquals(5, kNode.intValue());
+    }
+
+    /**
+     * Verifies that an invalid vectorQuery format (missing colon) results in BadRequestException.
+     */
+    @Test(expected = BadRequestException.class)
+    public void testHybridVectorQuery_InvalidFormat_NoColon() throws Exception {
+
+        QueryObject mockQ = mock(QueryObject.class);
+        when(mockQ.getVectorQuery()).thenReturn("badvector");
+
+        elasticsearchClient.buildHybridVectorQuery(
+                QueryBuilders.matchAllQuery(),
+                QueryBuilders.matchAllQuery(),
+                QueryBuilders.boolQuery().mustNot(QueryBuilders.matchAllQuery()),
+                QueryBuilders.rangeQuery("ts"),
+                ESIndexTypeEnum.VECTOR, 0L, mockQ, Map.of()
+        );
+    }
+
+    /**
+     * Extracts and Base64-decodes the underlying KNN JSON from a wrapper query string.
+     */
+    private String decodeWrapperQuery(String wrapperJson) throws Exception {
+        // Extract the Base64 substring
+        int start = wrapperJson.indexOf("\"query\" : \"") + 11;
+        int end = wrapperJson.indexOf("\"", start);
+        String base64 = wrapperJson.substring(start, end);
+
+        // Decode Base64 → string
+        byte[] decoded = Base64.getDecoder().decode(base64);
+        return new String(decoded, StandardCharsets.UTF_8);
+    }
+
 }

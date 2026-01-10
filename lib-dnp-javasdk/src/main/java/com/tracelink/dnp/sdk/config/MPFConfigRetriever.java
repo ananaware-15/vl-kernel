@@ -133,11 +133,11 @@ public class MPFConfigRetriever implements TLCache {
     }
 
     /**
-     * Check the FeatureToggleClient to determine whether to use the message state in REDIS
+     * Check the FeatureToggleClient to determine whether to use the message state in memcached
      *
-     * @return True if message state in REDIS should be used, false otherwise
+     * @return True if message state should be used, false otherwise
      */
-    public boolean useMessageStateInRedis() {
+    public boolean useMessageState() {
         return runFeatureFlagCheck(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE, false);
     }
 

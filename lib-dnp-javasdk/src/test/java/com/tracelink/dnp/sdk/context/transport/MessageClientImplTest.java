@@ -385,7 +385,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
                                         .withProcessNetworkId(pnwId)));
         verifyMultiRegionMessage();
         assertSuccessfulPublishMultiRegionFactBase(savedInnerMessage, capturedKafkaMessage, savedOutboundMessage);
-        assertSuccessfulPublishMultiRegionMessageFile(savedInnerMessage, savedOutboundMessage);
+        assertSuccessfulPublishMultiRegionMessageFile(savedOutboundMessage);
 
         assertEquals(pnwId, savedInnerMessage.getContext().getHeaders().getProcessNetworkId());
         assertEquals(pnwId, savedOutboundMessage.getContext().getHeaders().getProcessNetworkId());
@@ -546,7 +546,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
 
         verifyMultiRegionMessage();
         assertSuccessfulSendMultiRegionRequest(savedInnerMessage, capturedKafkaMessage, savedOutboundMessage);
-        assertSuccessfulPublishMultiRegionMessageFile(savedInnerMessage, savedOutboundMessage);
+        assertSuccessfulPublishMultiRegionMessageFile(savedOutboundMessage);
         assertEquals(mockRetrialConfig.getMaxRetryCount(),
                 savedInnerMessage.getRetrialConfiguration().getMaxRetryCount());
         assertEquals(mockRetrialConfig.getMaxRetryCount(),

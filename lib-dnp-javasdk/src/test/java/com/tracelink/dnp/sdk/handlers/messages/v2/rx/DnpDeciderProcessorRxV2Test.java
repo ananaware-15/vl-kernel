@@ -336,6 +336,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         AtomicReference<String> childProcessingId = new AtomicReference<>();
+        AtomicReference<Long> childProcessingStartedTime = new AtomicReference<>();
 
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
@@ -348,6 +349,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2)
                 .assertValue(value -> {
                     childProcessingId.set(((Message) value.get(0)).getMessageProcessingId());
+                    childProcessingStartedTime.set(((Message) value.get(0)).getMessageProcessingStartedTime());
                     return true;
                 });
         DnpActivityProcessorRxV2Test.assertMessageHandlerTimerCounter(deciderMessageHandlerRx.getClass(),
@@ -356,6 +358,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         assertEquals(MPFMessageState.AWAITING_RESPONSE, mpfIntermediateMessage.getMessageStateHolder().getMessageState());
         assertEquals(childProcessingId.get(), mpfIntermediateMessage.getMessageStateHolder().getChildProcessingId());
+        assertEquals(childProcessingStartedTime.get(),
+                Long.valueOf(mpfIntermediateMessage.getMessageStateHolder().getChildProcessingStartedTime()));
     }
 
     @Test
@@ -370,8 +374,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         when(deciderMessageHandlerRx.processMessage(any(), singleMsgCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
-
-        AtomicReference<String> childProcessingId = new AtomicReference<>();
 
         mpfIntermediateMessage.getMessage().getContext().getHeaders().setStack(null);
 
@@ -401,6 +403,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         AtomicReference<String> childProcessingId = new AtomicReference<>();
+        AtomicReference<Long> childProcessingStartedTime = new AtomicReference<>();
         message.setPartitionGroupConfiguration(null);
 
         dnpDeciderProcessorRx
@@ -418,6 +421,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2)
                 .assertValue(value -> {
                     childProcessingId.set(((Message) value.get(0)).getMessageProcessingId());
+                    childProcessingStartedTime.set(((Message) value.get(0)).getMessageProcessingStartedTime());
                     return true;
                 });
         DnpActivityProcessorRxV2Test.assertMessageHandlerTimerCounter(deciderMessageHandlerRx.getClass(),
@@ -426,6 +430,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         assertEquals(MPFMessageState.AWAITING_RESPONSE, mpfIntermediateMessage.getMessageStateHolder().getMessageState());
         assertEquals(childProcessingId.get(), mpfIntermediateMessage.getMessageStateHolder().getChildProcessingId());
+        assertEquals(childProcessingStartedTime.get(),
+                Long.valueOf(mpfIntermediateMessage.getMessageStateHolder().getChildProcessingStartedTime()));
         assertNull(singleMsgCaptor.getValue().getPayloadWrapper().getPartitionGroupConfiguration());
     }
 
@@ -917,7 +923,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getMessageType()
                         .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE))
                 .assertValue(value -> mpfIntermediateMessage.getMessage().getMessageProcessingId()
-                        .equals(((Message) value.get(0)).getParentProcessingId()));;
+                        .equals(((Message) value.get(0)).getParentProcessingId()));
     }
 
     @Test
@@ -1294,6 +1300,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .withPartitionGroupConfiguration(new PartitionGroupConfiguration())));
 
         AtomicReference<String> childProcessingId = new AtomicReference<>();
+        AtomicReference<Long> childProcessingStartedTime = new AtomicReference<>();
 
         dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
@@ -1306,8 +1313,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2)
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageType(), DECIDER_RESPONSE_MESSAGE_TYPE))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageType(), DECIDER_RESPONSE_MESSAGE_TYPE))
- .assertValue(value -> {
+                .assertValue(value -> {
                     childProcessingId.set(((Message) value.get(0)).getMessageProcessingId());
+                    childProcessingStartedTime.set(((Message) value.get(0)).getMessageProcessingStartedTime());
                     return true;
                 })
                 .assertValue(value -> null == (((Message) value.get(0)).getPartitionGroupConfiguration().getResponsePartitionGroupName()))
@@ -1315,6 +1323,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         assertEquals(MPFMessageState.AWAITING_RESPONSE, responseMpfIntermediateMessage.getMessageStateHolder().getMessageState());
         assertEquals(childProcessingId.get(), responseMpfIntermediateMessage.getMessageStateHolder().getChildProcessingId());
+        assertEquals(childProcessingStartedTime.get(),
+                Long.valueOf(responseMpfIntermediateMessage.getMessageStateHolder().getChildProcessingStartedTime()));
 
         assertEquals(parentDeciderMessage.getMessageProcessingId(), singleMsgCaptor.getValue().getParentProcessingId());
     }
@@ -2256,6 +2266,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertError(IllegalStateException.class)
                 .assertErrorMessage("Expected");
+
+        Whitebox.setInternalState(MPFErrorHandlingUtil.class, "DEFAULT_NON_RETRYABLE_EXCEPTIONS", "");
 
         verify(deciderMessageHandlerRx, times(1))
                 .processMessage(any(), any());

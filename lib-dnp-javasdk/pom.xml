@@ -25,7 +25,7 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
-        <lib.dnp.polyglot.version>1.23.0</lib.dnp.polyglot.version>
+        <lib.dnp.polyglot.version>1.24.0</lib.dnp.polyglot.version>
     </properties>
 
     <reporting>
@@ -185,13 +185,19 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.100.0</version>
+            <version>4.104.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>org.elasticsearch</groupId>
                     <artifactId>jna</artifactId>
                 </exclusion>
             </exclusions>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>lib-ai-utils</artifactId>
+            <version>1.0.0</version>
         </dependency>
 
         <dependency>
@@ -255,7 +261,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.157.0</version>
+            <version>1.161.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -321,7 +327,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>2.115.0</version>
+            <version>2.124.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -373,7 +379,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-sm-client</artifactId>
-            <version>1.17.0</version>
+            <version>1.19.0</version>
         </dependency>
 
         <dependency>
@@ -1003,7 +1009,7 @@
 
                                 <forkCount>2</forkCount>
                                 <reuseForks>false</reuseForks>
-
+                                <skipTests>true</skipTests>
                                 <systemPropertyVariables>
                                     <vertx.disableDnsResolver>true</vertx.disableDnsResolver>
                                     <jacoco-agent.destfile>${jacoco.unit.exec.file}</jacoco-agent.destfile>
@@ -1016,7 +1022,6 @@
                         </execution>
                     </executions>
                     <configuration>
-                        <skipTests>true</skipTests>
                         <systemPropertyVariables>
                             <jacoco-agent.destfile>${jacoco.unit.exec.file}</jacoco-agent.destfile>
                         </systemPropertyVariables>

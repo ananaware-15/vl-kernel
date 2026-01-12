@@ -4,12 +4,13 @@ import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.adminutils.workflow.TransitionPostActionStatus;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
@@ -39,6 +40,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -61,6 +63,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     protected static final String BTPA_REPEAT_COUNT = "btpaRepeatCount";
     private static final String MAX_BTPA_PERSIST_CONFIG = "maxBaseStateTransitionPostActionPersistAndRepeatCount";
     private static final Integer DEFAULT_MAX_BTPA_REPEATS = 101;
+    public static final String ERROR_MESSAGE = "errorMessage";
     private RedisClient redisClient;
 
     /**
@@ -195,6 +198,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             context.log().debug("TWF Start the workflow for: {}", message.getMessageProcessingId());
             beginTransactionWorkflow(context, message, transaction);
             return Single.just(deciderMessage);
+        } else if (TransactionProcessStatus.ERROR.equals(processStatus)) {
+            return errorTransactionWorkflow(context, transaction, response, deciderMessage, message);
         } else if (TransactionProcessStatus.DONE.equals(processStatus)) {
             context.log().debug("TWF ProcessStatus is DONE, processing End TWF");
             return endTransactionWorkflow(transaction, context, response, deciderMessage, message, false);
@@ -325,7 +330,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      */
     private Single<TLRequestMessageV2> saveTransactionToS3(
             DnpContextRx context, TLJsonObject transaction, String objectId, TLRequestMessageV2 deciderMessage) {
-        return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction,
+
+        return context.worldview().tls3().upsert(
+                        S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, objectId, transaction,
                         S3Options.builder().withEnableOptimisticLocking(true).build())
                 .onErrorResumeNext(err -> {
                     if (err instanceof OptimisticLockingException) {
@@ -339,14 +346,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     }
                     return Single.error(new NonRetryableException(err.getMessage(), err));
                 })
-                .flatMap(s3Response -> {
-                    JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
-                            transaction);
-                    return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                            List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2);
-                })
                 .map(esResponse -> deciderMessage);
     }
+
 
     /**
      * Checks if a message to TWR is replaying a BTPA from paused.
@@ -586,7 +588,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
             }
             String objectId = message.getPayloadWrapper().getTransactionObjectId();
-            return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction,
+            return context.worldview().tls3().upsert(
+                            S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, objectId, transaction,
                             S3Options.builder().withEnableOptimisticLocking(true).build())
                     .onErrorResumeNext(err -> {
                         if (err instanceof OptimisticLockingException) {
@@ -599,12 +602,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                             return Single.error(err);
                         }
                         return Single.error(new NonRetryableException(err.getMessage(), err));
-                    })
-                    .flatMap(s3Response -> {
-                        JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
-                                transaction);
-                        return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                                List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2);
                     })
                     .flatMap(esResponse -> Single.just(transaction));
         } else {
@@ -681,6 +678,43 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     }
 
     /**
+     * Save the transaction payload into S3 and ES from errorMessageHandler response
+     *
+     * @param transaction    workflow object
+     * @param context        DNP Context
+     * @param response       TLDeciderReturn
+     * @param deciderMessage Outgoing response
+     * @param message        Message being processed
+     * @return Modified TLRequestMessage
+     */
+    protected Single<TLRequestMessageV2> errorTransactionWorkflow(
+            DnpContextRx context, TLJsonObject transaction, TLDeciderReturnV2 response,
+            TLRequestMessageV2 deciderMessage, SingleMessage<TLJsonObject> message) {
+        context.log().debug("Returning from Error message handler and updating the transaction " + transaction);
+        String keyRelative = message.getPayloadWrapper().getTransactionObjectId();
+        response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+        return context.worldview().tls3().upsert(
+                        S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, keyRelative, transaction,
+                        S3Options.builder().withEnableOptimisticLocking(true).build())
+                .onErrorResumeNext(err -> {
+                    if (err instanceof OptimisticLockingException) {
+                        context.log().warn("Found the optimisticLockingException while updating transaction "
+                                + "object for errorTransaction.");
+                        return WorldviewWorkflowHelper.updateTransactionInS3WithUpdatedDataVersion(
+                                context, transaction, keyRelative);
+                    }
+                    return Single.error(err);
+                })
+                .flatMap(writeResult -> {
+                    ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper())
+                            .setTransactionObjectId(null);
+                    String errorMessage = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                            .getString(ERROR_MESSAGE);
+                    return Single.error(new InternalServerErrorException(errorMessage));
+                });
+    }
+
+    /**
      * Start a transaction from the workflow last state to End state and notify caller
      *
      * @param transaction    workflow object
@@ -730,7 +764,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                         .put(JsonAttributes.IS_RESPONSE_SENT, Boolean.TRUE);
             }
-            return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction,
+            return context.worldview().tls3().upsert(
+                            S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, objectId, transaction,
                             S3Options.builder().withEnableOptimisticLocking(true).build())
                     .onErrorResumeNext(err -> {
                         if (err instanceof OptimisticLockingException) {
@@ -741,8 +776,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         }
                         return Single.error(err);
                     })
-                    .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                            List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
                     .flatMap(putObjectResponse -> {
                         context.log().debug("Transaction moved to End state and object stored with ID: "
                                 + objectId);
@@ -808,16 +841,16 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             SingleMessage<TLJsonObject> message, TLJsonObject transaction,
             Triple<String, String, String> subWorkflowVersionAndOwner) {
         context.log().debug("Processing workflow transition for: " + subWorkflowVersionAndOwner);
-        return WorldviewWorkflowHelper.getWorkflowData(
-                context, subWorkflowVersionAndOwner.getLeft(), subWorkflowVersionAndOwner.getMiddle(), redisClient)
+        return WorldviewWorkflowHelper.getWorkflowData(context, subWorkflowVersionAndOwner.getLeft(),
+                        subWorkflowVersionAndOwner.getMiddle(), redisClient)
                 .flatMap(workflowData -> {
                     context.log().debug("Workflow data retrieved: " + workflowData);
                     CommonConditionV1 workflowStateInfo = getTransitionMessageInfo(
                             transaction, context, subWorkflowVersionAndOwner.getRight());
                     return WorldviewWorkflowHelper.invokeTransitionMessage(workflowStateInfo, context)
                             .andThen(Single.defer(() -> {
-                                String messageService = getMessageService(message, workflowData);
-                                String messageType = getMessageType(workflowData);
+                                String messageService = getEndMessageService(message, workflowData);
+                                String messageType = getEndOrDoneMessageType(workflowData);
                                 if (StringUtils.equals(MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE, messageType)
                                         || StringUtils.equals(messageType, workflowData.getDoneMessageFlowTypeFqn())) {
                                     response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
@@ -841,11 +874,12 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                 context.log().debug("Message Type: {}", messageType);
                                 JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
                                         transaction);
+                                String keyRelative = message.getPayloadWrapper().getTransactionObjectId();
                                 context.log().debug("Writing transaction workflow to "
-                                        + message.getPayloadWrapper().getTransactionObjectId()
+                                        + keyRelative
                                         + " direct ending with transaction: " + transaction);
-                                return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
-                                                message.getPayloadWrapper().getTransactionObjectId(), transaction,
+                                return context.worldview().tls3().upsert(
+                                                S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, keyRelative, transaction,
                                                 S3Options.builder().withEnableOptimisticLocking(true).build())
                                         .onErrorResumeNext(err -> {
                                             if (err instanceof OptimisticLockingException) {
@@ -854,13 +888,10 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                                 return WorldviewWorkflowHelper
                                                         .updateTransactionInS3WithUpdatedDataVersion(
                                                                 context, transaction,
-                                                                message.getPayloadWrapper().getTransactionObjectId());
+                                                                keyRelative);
                                             }
                                             return Single.error(err);
                                         })
-                                        .flatMap(ignored -> context.worldview().elasticsearch()
-                                                .index(ESIndexTypeEnum.MUTABLE, List.of(elasticSearchJson.toString()),
-                                                        ESApiVersionEnum.V2))
                                         .map(objectResponse -> deciderMessage
                                                 .withMessageService(messageService).withMessageType(messageType));
                             }));
@@ -890,7 +921,15 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         return condition;
     }
 
-    private static String getMessageType(WorkflowData workflowData) {
+    /**
+     * Determines the appropriate message type to be used for publishing
+     * workflow end or done events.
+     *
+     * @param workflowData The workflow context and execution data used to determine the end or done message type.
+     *
+     * @return The message type to be used for workflow end or done events.
+     */
+    private static String getEndOrDoneMessageType(WorkflowData workflowData) {
         return StringUtils.isNotEmpty(workflowData.getEndMessageFlowTypeFqn())
                 ? workflowData.getEndMessageFlowTypeFqn()
                 : (StringUtils.isNotEmpty(workflowData.getDoneMessageFlowTypeFqn())
@@ -898,7 +937,18 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 : MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE);
     }
 
-    private static String getMessageService(SingleMessage<TLJsonObject> message, WorkflowData workflowData) {
+    /**
+     * Determines the appropriate message service to be used for publishing
+     * workflow end or completion messages.
+     *
+     * @param message The incoming workflow message containing metadata used to resolve the end message service.
+     *
+     * @param workflowData The workflow context and execution data used to determine where end messages should
+     *                     be routed.
+     *
+     * @return The name of the message service for publishing workflow end messages.
+     */
+    private static String getEndMessageService(SingleMessage<TLJsonObject> message, WorkflowData workflowData) {
         return StringUtils.isNotEmpty(workflowData.getEndMessageFlowService())
                 ? workflowData.getEndMessageFlowService()
                 : message.getPayloadWrapper().getMessageService();
@@ -913,14 +963,14 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @param message                Incoming message
      */
     private Single<TLRequestMessageV2> pauseTransactionWorkflow(DnpContextRx context, TLJsonObject transaction,
-                                          TransactionProcessStatus processStatus,
-                                          SingleMessage<TLJsonObject> message) {
+                                                                TransactionProcessStatus processStatus,
+                                                                SingleMessage<TLJsonObject> message) {
         JsonObject transactionDetails = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
         transactionDetails.put(JsonAttributes.PROCESS_STATUS, processStatus.value());
         transactionDetails.put(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID, message.getMessageProcessingId());
+        String keyRelative = message.getPayloadWrapper().getTransactionObjectId();
         context.log().debug("Pausing transaction: " + transaction);
-        context.log().debug("Writing transaction workflow to "
-                + message.getPayloadWrapper().getTransactionObjectId()
+        context.log().debug("Writing transaction workflow to " + keyRelative
                 + " pausing with transaction: " + transaction);
         if (transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)) {
             transactionDetails.put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli());
@@ -928,29 +978,24 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     WorldviewWorkflowHelper.calculateTransactionProcessingTime(
                             transactionDetails, transaction.getLong(JsonAttributes.LAST_UPDATE_DATE)));
         }
-        return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
-                message.getPayloadWrapper().getTransactionObjectId(), transaction,
+        return context.worldview().tls3().upsert(
+                        S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, keyRelative, transaction,
                         S3Options.builder().withEnableOptimisticLocking(true).build())
                 .onErrorResumeNext(err -> {
                     if (err instanceof OptimisticLockingException) {
                         context.log().warn("Found the optimisticLockingException while updating transaction object.");
                         return WorldviewWorkflowHelper.updateTransactionInS3WithUpdatedDataVersion(
-                                context, transaction, message.getPayloadWrapper().getTransactionObjectId());
+                                context, transaction, keyRelative);
                     }
                     if (err instanceof RetryableException) {
                         return Single.error(err);
                     }
                     return Single.error(new NonRetryableException(err.getMessage(), err));
                 })
-                .flatMap(s3Response -> {
-                    JsonObject json = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
-                    return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                            List.of(json.toString()), ESApiVersionEnum.V2);
-                })
                 .flatMap(resp -> WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(
                         context, transaction, redisClient, false))
                 .flatMap(subWorkflowVersionOwner -> WorldviewWorkflowHelper.getWorkflowData(
-                                context, subWorkflowVersionOwner.getLeft(),
+                        context, subWorkflowVersionOwner.getLeft(),
                         subWorkflowVersionOwner.getMiddle(), redisClient))
                 .flatMap(workflowData -> {
                     String pauseMessageType = workflowData.getPauseMessageFlowTypeFqn();
@@ -978,9 +1023,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      */
     private Single<TLRequestMessageV2> pauseTransactionInvokeMessageHandler(
             DnpContextRx context, TLJsonObject transaction, String messageType) {
-        return createPauseMessage(transaction)
-                .flatMapCompletable(pauseMessage ->
-                        WorldviewWorkflowHelper.invokePauseMessageHandler(context, pauseMessage, messageType))
+        return createPauseOrErrorFactPayload(transaction)
+                .flatMapCompletable(pausePayload ->
+                        WorldviewWorkflowHelper.invokePauseMessageHandler(context, pausePayload, messageType))
                 .toSingleDefault(new TLRequestMessageV2()
                         .withMessageType(TRANSACTION_WORKFLOW_PAUSE_TYPE));
     }
@@ -991,7 +1036,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @param transaction the transaction object based on which the pause fact message will be constructed
      * @return a {@link Single} emitting the constructed {@link WorkflowManagerTransactionWorkflowPauseMessagePayloadV1}
      */
-    public static Single<WorkflowManagerTransactionWorkflowPauseMessagePayloadV1> createPauseMessage(
+    public static Single<WorkflowManagerTransactionWorkflowPauseMessagePayloadV1> createPauseOrErrorFactPayload(
             TLJsonObject transaction) {
         var pauseFactMessageTypeDefinitionData = new com.tracelink.dnp.pojos.workflowmanager
                 .transactionworkflowpausemessagepayloadv1.Data();
@@ -1018,14 +1063,15 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
 
 
     /**
-     * Sends a fact message based on the provided transaction workflow object and context.
+     * Sends a fact message on pauseMessageType and decider request on errorMessageType based on
+     * the provided transaction workflow object and context.
      *
      * @param context        the {@link DnpContextRx} instance containing the context information for the operation
      * @param workflowObject the {@link JsonObject} representing the transaction workflow details
      * @return a {@link Completable} that completes when the operation finishes;
      *                           it may complete normally or with an error
      */
-    public Completable errorStatusInvokeFactMessage(DnpContextRx context, JsonObject workflowObject) {
+    public Completable sendErrorFact(DnpContextRx context, JsonObject workflowObject) {
         TLJsonObject transaction = TLJsonObject.of(workflowObject.getMap());
         Map<String, Object> map = transaction.getMap();
         Object dataObject = map.get(JsonAttributes.DATA);
@@ -1041,22 +1087,77 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             transaction.put(JsonAttributes.TRANSACTION_DETAILS, transactionDetails);
         }
 
-        return createPauseMessage(transaction)
-                .flatMapCompletable(errorFactMessage -> {
-                    return getWorkflowData(context, transaction)
-                            .flatMapCompletable(workflowData -> {
-                                String pauseMessageType = workflowData.getPauseMessageFlowTypeFqn();
-                                if (StringUtils.isNotEmpty(pauseMessageType)) {
-                                    return WorldviewWorkflowHelper.invokePauseMessageHandler(
-                                            context, errorFactMessage,
-                                            pauseMessageType);
-                                }
-                                return Completable.complete();
-                            });
+        return createPauseOrErrorFactPayload(transaction)
+                .flatMapCompletable(errorFactPayload ->
+                        getWorkflowData(context, transaction)
+                                .flatMapCompletable(workflowData -> {
+                                    String pauseMessageType = workflowData.getPauseMessageFlowTypeFqn();
+                                    return StringUtils.isNotEmpty(pauseMessageType)
+                                                    ? WorldviewWorkflowHelper.invokePauseMessageHandler(context,
+                                                    errorFactPayload, pauseMessageType)
+                                                    : Completable.complete();
+
+                                })
+                )
+                .doOnError(err -> {
+                    context.log().warn(() -> "Failed while the publishing the fact on pause message type.",
+                            err);
+                }).onErrorComplete();
+    }
+
+
+    /**
+     * Sends an error-related decider request for a transaction workflow.
+     *
+     * @param context
+     *        the {@link DnpContextRx} used to access transport, Redis, and workflow services
+     * @param workflowObject
+     *        the workflow transaction object containing error context and metadata
+     *
+     * @return a {@link Single} emitting {@link TLDeciderReturnV2} upon successful
+     *         execution of the error decider request
+     */
+    public Single<TLDeciderReturnV2> sendErrorDeciderRequest(DnpContextRx context, JsonObject workflowObject) {
+        TLJsonObject transaction = TLJsonObject.of(workflowObject.getMap());
+        Map<String, Object> map = transaction.getMap();
+        Object dataObject = map.get(JsonAttributes.DATA);
+        Object transactionDetailsObj = map.get(JsonAttributes.TRANSACTION_DETAILS);
+
+        if (dataObject instanceof JsonObject) {
+            TLJsonObject data = TLJsonObject.tlMapFrom(workflowObject.getMap().get(JsonAttributes.DATA)).get();
+            transaction.put(JsonAttributes.DATA, data);
+        }
+        if (transactionDetailsObj instanceof JsonObject) {
+            TLJsonObject transactionDetails = TLJsonObject.tlMapFrom(
+                    workflowObject.getMap().get(JsonAttributes.TRANSACTION_DETAILS)).get();
+            transaction.put(JsonAttributes.TRANSACTION_DETAILS, transactionDetails);
+        }
+
+        List<TLRequestMessageV2> requestList = new ArrayList();
+        TLDeciderReturnV2 deciderReturnV2 = new TLDeciderReturnV2();
+        return getWorkflowData(context, transaction)
+                .flatMap(workflowData -> {
+                    String errorMessageType = workflowData.getErrorMessageFlowTypeFqn();
+                    String errorMessageService = workflowData.getErrorMessageFlowService();
+
+                    if (StringUtils.isNotBlank(errorMessageType)) {
+                        TLRequestMessageV2 requestMessageV2 = new TLRequestMessageV2();
+                        requestMessageV2.setMessageService(errorMessageService);
+                        requestMessageV2.setMessageType(errorMessageType);
+                        requestMessageV2.setPayload(transaction);
+                        requestList.add(requestMessageV2);
+                        deciderReturnV2.setRequestList(requestList);
+                    }
+
+                    if (requestList.isEmpty()) {
+                        return Single.error(new NotFoundException(
+                                "ErrorMessageType is not defined in workflowVersion."));
+                    }
+                    return Single.just(deciderReturnV2);
                 })
                 .doOnError(err -> {
-                    context.log().warn("Publishing the fact to app for errorProcessStatus is failed. "
-                            + "Continuing with legacy behaviour. Error : " + err);
-                }).onErrorComplete();
+                    context.log().warn(() -> "Failed while the sending the decider request.",
+                            err);
+                });
     }
 }

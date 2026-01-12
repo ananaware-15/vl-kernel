@@ -48,7 +48,7 @@ public class TestS3Utils {
 
     @Test
     public void testConvertGetResponseToJsonObject() {
-        ResponseBytes<GetObjectResponse> object = createMockGetObjectResponse(getTestObject(), "1", getMetaData());
+        ResponseBytes<GetObjectResponse> object = createMockGetObjectResponse(getTestObject(), "1", getMetaData(false));
         Single.fromCallable(() -> S3Utils.convertGetResponseToJsonObject(contextLogger, object))
                 .doOnSuccess(response -> System.out.println("Retrieved Json Object"))
                 .doOnError(response -> System.out.println("Did not retrieve Json Object"))
@@ -81,16 +81,26 @@ public class TestS3Utils {
     }
 
     @Test
-    public void testExtractMetadataFromJsonObject() {
-        ResponseBytes<GetObjectResponse> object = createMockGetObjectResponse(getTestObject(), "1", getMetaData());
+    public void testExtractMetadataFromJsonObject_AgentIdDoesNotExistInSchema() {
+        testExtractMetadataFromJsonObject(false);
+    }
+
+    @Test
+    public void testExtractMetadataFromJsonObject_AgentIdExistsInSchema() {
+        testExtractMetadataFromJsonObject(true);
+    }
+
+    private void testExtractMetadataFromJsonObject(boolean withAgentId) {
+        ResponseBytes<GetObjectResponse> object = createMockGetObjectResponse(getTestObject(), "1", getMetaData(withAgentId));
         JsonObject converted = S3Utils.convertGetResponseToJsonObject(contextLogger, object);
         Single.fromCallable(() -> {
                     Map<String, String> metadata = S3Utils.extractMetadataFromJsonObject(converted);
                     return S3Utils.transformMetadata(contextLogger, metadata, new AtomicBoolean(false),
                             new AtomicBoolean(true),
-                            converted, converted, true, "",
-                            "b2db5557-41c8-499a-90a3-6736294a2e18", "b2db5557-41c8-499a-90a3-6736294a2e18",
-                            "", "ea8d8950-f922-11ea-a12a-0242ac110009");
+                            new AtomicBoolean(withAgentId),
+                            converted, converted, true,
+                            "", "b2db5557-41c8-499a-90a3-6736294a2e18",
+                            "b2db5557-41c8-499a-90a3-6736294a2e18", "", "ea8d8950-f922-11ea-a12a-0242ac110009", "f509b30a-4911-42d1-b560-652a39e4b26e");
                 })
                 .doOnSuccess(response -> System.out.println("Retrieved Json Object"))
                 .doOnError(response -> System.out.println("Did not retrieve Json Object"))
@@ -99,7 +109,7 @@ public class TestS3Utils {
                 .assertValue(map -> {
                     map.remove("last_updated_date_time");
                     map.remove("current_state");
-                    Map<String, String> metadata = getMetaData();
+                    Map<String, String> metadata = getMetaData(withAgentId);
                     metadata.remove("last_updated_date_time");
                     return map.equals(metadata);
                 });
@@ -119,10 +129,16 @@ public class TestS3Utils {
                 + "\t}";
     }
 
-    private Map<String, String> getMetaData() {
+    private Map<String, String> getMetaData(boolean withAgentId) {
         Map<String, String> map = new HashMap<>();
         map.put("created_by_user_id", "ea8d8950-f922-11ea-a12a-0242ac110009");
         map.put("last_updated_by_user_id", "ea8d8950-f922-11ea-a12a-0242ac110009");
+
+        if (withAgentId) {
+            map.put("created_by_agent_id", "f509b30a-4911-42d1-b560-652a39e4b26e");
+            map.put("last_updated_by_agent_id", "f509b30a-4911-42d1-b560-652a39e4b26e");
+        }
+
         map.put("schema-schema_id", "test-workflow-js:tlqeStaticBaseTransactionDocumentJs");
         map.put("schema-current_base_state", "original");
         map.put("schema-schema_version", "1");

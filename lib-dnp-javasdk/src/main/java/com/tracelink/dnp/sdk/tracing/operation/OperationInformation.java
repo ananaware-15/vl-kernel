@@ -152,6 +152,10 @@ public abstract class OperationInformation {
     public enum SpanOperationType {
         SEND_EVENT,
         PROCESS_EVENT,
-        PROCESS_MESSAGE
+        DISPATCH_MEMO,
+        PROCESS_MEMO,
+        SEND_MESSAGE,
+        PROCESS_MESSAGE,
+        INTERNAL
     }
 }

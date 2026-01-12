@@ -10,9 +10,12 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.SemanticSearchQuery;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.SemanticSearchQuery;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
@@ -34,6 +37,8 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchCustomizationC
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexGenerator;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.LuceneToOpenSearchQueryConverter;
+import com.tracelink.dnp.sdk.context.worldview.utils.QueryStringQueryToDSLConverter;
+import com.tracelink.dnp.sdk.context.worldview.utils.SemanticSearchToOpenSearchQueryConverter;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
@@ -58,6 +63,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 import org.apache.lucene.search.join.ScoreMode;
 import org.opensearch.OpenSearchException;
 import org.opensearch.action.DocWriteRequest;
@@ -124,6 +130,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_4717_OPENSEARCH_BAT
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_CREATE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_UPDATE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING;
 import static io.reactivex.Single.defer;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -140,6 +147,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private static final ConcurrentHashMap<String, String> INDEX_CACHE = new ConcurrentHashMap<>();
     private static final ScheduledExecutorService SCHEDULER = Executors.newScheduledThreadPool(1);
     private static final Map<ESIndexTypeEnum, ClientSchemaManager> SCHEMA_MANAGERS = new HashMap<>();
+
+    private static final Set<String> VECTOR_WRITE_WHITELIST_APPS  = Set.of("datamesh-pipeline-manager");
+    private static final Set<String> VECTOR_DELETE_WHITELIST_APPS = Set.of("datamesh-pipeline-manager");
+    private static final Set<String> VECTOR_SEARCH_WHITELIST_APPS = Set.of("semantic-search-manager");
+    private static final Set<String> VECTOR_GET_WHITELIST_APPS = Set.of("datamesh-pipeline-manager",
+            "semantic-search-manager");
 
     /**
      * Constructor
@@ -249,11 +262,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.bulk.BulkResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.bulk.BulkResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_WRITE_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX, apiVersion,
                         false)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
-                .map(OS2ESResponseConverter::convertBulkResponse);
+                .map(resp -> OS2ESResponseConverter.convertBulkResponse(resp, contextLogger));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.INDEX);
     }
@@ -290,11 +304,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.bulk.BulkResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.bulk.BulkResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_WRITE_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX, apiVersion,
                         isTLS3Request)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
-                .map(OS2ESResponseConverter::convertBulkResponse);
+                .map(resp -> OS2ESResponseConverter.convertBulkResponse(resp, contextLogger));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.INDEX);
     }
@@ -308,11 +323,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.bulk.BulkResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.bulk.BulkResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_WRITE_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE, apiVersion,
                         false)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
-                .map(OS2ESResponseConverter::convertBulkResponse);
+                .map(resp -> OS2ESResponseConverter.convertBulkResponse(resp, contextLogger));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.UPDATE);
     }
@@ -328,11 +344,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.bulk.BulkResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.bulk.BulkResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_WRITE_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(Single.defer(() -> indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE, apiVersion,
                                 false)))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
-                .map(OS2ESResponseConverter::convertBulkResponse);
+                .map(resp -> OS2ESResponseConverter.convertBulkResponse(resp, contextLogger));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.CREATE);
     }
@@ -344,7 +361,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.get.MultiGetResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.get.MultiGetResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_GET_WHITELIST_APPS, isRetryWithNewESClient)
                 .toSingle(() -> {
                     var idToContentMap = validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
                     // if any of the key is not found, use the first index of the alias as the default value for index
@@ -361,7 +379,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                             new String[]{APP_NAME, DATASPACE,
                                                     TIEBREAKER_ID,
                                                     EXTRACTED_TERMS,
-                                                    COMPLEX_RFT_PROPERTIES_PATTERN})))
+                                                    COMPLEX_RFT_PROPERTIES_PATTERN,
+                                                    VECTORS, VECTORS_ARRAY})))
                             .forEach(request::add);
                     return request;
                 })
@@ -401,7 +420,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     return new MultiGetResponse(getItemResponses);
                 })
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
-                .map(OS2ESResponseConverter::convertMultiGetResponse);
+                .map(resp -> OS2ESResponseConverter.convertMultiGetResponse(resp, contextLogger));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.GET);
     }
@@ -413,7 +432,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.bulk.BulkResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.bulk.BulkResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_DELETE_WHITELIST_APPS, isRetryWithNewESClient)
                 .toSingle(() -> {
                     var idToContentMap = validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
                     // if any of the key is not found, use the first index of the alias as the default value for index
@@ -445,7 +465,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 })
                 .flatMap(pair -> sendBulkRequests(pair.getLeft(), pair.getRight(), DocWriteRequest.OpType.DELETE))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
-                .map(OS2ESResponseConverter::convertBulkResponse);
+                .map(resp -> OS2ESResponseConverter.convertBulkResponse(resp, contextLogger));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.DELETE);
     }
@@ -498,7 +518,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        Single<org.elasticsearch.action.search.SearchResponse> action = initialize(isRetryWithNewESClient)
+        Single<org.elasticsearch.action.search.SearchResponse> action =
+                validateAccessAndInitialize(indexType, VECTOR_SEARCH_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(defer(() -> buildSearchSourceBuilder(indexType,
                         queryObject, fromDate, toDate)))
                 .map((searchSourceBuilder) -> {
@@ -507,7 +528,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 })
                 .flatMap(searchRequest -> executeSearchRequest(searchRequest))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
-                .map(OS2ESResponseConverter::convertSearchResponse);
+                .map(resp -> OS2ESResponseConverter.convertSearchResponse(resp, contextLogger));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.SEARCH);
     }
@@ -569,7 +590,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         );
     }
 
-    private String determineAndValidateSchemaIdForSubtype(String[] arrOfSchemaIds)
+    private String[] determineAndValidateSchemaIdForSubtype(String[] arrOfSchemaIds)
             throws BadRequestException {
         if (arrOfSchemaIds != null
                 && Arrays.stream(arrOfSchemaIds)
@@ -579,178 +600,478 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             throw new BadRequestException("Multiple schemaIds are not allowed "
                     + "when a subtype is specified in the query");
         }
-        return arrOfSchemaIds[0];
+        return arrOfSchemaIds;
     }
+
+    /**
+     * Performs vector similarity search for documents using the given query
+     *
+     * @param indexType type of index. In this case VECTOR for vector specific search
+     * @param query     object that contains query details to search for documents
+     * @return ES response object {@code Single<{@link SearchResponse}>}
+     */
+    @Override
+    public Single<org.elasticsearch.action.search.SearchResponse> semanticSearch(ESIndexTypeEnum indexType,
+                                                                                 SemanticSearchQuery query) {
+        ClientSchemaManager schemaManager = SCHEMA_MANAGERS.getOrDefault(indexType, clientSchemaManager);
+        String schemaId = query.getSchemaId();
+        contextLogger.debug("semanticSearch indexType: " + indexType.name());
+
+        return Single.fromCallable(() -> getSolutionId())
+                .flatMap(solutionId ->
+                        ElasticsearchUtils.getElasticsearchCustomizationCacheEntry(
+                                        application, schemaId, 0,
+                                        null, solutionId,
+                                        contextLogger, this.redisClient.init(), indexType, restHighLevelClient,
+                                        dnpContextRx, schemaManager)
+                                .flatMapSingle(cacheEntry ->
+                                        translateVectorQuery(query, schemaManager)
+                                                .flatMap(queryObject ->
+                                                        search(ESIndexTypeEnum.VECTOR, queryObject)
+                                                )
+                                )
+                );
+    }
+
+    /**
+     * Translates the given lucene query into QueryObject that opensearch understands
+     *
+     * @param query object that contains lucene query
+     * @param vdbClientSchemaManager vdbClientSchemaManager
+     * @return QueryObject that is in the format that opensearch understands
+     */
+    private Single<QueryObject> translateVectorQuery(SemanticSearchQuery query,
+                                                     ClientSchemaManager vdbClientSchemaManager) {
+        return Single.fromCallable(() -> {
+            try {
+                return getSolutionId();
+            } catch (WvClientException e) {
+                throw new InternalServerErrorException("Failed to get solution ID", e);
+            }
+        }).flatMap(solutionId -> {
+            contextLogger.debug("SchemaManager: vdbClientSchemaManager:schemaInfoMap size: {}, keys: {}",
+                    vdbClientSchemaManager.schemaInfoMap.size(),
+                    vdbClientSchemaManager.schemaInfoMap.keySet());
+
+            return SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(
+                    query,
+                    vdbClientSchemaManager,
+                    tlCustomizationCache,
+                    solutionId,
+                    this.redisClient.init().blockingGet(),
+                    dnpContextRx,
+                    contextLogger
+            );
+        });
+    }
+
 
     private Single<SearchSourceBuilder> buildSearchSourceBuilder(ESIndexTypeEnum indexType,
                                                                  QueryObject queryObject,
                                                                  long fromDate,
                                                                  long toDate) {
-        String subTypeNameToSubstitute;
-        Boolean isProviderNameSet;
-        try {
-            subTypeNameToSubstitute =
-                    ElasticsearchUtils.getSubTypeNameFromQueryStringQuery(queryObject);
 
-            if (StringUtils
-                    .isNotEmpty(subTypeNameToSubstitute)
-                    && !(subTypeNameToSubstitute.equals(QUERY_ALL_REGEX)
-                    || subTypeNameToSubstitute.matches(NULL_VALUE_REGEX))) {
-                String baseSchemaId = determineAndValidateSchemaIdForSubtype(queryObject.getSchemaIds());
-                isProviderNameSet = ElasticsearchCustomizationCache
-                        .getOrPutProviderDetailsInLocalCache(application,
-                                baseSchemaId,
-                                subTypeNameToSubstitute,
-                                getSolutionId(), contextLogger,
-                                this.redisClient.init(),
-                                indexType, restHighLevelClient, dnpContextRx, clientSchemaManager);
-                contextLogger.debug("OS_SUBTYPE: isProviderNameSet value to be used for the query is: {}",
-                        isProviderNameSet);
-            } else {
+        return getElasticsearchCustomizationCacheDetails(indexType, queryObject).flatMap(triple -> {
+            var subTypeNameToSubstitute = triple.getLeft();
+            var cacheEntries = triple.getMiddle();
+            var esOrVdbMappings = cacheEntries.entrySet().stream()
+                    .collect(Collectors.toMap(
+                            Map.Entry::getKey,
+                            entry -> entry.getValue().getEsMapping()
+                            ));
+            var fieldDataTypesProviders = cacheEntries.values().stream()
+                    .map(ElasticsearchCustomizationCache.ElasticSearchCacheEntry::getFieldDataTypesProvider)
+                    .collect(Collectors.toList());
+            var isProviderNameSet = triple.getRight();
+
+            boolean isDslBasedQueryStringParsingEnabled = FeatureToggleClient.check(
+                    TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING, false, dnpContextRx)
+                    || FeatureToggleClient.check(TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING
+                            + "_" + dnpHeaderData.getAppName(), false, dnpContextRx);
+            contextLogger.debug("Feature flag TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING is set to: {}",
+                    isDslBasedQueryStringParsingEnabled);
+
+            // Build acl query builder
+            Single<QueryBuilder> singleAclQueryBuilder = buildAclQueryBuilder(queryObject,
+                    fieldDataTypesProviders, isDslBasedQueryStringParsingEnabled, SCHEMA_MANAGERS.get(indexType));
+
+            // Build range query for creationDateTime standard top-level field
+            Single<RangeQueryBuilder> singleDateRangeQueryBuilder = buildCreationDateTimeRangeQueryBuilder(fromDate,
+                    toDate);
+
+            // Build inner boolean query builder
+            Single<QueryBuilder> singleInnerQueryBuilder = buildInnerBoolQueryBuilder(
+                    queryObject, subTypeNameToSubstitute, isProviderNameSet,
+                    fieldDataTypesProviders, isDslBasedQueryStringParsingEnabled);
+
+            Single<BoolQueryBuilder> singleTypeAheadQueryBuilder = buildTypeAheadQueryBuilder(
+                    queryObject);
+
+            return Single.zip(singleAclQueryBuilder, singleInnerQueryBuilder,
+                    singleTypeAheadQueryBuilder, singleDateRangeQueryBuilder,
+                    (aclQueryBuilder, innerBoolQueryBuilder, typeAheadQueryBuilder, dateRangeQueryBuilder) -> {
+                        // apply vector or normal query
+                        contextLogger.debug("buildSearchSourceBuilder inside Single.zip");
+                        QueryBuilder finalQuery = buildHybridVectorQuery(
+                                aclQueryBuilder,
+                                innerBoolQueryBuilder,
+                                typeAheadQueryBuilder,
+                                dateRangeQueryBuilder,
+                                indexType,
+                                fromDate,
+                                queryObject,
+                                esOrVdbMappings
+                        );
+
+                        return finalQuery;
+                    }).map((boolQueryBuilder) -> {
                 /***
-                 * For Gen 2 subtype(ext_TLID_subTypeA): If the subtype value is indeterministic,
-                 * we do not expect custom attributes
-                 * to be part of the query (this is expected to be blocked from the UI itself).
-                 * In this case we expect only base attributes to be part of the query.
-                 *
-                 * If we get a Gen 2 query with indeterministic subtype value -
-                 * we will try to find the Traditional custom attributes(eg: ext_customAttr) in it -
-                 * but because we only expect base attributes here -
-                 * we will allow the query to fire against OS as is.
+                 * Regex Explanation for include/exclude fields:
+                 *            a. Capture the attribute name till end of the string(signified by $).
+                 *            b. Custom attr are never top level: Ensure it starts with a .(Dot).
+                 *            c. To protect against customtypedef: Ensure the regex ends with a $
+                 *                                              since custom type defs have leaf attribute
+                 *                                              it won't match.
                  *
                  *
-                 * For Traditional subtype(ext_subTypeA): we will allow the same behaviour we did back in Traditional  -
-                 * allow regex to be substituted in the custom attribute -
-                 * but throw an error for sorting and aggregation.
+                 * In Addition to above, when isProviderNameSet=true:
+                 *            We allow the regex to match a Dot (.) so that we can guard the standard attribute
+                 *            within a custom typedef use-case.
                  */
-                contextLogger.debug("OS_SUBTYPE: Provider name can't be decided with no/multiple subtype, "
-                        + "defaulting to false");
-                isProviderNameSet = false;
+                        String includeExcludeCustomAttrRegex;
+                        if (isProviderNameSet) {
+                            //Gen2 subtype:
+                            includeExcludeCustomAttrRegex = "\\.{1}(ext_){1}[\\w\\d\\.]+[\\s]*$";
+                        } else {
+                            //Gen1 subtype:
+                            includeExcludeCustomAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+[\\s]*$";
+                        }
+                        // Escaped Regex (\\*) is not allowed in include/exclude. * is required.
+                        String subTypeNameForIncludeExcludeFields = subTypeNameToSubstitute.equals(QUERY_ALL_REGEX)
+                                ? "*" : subTypeNameToSubstitute;
+                        var includeFields = Optional.ofNullable(queryObject.getIncludeFields())
+                                .orElse(new String[]{});
+                        var includeFieldsWithSubstitution = new ArrayList<String>(includeFields.length);
+                        for (int index = 0; index < includeFields.length; index++) {
+                            String transformedIncludeField = performCommonCustomAttributeSubstitution(contextLogger,
+                                    includeExcludeCustomAttrRegex,
+                                    dnpHeaderData.getProcessNetworkId(),
+                                    subTypeNameForIncludeExcludeFields,
+                                    includeFields[index], true, isProviderNameSet);
+                            if (!transformedIncludeField.equals(includeFields[index])) {
+                                includeFieldsWithSubstitution.add(transformedIncludeField);
+                            }
+                            /***
+                             * Custom Type Def: base.ext_custTypeDef in request gets transformed to
+                             * base.PN_ext_sub_ext_custTypeDef - which doesnt hold effective on ES.
+                             * So we hold both values(transformed and non transformed) in excludeFieldsWithSubstitution.
+                             */
+                            includeFieldsWithSubstitution.add(includeFields[index]);
+                        }
+                        var defaultExcludeFields = new String[]{APP_NAME,
+                                DATASPACE, TIEBREAKER_ID, EXTRACTED_TERMS, COMPLEX_RFT_PROPERTIES_PATTERN,
+                                VECTORS, VECTORS_ARRAY};
+                        var userExcludeFields = Optional.ofNullable(queryObject.getExcludeFields())
+                                .orElse(new String[]{});
+                        var excludeFields = ArrayUtils.addAll(defaultExcludeFields, userExcludeFields);
+                        var excludeFieldsWithSubstitution = new ArrayList<String>(excludeFields.length);
+                        for (int index = 0; index < excludeFields.length; index++) {
+                            String transformedExcludeField = performCommonCustomAttributeSubstitution(contextLogger,
+                                    includeExcludeCustomAttrRegex,
+                                    dnpHeaderData.getProcessNetworkId(),
+                                    subTypeNameForIncludeExcludeFields,
+                                    excludeFields[index], true, isProviderNameSet);
+                            if (!transformedExcludeField.equals(excludeFields[index])) {
+                                excludeFieldsWithSubstitution.add(transformedExcludeField);
+                            }
+                            /***
+                             * Custom Type Def: base.ext_custTypeDef in request gets transformed to
+                             * base.PN_ext_sub_ext_custTypeDef - which doesnt hold effective on ES.
+                             * So we hold both values(transformed and non transformed) in excludeFieldsWithSubstitution.
+                             */
+                            excludeFieldsWithSubstitution.add(excludeFields[index]);
+                        }
+                        SearchSourceBuilder searchSourceBuilder = new SearchSourceBuilder()
+                                .query(boolQueryBuilder)
+                                .from(queryObject.getResultFrom())
+                                .size(queryObject.getResultSize())
+                                .fetchSource(includeFieldsWithSubstitution.toArray(String[]::new),
+                                        excludeFieldsWithSubstitution.toArray(String[]::new));
+                        return searchSourceBuilder;
+                    }).map((searchSourceBuilder) -> {
+                        var sortingQuery = queryObject.getSortingQuery();
+                        if (sortingQuery != null) {
+                            parseSortAggregationQuery(searchSourceBuilder, sortingQuery,
+                                    subTypeNameToSubstitute, true, isProviderNameSet);
+                        }
+
+                        // Add aggregation query
+                        var aggregationQuery = queryObject.getAggregationQuery();
+                        if (aggregationQuery != null) {
+                            parseSortAggregationQuery(searchSourceBuilder, aggregationQuery,
+                                    subTypeNameToSubstitute, false, isProviderNameSet);
+                        }
+
+                        // Add search after
+                        Object[] searchAfter = queryObject.getSearchAfter();
+                        if (searchAfter != null) {
+                            searchSourceBuilder.searchAfter(searchAfter);
+                        }
+                        return searchSourceBuilder;
+                    });
+        });
+    }
+
+    /**
+     * Builds a query with optional KNN vector search.
+     * Falls back to normal DSL search when vectorQuery is absent.
+     * For vector search, applies ACL and inner queries as filters and KNN as must.
+     */
+    protected QueryBuilder buildHybridVectorQuery(
+            QueryBuilder aclQueryBuilder,
+            QueryBuilder innerBoolQueryBuilder,
+            QueryBuilder typeAheadQueryBuilder,
+            RangeQueryBuilder dateRangeQueryBuilder,
+            ESIndexTypeEnum indexType,
+            long fromDate,
+            QueryObject queryObject,
+            Map<String, String> esOrVdbMappings
+    ) throws BadRequestException, JsonProcessingException {
+
+        String vectorQuery = queryObject.getVectorQuery();
+        boolean isVectorSearch = vectorQuery != null && !vectorQuery.isEmpty();
+
+        contextLogger.debug("buildHybridVectorQuery invoked. isVectorSearch={}, indexType={}, fromDate={}",
+                isVectorSearch, indexType, fromDate);
+
+        // NORMAL QUERY (NO VECTOR SEARCH)
+        if (!isVectorSearch) {
+            contextLogger.debug("Building normal (non-vector) query");
+
+            BoolQueryBuilder boolQuery = QueryBuilders.boolQuery().must(aclQueryBuilder);
+
+            if (indexType == ESIndexTypeEnum.WRITE_ONCE && fromDate != 0L) {
+                contextLogger.debug("Applying date range filter for WRITE_ONCE index. fromDate={}", fromDate);
+                boolQuery.must(dateRangeQueryBuilder);
             }
-        } catch (Exception e) {
-            return Single.error(e);
+
+            boolQuery.must(innerBoolQueryBuilder)
+                    .must(typeAheadQueryBuilder);
+
+            contextLogger.debug("Normal query built successfully");
+            return boolQuery;
         }
 
-        // Build acl query builder
-        Single<QueryStringQueryBuilder> singleAclQueryBuilder = buildAclQueryBuilder(queryObject);
+        // VECTOR QUERY (KNN + FILTERS)
+        contextLogger.debug("Building vector (KNN) query. Raw vectorQuery={}", vectorQuery);
 
-        // Build range query for creationDateTime standard top-level field
-        Single<RangeQueryBuilder> singleDateRangeQueryBuilder = buildCreationDateTimeRangeQueryBuilder(fromDate,
-                toDate);
+        String raw = vectorQuery.trim();
+        if (raw.isEmpty()) {
+            contextLogger.debug("vectorQuery is empty after trimming");
+            throw new BadRequestException("vectorQuery must not be empty");
+        }
 
-        // Build inner boolean query builder
-        Single<BoolQueryBuilder> singleInnerBoolQueryBuilder = buildInnerBoolQueryBuilder(
-                queryObject, subTypeNameToSubstitute, isProviderNameSet);
+        // Expected format: <vectorField>:[[...],[...]]
+        int splitIdx = raw.lastIndexOf(":");
+        if (splitIdx <= 0) {
+            contextLogger.debug("Invalid vectorQuery format. raw={}", raw);
+            throw new BadRequestException("Invalid vectorQuery format. Expected fieldName:[[vector]]");
+        }
 
-        Single<BoolQueryBuilder> singleTypeAheadQueryBuilder = buildTypeAheadQueryBuilder(
-                queryObject);
-        // Build acl query builder
+        String vectorField = raw.substring(0, splitIdx).trim();
+        // Unescape field name (colon is escaped in vectorQuery format)
+        vectorField = vectorField.replace("\\:", ":");
+        String vectorArray = raw.substring(splitIdx + 1).trim();
 
-        return Single.zip(singleAclQueryBuilder, singleInnerBoolQueryBuilder,
-                singleTypeAheadQueryBuilder, singleDateRangeQueryBuilder,
-                (aclQueryBuilder, innerBoolQueryBuilder, typeAheadQueryBuilder, dateRangeQueryBuilder) -> {
-                    BoolQueryBuilder boolQueryBuilder = QueryBuilders.boolQuery().must(aclQueryBuilder);
-                    // Conditionally include the date range query
-                    if (indexType == ESIndexTypeEnum.WRITE_ONCE && fromDate != 0L) {
-                        boolQueryBuilder.must(dateRangeQueryBuilder);
-                    }
-                    boolQueryBuilder.must(innerBoolQueryBuilder).must(typeAheadQueryBuilder);
-                    return boolQueryBuilder;
-                }).map((boolQueryBuilder) -> {
-                    /***
-                     * Regex Explanation for include/exclude fields:
-                     *            a. Capture the attribute name till end of the string(signified by $).
-                     *            b. Custom attr are never top level: Ensure it starts with a .(Dot).
-                     *            c. To protect against customtypedef: Ensure the regex ends with a $
-                     *                                              since custom type defs have leaf attribute
-                     *                                              it won't match.
-                     *
-                     *
-                     * In Addition to above, when isProviderNameSet=true:
-                     *            We allow the regex to match a Dot (.) so that we can guard the standard attribute
-                     *            within a custom typedef use-case.
-                     */
-                    String includeExcludeCustomAttrRegex;
-                    if (isProviderNameSet) {
-                        //Gen2 subtype:
-                        includeExcludeCustomAttrRegex = "\\.{1}(ext_){1}[\\w\\d\\.]+[\\s]*$";
+        contextLogger.debug("Parsed vectorField={}, vectorArray={}", vectorField, vectorArray);
+
+        JsonNode vectorValues;
+        try {
+            vectorValues = JsonUtils.fromString(vectorArray);
+            contextLogger.debug("Vector array parsed successfully");
+        } catch (Exception e) {
+            contextLogger.debug("Failed to parse vector array. vectorArray={}", vectorArray, e);
+            throw new BadRequestException("Invalid vector array format: " + vectorArray);
+        }
+
+        // Mean-pool multiple vector chunks
+        float[] pooledVector = meanPoolVector(vectorValues);
+        contextLogger.debug("Mean pooling completed. vectorDim={}", pooledVector.length);
+
+        ArrayNode pooledJson = Json.IMPL.getMapper().createArrayNode();
+        for (float v : pooledVector) {
+            pooledJson.add(v);
+        }
+
+        int resultSize = queryObject.getResultSize();
+        contextLogger.debug("Result size (k) for KNN query={}", resultSize);
+
+        // extract leaf field name (after last dot)
+        int lastDot = vectorField.lastIndexOf('.');
+        if (lastDot <= 0) {
+            throw new BadRequestException("Invalid vector field format: " + vectorField);
+        }
+
+        String leafField = vectorField.substring(lastDot + 1);
+
+        JsonNode rootNode = Json.IMPL.getMapper().readTree(esOrVdbMappings.get(queryObject.getSchemaId()));
+        boolean isArray = rootNode.findValue(leafField + VECTORS_ARRAY_SUFFIX) != null;
+
+        String nestedPath = isArray
+                ? vectorField + VECTORS_ARRAY_SUFFIX + "." + leafField + VECTORS_SUFFIX
+                : vectorField + VECTORS_SUFFIX;
+
+
+        String vectorFieldName = nestedPath + "." + leafField + "_vector";
+
+        contextLogger.debug("Using nestedPath={}, vectorFieldName={}", nestedPath, vectorFieldName);
+
+        // Build KNN query
+        ObjectNode root = Json.IMPL.getMapper().createObjectNode();
+        ObjectNode knnNode = root.putObject("knn");
+        ObjectNode knnField = knnNode.putObject(vectorFieldName);
+        knnField.set("vector", pooledJson);
+        knnField.put("k", resultSize);
+
+        QueryBuilder knnWrapperQuery = QueryBuilders.wrapperQuery(root.toString());
+        QueryBuilder nestedKnnQuery =
+                QueryBuilders.nestedQuery(nestedPath, knnWrapperQuery, ScoreMode.Max);
+
+        contextLogger.debug("KNN nested query built successfully");
+
+        // Final hybrid query:
+        // filter → ACL + inner
+        // must   → KNN
+        contextLogger.debug("Building final hybrid query with ACL, inner filters and KNN must clause");
+
+        return QueryBuilders.boolQuery()
+                .filter(aclQueryBuilder)
+                .filter(innerBoolQueryBuilder)
+                .must(nestedKnnQuery);
+    }
+
+    /**
+     * Converts multi-dimensional vector array into a single-dimension vector
+     * using mean pooling. Supports:
+     *   [[x,y,z]]  → [x,y,z]
+     *   [[x1,y1,z1], [x2,y2,z2]] → mean pooled 1-D vector
+     */
+    private float[] meanPoolVector(JsonNode vectorNode) throws BadRequestException {
+
+        contextLogger.debug("meanPoolVector invoked");
+
+        if (vectorNode == null || !vectorNode.isArray() || vectorNode.isEmpty()) {
+            contextLogger.debug("Invalid vectorNode. node={}", vectorNode);
+            throw new BadRequestException("Vector array must be non-empty.");
+        }
+
+        // Must be 2D (outer array of chunk arrays)
+        JsonNode first = vectorNode.get(0);
+        if (!first.isArray()) {
+            contextLogger.debug("Vector is not 2D. firstElement={}", first);
+            throw new BadRequestException("Vector must be a 2D array: [[...],[...]]");
+        }
+
+        int chunks = vectorNode.size();
+        int dim = first.size();
+        float[] mean = new float[dim];
+
+        contextLogger.debug("Starting mean pooling. chunks={}, dimension={}", chunks, dim);
+
+        // Sum across chunks
+        for (int c = 0; c < chunks; c++) {
+            JsonNode chunk = vectorNode.get(c);
+
+            if (!chunk.isArray() || chunk.size() != dim) {
+                contextLogger.debug("Invalid vector chunk at index {}. chunk={}", c, chunk);
+                throw new BadRequestException("All vector chunks must have the same dimension.");
+            }
+
+            for (int i = 0; i < dim; i++) {
+                mean[i] += (float) chunk.get(i).asDouble();
+            }
+        }
+
+        // Average (mean pooling)
+        for (int i = 0; i < dim; i++) {
+            mean[i] /= chunks;
+        }
+
+        contextLogger.debug("Mean pooling completed successfully");
+        return mean;
+    }
+
+    private Single<Triple<String, Map<String, ElasticsearchCustomizationCache
+            .ElasticSearchCacheEntry>, Boolean>> getElasticsearchCustomizationCacheDetails(
+                    ESIndexTypeEnum indexType,
+                    QueryObject queryObject) {
+
+        return Single.fromCallable(() -> ElasticsearchUtils.getSubTypeNameFromQueryStringQuery(queryObject))
+                .flatMap(subTypeNameToSubstitute -> {
+                    boolean indeterministicSubtype = false;
+                    String[] baseSchemaIds = queryObject.getSchemaIds();
+                    if (StringUtils
+                            .isNotEmpty(subTypeNameToSubstitute)
+                            && !(subTypeNameToSubstitute.equals(QUERY_ALL_REGEX)
+                            || subTypeNameToSubstitute.matches(NULL_VALUE_REGEX))) {
+
+                        baseSchemaIds = determineAndValidateSchemaIdForSubtype(queryObject.getSchemaIds());
+
+                        /***
+                         * Do nothing to the subtype value if it's a proper single subtype value
+                         */
+
                     } else {
-                        //Gen1 subtype:
-                        includeExcludeCustomAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+[\\s]*$";
-                    }
-                    // Escaped Regex (\\*) is not allowed in include/exclude. * is required.
-                    String subTypeNameForIncludeExcludeFields = subTypeNameToSubstitute.equals(QUERY_ALL_REGEX)
-                            ? "*" : subTypeNameToSubstitute;
-                    var includeFields = Optional.ofNullable(queryObject.getIncludeFields())
-                            .orElse(new String[]{});
-                    var includeFieldsWithSubstitution = new ArrayList<String>(includeFields.length);
-                    for (int index = 0; index < includeFields.length; index++) {
-                        String transformedIncludeField = performCommonCustomAttributeSubstitution(contextLogger,
-                                includeExcludeCustomAttrRegex,
-                                dnpHeaderData.getProcessNetworkId(),
-                                subTypeNameForIncludeExcludeFields,
-                                includeFields[index], true, isProviderNameSet);
-                        if (!transformedIncludeField.equals(includeFields[index])) {
-                            includeFieldsWithSubstitution.add(transformedIncludeField);
-                        }
                         /***
-                         * Custom Type Def: base.ext_custTypeDef in request gets transformed to
-                         * base.PN_ext_sub_ext_custTypeDef - which doesnt hold effective on ES.
-                         * So we hold both values(transformed and non transformed) in excludeFieldsWithSubstitution.
+                         * For Gen 2 subtype(ext_TLID_subTypeA): If the subtype value is indeterministic,
+                         * we do not expect custom attributes
+                         * to be part of the query (this is expected to be blocked from the UI itself).
+                         * In this case we expect only base attributes to be part of the query.
+                         *
+                         * If we get a Gen 2 query with indeterministic subtype value -
+                         * we will try to find the Traditional custom attributes(eg: ext_customAttr) in it -
+                         * but because we only expect base attributes here -
+                         * we will allow the query to fire against OS as is.
+                         *
+                         *
+                         * For Traditional subtype(ext_subTypeA): we will allow the same behaviour
+                         * we did back in Traditional  -
+                         * allow regex to be substituted in the custom attribute -
+                         * but throw an error for sorting and aggregation.
                          */
-                        includeFieldsWithSubstitution.add(includeFields[index]);
-                    }
-                    var defaultExcludeFields = new String[]{APP_NAME,
-                            DATASPACE, TIEBREAKER_ID, EXTRACTED_TERMS, COMPLEX_RFT_PROPERTIES_PATTERN};
-                    var userExcludeFields = Optional.ofNullable(queryObject.getExcludeFields())
-                            .orElse(new String[]{});
-                    var excludeFields = ArrayUtils.addAll(defaultExcludeFields, userExcludeFields);
-                    var excludeFieldsWithSubstitution = new ArrayList<String>(excludeFields.length);
-                    for (int index = 0; index < excludeFields.length; index++) {
-                        String transformedExcludeField = performCommonCustomAttributeSubstitution(contextLogger,
-                                includeExcludeCustomAttrRegex,
-                                dnpHeaderData.getProcessNetworkId(),
-                                subTypeNameForIncludeExcludeFields,
-                                excludeFields[index], true, isProviderNameSet);
-                        if (!transformedExcludeField.equals(excludeFields[index])) {
-                            excludeFieldsWithSubstitution.add(transformedExcludeField);
-                        }
-                        /***
-                         * Custom Type Def: base.ext_custTypeDef in request gets transformed to
-                         * base.PN_ext_sub_ext_custTypeDef - which doesnt hold effective on ES.
-                         * So we hold both values(transformed and non transformed) in excludeFieldsWithSubstitution.
-                         */
-                        excludeFieldsWithSubstitution.add(excludeFields[index]);
-                    }
-                    SearchSourceBuilder searchSourceBuilder = new SearchSourceBuilder()
-                            .query(boolQueryBuilder)
-                            .from(queryObject.getResultFrom())
-                            .size(queryObject.getResultSize())
-                            .fetchSource(includeFieldsWithSubstitution.toArray(String[]::new),
-                                    excludeFieldsWithSubstitution.toArray(String[]::new));
-                    return searchSourceBuilder;
-                }).map((searchSourceBuilder) -> {
-                    var sortingQuery = queryObject.getSortingQuery();
-                    if (sortingQuery != null) {
-                        parseSortAggregationQuery(searchSourceBuilder, sortingQuery,
-                                subTypeNameToSubstitute, true, isProviderNameSet);
+                        indeterministicSubtype = true;
+                        contextLogger.debug("OS_SUBTYPE: Provider name can't be decided with "
+                                + "no/multiple subtype, "
+                                + "defaulting to false");
                     }
 
-                    // Add aggregation query
-                    var aggregationQuery = queryObject.getAggregationQuery();
-                    if (aggregationQuery != null) {
-                        parseSortAggregationQuery(searchSourceBuilder, aggregationQuery,
-                                subTypeNameToSubstitute, false, isProviderNameSet);
-                    }
+                    var subtypeValueForCustomizationCache = indeterministicSubtype ? null : subTypeNameToSubstitute;
+                    return Observable.fromArray(baseSchemaIds).flatMapMaybe(baseSchemaId ->
+                                    ElasticsearchUtils.getElasticsearchCustomizationCacheEntry(application,
+                                            baseSchemaId, null, subtypeValueForCustomizationCache,
+                                            getSolutionId(), contextLogger, this.redisClient.init(), indexType,
+                                            restHighLevelClient, dnpContextRx, clientSchemaManager)
+                                            .map(bundledEntry -> Pair.of(baseSchemaId, bundledEntry))
+                            )
+                            .toMap(Pair::getLeft, Pair::getRight)
+                            .map(bundledEntries -> {
+                                var firstEntry = bundledEntries.entrySet().iterator().next();
+                                Boolean isProviderNameSet = firstEntry.getValue().isProviderNameSetForSubtype();
 
-                    // Add search after
-                    Object[] searchAfter = queryObject.getSearchAfter();
-                    if (searchAfter != null) {
-                        searchSourceBuilder.searchAfter(searchAfter);
-                    }
-                    return searchSourceBuilder;
+                                var cacheEntries = bundledEntries.entrySet().stream()
+                                        .collect(Collectors.toMap(
+                                                Map.Entry::getKey,
+                                                entry -> entry.getValue().getCacheEntry()
+                                        ));
+
+                                contextLogger.debug("OS_SUBTYPE: isProviderNameSet value to be used for "
+                                                + "the query is: {}",
+                                        isProviderNameSet);
+                                return Triple.of(subTypeNameToSubstitute, cacheEntries, isProviderNameSet);
+                            });
                 });
     }
+
 
     private Single<RangeQueryBuilder> buildCreationDateTimeRangeQueryBuilder(long fromDate, long toDate) {
         RangeQueryBuilder rangeQuery = QueryBuilders.rangeQuery("creationDateTime")
@@ -767,13 +1088,23 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @throws BadRequestException if schemaId is empty or if a schema for the schemaId is not found.
      * @throws Exception           if there is an error in constructing the ACL query.
      */
-    private Single<QueryStringQueryBuilder> buildAclQueryBuilder(QueryObject queryObject) {
+    private Single<QueryBuilder> buildAclQueryBuilder(QueryObject queryObject,
+                                                      List<QueryStringQueryToDSLConverter.FieldDataTypeProvider>
+                                                              fieldDataTypeProviders,
+                                                      boolean isDslBasedQueryStringParsingEnabled,
+                                                      ClientSchemaManager clientSchemaManager) {
 
-        return createSchemaQuery(queryObject.getSchemaIds())
+        return createSchemaQuery(queryObject.getSchemaIds(), clientSchemaManager)
                 .map((schemaIdsQuery) -> {
                     contextLogger.debug("Elasticsearch ACL Query string query: " + schemaIdsQuery);
-                    return constructQueryStringParams(
-                            QueryBuilders.queryStringQuery(schemaIdsQuery), queryObject);
+                    if (isDslBasedQueryStringParsingEnabled) {
+                        var qsqConverter = new QueryStringQueryToDSLConverter(fieldDataTypeProviders);
+                        var dsl = qsqConverter.parse(schemaIdsQuery);
+                        return QueryStringQueryToDSLConverter.buildQueryBuilder(dsl);
+                    } else {
+                        return constructQueryStringParams(
+                                QueryBuilders.queryStringQuery(" (" + schemaIdsQuery + ")"), queryObject);
+                    }
                 });
     }
 
@@ -783,9 +1114,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param queryObject The {@link QueryObject} for which the {@link BoolQueryBuilder} needs to be constructed
      * @return The constructed Inner Boolean Query {@link BoolQueryBuilder}
      */
-    private Single<BoolQueryBuilder> buildInnerBoolQueryBuilder(QueryObject queryObject,
-                                                                String subTypeNameToSubstitute,
-                                                                Boolean isProviderNameSet) {
+    private Single<QueryBuilder> buildInnerBoolQueryBuilder(QueryObject queryObject,
+                                                            String subTypeNameToSubstitute,
+                                                            Boolean isProviderNameSet,
+                                                            List<QueryStringQueryToDSLConverter
+                                                                    .FieldDataTypeProvider>
+                                                                    fieldDataTypeProviders,
+                                                            boolean isDslBasedQueryStringParsingEnabled) {
         return Single.fromCallable(() -> {
             /***
              Regex Explanation:
@@ -820,34 +1155,48 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             }
 
             var innerBoolQueryBuilder = QueryBuilders.boolQuery();
+            var qsqConverter = new QueryStringQueryToDSLConverter(fieldDataTypeProviders);
             if (queryObject.getQuery() != null) {
                 var logicalOperator = queryObject.getQuery().getLogicalOperator();
                 var nestedQueryString = queryObject.getQuery().getNestedQuery();
-                if (!isEmpty(queryObject.getQuery().getQueryStringQuery())) {
+                var queryStringQuery = queryObject.getQuery().getQueryStringQuery();
+
+                boolean hasQueryStringQuery = !isEmpty(queryStringQuery);
+                boolean hasNestedQueryString = (null != nestedQueryString && !nestedQueryString.isEmpty());
+
+                // If both are present, use innerBoolQueryBuilder
+                if (hasQueryStringQuery && hasNestedQueryString) {
                     String updatedQueryStringQuery = performCommonCustomAttributeSubstitution(contextLogger,
                             customAttributeRegex,
                             getProcessNetworkIdToSubstitute(contextLogger),
                             subTypeNameToSubstitute,
-                            queryObject.getQuery().getQueryStringQuery(),
+                            queryStringQuery,
                             true,
                             isProviderNameSet);
-                    updatedQueryStringQuery = handleExplicitNullInQuery(updatedQueryStringQuery);
-                    var innerQueryStringBuilder = constructQueryStringParams(
-                            QueryBuilders.queryStringQuery(" (" + updatedQueryStringQuery + ")"), queryObject);
+                    QueryBuilder innerQueryStringBuilder;
+                    if (isDslBasedQueryStringParsingEnabled) {
+                        contextLogger.debug("Elasticsearch original query string query:" + updatedQueryStringQuery);
+                        innerQueryStringBuilder = QueryStringQueryToDSLConverter.buildQueryBuilder(qsqConverter
+                                .parse(updatedQueryStringQuery));
+                    } else {
+                        updatedQueryStringQuery = handleExplicitNullInQuery(updatedQueryStringQuery);
+                        innerQueryStringBuilder = constructQueryStringParams(
+                                QueryBuilders.queryStringQuery(" (" + updatedQueryStringQuery + ")"), queryObject);
+                    }
+
                     if (logicalOperator == ESLogicalOperatorEnum.OR) {
                         innerBoolQueryBuilder.should(innerQueryStringBuilder);
                     } else {
                         innerBoolQueryBuilder.must(innerQueryStringBuilder);
                     }
-                }
-                if (null != nestedQueryString && !nestedQueryString.isEmpty()) {
+
                     String updatedNestedQuery = performCommonCustomAttributeSubstitution(contextLogger,
-                                    customAttributeRegex,
-                                    getProcessNetworkIdToSubstitute(contextLogger),
-                                    subTypeNameToSubstitute,
-                                    nestedQueryString,
-                                    true,
-                                    isProviderNameSet);
+                            customAttributeRegex,
+                            getProcessNetworkIdToSubstitute(contextLogger),
+                            subTypeNameToSubstitute,
+                            nestedQueryString,
+                            true,
+                            isProviderNameSet);
                     return buildNestedQuery(updatedNestedQuery)
                             .flatMap(nestedQueryBuilder -> {
                                 if (logicalOperator == ESLogicalOperatorEnum.OR) {
@@ -855,8 +1204,45 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 } else {
                                     innerBoolQueryBuilder.must(nestedQueryBuilder);
                                 }
+                                contextLogger.debug("Elasticsearch inner bool query after translation : "
+                                        + innerBoolQueryBuilder.toString());
                                 return Single.just(innerBoolQueryBuilder);
                             });
+                } else if (hasNestedQueryString) {
+                    // If only nestedQueryString is present, return nestedQueryBuilder
+                    String updatedNestedQuery = performCommonCustomAttributeSubstitution(contextLogger,
+                            customAttributeRegex,
+                            getProcessNetworkIdToSubstitute(contextLogger),
+                            subTypeNameToSubstitute,
+                            nestedQueryString,
+                            true,
+                            isProviderNameSet);
+                    return buildNestedQuery(updatedNestedQuery)
+                            .doOnSuccess(nestedQueryBuilder ->
+                                    contextLogger.debug("Elasticsearch nested query : "
+                                            + nestedQueryBuilder.toString()));
+                } else if (hasQueryStringQuery) {
+                    // If only queryStringQuery is present, return innerQueryStringBuilder
+                    String updatedQueryStringQuery = performCommonCustomAttributeSubstitution(contextLogger,
+                            customAttributeRegex,
+                            getProcessNetworkIdToSubstitute(contextLogger),
+                            subTypeNameToSubstitute,
+                            queryStringQuery,
+                            true,
+                            isProviderNameSet);
+                    QueryBuilder innerQueryStringBuilder;
+                    if (isDslBasedQueryStringParsingEnabled) {
+                        contextLogger.debug("Elasticsearch original query string query:" + updatedQueryStringQuery);
+                        innerQueryStringBuilder = QueryStringQueryToDSLConverter.buildQueryBuilder(qsqConverter
+                                .parse(updatedQueryStringQuery));
+                    } else {
+                        updatedQueryStringQuery = handleExplicitNullInQuery(updatedQueryStringQuery);
+                        innerQueryStringBuilder = constructQueryStringParams(
+                                QueryBuilders.queryStringQuery(" (" + updatedQueryStringQuery + ")"), queryObject);
+                    }
+                    contextLogger.debug("Elasticsearch query string query after translation : "
+                            + innerQueryStringBuilder.toString());
+                    return Single.just(innerQueryStringBuilder);
                 }
             } else {
                 if (!isEmpty(queryObject.getQueryStringQuery())) {
@@ -867,9 +1253,16 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             queryObject.getQueryStringQuery(),
                             true,
                             isProviderNameSet);
-                    updatedQueryStringQuery = handleExplicitNullInQuery(updatedQueryStringQuery);
-                    var innerQueryStringBuilder = constructQueryStringParams(
-                            QueryBuilders.queryStringQuery(" (" + updatedQueryStringQuery + ")"), queryObject);
+                    QueryBuilder innerQueryStringBuilder;
+                    if (isDslBasedQueryStringParsingEnabled) {
+                        contextLogger.debug("Elasticsearch original query string query:" + updatedQueryStringQuery);
+                        innerQueryStringBuilder = QueryStringQueryToDSLConverter.buildQueryBuilder(qsqConverter
+                                .parse(updatedQueryStringQuery));
+                    } else {
+                        updatedQueryStringQuery = handleExplicitNullInQuery(updatedQueryStringQuery);
+                        innerQueryStringBuilder = constructQueryStringParams(
+                                QueryBuilders.queryStringQuery(" (" + updatedQueryStringQuery + ")"), queryObject);
+                    }
                     innerBoolQueryBuilder.must(innerQueryStringBuilder);
                 }
                 var nestedQueries = queryObject.getNestedQueries();
@@ -1254,9 +1647,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return String  absolute field path (e.g. dnpUser.phones)
      */
     private static String getAbsoluteFieldPath(String clause) {
-        int index = Boolean.getBoolean("elasticsearch.unit.testing")
-                ? clause.indexOf(':') // find index of firdt ':'
-                : clause.indexOf(':', clause.indexOf(':') + 1); // find index of second ':'
+        int index = clause.indexOf(':', clause.indexOf(':') + 1); // find index of second ':'
         return clause.substring(0, index); // extract first part of string
     }
 
@@ -1302,7 +1693,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        return initialize(isRetryWithNewESClient)
+        return validateAccessAndInitialize(indexType, VECTOR_DELETE_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(defer(() ->
                         Single.fromCallable(() -> restHighLevelClient.deleteByQuery(deleteByQueryRequest,
                                         RequestOptions.DEFAULT))
@@ -1323,7 +1714,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
-        return initialize(isRetryWithNewESClient)
+        return validateAccessAndInitialize(indexType, VECTOR_DELETE_WHITELIST_APPS, isRetryWithNewESClient)
                 .andThen(defer(() ->
                         Single.fromCallable(() -> restHighLevelClient.deleteByQuery(deleteByQueryRequest,
                                         RequestOptions.DEFAULT))
@@ -1539,6 +1930,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             if (oldDoc.containsKey(CREATED_BY_USER_ID)) {
                                 docMap.put(CREATED_BY_USER_ID, oldDoc.get(CREATED_BY_USER_ID));
                             }
+                            docMap.put(LAST_UPDATED_BY_AGENT_ID, getAgentId());
+                            // if the existing document already contains CREATED_BY_AGENT_ID, use the same
+                            if (oldDoc.containsKey(CREATED_BY_AGENT_ID)) {
+                                docMap.put(CREATED_BY_AGENT_ID, oldDoc.get(CREATED_BY_AGENT_ID));
+                            }
 
                             String existingSubType = (String) oldDoc.get("subType");
                             if (!Objects.equals(existingSubType, requestedSubType)) {
@@ -1554,6 +1950,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     ? payloadJson.getValue(LAST_UPDATED_DATE_TIME) : String.valueOf(DnpUtils.utcNow());
                             docMap.put(CREATION_DATE_TIME, creationTime);
                             docMap.put(CREATED_BY_USER_ID, getUserId());
+                            docMap.put(CREATED_BY_AGENT_ID, getAgentId());
                             docMap.put(LAST_UPDATED_DATE_TIME, updatedDateTime);
                         }
                         // removal of 2 additional fields related to cache and podname, those were added for S3 and
@@ -1692,40 +2089,55 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             return;
         }
 
-        if (!originalValue.isArray()) {
+        if (!originalValue.isArray() || originalValue.isEmpty()) {
             contextLogger.debug("Field is not an array, skipping transformation: {}", fieldPath);
             return;
         }
 
-        transformVectorArrayToEmbeddingStructure(currentNode, fieldName, originalValue, fieldPath);
+        JsonNode firstElement = originalValue.get(0);
+
+        if (firstElement.isArray() && !firstElement.isEmpty()
+                && firstElement.get(0).isArray()) {
+            // Nest vector field
+            transformNestedVectorArray(currentNode, fieldName, originalValue, fieldPath);
+        } else {
+            // flat vector field
+            transformFlatVectorArray(currentNode, fieldName, originalValue, fieldPath);
+        }
+
     }
 
     /**
-     * Transforms the vector array into the embedding structure format.
-     *
-     * @param parentNode the parent node containing the vector field
-     * @param fieldName the name of the vector field
-     * @param originalValue the original vector array value
-     * @param fieldPath the full field path for error reporting
-     * @throws BadRequestException if the vector data format is invalid
+     * Transforms a flat vector array into the embedding structure.
+     * Input  : [[v1, V2, V3], [v11, v12]]
+     * Output : fieldName_vectors -> fieldName_vector
      */
-    private void transformVectorArrayToEmbeddingStructure(ObjectNode parentNode, String fieldName,
-                                                          JsonNode originalValue, String fieldPath)
+    private void transformFlatVectorArray(ObjectNode parentNode, String fieldName,
+                                          JsonNode originalValue, String fieldPath)
             throws BadRequestException {
+
+        int vectorCount = originalValue.size();
         String vectorsFieldName = fieldName + "_vectors";
         String vectorFieldName = fieldName + "_vector";
 
+        contextLogger.debug(
+                "Transforming flat vector field: {}, vectorCount={}",
+                fieldPath, vectorCount
+        );
+
         ArrayNode vectorsArray = parentNode.arrayNode();
 
-        // Process each vector in the original array
-        for (int i = 0; i < originalValue.size(); i++) {
+        for (int i = 0; i < vectorCount; i++) {
             JsonNode vectorNode = originalValue.get(i);
 
             if (!vectorNode.isArray()) {
+                contextLogger.debug(
+                        "Invalid flat vector at {}[{}], foundType={}",
+                        fieldPath, i, vectorNode.getNodeType()
+                );
                 throw new BadRequestException(
-                        String.format("Invalid vector data at path '%s[%d]': expected array but found %s. "
-                                        + "Each vector embedding must be an array of numbers.",
-                                fieldPath, i, vectorNode.getNodeType()));
+                        "Invalid vector data at " + fieldPath + "[" + i + "]"
+                );
             }
 
             // Create an object for each vector
@@ -1738,8 +2150,88 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         parentNode.set(vectorsFieldName, vectorsArray);
         parentNode.remove(fieldName);
 
-        contextLogger.debug("Transformed vector field: {} -> {} with {} vectors",
-                fieldPath, vectorsFieldName, vectorsArray.size());
+        contextLogger.debug(
+                "Completed flat vector transformation: {} -> {}, vectors={}",
+                fieldPath, vectorsFieldName, vectorCount
+        );
+    }
+
+
+    /**
+     * Transforms a nested (array-of-arrays) vector field into the embedding structure.
+     *
+     * Input  : [[[v1, V2, V3], [v11, V12]], [[v21, V22, V23]]]
+     * Output : fieldName_vectors_array -> fieldName_vectors -> fieldName_vector
+     */
+    private void transformNestedVectorArray(ObjectNode parentNode,
+                                            String fieldName,
+                                            JsonNode originalValue,
+                                            String fieldPath)
+            throws BadRequestException {
+
+        int groupCount = originalValue.size();
+        String outerFieldName = fieldName + "_vectors_array";
+        String innerFieldName = fieldName + "_vectors";
+        String vectorFieldName = fieldName + "_vector";
+
+        contextLogger.debug(
+                "Transforming nested vector field: {}, groupCount={}",
+                fieldPath, groupCount
+        );
+
+        ArrayNode outerArray = parentNode.arrayNode();
+
+        for (int i = 0; i < groupCount; i++) {
+            JsonNode groupNode = originalValue.get(i);
+
+            if (!groupNode.isArray()) {
+                contextLogger.debug(
+                        "Invalid nested vector group at {}[{}], foundType={}",
+                        fieldPath, i, groupNode.getNodeType()
+                );
+                throw new BadRequestException(
+                        "Invalid nested vector structure at " + fieldPath + "[" + i + "]"
+                );
+            }
+
+            int innerCount = groupNode.size();
+            ObjectNode outerObj = parentNode.objectNode();
+            ArrayNode innerArray = parentNode.arrayNode();
+
+            contextLogger.debug(
+                    "Processing vector group {} at {}, vectorCount={}",
+                    i, fieldPath, innerCount
+            );
+
+            for (int j = 0; j < innerCount; j++) {
+                JsonNode vectorNode = groupNode.get(j);
+
+                if (!vectorNode.isArray()) {
+                    contextLogger.debug(
+                            "Invalid nested vector at {}[{}][{}], foundType={}",
+                            fieldPath, i, j, vectorNode.getNodeType()
+                    );
+                    throw new BadRequestException(
+                            "Invalid vector at " + fieldPath + "[" + i + "][" + j + "]"
+                    );
+                }
+
+                ObjectNode vectorObject = parentNode.objectNode();
+                vectorObject.set(vectorFieldName, vectorNode);
+                innerArray.add(vectorObject);
+            }
+
+            outerObj.set(innerFieldName, innerArray);
+            outerArray.add(outerObj);
+        }
+
+        parentNode.set(outerFieldName, outerArray);
+        parentNode.remove(fieldName);
+
+        contextLogger.debug(
+                "Completed nested vector transformation: {} -> {}, groups={}",
+                fieldPath, outerFieldName, groupCount
+        );
     }
 
     private Map<String, Map<String, Object>> getDocMapWithLookupKey(
@@ -1767,6 +2259,45 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     restHighLevelClient = factory.getElasticsearchClient(createNewClient.get());
                 }
         );
+    }
+
+    /**
+     * Validates access for index type and initializes OpenSearch client.
+     */
+    protected Completable validateAccessAndInitialize(ESIndexTypeEnum indexType,
+                                                      Set<String> whitelistedApplications,
+                                                      AtomicBoolean createNewClient) {
+
+        return validateIndexAccessForApp(indexType, application, whitelistedApplications)
+                .andThen(initialize(createNewClient));
+    }
+
+    /**
+     * Validates whether the given application is allowed to use VECTOR index type.
+     *
+     * This method is a no-op for non-VECTOR index types.
+     *
+     * @param indexType the Elasticsearch index type
+     * @param application the calling application name
+     * @param whitelistedApplications applications allowed to use VECTOR index
+     * @return Completable that errors if access is denied, otherwise completes
+     */
+    public static Completable validateIndexAccessForApp(ESIndexTypeEnum indexType,
+                                                        String application,
+                                                        Set<String> whitelistedApplications) {
+
+        if (indexType == ESIndexTypeEnum.VECTOR
+                && (whitelistedApplications == null
+                || !whitelistedApplications.contains(application))) {
+
+            return Completable.error(
+                    new AccessDeniedException(
+                            "Your application is not authorized to access VECTOR index type"
+                    )
+            );
+        }
+
+        return Completable.complete();
     }
 
     protected Single<BulkResponse> sendBulkRequests(BulkRequest bulkRequest,

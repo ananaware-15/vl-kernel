@@ -791,7 +791,7 @@ public class MessageClientBase {
         messageStateToUpdate.setMessageProcessingIdKey(messageProcessingId);
         messageStateToUpdate.setMessageState(messageState);
 
-        long ttl = EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L;
+        int ttl = EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60;
 
         return MPFRedisClient.getInstance()
                 .setKeyWithExpiry(messageStateToUpdate.getMessageStateKeyForRedis(), ttl,

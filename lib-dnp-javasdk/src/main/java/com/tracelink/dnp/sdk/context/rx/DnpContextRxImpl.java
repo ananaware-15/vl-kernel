@@ -4,6 +4,7 @@ import com.tracelink.dnp.adminutils.EventHeaderUtils;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
+import com.tracelink.dnp.api.context.diag.DiagnosticClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
@@ -30,6 +31,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientImpl;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
+import com.tracelink.dnp.sdk.context.diag.DiagnosticClientImpl;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientRxImpl;
@@ -100,6 +102,7 @@ public class DnpContextRxImpl implements DnpContextRx {
 
     private final Vertx vertx;
     private final ConfigurationClient configurationClient;
+    private final DiagnosticClient diagnosticClient;
     private Headers headers;
     private final ContextLogger logger;
     private PolicyClientRx policyClient;
@@ -127,8 +130,9 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.vertx = builder.getVertx();
         this.moduleContext = builder.getModuleContext();
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
+        this.diagnosticClient = new DiagnosticClientImpl(builder);
         this.logger = builder.getLogger();
-        this.transportClient = new TransportClientRxImpl(builder);
+        this.transportClient = new TransportClientRxImpl(builder, this);
         this.metricClient = DefaultMetricRegistry.instance(builder.getModuleContext());
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         this.synchronizationClient = new SynchronizationClientRxImpl(builder.getModuleContext());
@@ -146,13 +150,14 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.vertx = context.vertx;
         this.moduleContext = context.moduleContext;
         this.configurationClient = context.configurationClient;
+        this.diagnosticClient = context.diagnosticClient;
         this.headers = new HeadersImpl(context.headers, logger);
         this.logger = logger;
         this.policyClient = context.policyClient;
         this.tokenClient = context.tokenClient;
         this.timerClient = new TimerClientRxImpl(this.vertx, this);
         this.secretClient = context.secretClient;
-        this.transportClient = new TransportClientRxImpl(context.transportClient, this.headers, logger);
+        this.transportClient = new TransportClientRxImpl(context.transportClient, this.headers, logger, this);
         this.instanceCacheClient = context.instanceCacheClient;
         this.metricClient = context.metricClient;
         this.javaScriptClient = context.javaScriptClient;
@@ -645,6 +650,11 @@ public class DnpContextRxImpl implements DnpContextRx {
     @Override
     public ConfigurationClient configuration() {
         return configurationClient;
+    }
+
+    @Override
+    public DiagnosticClient diag() {
+        return diagnosticClient;
     }
 
     @Override

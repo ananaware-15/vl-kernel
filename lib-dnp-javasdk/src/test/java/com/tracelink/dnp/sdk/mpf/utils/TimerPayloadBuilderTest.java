@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -65,6 +65,7 @@ public class TimerPayloadBuilderTest {
     public static final String MOCK_MESSAGE_TYPE = "messageType";
     public static final int MS_UNTIL_EXECUTE = 60000;
     public static final String MOCK_MESSAGE_SERVICE = "messageService";
+    private static final Long MOCK_PROCESSING_STARTED_TIME = 1764786873041L;
 
     MPFConfigRetriever mpfConfigRetriever;
     @Before
@@ -77,7 +78,7 @@ public class TimerPayloadBuilderTest {
     @Test
     public void testBuildPayload() {
         when(mpfConfigRetriever.useServiceIdInTimers()).thenReturn(true);
-        Long timeNow = System.currentTimeMillis();
+        long timeNow = System.currentTimeMillis();
         buildTimerPayloadBuilder().buildTimerPayload()
                 .flatMap(val -> {
                     MessageServiceManagerTimerMessagePayloadV5 timerPayload = (MessageServiceManagerTimerMessagePayloadV5) val;
@@ -110,6 +111,7 @@ public class TimerPayloadBuilderTest {
                     assertEquals(MOCK_MESSAGE_SERVICE, jsonBlob.getMessageService());
                     assertEquals(EXPECTED_ERROR_MESSAGE, jsonBlob.getMessageError().getErrorMessage());
                     assertTrue(jsonBlob.getMessageError().isRetryableError());
+                    assertEquals(MOCK_PROCESSING_STARTED_TIME, jsonBlob.getMessageProcessingStartedTime());
                 })
                 .test().assertNoErrors();
     }
@@ -117,7 +119,7 @@ public class TimerPayloadBuilderTest {
     @Test
     public void testBuildPayloadLegacy() {
         when(mpfConfigRetriever.useServiceIdInTimers()).thenReturn(false);
-        Long timeNow = System.currentTimeMillis();
+        long timeNow = System.currentTimeMillis();
         buildTimerPayloadBuilder().buildTimerPayload()
                 .doOnSuccess(val -> {
                     MessageServiceManagerTimerMessagePayloadV4 timerPayload = (MessageServiceManagerTimerMessagePayloadV4) val;
@@ -141,6 +143,7 @@ public class TimerPayloadBuilderTest {
                     assertEquals(MOCK_TRANSACTION_ID, timerPayload.getData().getTransactionObjectS3FilePath());
                     assertEquals(MOCK_PARENT_PROCESSING_ID, timerPayload.getData().getAdditionalProperties().get("parentProcessingId"));
                     assertEquals(MOCK_MESSAGE_SERVICE, timerPayload.getData().getMessageService());
+                    assertEquals(MOCK_PROCESSING_STARTED_TIME, timerPayload.getData().getMessageProcessingStartedTime());
                     assertNull(timerPayload.getData().getAdditionalProperties().get("serviceId"));
                     assertNull(timerPayload.getData().getAdditionalProperties().get("messageError"));
                 })
@@ -169,6 +172,7 @@ public class TimerPayloadBuilderTest {
                 .withMessageError(new MessageError()
                         .withErrorMessage(EXPECTED_ERROR_MESSAGE)
                         .withIsRetryableError(true))
+                .withMessageProcessingStartedTime(MOCK_PROCESSING_STARTED_TIME)
                 .withTimerMessage(new TLTimerMessageV2().withTimerName(MOCK_TIMER_NAME)
                         .withMessageType(MOCK_MESSAGE_TYPE)
                         .withMessageService(MOCK_MESSAGE_SERVICE)

@@ -37,6 +37,7 @@ import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryIm
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
+import com.tracelink.dnp.sdk.context.worldview.rx.ReadResultEntryCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataLoader;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader;
@@ -317,7 +318,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .createForObjectList(INSERT, List.of(params.getLeft()), defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
                         .flatMap(batch -> {
-                            var action = invalidateScopes(db, dw, batch, params.getMiddle());
+                            var action = invalidateScopes(db, dw, batch, params.getMiddle(),
+                                    new ReadResultEntryCache());
                             return wrapInMetricsSingle(action, INSERT_ONE_INVALIDATE_SCOPES);
                         })
                         .flatMap(batch -> {
@@ -362,8 +364,21 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private Single<List<String>> getScopeKeysForPayloads(TLDatabaseRx db, List<String> payloads,
-                                                         Map<String, String> primaryKeyContextualOwnerIdMap) {
-        return Observable.fromIterable(payloads)
+                                                         Map<String, String> primaryKeyContextualOwnerIdMap,
+                                                         ReadResultEntryCache readResultEntryCache) {
+        List<String> allPayloads = new ArrayList<>(payloads);
+        if (readResultEntryCache != null && readResultEntryCache.cacheSize() != 0) {
+            //Meaning the request is for either update
+            for (String readResultPk : readResultEntryCache.keySet()) {
+                ReadResultEntry readResultEntry = readResultEntryCache.get(readResultPk);
+                if (readResultEntry == null) {
+                    continue;
+                }
+                Optional<String> payload = readResultEntry.payload();
+                payload.ifPresent(allPayloads::add);
+            }
+        }
+        return Observable.fromIterable(allPayloads)
                 .flatMapSingle(payload -> db.getScopeIndexesFromPayload(payload,
                         WvUtils.QUERY_SCOPE_SCHEMA_ID, primaryKeyContextualOwnerIdMap))
                 .observeOn(Schedulers.io())
@@ -401,10 +416,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private Single<WriteBatch> invalidateScopes(TLDatabaseRx db, WriteDataWrapper dataWrapper, WriteBatch batch,
-                                                Map<String, String> primaryKeyContextualOwnerIdMap) {
+                                                Map<String, String> primaryKeyContextualOwnerIdMap,
+                                                ReadResultEntryCache readResultEntryCache) {
+
         return Single.just(batch)
                 .flatMap(bat ->
-                        getScopeKeysForPayloads(db, dataWrapper.objectsForUpdateAsJson, primaryKeyContextualOwnerIdMap)
+                        getScopeKeysForPayloads(db, dataWrapper.objectsForUpdateAsJson, primaryKeyContextualOwnerIdMap,
+                                readResultEntryCache)
                                 .flatMap(scopekeys -> addScopeKeyUpdates(batch, scopekeys)));
     }
 
@@ -414,8 +432,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<WriteResult> saveOneWithDb(
             TLDatabaseRx db,
             Triple<String, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params,
-            Map<String,String> idToOperationMap) {
-        var action = saveOneWithDbInternal(db,params,idToOperationMap);
+            Map<String,String> idToOperationMap, ReadResultEntryCache readResultEntryCache) {
+        var action = saveOneWithDbInternal(db,params,idToOperationMap, readResultEntryCache);
         return wrapInMetricsSingle(action, TOTAL_SAVE_ONE_WITH_DB_REQUEST);
 
     }
@@ -423,7 +441,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<WriteResult> saveOneWithDbInternal(
             TLDatabaseRx db,
             Triple<String, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params,
-            Map<String,String> idToOPerationMap) {
+            Map<String,String> idToOPerationMap, ReadResultEntryCache readResultEntryCache) {
         WriteOptions writeOptions = new WriteOptions();
         writeOptions.setCreateIfNotExist(true);
         writeOptions.setSkipVerChk(params.getRight().isSkipVerChk());
@@ -435,7 +453,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         })
                 .flatMap(dw -> Single.just(createWriteBatch())
                         .flatMap(batch -> {
-                            var action = invalidateScopes(db, dw, batch, params.getMiddle());
+                            var action = invalidateScopes(db, dw, batch, params.getMiddle(), readResultEntryCache);
                             return  wrapInMetricsSingle(action, SAVE_ONE_INVALIDATE_SCOPES);
                         })
                         .flatMap(batch -> {
@@ -468,7 +486,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         defaultLogger))
                 .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger, params.getRight()))
                 .flatMap(dw -> Single.just(createWriteBatch())
-                        .flatMap(batch -> invalidateScopes(db, dw, batch, params.getMiddle()))
+                        //For delete the jsons already get set in DataWrapper from loadDocumentsForDelete,
+                        // so passing empty cache
+                        .flatMap(batch -> invalidateScopes(db, dw, batch, params.getMiddle(),
+                                new ReadResultEntryCache()))
                         .flatMap(batch -> batch.delete(List.copyOf(dw.keysForUpdate)).toSingle())
                         .map(dw::setWorkingBatch)
                 )
@@ -706,7 +727,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
         return Single.fromCallable(() -> WriteDataWrapper.createForObjectList(INSERT, params.getLeft(), defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
                         .flatMap(batch -> {
-                            var action = invalidateScopes(db, dw, batch, params.getMiddle());
+                            var action = invalidateScopes(db, dw, batch, params.getMiddle(),
+                                    new ReadResultEntryCache());
                             return wrapInMetricsSingle(action, INSERT_MANY_INVALIDATE_SCOPES);
                         })
                         .flatMap(batch -> {
@@ -730,13 +752,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private Single<WriteResult> saveManyWithDbInternal(
             TLDatabaseRx db,
-            Triple<List<String>, Map<String, String>,
-                    com.tracelink.wv.utils.common.model.context.WriteContext> params) {
+            Triple<List<String>, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params,
+            ReadResultEntryCache readResultEntryCache) {
 
         return Single.fromCallable(() -> WriteDataWrapper.createForObjectList(SAVE, params.getLeft(), defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
                         .flatMap(batch -> {
-                            var action = invalidateScopes(db, dw, batch, params.getMiddle());
+                            var action = invalidateScopes(db, dw, batch, params.getMiddle(), readResultEntryCache);
                             return wrapInMetricsSingle(action, SAVE_MANY_INVALIDATE_SCOPES);
                         })
                         .flatMap(batch -> {
@@ -762,8 +784,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<WriteResult> saveManyWithDb(
             TLDatabaseRx db,
             Triple<List<String>, Map<String, String>,
-                    com.tracelink.wv.utils.common.model.context.WriteContext> params) {
-        var action = saveManyWithDbInternal(db,params);
+                    com.tracelink.wv.utils.common.model.context.WriteContext> params,
+            ReadResultEntryCache readResultEntryCache) {
+        var action = saveManyWithDbInternal(db,params, readResultEntryCache);
         return wrapInMetricsSingle(action, TOTAL_SAVE_MANY_WITH_DB_REQUEST);
     }
 
@@ -801,7 +824,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
         return Single.fromCallable(() -> WriteDataWrapper.createForKeyList(DELETE, params.getLeft(), defaultLogger))
                 .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger, params.getRight()))
                 .flatMap(dw -> Single.just(createWriteBatch())
-                        .flatMap(batch -> invalidateScopes(db, dw, batch, params.getMiddle()))
+                        //For delete the jsons already get set in DataWrapper from loadDocumentsForDelete,
+                        // so passing empty cache
+                        .flatMap(batch -> invalidateScopes(db, dw, batch, params.getMiddle(),
+                                new ReadResultEntryCache()))
                         .flatMap(batch -> batch.delete(List.copyOf(dw.keysForUpdate)).toSingle())
                         .map(dw::setWorkingBatch)
                 )
@@ -817,18 +843,20 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private Single<BatchWriteResult> batchWriteWithDb(
             TLDatabaseRx db,
-            Triple<WriteBatch, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params) {
-        var action = batchWriteWithDbInternal(db,params);
+            Triple<WriteBatch, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params,
+            ReadResultEntryCache readResultEntryCache) {
+        var action = batchWriteWithDbInternal(db,params, readResultEntryCache);
         return wrapInMetricsSingle(action, TOTAL_BATCH_WRITE_WITH_DB_REQUEST);
     }
 
     private Single<BatchWriteResult> batchWriteWithDbInternal(
             TLDatabaseRx db,
-            Triple<WriteBatch, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params) {
+            Triple<WriteBatch, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params,
+            ReadResultEntryCache readResultEntryCache) {
         return Single.fromCallable(() -> WriteDataWrapper.createForWriteBatch(BATCH, params.getLeft(), defaultLogger))
                 .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger, params.getRight()))
                 .flatMap(dw -> {
-                    var action = invalidateScopes(db, dw, dw.batchForUpdate, params.getMiddle());
+                    var action = invalidateScopes(db, dw, dw.batchForUpdate, params.getMiddle(), readResultEntryCache);
                     return  wrapInMetricsSingle(action, BATCH_WRITE_INVALIDATE_SCOPES).map(dw::setWorkingBatch);
                 }
                 )
@@ -1229,18 +1257,27 @@ public class TLDBDelegator implements SchemaRepoObserver {
         Single<V> accept(T subject, U params);
     }
 
-    private <T, V, U> Single<V> chainAsync(T subject, U params, CheckedAsyncFunction<T, U, V> fx) {
+    @FunctionalInterface
+    public interface CheckedAsyncFunctionWithRR<T, U, V, W> {
+        Single<V> accept(T subject, U params, W rr);
+    }
+
+    private <T, U, V> Single<V> chainAsync(T subject, U params, CheckedAsyncFunction<T, U, V> fx) {
         return fx.accept(subject, params).observeOn(Schedulers.io());
     }
 
-    @FunctionalInterface
-    public interface CheckedAsyncFunctionWithMap<T, U, V,X> {
-        Single<V> accept(T subject, U params, X map);
+    private <T, U, V, W> Single<V> chainAsync(T subject, U params, W rr, CheckedAsyncFunctionWithRR<T, U, V, W> fx) {
+        return fx.accept(subject, params, rr).observeOn(Schedulers.io());
     }
 
-    private <T, V, U,X> Single<V> chainAsyncWithMap(T subject, U params,X map,
-                                                    CheckedAsyncFunctionWithMap<T, U, V,X> fx) {
-        return fx.accept(subject, params, map).observeOn(Schedulers.io());
+    @FunctionalInterface
+    public interface CheckedAsyncFunctionWithMap<T, U, V,X, W> {
+        Single<V> accept(T subject, U params, X map, W rr);
+    }
+
+    private <T, V, U,X, W> Single<V> chainAsyncWithMap(T subject, U params,X map, W rr,
+                                                    CheckedAsyncFunctionWithMap<T, U, V,X, W> fx) {
+        return fx.accept(subject, params, map, rr).observeOn(Schedulers.io());
     }
 
     /**
@@ -1416,11 +1453,12 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @param contextPack write request context pack
      * @param primaryKeyContextualOwnerIdMap primaryKey and their contextualOwnerIds
      * @param idToOperationMap - id to operation map
+     * @param readResultEntryCache - records read from db
      * @return An observable that displays the result of saving one record.
      */
     public Single<WriteResult> saveOne(String json, WriteContextPack contextPack,
                                        Map<String, String> primaryKeyContextualOwnerIdMap, Map<String,
-            String> idToOperationMap) {
+            String> idToOperationMap, ReadResultEntryCache readResultEntryCache) {
         com.tracelink.wv.utils.common.model.context.WriteContext writeContext = genInternalWriteContext(contextPack);
         Triple<String, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params =
                 Triple.of(json, primaryKeyContextualOwnerIdMap, writeContext);
@@ -1429,7 +1467,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
             defaultLogger.debug("saveOne received idToOperationMap: {}", idToOperationMap);
         }
         return getDbInstance(writeContext.getLogger())
-                .flatMap(TLDatabaseRx -> chainAsyncWithMap(TLDatabaseRx, params,idToOperationMap, this::saveOneWithDb));
+                .flatMap(TLDatabaseRx -> chainAsyncWithMap(TLDatabaseRx, params,idToOperationMap,
+                        readResultEntryCache, this::saveOneWithDb));
     }
 
     /**
@@ -1498,15 +1537,17 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @param jsons A list of jsons, each json represents one record to insert.
      * @param contextPack write request context pack
      * @param primaryKeyContextualOwnerIdMap primaryKey and their contextualOwnerIds
+     * @param readResultEntryCache - records read from db
      * @return An observable that displays result of saving multiple records.
      */
     public Single<WriteResult> saveMany(List<String> jsons, WriteContextPack contextPack,
-                                        Map<String, String> primaryKeyContextualOwnerIdMap) {
+                                        Map<String, String> primaryKeyContextualOwnerIdMap,
+                                        ReadResultEntryCache readResultEntryCache) {
         com.tracelink.wv.utils.common.model.context.WriteContext writeContext = genInternalWriteContext(contextPack);
         Triple<List<String>, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params =
                 Triple.of(jsons, primaryKeyContextualOwnerIdMap, writeContext);
         return getDbInstance(writeContext.getLogger())
-                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::saveManyWithDb));
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, readResultEntryCache, this::saveManyWithDb));
     }
 
     /**
@@ -1546,10 +1587,12 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @param contextPack write request context pack
      * @param primaryKeyContextualOwnerIdMap primaryKey and their contextualOwnerIds
      * @param maxDeleteLimit maxDeleteSize defined by config map or default
+     * @param readResultEntryCache - records read from db
      * @return An observable that displays result of saving multiple records.
      */
     public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContextPack contextPack,
-                                               Map<String, String> primaryKeyContextualOwnerIdMap, int maxDeleteLimit) {
+                                               Map<String, String> primaryKeyContextualOwnerIdMap, int maxDeleteLimit,
+                                               ReadResultEntryCache readResultEntryCache) {
         com.tracelink.wv.utils.common.model.context.WriteContext writeContext = genInternalWriteContext(contextPack);
         long numberOfkeysToDelete = WriteDataWrapper.getNumberOfDeletes(batch);
         if (numberOfkeysToDelete > WARN_DELETE_MANY_LIMIT) {
@@ -1565,7 +1608,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
         Triple<WriteBatch, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params =
                 Triple.of(batch, primaryKeyContextualOwnerIdMap, writeContext);
         return getDbInstance(writeContext.getLogger())
-                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::batchWriteWithDb));
+                .flatMap(TLDatabaseRx ->
+                        chainAsync(TLDatabaseRx, params, readResultEntryCache, this::batchWriteWithDb));
     }
 
     /**
@@ -2136,6 +2180,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         writeContext.setTlId(contextPack.getTlId());
         writeContext.setBusinessObject(contextPack.getBusinessObject());
         writeContext.setBaseObjectType(contextPack.getBaseObjectType());
+        writeContext.setAgentId(contextPack.getAgentId());
         return writeContext;
     }
 
@@ -2348,6 +2393,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         protected String businessObject;
         protected String baseObjectType;
         protected String partnerNetworkNodeId;
+        protected String agentId;
 
         protected abstract T toChild();
 
@@ -2435,6 +2481,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
         public T setBusinessObject(String businessObject) {
             this.businessObject = businessObject;
             return toChild();
+        }
+
+        public T setAgentID(String agentId) {
+            this.agentId = agentId;
+            return toChild();
+        }
+
+        public String getAgentId() {
+            return agentId;
         }
 
         public String getBusinessObject() {

@@ -69,7 +69,8 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
     @Override
     public Try<org.elasticsearch.action.bulk.BulkResponse> index(ESIndexTypeEnum indexType, List<String> payload) {
         return indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX)
-                .flatMap(osResp -> Try.of(() -> OS2ESResponseConverter.convertBulkResponse(osResp)));
+                .flatMap(osResp -> Try.of(() ->
+                        OS2ESResponseConverter.convertBulkResponse(osResp, contextLogger)));
     }
 
     /**
@@ -78,7 +79,8 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
     @Override
     public Try<org.elasticsearch.action.bulk.BulkResponse> update(ESIndexTypeEnum indexType, List<String> payload) {
         return indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE)
-                .flatMap(osResp -> Try.of(() -> OS2ESResponseConverter.convertBulkResponse(osResp)));
+                .flatMap(osResp -> Try.of(() ->
+                        OS2ESResponseConverter.convertBulkResponse(osResp, contextLogger)));
     }
 
     /**
@@ -87,7 +89,8 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
     @Override
     public Try<org.elasticsearch.action.bulk.BulkResponse> create(ESIndexTypeEnum indexType, List<String> payload) {
         return indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE)
-                .flatMap(osResp -> Try.of(() -> OS2ESResponseConverter.convertBulkResponse(osResp)));
+                .flatMap(osResp -> Try.of(() ->
+                        OS2ESResponseConverter.convertBulkResponse(osResp, contextLogger)));
     }
 
     /**
@@ -103,7 +106,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
                     .forEach(request::add);
             MultiGetResponse osResp =
                     restHighLevelClient.mget(request, RequestOptions.DEFAULT);
-            return OS2ESResponseConverter.convertMultiGetResponse(osResp);
+            return OS2ESResponseConverter.convertMultiGetResponse(osResp, contextLogger);
         });
     }
 
@@ -120,7 +123,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
                     .forEach(request::add);
             BulkResponse osResp =
                     restHighLevelClient.bulk(request, RequestOptions.DEFAULT);
-            return OS2ESResponseConverter.convertBulkResponse(osResp);
+            return OS2ESResponseConverter.convertBulkResponse(osResp, contextLogger);
         });
     }
 
@@ -145,7 +148,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
                     .source(searchSourceBuilder);
             SearchResponse osResp =
                     restHighLevelClient.search(searchRequest, RequestOptions.DEFAULT);
-            return OS2ESResponseConverter.convertSearchResponse(osResp);
+            return OS2ESResponseConverter.convertSearchResponse(osResp, contextLogger);
         });
     }
 

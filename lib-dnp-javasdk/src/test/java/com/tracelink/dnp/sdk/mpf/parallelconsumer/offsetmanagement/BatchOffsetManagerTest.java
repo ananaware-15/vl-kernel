@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025. TraceLink Inc.
+ * Copyright (C) 2026. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -23,6 +23,8 @@ import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
+import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MPFKafkaClient;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
@@ -68,9 +70,11 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient.REQUEST_TOO_LARGE_STATUS_CODE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaOutboundMessageWrappers;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingException;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE;
@@ -87,19 +91,21 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.spy;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({MPFConfigRetriever.class})
+@PrepareForTest({MPFConfigRetriever.class, MPFKafkaProducer.class})
 public class BatchOffsetManagerTest {
 
     private static final Long BATCH_INTERVAL_MILLISEC = 10_000L;
@@ -111,19 +117,19 @@ public class BatchOffsetManagerTest {
     private TLMessagePipeline messagePipeline;
     private MPFRedisClient mpfRedisClient;
     private MPFKafkaClient mpfKafkaClient;
+    private MPFKafkaProducer mpfKafkaProducer;
     private DefaultMetricRegistry metricRegistry;
-    private DistributionSummary summary;
     private Counter counter;
     private Counter sqsSendRetryCounter;
     private Counter sqsSendSkipCounter;
     private Vertx vertx;
     private TLMessagePipelineManager pipelineManager;
-    private ContextLogger logger;
     private MPFConfigRetriever mpfConfigRetriever;
     private DnpNotificationProcessorRxV2 processor;
     private DnpNotificationProcessorRxV2 processor2;
     private DnpContextRx context;
     private ArgumentCaptor<List<Pair<String, String>>> preCommitHookCaptor;
+    private ArgumentCaptor<List<KafkaOutboundMessageWrapper>> publishMessageCaptor;
     private static TestScheduler testScheduler;
     private static TestScheduler testIoScheduler;
 
@@ -150,6 +156,7 @@ public class BatchOffsetManagerTest {
     @Before
     public void beforeEach() {
         preCommitHookCaptor = ArgumentCaptor.forClass(List.class);
+        publishMessageCaptor = ArgumentCaptor.forClass(List.class);
 
         mpfRedisClient = mock(MPFRedisClient.class);
         Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFRedisClient.class, "INSTANCE", mpfRedisClient, true));
@@ -159,6 +166,12 @@ public class BatchOffsetManagerTest {
         Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFConfigRetriever.class, "INSTANCE", mpfConfigRetriever, true));
         when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(true);
         when(mpfConfigRetriever.blockConsumptionOnSqsError()).thenReturn(true);
+
+        mpfKafkaProducer = mock(MPFKafkaProducer.class);
+        when(mpfKafkaProducer.publishKafkaMessages(anyList(), any(), any(ContextLogger.class))).thenReturn(Completable.complete());
+        mockStatic(MPFKafkaProducer.class);
+        when(MPFKafkaProducer.getInstance()).thenReturn(mpfKafkaProducer);
+
 
         ActionFetchAppMessageInfoMessagePipelineTypeDef pipelineConfig = new ActionFetchAppMessageInfoMessagePipelineTypeDef()
                 .withParallelConsumer(new ParallelConsumer()
@@ -175,7 +188,7 @@ public class BatchOffsetManagerTest {
 
         MPFKafkaConfig kafkaConfig = new MPFKafkaConfig().withConsumerGroupName(CONSUMER_GROUP_NAME);
 
-        logger = UnitTestUtils.createUnitTestLogger(this.getClass());
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(this.getClass());
 
         vertx = mock(Vertx.class);
 
@@ -199,7 +212,7 @@ public class BatchOffsetManagerTest {
         mpfKafkaClient = mock(MPFKafkaClient.class);
         when(mpfKafkaClient.closeKafkaConsumer()).thenReturn(Completable.complete());
 
-        summary = mock(DistributionSummary.class);
+        DistributionSummary summary = mock(DistributionSummary.class);
         counter = mock(Counter.class);
         sqsSendRetryCounter = mock(Counter.class);
         sqsSendSkipCounter = mock(Counter.class);
@@ -288,7 +301,37 @@ public class BatchOffsetManagerTest {
         Map<TopicPartition, Long> offsetTracker = Whitebox.getInternalState(batchOffsetManager, "offsetTracker", OffsetManager.class);
         assertEquals(BATCH_MAX_SIZE, offsetTracker.values().size());
         assertEquals(BATCH_MAX_SIZE, adapters.size());
-        adapters.forEach(adapter -> verify(adapter).setMessageStateInRedis());
+        adapters.forEach(adapter -> verify(adapter).setMessageStateInMemcached());
+        verify(mpfKafkaProducer, never()).publishKafkaMessages(anyList(), any(), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testBatchCommitTriggeredWithOutgoingMessages() {
+        List<Pair<String, String>> mpIdMsgTypePairs = new ArrayList<>();
+        List<MessageAdapter> adapters = new ArrayList<>();
+        for (int i = 0; i < BATCH_MAX_SIZE; i++) {
+            String mpId = "mpId-" + i;
+            MessageAdapter messageAdapter = mockAdapter(mpId);
+            adapters.add(messageAdapter);
+            mpIdMsgTypePairs.add(Pair.of(mpId, MESSAGE_TYPE));
+            batchOffsetManager.onCompletedProcessing(getMessageHolder(i, messageAdapter,1));
+        }
+
+        testIoScheduler.advanceTimeBy(2, TimeUnit.SECONDS);
+
+        verify(processor).buildTlContextForPreCommitHook(eq(DnpContextBuilder.BuilderType.RX),
+                any(MPFContextReqsCarrier.class), any(ContextLogger.class));
+        verify(processor).preCommitHook(eq(context), preCommitHookCaptor.capture());
+        verify(pipelineManager, never()).handleSqsRateLimitError(anyList());
+        verify(messagePipeline, never()).pauseAllConsumers(any());
+        List<Pair<String, String>> captured = preCommitHookCaptor.getValue();
+        assertTrue(captured.containsAll(mpIdMsgTypePairs));
+        Map<TopicPartition, Long> offsetTracker = Whitebox.getInternalState(batchOffsetManager, "offsetTracker", OffsetManager.class);
+        assertEquals(BATCH_MAX_SIZE, offsetTracker.values().size());
+        assertEquals(BATCH_MAX_SIZE, adapters.size());
+        adapters.forEach(adapter -> verify(adapter).setMessageStateInMemcached());
+        verify(mpfKafkaProducer, times(BATCH_MAX_SIZE)).publishKafkaMessages(publishMessageCaptor.capture(), any(), any(ContextLogger.class));
+        assertTrue(publishMessageCaptor.getAllValues().stream().allMatch(messageList -> messageList.size() == 1));
     }
 
     @Test
@@ -298,7 +341,7 @@ public class BatchOffsetManagerTest {
         for (int i = 0; i < BATCH_MAX_SIZE; i++) {
             String mpId = "mpId-" + i;
             MessageAdapter messageAdapter = mockAdapter(mpId);
-            when(messageAdapter.setMessageStateInRedis())
+            when(messageAdapter.setMessageStateInMemcached())
                     .thenReturn(Completable.error(new ServiceTemporaryUnavailableException("Redis is not available")));
             adapters.add(messageAdapter);
             mpIdMsgTypePairs.add(Pair.of(mpId, MESSAGE_TYPE));
@@ -317,7 +360,7 @@ public class BatchOffsetManagerTest {
         Map<TopicPartition, Long> offsetTracker = Whitebox.getInternalState(batchOffsetManager, "offsetTracker", OffsetManager.class);
         assertEquals(BATCH_MAX_SIZE, offsetTracker.values().size());
         assertEquals(BATCH_MAX_SIZE, adapters.size());
-        adapters.forEach(adapter -> verify(adapter).setMessageStateInRedis());
+        adapters.forEach(adapter -> verify(adapter).setMessageStateInMemcached());
     }
 
     @Test
@@ -341,7 +384,8 @@ public class BatchOffsetManagerTest {
                 processorToUse = processor2;
                 mpIdMsgTypePairs2.add(Pair.of(mpId, MESSAGE_TYPE));
             }
-            batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i, messageAdapter, processorToUse));
+            batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i, messageAdapter, processorToUse)
+                    .withOutgoingMessages(MPFBaseUtil.getMockKafkaOutboundMessageWrappers(i)));
         }
 
         testIoScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
@@ -360,6 +404,10 @@ public class BatchOffsetManagerTest {
         assertTrue(captured.get(0).containsAll(mpIdMsgTypePairs));
         assertEquals(2, captured.get(1).size());
         assertTrue(captured.get(1).containsAll(mpIdMsgTypePairs2));
+
+        verify(mpfKafkaProducer, times(BATCH_MAX_SIZE - 1)).publishKafkaMessages(publishMessageCaptor.capture(), any(), any(ContextLogger.class));
+        List<Integer> messageBatchSizes = publishMessageCaptor.getAllValues().stream().map(List::size).collect(Collectors.toList());
+        assertTrue(messageBatchSizes.containsAll(IntStream.range(1, BATCH_MAX_SIZE).boxed().collect(Collectors.toSet())));
     }
 
     @Test
@@ -460,11 +508,9 @@ public class BatchOffsetManagerTest {
     public void testExceptionInPreCommitHook() {
         when(processor.preCommitHook(any(DnpContextRx.class), anyList()))
                 .thenReturn(Completable.error(new RetryableException("Error in pre commit hook")));
-        List<Pair<String, String>> mpIdMsgTypePairs = new ArrayList<>();
         for (int i = 0; i < BATCH_MAX_SIZE; i++) {
             String mpId = "mpId-" + i;
             MessageAdapter messageAdapter = mockAdapter(mpId);
-            mpIdMsgTypePairs.add(Pair.of(mpId, MESSAGE_TYPE));
             batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i, messageAdapter));
         }
 
@@ -474,18 +520,47 @@ public class BatchOffsetManagerTest {
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class));
         verify(processor, atLeastOnce()).preCommitHook(eq(context), preCommitHookCaptor.capture());
         verify(pipelineManager, never()).handleSqsRateLimitError(anyList());
+        verify(mpfKafkaProducer, never()).publishKafkaMessages(anyList(), any(), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testExceptionPublishingMessages() {
+        when(mpfKafkaProducer.publishKafkaMessages(anyList(), any(), any(ContextLogger.class)))
+                .thenReturn(Completable.complete())
+                .thenReturn(Completable.complete())
+                .thenReturn(Completable.error(new KafkaException("Mock failure to publish to Kafka")))
+                .thenReturn(Completable.error(new KafkaException("Mock failure to publish to Kafka")))
+                .thenReturn(Completable.error(new KafkaException("Mock failure to publish to Kafka")))
+                .thenReturn(Completable.error(new KafkaException("Mock failure to publish to Kafka")))
+                .thenReturn(Completable.error(new KafkaException("Mock failure to publish to Kafka")))
+                .thenReturn(Completable.complete())
+                .thenReturn(Completable.complete())
+                .thenReturn(Completable.error(new KafkaException("Mock failure to publish to Kafka")))
+                .thenReturn(Completable.complete());
+        for (int i = 0; i < BATCH_MAX_SIZE; i++) {
+            String mpId = "mpId-" + i;
+            MessageAdapter messageAdapter = mockAdapter(mpId);
+            batchOffsetManager.onCompletedProcessing(getMessageHolder(i, messageAdapter, 1));
+        }
+
+        testIoScheduler.advanceTimeBy(10, TimeUnit.SECONDS);
+
+        verify(processor, atLeastOnce()).buildTlContextForPreCommitHook(eq(DnpContextBuilder.BuilderType.RX),
+                any(MPFContextReqsCarrier.class), any(ContextLogger.class));
+        verify(processor, atLeastOnce()).preCommitHook(eq(context), preCommitHookCaptor.capture());
+        verify(pipelineManager, never()).handleSqsRateLimitError(anyList());
+        verify(mpfKafkaProducer, atLeast(11)).publishKafkaMessages(publishMessageCaptor.capture(), any(), any(ContextLogger.class));
+        assertTrue(publishMessageCaptor.getAllValues().stream().allMatch(messageList -> messageList.size() == 1));
     }
 
     @Test
     public void tests3ThrottlingExceptionInPreCommitHook() {
         when(processor.preCommitHook(any(DnpContextRx.class), anyList()))
                 .thenReturn(Completable.error(getMockS3ThrottlingException()));
-        List<Pair<String, String>> mpIdMsgTypePairs = new ArrayList<>();
         for (int i = 0; i < BATCH_MAX_SIZE; i++) {
             String mpId = "mpId-" + i;
             MessageAdapter messageAdapter = mockAdapter(mpId);
-            mpIdMsgTypePairs.add(Pair.of(mpId, MESSAGE_TYPE));
-            batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i, messageAdapter));
+            batchOffsetManager.onCompletedProcessing(getMessageHolder(i, messageAdapter,1));
         }
 
         testIoScheduler.advanceTimeBy(2, TimeUnit.SECONDS);
@@ -495,6 +570,9 @@ public class BatchOffsetManagerTest {
         verify(processor, atLeastOnce()).preCommitHook(eq(context), preCommitHookCaptor.capture());
         verify(pipelineManager).handleSqsRateLimitError(anyList());
         verify(counter).increment();
+
+        verify(mpfKafkaProducer, times(BATCH_MAX_SIZE)).publishKafkaMessages(publishMessageCaptor.capture(), any(), any(ContextLogger.class));
+        assertTrue(publishMessageCaptor.getAllValues().stream().allMatch(messageList -> messageList.size() == 1));
     }
 
     @Test
@@ -509,7 +587,7 @@ public class BatchOffsetManagerTest {
                 .thenReturn(Completable.complete());
         String mpId = "mpId-" + 10;
         MessageAdapter messageAdapter = mockAdapter(mpId);
-        batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, 0, messageAdapter, 10));
+        batchOffsetManager.onCompletedProcessing(getMessageHolder(0, messageAdapter, 10));
         testIoScheduler.advanceTimeBy(2, TimeUnit.SECONDS);
         verify(processor, times(2)).buildTlContextForPreCommitHook(eq(DnpContextBuilder.BuilderType.RX),
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class));
@@ -608,7 +686,8 @@ public class BatchOffsetManagerTest {
             String mpId = "mpId-" + i;
             MessageAdapter messageAdapter = mockAdapter(mpId);
             int retryCount = retryCounts.size() > i ? retryCounts.get(i) : retryCounts.get(retryCounts.get(0));
-            batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i % 2, messageAdapter, i, retryCount));
+            batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i % 2, messageAdapter, i, retryCount)
+                    .withOutgoingMessages(getMockKafkaOutboundMessageWrappers(1)));
         }
         testIoScheduler.advanceTimeBy(2, TimeUnit.SECONDS);
 
@@ -630,6 +709,8 @@ public class BatchOffsetManagerTest {
             assertEquals(4, messagesReadyToCommit.get());
             assertEquals(4, Optional.ofNullable(partition0).map(ConcurrentLinkedDeque::size).orElse(0)
                     + Optional.ofNullable(partition1).map(ConcurrentLinkedDeque::size).orElse(0));
+            verify(mpfKafkaProducer, times(BATCH_MAX_SIZE)).publishKafkaMessages(publishMessageCaptor.capture(), any(), any(ContextLogger.class));
+            assertTrue(publishMessageCaptor.getAllValues().stream().allMatch(messageList -> messageList.size() == 1));
         } else {
             assertEquals(2, processedMessageQueueByPartition.size());
             assertEquals(5, partition0.size());
@@ -642,6 +723,8 @@ public class BatchOffsetManagerTest {
             });
             verifyQueueIsInOrder(partition0);
             verifyQueueIsInOrder(partition1);
+            verify(mpfKafkaProducer, never()).publishKafkaMessages(publishMessageCaptor.capture(), any(), any(ContextLogger.class));
+            assertTrue(publishMessageCaptor.getAllValues().stream().allMatch(messageList -> messageList.size() == 1));
         }
     }
 
@@ -701,5 +784,10 @@ public class BatchOffsetManagerTest {
         return MPFBaseUtil.getMessageHolder(topic, i)
                 .withHandlers(Set.of(processor2))
                 .withMessageAdapter(messageAdapter);
+    }
+
+    private MessageHolder getMessageHolder(int partition, MessageAdapter messageAdapter, int numOutgoingMessages) {
+        return getMessageHolder(BatchOffsetManagerTest.TOPIC, partition, messageAdapter, 0L)
+                .withOutgoingMessages(MPFBaseUtil.getMockKafkaOutboundMessageWrappers(numOutgoingMessages));
     }
 }

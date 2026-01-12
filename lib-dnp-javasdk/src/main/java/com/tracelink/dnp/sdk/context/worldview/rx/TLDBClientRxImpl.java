@@ -70,6 +70,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -201,22 +202,22 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         AtomicReference<String> modifiedJson = new AtomicReference<>(ProcessChainUtils
                 .injectIdAndOwnerId(json, packContext.getOwnerId(),
                         packContext.getContextLogger()));
-        getContextLogger().debug(" modified json: " + modifiedJson.get());
+        getContextLogger().debug(() -> "modified json: " + modifiedJson.get());
         S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
         String jsonBeforeStatusUpdate = modifiedJson.get();
         return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJson, tlrotSchemaInfoCache, getContextLogger(),
                 tlCustomizationCache).flatMap(attachmentsListWithId -> {
-                    getContextLogger().debug(" attachmentsListWithId: " + attachmentsListWithId);
+                    getContextLogger().debug(() -> "attachmentsListWithId: " + attachmentsListWithId);
                     JsonObject jsonObjectBeforeUpdate = JsonObject.fromJson(jsonBeforeStatusUpdate).get();
-                    getContextLogger().debug("insertOne: attachmentsListWithId:{},{}",
-                            attachmentsListWithId.getLeft(), attachmentsListWithId.getRight());
+                    getContextLogger().debug(() -> "insertOne: attachmentsListWithId: "
+                            + attachmentsListWithId.getLeft() + ", " + attachmentsListWithId.getRight());
                     try {
-                        getContextLogger().debug(" updating tags for : " + jsonObjectBeforeUpdate);
+                        getContextLogger().debug(() -> "updating tags for : " + jsonObjectBeforeUpdate);
                         return updateTags(jsonObjectBeforeUpdate,
                                 s3ClientRx, attachmentsListWithId.getRight(), getContextLogger())
                                 .flatMap(putTagsResults -> {
-                                    getContextLogger().debug(" putTagsResults: " + putTagsResults);
-                                    getContextLogger().debug(" going for tldb persistence");
+                                    getContextLogger().debug(() -> "putTagsResults: " + putTagsResults);
+                                    getContextLogger().debug(() -> "going for tldb persistence");
                                     return wrapInMetricsSingle(insertOneInternal(modifiedJson.get(), writeContext,
                                                     bypassWorkflow),
                                             TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_ONE_REQUEST);
@@ -343,22 +344,22 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     }
                     S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
                     String jsonBeforeStatusUpdate = modifiedJson.get();
-                    getContextLogger().debug("saveOne:modified json: " + jsonBeforeStatusUpdate);
+                    getContextLogger().debug(() -> "saveOne:modified json: " + jsonBeforeStatusUpdate);
                     return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJson, tlrotSchemaInfoCache,
                                     getContextLogger(), tlCustomizationCache)
                             .flatMap(attachmentsListWithId -> {
-                                getContextLogger().debug("saveOne:attachmentsListWithId: "
+                                getContextLogger().debug(() -> "saveOne:attachmentsListWithId: "
                                         + attachmentsListWithId);
                                 JsonObject jsonObjectBeforeUpdate =
                                         JsonObject.fromJson(jsonBeforeStatusUpdate).get();
                                 try {
-                                    getContextLogger().debug(
+                                    getContextLogger().debug(() ->
                                             "saveOne:jsonObjectBeforeUpdate: " + jsonObjectBeforeUpdate);
                                     return updateTags(jsonObjectBeforeUpdate, s3ClientRx,
                                             attachmentsListWithId.getRight(), getContextLogger())
                                             .flatMap(putTagsResults -> {
-                                                getContextLogger().debug("putTagsResults: " + putTagsResults);
-                                                getContextLogger().debug("going for tldb persistence");
+                                                getContextLogger().debug(() -> "putTagsResults: " + putTagsResults);
+                                                getContextLogger().debug(() -> "going for tldb persistence");
                                                 return wrapInMetricsSingle(
                                                         saveOneInternal(modifiedJson.get(), writeContext,
                                                                 bypassWorkflow, action.get(), readResultEntryCache),
@@ -403,7 +404,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
                                 idToOperationMap, readResultEntryCache))
                         .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext, primaryKeyContextualOwnerIdMap,
-                                idToOperationMap))
+                                idToOperationMap, readResultEntryCache))
                         .flatMap(result -> {
                             WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
                             workflowTLDBAdapter.setData(result.documents());
@@ -474,8 +475,9 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
-        getContextLogger().debug(" insertMany:modifiedJsons:" + modifiedJsons);
-        Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
+        getContextLogger().debug(() -> "insertMany:modifiedJsons:" + modifiedJsons);
+        Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments =
+                new ConcurrentHashMap<>();
         return Observable.fromIterable(modifiedJsons).flatMapSingle(modifiedJson -> {
             AtomicReference<String> modifiedJsonAtomic = new AtomicReference<>(modifiedJson);
             return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJsonAtomic, tlrotSchemaInfoCache,
@@ -484,8 +486,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         return modifiedJsonAtomic.get();
                     });
         }).toList().doOnSuccess(strings -> {
-            getContextLogger().debug(" insertMany:updatedJsons:" + strings);
-            getContextLogger().debug(" insertMany:fileAttachments:" + fileAttachments);
+            getContextLogger().debug(() -> "insertMany:updatedJsons:" + strings);
+            getContextLogger().debug(() -> "insertMany:fileAttachments:" + fileAttachments);
         }).flatMap(updatedJsonsList -> {
             S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
             return updateTagsInBatch(modifiedJsons,s3ClientRx, fileAttachments,getContextLogger())
@@ -530,8 +532,9 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
-        getContextLogger().debug(" saveMany:modifiedJsons:" + modifiedJsons);
-        Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
+        getContextLogger().debug(() -> "saveMany:modifiedJsons:" + modifiedJsons);
+        Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments =
+                new ConcurrentHashMap<>();
         return Observable.fromIterable(modifiedJsons).flatMapSingle(modifiedJson -> {
             AtomicReference<String> modifiedJsonAtomic = new AtomicReference<>(modifiedJson);
             return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJsonAtomic, tlrotSchemaInfoCache,
@@ -540,8 +543,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         return modifiedJsonAtomic.get();
                     });
         }).toList().doOnSuccess(updatedJsonsList -> {
-            getContextLogger().debug("saveMany:updatedJsons: " + updatedJsonsList);
-            getContextLogger().debug("saveMany:fileAttachments: " + fileAttachments);
+            getContextLogger().debug(() -> "saveMany:updatedJsons: " + updatedJsonsList);
+            getContextLogger().debug(() -> "saveMany:fileAttachments: " + fileAttachments);
         }).flatMap(updatedJsonsList -> {
             S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
             return updateTagsInBatch(modifiedJsons, s3ClientRx, fileAttachments, getContextLogger())
@@ -605,7 +608,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                     map, packContext, dbRx, primaryKeyContextualOwnerIdMap, idToOperationMap,
                                     readResultEntryCache))
                             .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext,
-                                    primaryKeyContextualOwnerIdMap))
+                                    primaryKeyContextualOwnerIdMap, readResultEntryCache))
                             .flatMap(result -> {
                                 WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
                                 workflowTLDBAdapter.setData(result.documents());
@@ -658,7 +661,53 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         combinedJsonsList.addAll(createJsonsList);
         combinedJsonsList.addAll(updateJsonsList);
         combinedJsonsList.addAll(saveJsonsList);
-        Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
+
+        List<JsonNode> jsonNodes = null;
+        List<JsonNode> jsonNodesForUpdates = null;
+        try {
+            jsonNodes = ProcessChainUtils.convertToJsonNode(saveJsonsList);
+            jsonNodesForUpdates = ProcessChainUtils.convertToJsonNode(updateJsonsList);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+        List<String> pks = new ArrayList<>();
+        Map<String, Boolean> mapPkToBoolean = new HashMap<>();
+        for (JsonNode jsonNode : jsonNodes) {
+            String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode));
+            String id = ProcessChainUtils.extractId(jsonNode);
+            String pk = DbUtils.generatePrimaryKey(schemaId, id);
+            mapPkToBoolean.put(pk, false);
+            pks.add(pk);
+        }
+
+        //Add pks for getMany
+        for (JsonNode jsonNode : jsonNodesForUpdates) {
+            String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode));
+            String id = ProcessChainUtils.extractId(jsonNode);
+            String pk = DbUtils.generatePrimaryKey(schemaId, id);
+            pks.add(pk);
+        }
+        ReadResultEntryCache readResultEntryCache = new ReadResultEntryCache();
+        Single<Map<String, Boolean>> mapPkToIsExistsSingle = Single.just(Collections.emptyMap());
+        if (!pks.isEmpty()) {
+            mapPkToIsExistsSingle = dbRx.getMany(pks, genNewReadContextPack())
+                    .map(ReadResult::documents).map(readResultEntryList -> {
+                        for (ReadResultEntry readResultEntry : readResultEntryList) {
+                            Optional<String> optionalPk = readResultEntry.primaryKey();
+                            optionalPk.ifPresent(primaryKey -> {
+                                if (mapPkToBoolean.containsKey(primaryKey)) {
+                                    //this will done only for the saveJsonLists as per legacy code
+                                    mapPkToBoolean.put(primaryKey, true);
+                                }
+                                readResultEntryCache.put(primaryKey, readResultEntry);
+                            });
+                        }
+                        return mapPkToBoolean;
+                    });
+        }
+
+        Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments =
+                new ConcurrentHashMap<>();
         Single<List<String>> updatedCreateJsonsListSingle = Observable.fromIterable(createJsonsList)
                 .flatMapSingle(createJson -> {
                     AtomicReference<String> createJsonAtomic = new AtomicReference<>(createJson);
@@ -691,42 +740,13 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                     }).map(fileAttachmentsPair -> saveJsonAtomic.get());
                 }).toList();
-        List<JsonNode> jsonNodes = null;
-        try {
-            jsonNodes = ProcessChainUtils.convertToJsonNode(saveJsonsList);
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
-        List<String> pks = new ArrayList<>();
-        Map<String, Boolean> mapPkToBoolean = new HashMap<>();
-        for (JsonNode jsonNode : jsonNodes) {
-            String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode));
-            String id = ProcessChainUtils.extractId(jsonNode);
-            String pk = DbUtils.generatePrimaryKey(schemaId, id);
-            mapPkToBoolean.put(pk, false);
-            pks.add(pk);
-        }
-        ReadResultEntryCache readResultEntryCache = new ReadResultEntryCache();
-        Single<Map<String, Boolean>> mapPkToIsExistsSingle = Single.just(Collections.emptyMap());
-        if (!pks.isEmpty()) {
-            mapPkToIsExistsSingle = dbRx.getMany(pks, genNewReadContextPack())
-                    .map(ReadResult::documents).map(readResultEntryList -> {
-                        for (ReadResultEntry readResultEntry : readResultEntryList) {
-                            Optional<String> optionalPk = readResultEntry.primaryKey();
-                            optionalPk.ifPresent(primaryKey -> {
-                                mapPkToBoolean.put(primaryKey, true);
-                                readResultEntryCache.put(primaryKey, readResultEntry);
-                            });
-                        }
-                        return mapPkToBoolean;
-                    });
-        }
+
         return Single.zip(updatedCreateJsonsListSingle, updatedUpdateJsonsListSingle, updatedSaveJsonsListSingle,
                         mapPkToIsExistsSingle, (updatedCreateJsonsList, updatedUpdateJsonsList,
                  updatedSaveJsonsList, mapPkToIsExists) -> {
-                    getContextLogger().debug("batchWrite:combinedJsonsList:" + combinedJsonsList);
-                    getContextLogger().debug("batchWrite:updatedCreateJsonsList:" + updatedCreateJsonsList);
-                    getContextLogger().debug("batchWrite:updatedUpdateJsonsList:" + updatedUpdateJsonsList);
+                    getContextLogger().debug(() -> "batchWrite:combinedJsonsList:" + combinedJsonsList);
+                    getContextLogger().debug(() -> "batchWrite:updatedCreateJsonsList:" + updatedCreateJsonsList);
+                    getContextLogger().debug(() -> "batchWrite:updatedUpdateJsonsList:" + updatedUpdateJsonsList);
 
                     TLDBWriteBatchImpl tldbWriteBatchImpl = (TLDBWriteBatchImpl) tldbWriteBatch.toTLDBWriteBatch();
                     TLDBWriteOptions existingWriteOptions = tldbWriteBatchImpl.getTldbWriteOptions();
@@ -766,7 +786,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                         k -> new ArrayList<>()), newWriteOptions);
                     }
 
-                    getContextLogger().debug("batchWrite:updatedTldbWriteBatch:" + updatedTldbWriteBatch
+                    getContextLogger().debug(() -> "batchWrite:updatedTldbWriteBatch:" + updatedTldbWriteBatch
                             .getJsonMap());
                     S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview())
                             .getRawS3Client();
@@ -787,8 +807,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                                         TLDBDelegator.WriteContextPack packContext,
                                                         boolean bypassWorkflow,
                                                         ReadResultEntryCache readResultEntryCache) {
-        dnpContext.log().debug(" batchWriteInternal:tldbWriteBatch:" + tldbWriteBatch.getJsonMap());
-        dnpContext.log().debug("Reached Batch Write with byworkflow set to {}", bypassWorkflow);
+        dnpContext.log().debug(() -> " batchWriteInternal:tldbWriteBatch:" + tldbWriteBatch.getJsonMap());
+        dnpContext.log().debug(() -> "Reached Batch Write with bypassWorkflow set to " + bypassWorkflow);
         //TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
                 new WorldviewWorkflowHelper.BulkOperationHelper(tldbWriteBatch.getJsonMap(), bypassWorkflow,
@@ -810,7 +830,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     }
                 })
                 .flatMap(newBatch -> dbRx.batchWrite(newBatch, packContext, primaryKeyContextualOwnerIdMap,
-                        getMaxDeleteLimit()))
+                        getMaxDeleteLimit(), readResultEntryCache))
                 .flatMap(batchWriteResult -> {
                     WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
                     workflowTLDBAdapter.setData(batchWriteResult.getDocuments());
@@ -883,7 +903,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         List<ProcessNetworkMembership> memberships = tokenClient.getProcessNetworkMemberships();
         List<String> partnerNodes = getPartnerNetworkNodeIdsFromProcessNetworkMemberships(processNetworkId,
                 memberships);
-        dnpContext.log().debug("Partner nodes from process network memberships: " + partnerNodes);
+        dnpContext.log().debug(() -> "Partner nodes from process network memberships: " + partnerNodes);
         tldbContext.setPartnerNodesForOwner(partnerNodes);
     }
 
@@ -895,7 +915,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
      */
     public List<String> getPartnerNetworkNodeIdsFromProcessNetworkMemberships(
             String processNetworkId, List<ProcessNetworkMembership> memberships) {
-        dnpContext.log().debug("Fetching partners for processNetworkId:{}", processNetworkId);
+        dnpContext.log().debug(() -> "Fetching partners for processNetworkId: " + processNetworkId);
         return memberships.stream()
                 .filter(membership -> membership.processNetworkId().equals(processNetworkId))
                 .flatMap(membership -> membership.partnerNetworkNodeIds().stream())
@@ -1041,6 +1061,23 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .orElse(null);
     }
 
+    /**
+     * Extracts the agendId from the DNP context.
+     * This method navigates through the optional DNP context hierarchy to retrieve
+     * the agendId from the event headers. If any part of the chain
+     * is null or empty, it returns null.
+     *
+     * @return the agentId if present in the context hierarchy, null otherwise
+     */
+    @Override
+    protected String getAgentId() {
+        return Optional.ofNullable(dnpContext)
+                .map(DnpContextRx::headers)
+                .map(Headers::event)
+                .map(EventHeaders::agentId)
+                .orElse(null);
+    }
+
     @Override
     protected Set<String> getRequesterMemberships() {
         return Try.ofNullable(tokenClient)
@@ -1096,7 +1133,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .filter(pair -> primaryObjectTypes.contains(pair.getLeft()))
                 .collect(Collectors.toList());
 
-        contextLogger.debug("Filtered schemaIdsAndSubTypes: {}", filteredSchemaIdsAndSubTypes);
+        contextLogger.debug(() ->  "Filtered schemaIdsAndSubTypes: " + filteredSchemaIdsAndSubTypes);
 
         // Fetch ROT schema info from cache for filtered schema IDs
         return redisClient.init()
@@ -1116,8 +1153,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .concatMapSingle(pipelineRequestContextList ->
                         sendFactMessagesForBatch(pipelineRequestContextList, contextPack.getContextLogger())
                 )
-                .doOnComplete(() -> contextPack.getContextLogger().debug("DATA_MESH_PUBLISH: TLDBClientRxImpl: "
-                        + "published all facts Successfully"))
+                .doOnComplete(() -> contextPack.getContextLogger().debug(() ->
+                        "DATA_MESH_PUBLISH: TLDBClientRxImpl: published all facts Successfully"))
                 .doOnError(exception ->
                         contextPack.getContextLogger().error("DATA_MESH_PUBLISH: TLDBClientRxImpl:"
                                 + " failed to publish facts", exception))
@@ -1128,7 +1165,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     protected Single<List<PipelineRequestContext>> sendFactMessagesForBatch(
             List<PipelineRequestContext> pipelineRequestContextList, ContextLogger contextLogger) {
-        contextLogger.debug("DATA_MESH_PUBLISH: TLDBClientRxImpl: publish {} facts", pipelineRequestContextList.size());
+        contextLogger.debug(() -> "DATA_MESH_PUBLISH: TLDBClientRxImpl: publish "
+                + pipelineRequestContextList.size() + " facts");
         return Observable.fromIterable(pipelineRequestContextList)
                 .flatMapCompletable(context -> {
                     String factId = context.getDataMeshFactMessage().getId();
@@ -1144,7 +1182,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                         + "fact message, factId: " + factId, e);
                             })
                             .doOnComplete(() -> {
-                                contextLogger.debug("DATA_MESH_PUBLISH: TLDBClientRxImpl: Successfully "
+                                contextLogger.debug(() -> "DATA_MESH_PUBLISH: TLDBClientRxImpl: Successfully "
                                         + "published fact message, factId: " + factId);
                                 tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                         .TOTAL_SUCCESS_FACT_MESSAGE).increment();
@@ -1220,7 +1258,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
                             JsonObject jsonObject = JsonObject.fromJson(json).get();
                             String id = jsonObject.getString("id");
-                            contextLogger.debug(" Updating tags in batch: " + id);
+                            contextLogger.debug(() -> "Updating tags in batch: " + id);
                             try {
                                 return updateTags(jsonObject, s3ClientRx, rftAttachmentMap.get(id), contextLogger)
                                         .doOnSuccess(result -> succeededJsonObjects.add(jsonObject))
@@ -1232,7 +1270,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                                             Map<String,List<Pair<String, RftFileAttachment>>>
                                                                     singleObjectMap = new HashMap<>();
                                                             singleObjectMap.put(id,rftAttachmentMap.get(successId));
-                                                            contextLogger.debug(" TLDBClientRxImpl: "
+                                                            contextLogger.debug(() -> "TLDBClientRxImpl: "
                                                                     + "rolling back Tags for id:" + successId);
                                                             return rollBackTags(s3ClientRx, singleObjectMap.get(id),
                                                                     contextLogger)
@@ -1263,8 +1301,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             NetworkAdministrationGetTracelinkIdByCompanyV1 request) {
         return dnpContext.transport().events().send("network-administration:get-tracelink-id-by-company:v1",
                 "network-administration", request, NetworkAdministrationGetTracelinkIdByCompanyResponseV1.class)
-                .doOnSuccess((response) -> getContextLogger().debug("Successfully fetched TLID for request: {}, "
-                        + "response: {}", request, response))
+                .doOnSuccess((response) -> getContextLogger().debug(() ->
+                        "Successfully fetched TLID for request: " + request + ", " + "response: " + response))
                 .onErrorResumeNext((ex) -> {
                     getContextLogger().error("Failed to fetch TLID for request: " + request, ex);
                     return Single.error(ex);

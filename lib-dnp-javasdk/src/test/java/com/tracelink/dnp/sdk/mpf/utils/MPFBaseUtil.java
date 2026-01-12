@@ -22,6 +22,7 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
+import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
@@ -36,6 +37,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
+import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
@@ -73,6 +75,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
@@ -93,6 +96,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_M
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
@@ -219,6 +223,7 @@ public class MPFBaseUtil {
     public static String messageProcessingId = "123456789";
     public static final String PARENT_PROCESSING_ID = "parentProcessingId-" + Guid.type1();
     public static final String STACK_ENTRY_MP_ID = "stackEntryId-" + Guid.type1();
+    public static final long MESSAGE_PROCESSING_STARTED_TIME = 1765915365L;
 
     public static final long HEALTH_CHECK_FREQUENCY_MS = 1000;
     public static final String EXPECTED_ERROR_MESSAGE = "expected error";
@@ -536,9 +541,9 @@ public class MPFBaseUtil {
         headersInternalRequestHeaderV2.setFromMethod(FROM_METHOD);
         headersInternalRequestHeaderV2.setIsMock(IS_MOCK);
         headersInternalRequestHeaderV2.setContextualOwner(CONTEXTUAL_OWNER_ID);
-        headersInternalRequestHeaderV2.setStack(Map.of(
+        headersInternalRequestHeaderV2.setStack(new HashMap<>(Map.of(
                 "0", "plattest03|eventgateway|module-eventgateway|mpf-test:create-helloWorld-rx:v1",
-                "1", "plattest03|mpf-test|module-mpf-test|mpf-test:create-helloWorld-rx:v1"));
+                "1", "plattest03|mpf-test|module-mpf-test|mpf-test:create-helloWorld-rx:v1")));
         return headersInternalRequestHeaderV2;
     }
 
@@ -963,6 +968,14 @@ public class MPFBaseUtil {
                 .blockingGet();
     }
 
+    public static Message createMockTimerRequestMessage(ContextLogger logger, TLTimerMessageV2 timerMessageV2) {
+        Message parentDecider = createMockDeciderMessage(logger);
+        return MessageTimerUtils.validateAndCreateTimerMessages(Single.just(mock(TranslateClient.class)), List.of(timerMessageV2),
+                        new MPFIntermediateMessageV2(parentDecider).withUpdatedHeader(parentDecider.getContext().getHeaders()),
+                        false, logger, parentDecider.getMessageProcessingId())
+                .blockingGet().get(0);
+    }
+
     public static Message createMockTimerMessageError(ContextLogger logger, String payload, TranslateClient translateClient) {
         Message errorResponseMessage = createMockErrorMessage(logger).withPayload(payload);
         return MessageTimerUtils.createTimerMessageForReplay(new MPFIntermediateMessageV2(errorResponseMessage)
@@ -1064,22 +1077,6 @@ public class MPFBaseUtil {
         message.getUpdatedHeader().setLicensePlate(lp);
         message.getUpdatedHeader().setStack(stack);
         return message;
-    }
-
-    public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeader(String lp,
-                                                                                        Map<String, Object> stack) {
-        return new HeadersInternalRequestHeaderV2()
-                .withDataspace(DATASPACE)
-                .withContext(new HeaderContextV2()
-                        .withAppName(APP_NAME)
-                        .withOwnerId(OWNER_ID)
-                        .withAuthzToken("a".repeat(100)))
-                .withLicensePlate(lp)
-                .withLocalizationCode(LOCALIZATION_CODE)
-                .withPartnerNetworkNodeId(NETWORK_NODE_ID)
-                .withContextualOwner(CONTEXTUAL_OWNER_ID)
-                .withServiceId(SERVICE_ID)
-                .withStack(stack);
     }
 
     public static ResponseBytes<GetObjectResponse> createMockGetObjectResponse(String responseString,
@@ -1214,6 +1211,24 @@ public class MPFBaseUtil {
         return decodeOutboundPayload(encodedOutboundPayload).getData().getPresignedS3MessageFile();
     }
 
+    public static List<KafkaOutboundMessageWrapper> getMockKafkaOutboundMessageWrappers(int numMessages) {
+        List<KafkaOutboundMessageWrapper> messages = new ArrayList<>();
+        IntStream.range(0, numMessages).forEach(ign -> messages.add(getMockKafkaOutboundMessageWrapper()));
+        return messages;
+    }
+
+    private static KafkaOutboundMessageWrapper getMockKafkaOutboundMessageWrapper() {
+        return KafkaOutboundMessageWrapper.builder()
+                .withTopicName("topicName")
+                .withKafkaMessageJson("kafkaMessageJson")
+                .withMessageType("messageType")
+                .withPauseDuration(0)
+                .withCallingAppName("anApp")
+                .withTotalMessageSize(1023L)
+                .withMessageSizeBucket("10.0 KB - 50.0 KB")
+                .build();
+    }
+
     public static List<KafkaConsumerRecord<String, String>> getMockKafkaConsumerRecords(ContextLogger logger) {
         return getMockKafkaConsumerRecords(logger, null, null, null);
     }
@@ -1295,10 +1310,6 @@ public class MPFBaseUtil {
 
     public static KafkaConsumerRecord<String, String> getKafkaConsumerRecordWithMessageSize(String topic, int partition, long messageSize) {
         return getMessageHolderWithMessageSize(topic, partition, 0L, messageSize).getConsumerRecord();
-    }
-
-    public static MessageHolder getMessageHolderWithMessageSize(String topic, int partition, long messageSize) {
-        return getMessageHolderWithMessageSize(topic, partition, 0L, messageSize);
     }
 
     public static MessageHolder getMessageHolderWithMessageSize(String topic, int partition, long offset, long messageSize) {

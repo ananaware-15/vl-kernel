@@ -109,6 +109,8 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -150,6 +152,7 @@ public class TLS3ClientRxImplTest {
     private String dataspace = "default";
     private String ownerId = "tracelink";
     private String userId = "userId";
+    private String agentId = "agentId";
     private String solutionId = "solutionId";
     private String contextualOwnerId = "contextualOwnerId";
     private final String defaultOwnerId = "00000000-0000-0000-0000-000000000000";
@@ -227,12 +230,14 @@ public class TLS3ClientRxImplTest {
         TLAuthzTokenClient tokenClientMock = Mockito.mock(TLAuthzTokenClient.class);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
+        Mockito.when(tokenClientMock.getAgentId()).thenReturn(agentId);
         return tokenClientMock;
     }
 
     private WvAccessControls setupAccessControls(TLAuthzTokenClient tokenClientMock) throws Exception {
         WvAccessControls wvAccessControls = Mockito.mock(WvAccessControls.class);
         when(wvAccessControls.hasAccess(anyString(), anyMap(), any(), anyBoolean(), any(), anyBoolean())).thenReturn(true);
+        when(wvAccessControls.getTokenClient()).thenReturn(tokenClientMock);
         return wvAccessControls;
     }
 
@@ -369,6 +374,11 @@ public class TLS3ClientRxImplTest {
                 anyString()))
                 .thenReturn(Maybe.just("base64EncodedContent"));
 
+        when(s3ClientRx.getUnmodeledObjectAsBytes(
+                any(S3TypeEnum.class),
+                anyString()))
+                .thenReturn(Maybe.just("test file content".getBytes()));
+
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", defaultOwnerId);
         metadata.put("schemaId", "user-schema.json");
@@ -440,6 +450,7 @@ public class TLS3ClientRxImplTest {
         // Set up the mock chain for dnpContextRx.worldview().getRawS3Client()
         when(dnpContextRxMock.worldview()).thenReturn(mockWorldviewClientRx);
         when(mockWorldviewClientRx.getRawS3Client()).thenReturn(s3ClientRxUnderTest);
+        when(mockWorldviewClientRx.s3()).thenReturn(s3ClientRx);
 
         PutTagsResult putTagsResult = new PutTagsResult("tag");
 
@@ -658,6 +669,9 @@ public class TLS3ClientRxImplTest {
         }
         PowerMockito.verifyPrivate(tls3ClientRxImpl, times(0))
                 .invoke("sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
+
+        assertTrue("jsonObject should contain the 'data' key after the operation", jsonObject.containsKey("data"));
+        assertNotNull("The 'data' field should not be null", jsonObject.getValue("data"));
     }
 
     /**
@@ -706,6 +720,9 @@ public class TLS3ClientRxImplTest {
         testObserver.assertErrorMessage("keyRelative cannot be empty");
         PowerMockito.verifyPrivate(tls3ClientRxImpl, times(0))
                 .invoke("sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
+
+        assertTrue("jsonObject should contain the 'data' key after the operation", jsonObject.containsKey("data"));
+        assertNotNull("The 'data' field should not be null", jsonObject.getValue("data"));
     }
 
     /**
@@ -764,6 +781,9 @@ public class TLS3ClientRxImplTest {
                 "Access Denied".equals(e.getMessage()));
         PowerMockito.verifyPrivate(tls3ClientRxImpl, times(0))
                 .invoke("sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
+
+        assertTrue("jsonObject should contain the 'data' key after the operation", jsonObject.containsKey("data"));
+        assertNotNull("The 'data' field should not be null", jsonObject.getValue("data"));
     }
 
     /**
@@ -828,6 +848,9 @@ public class TLS3ClientRxImplTest {
         }
         PowerMockito.verifyPrivate(tls3ClientRxImpl, times(1))
                 .invoke("sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
+
+        assertTrue("jsonObject should contain the 'data' key after the operation", jsonObject.containsKey("data"));
+        assertNotNull("The 'data' field should not be null", jsonObject.getValue("data"));
 
     }
 
@@ -901,6 +924,9 @@ public class TLS3ClientRxImplTest {
         }
         PowerMockito.verifyPrivate(tls3ClientRxImpl, times(0))
                 .invoke("sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
+
+        assertTrue("jsonObject should contain the 'data' key after the operation", jsonObject.containsKey("data"));
+        assertNotNull("The 'data' field should not be null", jsonObject.getValue("data"));
     }
 
     /**
@@ -966,6 +992,9 @@ public class TLS3ClientRxImplTest {
         }
         PowerMockito.verifyPrivate(tls3ClientRxImpl, times(1))
                 .invoke("sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
+
+        assertTrue("jsonObject should contain the 'data' key after the operation", jsonObject.containsKey("data"));
+        assertNotNull("The 'data' field should not be null", jsonObject.getValue("data"));
     }
 
     /**
@@ -1029,6 +1058,9 @@ public class TLS3ClientRxImplTest {
         }
         PowerMockito.verifyPrivate(tls3ClientRxImpl, times(1))
                 .invoke("sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
+
+        assertTrue("jsonObject should contain the 'data' key after the operation", jsonObject.containsKey("data"));
+        assertNotNull("The 'data' field should not be null", jsonObject.getValue("data"));
     }
 
     /**
@@ -1093,6 +1125,9 @@ public class TLS3ClientRxImplTest {
         }
         PowerMockito.verifyPrivate(tls3ClientRxImpl, times(1))
                 .invoke("sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
+
+        assertTrue("jsonObject should contain the 'data' key after the operation", jsonObject.containsKey("data"));
+        assertNotNull("The 'data' field should not be null", jsonObject.getValue("data"));
     }
 
     /**
@@ -1149,6 +1184,9 @@ public class TLS3ClientRxImplTest {
 
         PowerMockito.verifyPrivate(tls3ClientRxImpl, times(1))
                 .invoke("sendRequestToDeciderHandler", any(), anyString(), anyString(), anyString());
+
+        assertTrue("jsonObject should contain the 'data' key after the operation", payload.containsKey("data"));
+        assertNotNull("The 'data' field should not be null", payload.getValue("data"));
     }
 
     /**

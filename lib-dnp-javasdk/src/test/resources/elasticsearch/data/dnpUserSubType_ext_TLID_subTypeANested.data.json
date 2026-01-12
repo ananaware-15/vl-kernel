@@ -3,12 +3,12 @@
   "dataspace": "default",
   "ownerId": "123456",
   "id": "4564345345343535",
-  "schemaId": "dnpUserWithNestedType",
+  "schemaId": "tlqe:dnpUserWithNestedType",
   "subType": "ext_TLID_subTypeANested",
   "schemaVersion": 1,
   "dataVersion": 0,
   "objectType": "dnpUserWithNestedType",
-  "dnpUserWithNestedType": {
+  "tlqe:dnpUserWithNestedType": {
     "ext_TLID_CustAttr": "cust",
     "ext_TLID_additionalCustomAttr": "customer",
     "username": "pulpit",

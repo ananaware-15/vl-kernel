@@ -107,6 +107,9 @@
         "college": {
           "es_type": "text"
         },
+        "email": {
+          "es_type": "keyword"
+        },
         "ext_CustAttr": {
           "es_type": "text"
         },

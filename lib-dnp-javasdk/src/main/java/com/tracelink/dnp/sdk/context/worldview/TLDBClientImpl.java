@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.ReadResultEntryCache;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -203,7 +204,7 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
                         idToOperationMap))
                 .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext(writeContext), primaryKeyContextualOwnerIdMap,
-                        idToOperationMap)));
+                        idToOperationMap, new ReadResultEntryCache())));
     }
 
     @Override
@@ -240,7 +241,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons)
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
                         idToOperationMap))
-                .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext, primaryKeyContextualOwnerIdMap)));
+                .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext, primaryKeyContextualOwnerIdMap,
+                        new ReadResultEntryCache())));
     }
 
     @Override
@@ -267,7 +269,7 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                         .flatMap(map -> requestProcessorChain(tldbWriteBatch.getJsonMap(), packContext, dbRx,
                                 primaryKeyContextualOwnerIdMap,idToOperationMap))
                         .flatMap(ctx -> dbRx.batchWrite(batch, packContext, primaryKeyContextualOwnerIdMap,
-                                getMaxDeleteLimit())));
+                                getMaxDeleteLimit(), new ReadResultEntryCache())));
     }
 
     @Override
@@ -435,6 +437,24 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                 .map(DnpContext::headers)
                 .map(Headers::event)
                 .map(EventHeaders::baseObjectType)
+                .orElse(null);
+    }
+
+
+    /**
+     * Extracts the agendId from the DNP context.
+     * This method navigates through the optional DNP context hierarchy to retrieve
+     * the agendId from the event headers. If any part of the chain
+     * is null or empty, it returns null.
+     *
+     * @return the agentId if present in the context hierarchy, null otherwise
+     */
+    @Override
+    protected String getAgentId() {
+        return Optional.ofNullable(dnpContext)
+                .map(DnpContext::headers)
+                .map(Headers::event)
+                .map(EventHeaders::agentId)
                 .orElse(null);
     }
 

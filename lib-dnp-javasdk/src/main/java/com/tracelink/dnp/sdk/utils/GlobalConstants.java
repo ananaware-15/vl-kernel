@@ -48,6 +48,8 @@ public class GlobalConstants {
             = "TL_73449_WVESEnableDocExistenceCheckOnCreate";
     public static final String TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_UPDATE
             = "TL_73449_WVESEnableDocExistenceCheckOnUpdate";
+    public static final String TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING
+            = "TL_89156_WVDslQueryParsing";
     public static final String TL_13854_NEW_MPF_S3_PREFIX = "TL_13854_NewMpfS3Prefix";
     public static final String TL_59440_MPF_REDIS_OFFSET_MANAGEMENT = "TL_59440_MPFRedisOffsetManagement";
     public static final String TL_59440_DEDICATED_MPF_REDIS_CLIENT = "TL_59440_DedicatedMPFRedisClient";
@@ -76,6 +78,7 @@ public class GlobalConstants {
     public static final String MPF_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_TYPE =
             "opensearch-manager:document-object-message-type:v1";
     public static final String CURRENT_STATE = "currentState";
+    public static final String WAS_TRANSACTION_IN_ERROR_STATE = "wasTransactionInErrorState";
 
     public enum WorkflowType {
         INTERACTIVE("interactive workflow"),

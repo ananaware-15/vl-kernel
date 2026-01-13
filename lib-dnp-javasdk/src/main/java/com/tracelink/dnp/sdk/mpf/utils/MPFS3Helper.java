@@ -340,10 +340,15 @@ public class MPFS3Helper {
                 S3Utils.extractMetadataFromJsonObject(workflowObject),
                 new AtomicBoolean(StringUtils.isNotEmpty(processNetwork)),
                 new AtomicBoolean(true),
+                new AtomicBoolean(true),
                 workflowObject, workflowObject, true,
-                message.getTransactionObjectId(), workflowObject.getString(JsonAttributes.OWNER_ID),
+                message.getTransactionObjectId(),
+                workflowObject.getString(JsonAttributes.OWNER_ID),
                 workflowObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID),
-                processNetwork, workflowObject.getString(JsonAttributes.LAST_UPDATED_BY_USER_ID));
+                processNetwork,
+                workflowObject.getString(JsonAttributes.LAST_UPDATED_BY_USER_ID),
+                workflowObject.getString(JsonAttributes.LAST_UPDATED_BY_AGENT_ID));
+        // TL-86728: agentId param used by WV S3 client to populate `createdByAgentId` and `lastUpdatedByAgentId` fields
         return workflowObject.toBytes().toSingle()
                 .flatMapCompletable(bytes -> putTransactionObjectAsBytes(
                         generateTransactionWorkflowObjectId(message, appName), bytes, S3TypeEnum.STATIC, metadata))

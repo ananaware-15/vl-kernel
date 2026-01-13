@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025. TraceLink Inc.
+ * Copyright (C) 2026. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MPFKafkaClient;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
@@ -25,6 +26,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.kafka.client.common.TopicPartition;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.map.LinkedMap;
 import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.services.s3.model.S3Exception;
@@ -56,11 +58,12 @@ import static java.lang.Boolean.TRUE;
 
 /**
  * Offset manager for batch processing enabled.
- *
+ * <p>
  * Created by Alex Stucki on 07JUL2025
  */
 public class BatchOffsetManager extends OffsetManager {
-
+    private static final String RETRY_ERROR_MESSAGE_FORMAT = "%s failed, on retry %d";
+    private static final String PRE_COMMIT_HOOK_METHOD_NAME = "preCommitHook";
     static final int BACKPRESSURE_MULTIPLIER = 2;
     private final long batchIntervalMillisec;
     private final int batchMaxSize;
@@ -202,11 +205,12 @@ public class BatchOffsetManager extends OffsetManager {
                         .toSingleDefault(recordListHandlerMapPair.getKey()))
         // Send any s3-throttled messages to SQS
         .flatMap(messageHolders -> sendFailedMessagesToSqs(messageHolders)
+                .andThen(Completable.defer(() -> publishCoupledRequestMessages(messageHolders)))
                 .toSingleDefault(messageHolders))
         .flatMapCompletable(messageHolders -> Observable.fromIterable(messageHolders)
-                // Set message state in redis and mark as ready to commit
+                // Set message state in memcached and mark as ready to commit
                 .flatMapCompletable(messageHolder -> Optional.ofNullable(messageHolder.getMessageAdapter())
-                        .map(MessageAdapter::setMessageStateInRedis).orElse(Completable.complete())
+                        .map(MessageAdapter::setMessageStateInMemcached).orElse(Completable.complete())
                         .onErrorComplete()
                         .doOnComplete(() -> markMessageAsReadyToCommit(messageHolder))));
     }
@@ -300,13 +304,13 @@ public class BatchOffsetManager extends OffsetManager {
                         var dnpContextRx = (DnpContextRx) context;
                         return Completable.defer(() -> processor.preCommitHook(dnpContextRx, messageIdTypePairs))
                                 // Indefinite retries for non-s3 throttling errors.
-                                .retryWhen(buildInfiniteRetry())
+                                .retryWhen(buildInfiniteRetry(PRE_COMMIT_HOOK_METHOD_NAME))
                                 // Limited retries for s3 throttling errors.
                                 .retryWhen(buildS3ThrottlingRetry());
                     }
                     return Completable.complete();
                     // Continuation of indefinite retries for non-s3 throttling errors.
-                }).retryWhen(buildInfiniteRetry())
+                }).retryWhen(buildInfiniteRetry(PRE_COMMIT_HOOK_METHOD_NAME))
                 .onErrorResumeNext(err -> {
                     messageHolders.forEach(messageHolder -> Optional.ofNullable(messageHolder.getMessageAdapter())
                             .ifPresent(MessageAdapter::setErrorMessageState));
@@ -323,6 +327,24 @@ public class BatchOffsetManager extends OffsetManager {
                     }
                     return Completable.error(err);
                 });
+    }
+
+    /**
+     * Publish any coupled request messages to Kafka that are attached to the given message holders.
+     * If there is an error publishing to Kafka, will infinitely retry.
+     *
+     * @param messageHolders Holders of messages that have been processed by preCommitHook with messages to publish
+     * @return Completable once any outgoing coupled request messages have successfully been published to Kafka.
+     */
+    private Completable publishCoupledRequestMessages(List<MessageHolder> messageHolders) {
+        return Observable.fromIterable(messageHolders)
+                .filter(holder -> CollectionUtils.isNotEmpty(holder.getOutgoingMessages()))
+                .flatMapCompletable(holder -> Completable.defer(() -> MPFKafkaProducer.getInstance()
+                                .publishKafkaMessages(holder.getOutgoingMessages(), holder.getConsumerRecord(), logger)
+                                .doOnError(err -> logger.error("Failed to publish messages to Kafka after "
+                                        + "preCommitHook for message with id " + holder.getMessageProcessingId()
+                                        + ", retrying.", err)))
+                        .retryWhen(buildInfiniteRetry("publishCoupledRequestMessages")));
     }
 
     /**
@@ -344,14 +366,16 @@ public class BatchOffsetManager extends OffsetManager {
     /**
      * Build infinite retry for exceptions encountered executing the batch.
      *
+     * @param methodName Name of method that failed to infinitely retry to customize error message.
      * @return Exponential retry
      */
-    private ExponentialRetryRx buildInfiniteRetry() {
+    private ExponentialRetryRx buildInfiniteRetry(String methodName) {
         return ExponentialRetryRx.builder().withExponentialDelay(
                         getMessageBackoffMs(), 1.5)
                 .withFailOnExceptionCheck(S3Exception.class,
                         MPFErrorHandlingUtil::isS3ThrottlingException)
-                .withDoOnError((err, retryCount) -> logger.error("preCommitHook failed, on retry " + retryCount, err))
+                .withDoOnError((err, retryCount) ->
+                        logger.error(String.format(RETRY_ERROR_MESSAGE_FORMAT, methodName, retryCount), err))
                 .build();
     }
 
@@ -371,7 +395,7 @@ public class BatchOffsetManager extends OffsetManager {
                         return Completable.complete();
                     } else {
                         return messagePipeline.getPipelineManager().handleSqsRateLimitError(failedMessages)
-                                .doOnError(err -> handleSqsSendError(messageHolders, err));
+                                .onErrorResumeNext(err -> handleSqsSendError(messageHolders, err));
                     }
                 });
 
@@ -379,11 +403,13 @@ public class BatchOffsetManager extends OffsetManager {
 
     /**
      * Handle error sending messages to SQS by either re-queueing or skipping messages.
+     * If skipping messages, will first publish any outgoing messages to reduce data loss.
      *
      * @param messageHolders MessageHolders in batch that failed to send to SQS
      * @param err            Encountered error
+     * @return Completable error of encountered error
      */
-    private void handleSqsSendError(List<MessageHolder> messageHolders, Throwable err) {
+    private Completable handleSqsSendError(List<MessageHolder> messageHolders, Throwable err) {
         if (!MPFSqsClient.isSqsSendErrorRetryable(err)) {
             List<MessageHolder> skippedMessages = messageHolders.stream()
                     .filter(holder -> doesConsumerRecordContainHeader(holder.getConsumerRecord(),
@@ -400,8 +426,11 @@ public class BatchOffsetManager extends OffsetManager {
                     + skippedMessageIds, err);
             metricRegistry.counter(ProcessingManager.class, SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER)
                     .increment(skippedMessages.size());
+            return publishCoupledRequestMessages(messageHolders)
+                    .andThen(Completable.defer(() -> Completable.error(err)));
         } else {
             requeueMessages(messageHolders, err);
+            return Completable.error(err);
         }
     }
 

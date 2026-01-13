@@ -1,5 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
@@ -34,7 +37,6 @@ import com.tracelink.dnp.sdk.context.worldview.utils.MockHttpResponseImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
-import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
@@ -47,12 +49,14 @@ import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.utils.common.schema.SchemaType;
 import com.tracelink.wv.utils.factgen.FactGenerator;
+import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.rule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.internal.operators.single.SingleObserveOn;
 import io.vertx.reactivex.core.Vertx;
@@ -110,6 +114,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -117,7 +123,7 @@ import static org.mockito.Mockito.when;
  * Tests for the S3ClientRxImpl class
  */
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
-@PrepareForTest({DefaultMetricRegistry.class, S3Utils.class})
+@PrepareForTest({DefaultMetricRegistry.class, S3Utils.class, S3ClientOwner.class, TLRedisClientRegistry.class})
 public class S3ClientRxImplTest extends S3ClientTestBase {
     static S3ClientRxImpl s3ClientRxUnderTest;
     static S3ClientRxImpl unauthorizedS3ClientRxUnderTest;
@@ -125,6 +131,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     static String dataspace = "default";
     static String ownerId = "tracelink";
     static String userId = "userId";
+    static String agentId = "agentId";
     static String solutionId = "solutionId";
     static String contextualOwnerId = "contextualOwnerId";
     static String partnerNodeId = "partnerNodeId";
@@ -136,6 +143,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     private static EventClientRx eventClientRxMock;
     private static SolutionClient solutionClientMock;
     private static S3ClientRxImpl s3ClientRx;
+    private static RedisClient redisClientMock;
 
     public static final String AWS_SERVICE_EXCEPTION = "aws service exception.";
 
@@ -162,11 +170,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         List<String> schemas = List.of(
                 ResourceUtils.loadResource("s3/schemas/user-schema.json"),
                 ResourceUtils.loadResource("s3/schemas/user-schema-v2.json"),
-                ResourceUtils.loadResource("s3/schemas/user-schema-ext.json"));
+                ResourceUtils.loadResource("s3/schemas/user-schema-ext.json"),
+                ResourceUtils.loadResource("s3/schemas/user-schema-with-agentId.json"));
 
         ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.S3);
 
         dnpContextRxMock = Mockito.mock(DnpContextRx.class);
+
         dnpPolicyClientRxImplMock = Mockito.mock(DnpPolicyClientRxImpl.class);
         Headers headersMock = Mockito.mock(Headers.class);
         Mockito.when(dnpContextRxMock.headers()).thenReturn(headersMock);
@@ -185,6 +195,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
+        Mockito.when(tokenClientMock.getAgentId()).thenReturn(agentId);
 
         eventClientRxMock = Mockito.mock(EventClientRx.class);
         solutionClientMock = Mockito.mock(SolutionClient.class);
@@ -202,6 +213,12 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                     return Completable.complete();
                 });
 
+        redisClientMock = Mockito.mock(RedisClient.class);
+        TLRedisClient tlRedisClientMock = Mockito.mock(TLRedisClient.class);
+
+        Mockito.when(redisClientMock.init())
+                .thenReturn(Single.just(tlRedisClientMock));
+
         S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(
                 Vertx.vertx(),
                 DnpHeaderDataAdapter.from(eventHeadersMock),
@@ -212,7 +229,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 clientSchemaManager,
                 dnpPolicyClientRxImplMock,
                 solutionClientMock,
-                Mockito.mock(RedisClient.class),
+                redisClientMock,
                 eventClientRxMock,
                 messageClientRxMock,
                 WvFactGenerationConfig.create(false, false),
@@ -221,10 +238,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 moduleContext,
                 cacheAdapterMock,
                 dnpContextRxMock,
-                Mockito.mock(S3ClientOwner.class));
+                null);
 
         s3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
         unauthorizedS3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
+        WorldviewClientRxImpl worldviewClientRxMock = Mockito.mock(WorldviewClientRxImpl.class);
+        Mockito.when(dnpContextRxMock.worldview()).thenReturn(worldviewClientRxMock);
+        Mockito.when(worldviewClientRxMock.s3()).thenReturn(s3ClientRxUnderTest);
 
         PowerMockito.doReturn(false)
                 .when((BaseS3Client) unauthorizedS3ClientRxUnderTest, "hasAccess", Mockito.anyString(),
@@ -232,6 +252,15 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         PowerMockito.doReturn(Single.just(false))
                 .when((BaseS3Client) unauthorizedS3ClientRxUnderTest, "hasAccess", Mockito.any(),
                         Mockito.anyString(), Mockito.anyBoolean());
+        PowerMockito.doReturn(false)
+                .when((BaseS3Client) s3ClientRxUnderTest, "isDeltaCalculationNeeded", nullable(TLCustomizationCache.Customization.class),
+                        nullable(TLROTSchemaInfoCache.ROTSchemaInfo.class));
+        PowerMockito.mockStatic(TLRedisClientRegistry.class);
+        TLRedisClientProvider tlRedisClientProvider = Mockito.mock(TLRedisClientProvider.class);
+        PowerMockito.when(TLRedisClientRegistry.getProvider())
+                .thenReturn(tlRedisClientProvider);
+        tlRedisClientMock = Mockito.mock(TLRedisClient.class);
+        Mockito.when(tlRedisClientProvider.getClient()).thenReturn(Single.just(tlRedisClientMock));
 
         PowerMockito.doAnswer(invocation -> {
             TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
@@ -286,7 +315,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .doOnError(throwable -> {
                     err1[0] = throwable;
                 })
-                .test().awaitCount(1);
+                .blockingGet();
         Assert.assertNotNull(out1[0]);
         Assert.assertNotNull(out1[0].serverSideEncryption());
         Assert.assertEquals(ServerSideEncryption.AES256, out1[0].serverSideEncryption());
@@ -312,7 +341,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .doOnError(throwable -> {
                     err2[0] = throwable;
                 })
-                .test().awaitCount(1);
+                .blockingGet();
         Assert.assertNotNull(out2[0]);
         Assert.assertNotNull(out2[0].serverSideEncryption());
         Assert.assertEquals(ServerSideEncryption.AES256, out2[0].serverSideEncryption());
@@ -418,9 +447,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                     // test for createdByUserId field in metadata
                     assertTrue(headObjectResponse.metadata().containsKey(CREATED_BY_USER_ID));
                     assertEquals(userId, headObjectResponse.metadata().get(CREATED_BY_USER_ID));
-                    assertTrue(!headObjectResponse.metadata().containsKey(LAST_UPDATED_BY_USER_ID));
+                    assertTrue(headObjectResponse.metadata().containsKey(LAST_UPDATED_BY_USER_ID));
                     assertTrue(headObjectResponse.metadata().containsKey(CREATION_DATE_TIME));
-                    assertTrue(!headObjectResponse.metadata().containsKey(LAST_UPDATED_BY_USER_ID));
+                    assertTrue(headObjectResponse.metadata().containsKey(LAST_UPDATED_DATE_TIME));
 
                     return headObjectResponse;
                 }).test().assertNoErrors().awaitCount(1);
@@ -462,9 +491,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                     // test for createdByUserId field in metadata
                     assertTrue(headObjectResponse.metadata().containsKey(CREATED_BY_USER_ID));
                     assertEquals(userId, headObjectResponse.metadata().get(CREATED_BY_USER_ID));
-                    assertTrue(!headObjectResponse.metadata().containsKey(LAST_UPDATED_BY_USER_ID));
+                    assertTrue(headObjectResponse.metadata().containsKey(LAST_UPDATED_BY_USER_ID));
                     assertTrue(headObjectResponse.metadata().containsKey(CREATION_DATE_TIME));
-                    assertTrue(!headObjectResponse.metadata().containsKey(LAST_UPDATED_DATE_TIME));
+                    assertTrue(headObjectResponse.metadata().containsKey(LAST_UPDATED_DATE_TIME));
 
                     return headObjectResponse;
                 }).test().assertNoErrors().awaitCount(1);
@@ -492,6 +521,81 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         // verify metrics
         verifyMetrics(S3MetricsEnum.HEAD_OBJECT, previousCounterValues, previousTimerValues, 5, 0);
+    }
+
+    @Test
+    public void testHeadObject_modifiedByAgent() throws Exception {
+        Mockito.when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfigMock);
+        Mockito.when(wvCacheConfigMock.isEnableS3DataCache()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getCacheInvalidator()).thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.HEAD_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.HEAD_OBJECT);
+
+        // test on a modeled object
+        String testKey = "testHeadObject-agentIdFields-modeledObject";
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema-with-agentId.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("firstName", "Mickey")
+                        .put("lastName", "Mouse")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject)
+                .flatMap(putObjectResponse -> {
+                    return s3ClientRxUnderTest.headObject(S3TypeEnum.DYNAMIC, testKey).toSingle();
+                })
+                .map(headObjectResponse -> {
+                    // verify the response
+                    assertNotNull(headObjectResponse);
+                    assertNotNull(headObjectResponse.eTag());
+                    assertNotNull(headObjectResponse.lastModified());
+                    assertNotNull(headObjectResponse.contentLength());
+                    assertNotNull(headObjectResponse.metadata());
+                    for (String key : headObjectResponse.metadata().keySet()) {
+                        assertTrue(CaseUtils.isCamelCase(key));
+                    }
+                    // test for createdByAgentId field in metadata
+                    assertTrue(headObjectResponse.metadata().containsKey(CREATED_BY_AGENT_ID));
+                    assertEquals(agentId, headObjectResponse.metadata().get(CREATED_BY_AGENT_ID));
+                    assertTrue(headObjectResponse.metadata().containsKey(LAST_UPDATED_BY_AGENT_ID));
+                    assertTrue(headObjectResponse.metadata().containsKey(CREATION_DATE_TIME));
+                    assertTrue(headObjectResponse.metadata().containsKey(LAST_UPDATED_DATE_TIME));
+
+                    return headObjectResponse;
+                }).test().assertNoErrors().awaitCount(1);
+
+        // update the modeled object to test lastUpdatedAgentId
+        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject)
+                .map(putObjectResponse -> {
+                    return s3ClientRxUnderTest.headObject(S3TypeEnum.DYNAMIC, testKey).blockingGet();
+                })
+                .map(headObjectResponse -> {
+                    // check the response contains metadata
+                    assertNotNull(headObjectResponse);
+                    assertNotNull(headObjectResponse.metadata());
+                    // test for lastUpdatedByUserId field in metadata
+                    assertTrue(headObjectResponse.metadata().containsKey(LAST_UPDATED_BY_AGENT_ID));
+                    Assert.assertEquals(agentId, headObjectResponse.metadata().get(LAST_UPDATED_BY_AGENT_ID));
+                    assertTrue(headObjectResponse.metadata().containsKey(CREATED_BY_AGENT_ID));
+                    assertTrue(headObjectResponse.metadata().containsKey(LAST_UPDATED_DATE_TIME));
+                    assertTrue(headObjectResponse.metadata().containsKey(CREATION_DATE_TIME));
+                    return headObjectResponse;
+                }).test().assertNoErrors().awaitCount(1);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.HEAD_OBJECT, previousCounterValues, previousTimerValues, 2, 0);
     }
 
     @Test
@@ -1569,6 +1673,101 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         // verify metrics
         verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 1, 0);
+    }
+
+    @Test
+    public void testPutModeledObjectWithBlacklistedFileAttachment() throws Exception {
+        String testKey = "testPutModeledObjectWithBlacklistedFile";
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+
+        String blacklistedFileKey = "ShellScript.sh";
+        byte[] executableBytes = new byte[]{0x23, 0x21, 0x2F, 0x62}; // "#!/b" - shell script header (application/x-sh)
+
+        // Put the blacklisted file to S3 STATIC bucket first and ensure it completes
+        final Object[] putResult = {null};
+        final Throwable[] putError = {null};
+        // Put the blacklisted file to S3 first
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, blacklistedFileKey, executableBytes)
+                .doOnSuccess(response -> putResult[0] = response)
+                .doOnError(throwable -> putError[0] = throwable)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        Assert.assertNotNull("Put operation should succeed", putResult[0]);
+        Assert.assertNull("Put operation should not have errors", putError[0]);
+
+        // Verify the file exists before creating attachment
+        boolean keyExist=s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, blacklistedFileKey)
+              .blockingGet();
+
+        // Mock the getUnmodeledObjectAsBytes call to return the executable bytes
+        when(s3ClientRxUnderTest.getUnmodeledObjectAsBytes(any(S3TypeEnum.class), eq(blacklistedFileKey)))
+                .thenReturn(Maybe.just(executableBytes));
+
+        JsonObject fileAttachment = new JsonObject()
+                .put("fileName", "malicious_script")
+                .put("fileExtension", "sh")
+                .put("mimeType", "application/x-sh")
+                .put("s3FileReference", blacklistedFileKey)
+                .put("fileStatus", "UPLOADED")
+                .put("fileSize", executableBytes.length);
+
+        // Create documentDetails object with the file attachment to make isDocument = true
+        JsonObject documentDetails = new JsonObject()
+                .put("documentName", "Malicious Document")
+                .put("fileExtension", "sh")
+                .put("mimeType", "application/x-sh")
+                .put("fileSize", executableBytes.length)
+                .put("contentIndexStatus", "IN_PROGRESS")
+                .put("document", fileAttachment.toString()); // Add the blacklisted file as document attachment
+
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("documentDetails", documentDetails) // This makes isDocument = true
+                        .put("maliciousFile", fileAttachment) 
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        final Object[] out = {null};
+        final Throwable[] err = {null};
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    out[0] = response;
+                    Assert.fail("Must have failed, blacklisted file type");
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                })
+                .test().awaitCount(1);
+
+        Assert.assertNull(out[0]);
+        Assert.assertNotNull(err[0]);       // expecting to fail
+        Assert.assertTrue("Error should mention blacklisted file type",
+                err[0].getMessage().contains("blacklisted") ||
+                        err[0].getMessage().contains("not allowed") ||
+                        err[0].getMessage().contains("executable") ||
+                        err[0].getMessage().contains("File type is blacklisted"));
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 0, 1);
+
+        // Clean up - delete the test file
+        s3ClientRxUnderTest.deleteObject(S3TypeEnum.DYNAMIC, blacklistedFileKey)
+                .test().awaitCount(1).assertNoErrors();
     }
 
     @Test
@@ -3168,6 +3367,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
+        Mockito.when(tokenClientMock.getAgentId()).thenReturn(agentId);
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
@@ -3243,6 +3443,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
+        Mockito.when(tokenClientMock.getAgentId()).thenReturn(agentId);
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
@@ -3318,6 +3519,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
+        Mockito.when(tokenClientMock.getAgentId()).thenReturn(agentId);
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
@@ -3394,6 +3596,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
+        Mockito.when(tokenClientMock.getAgentId()).thenReturn(agentId);
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
@@ -3448,6 +3651,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
+        Mockito.when(tokenClientMock.getAgentId()).thenReturn(agentId);
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
@@ -3547,6 +3751,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
+        Mockito.when(tokenClientMock.getAgentId()).thenReturn(agentId);
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
@@ -3640,6 +3845,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
         Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
+        Mockito.when(tokenClientMock.getAgentId()).thenReturn(agentId);
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
@@ -4253,7 +4459,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Future<PutObjectResponse> future1 = executor.submit(task1);
         Future<PutObjectResponse> future2 = executor.submit(task2);
 
-        Thread.sleep(60000);
+        Thread.sleep(6000);
 
         future1.get();
         future2.get();

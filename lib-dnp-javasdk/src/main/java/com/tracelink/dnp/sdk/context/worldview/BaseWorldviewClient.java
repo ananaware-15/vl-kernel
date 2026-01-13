@@ -43,6 +43,10 @@ public abstract class BaseWorldviewClient {
     public static final String SCHEMA_IDS = "schemaIds";
     public static final String ID = "id";
     public static final String TIEBREAKER_ID = "tiebreakerId";
+    public static final String VECTORS = "*_vectors";
+    public static final String VECTORS_ARRAY = "*_vectors_array";
+    public static final String VECTORS_SUFFIX = "_vectors";
+    public static final String VECTORS_ARRAY_SUFFIX = "_vectors_array";
     public static final String COMPLEX_RFT_PROPERTIES_PATTERN = "*TracelinkComplexRFTDataProperties";
     public static final String EXTRACTED_TERMS = "*.documentDetails.extractedTerms";
     public static final String SCHEMA_VERSION = "schemaVersion";
@@ -54,6 +58,8 @@ public abstract class BaseWorldviewClient {
     public static final String PROPERTIES_NODE = "properties";
     public static final String CREATED_BY_USER_ID = "createdByUserId";
     public static final String LAST_UPDATED_BY_USER_ID = "lastUpdatedByUserId";
+    public static final String CREATED_BY_AGENT_ID = "createdByAgentId";
+    public static final String LAST_UPDATED_BY_AGENT_ID = "lastUpdatedByAgentId";
     public static final String CREATION_DATE_TIME = "creationDateTime";
     public static final String LAST_UPDATED_DATE_TIME = "lastUpdatedDateTime";
     public static final String TRANSACTION_DETAILS = "transactionDetails";
@@ -68,8 +74,8 @@ public abstract class BaseWorldviewClient {
 
     public static final List<String> INTERNALLY_POPULATED_METADATA_FIELDS = List.of(
             OWNER_ID, CONTEXTUAL_OWNER_ID, PARTNER_NETWORK_NODE_ID, PARTNER_NETWORK_NODE_IDS,
-            PROCESS_NETWORK_ID, CREATED_BY_USER_ID, LAST_UPDATED_BY_USER_ID, CREATION_DATE_TIME,
-            LAST_UPDATED_DATE_TIME, CURRENT_STATE);
+            PROCESS_NETWORK_ID, CREATED_BY_USER_ID, LAST_UPDATED_BY_USER_ID, CREATED_BY_AGENT_ID,
+            LAST_UPDATED_BY_AGENT_ID, CREATION_DATE_TIME, LAST_UPDATED_DATE_TIME, CURRENT_STATE);
 
     protected final DnpHeaderData dnpHeaderData;
     protected final String dataspace;
@@ -287,6 +293,15 @@ public abstract class BaseWorldviewClient {
      */
     protected String getUserId() {
         return tokenClient.getUserId();
+    }
+
+    /**
+     * Get agentId from tokenClient
+     *
+     * @return agentId
+     */
+    protected String getAgentId() {
+        return tokenClient.getAgentId();
     }
 
     /**

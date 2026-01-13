@@ -437,7 +437,7 @@ public class OffsetTracker {
                                 }).andThen(Completable.defer(() -> {
                                     List<Completable> redisWrites = messageAdapterRecordMap.entrySet().stream()
                                             .map(adapterRecordEntry ->
-                                                    adapterRecordEntry.getKey().setMessageStateInRedis()
+                                                    adapterRecordEntry.getKey().setMessageStateInMemcached()
                                                     .doOnError(err -> adapterRecordEntry.getValue().getDelegate()
                                                             .record().headers()
                                                             .add(PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER, TRUE
@@ -501,7 +501,7 @@ public class OffsetTracker {
         if (!Objects.isNull(messageTracker) && !Objects.isNull(messageAdapter.getMessageStateToUpdate())
                 && !Objects.isNull(messageAdapter.getMessageStateToUpdate().getMessageState())
                 && !((Message) messageAdapter.getMessage()).getMessageClass().equals(MPFMessageClass.FACT)
-                && MPFConfigRetriever.getInstance().useMessageStateInRedis()) {
+                && MPFConfigRetriever.getInstance().useMessageState()) {
             messageTracker.setMessageAdapter(messageAdapter);
         }
     }

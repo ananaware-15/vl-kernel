@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -18,6 +18,7 @@ public class MPFMessageStateHolderTest {
     public void messageStateHolderTests() {
         String messageProcessingId = "msgProcessingId";
         String childMessageProcessingId = "childMessageProcessingId";
+        long childMessageProcessingStartedTime = 1764786873041L;
 
         MPFMessageStateHolder stateHolder = new MPFMessageStateHolder();
         stateHolder.setMessageProcessingIdKey(messageProcessingId);
@@ -30,8 +31,9 @@ public class MPFMessageStateHolderTest {
         assertEquals(stateHolder.getMessageStateKeyForRedis(), MESSAGE_STATE_PREFIX + messageProcessingId);
         assertEquals(stateHolder.getMessageStateValueForRedis(), MPFMessageState.ERROR.toString());
 
-        stateHolder.setMessageState(childMessageProcessingId);
+        stateHolder.setMessageState(childMessageProcessingId, childMessageProcessingStartedTime);
         assertEquals(stateHolder.getMessageStateKeyForRedis(), MESSAGE_STATE_PREFIX + messageProcessingId);
-        assertEquals(stateHolder.getMessageStateValueForRedis(), MPFMessageState.AWAITING_RESPONSE + ":" + childMessageProcessingId);
+        assertEquals(stateHolder.getMessageStateValueForRedis(), MPFMessageState.AWAITING_RESPONSE + ":"
+                + childMessageProcessingId + ":" + childMessageProcessingStartedTime);
     }
 }

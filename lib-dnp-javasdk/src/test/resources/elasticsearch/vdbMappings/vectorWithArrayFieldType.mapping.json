@@ -1,0 +1,25 @@
+{
+  "properties": {
+    "owningModule:schemaName": {
+      "properties": {
+        "embeddingArray_vectors_array": {
+          "type": "nested",
+          "properties": {
+            "embeddingArray_vectors": {
+              "type": "nested",
+              "properties": {
+                "embeddingArray_vector": {
+                  "type": "knn_vector",
+                  "dimension": 1024,
+                  "method": {
+                    "name": "hnsw"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

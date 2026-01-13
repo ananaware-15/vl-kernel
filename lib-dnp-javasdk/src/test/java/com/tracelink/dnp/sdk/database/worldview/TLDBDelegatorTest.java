@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.ReadResultEntryCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataLoader;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader;
@@ -843,7 +844,8 @@ public class TLDBDelegatorTest {
         Map<String, String> idToOperationMap = new HashMap<>();
         String keyToExpect = WvUtils.getEffectiveKey(jsonToSave);
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> writeResult =
-                delegator.saveOne(jsonToSave, contextPack, primaryKeyContextualOwnerIdMap,idToOperationMap);
+                delegator.saveOne(jsonToSave, contextPack, primaryKeyContextualOwnerIdMap,idToOperationMap,
+                        new ReadResultEntryCache());
         writeResult.test().assertNoErrors();
 
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
@@ -889,7 +891,8 @@ public class TLDBDelegatorTest {
                 .thenReturn(Single.just(mockBatchWriteResult));
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> writeResult =
-                delegator.saveMany(jsonsToSave, contextPack, primaryKeyContextualOwnerIdMap);
+                delegator.saveMany(jsonsToSave, contextPack, primaryKeyContextualOwnerIdMap,
+                        new ReadResultEntryCache());
         writeResult.test().assertNoErrors();
 
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
@@ -1122,7 +1125,7 @@ public class TLDBDelegatorTest {
         //invoke the test
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult> writeResult =
                 delegator.batchWrite(writeBatch, contextPack, primaryKeyContextualOwnerIdMap,
-                        DEFAULT_DELETE_MANY_LIMIT);
+                        DEFAULT_DELETE_MANY_LIMIT, new ReadResultEntryCache());
        // writeResult.test().assertNoErrors();
 
         //verify calls that were made
@@ -1159,7 +1162,7 @@ public class TLDBDelegatorTest {
         //invoke the test
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult> writeResult =
                 delegator.batchWrite(writeBatch, contextPack, primaryKeyContextualOwnerIdMap,
-                        DEFAULT_DELETE_MANY_LIMIT);
+                        DEFAULT_DELETE_MANY_LIMIT, new ReadResultEntryCache());
         writeResult.test().assertError(error -> error.getMessage()
                 .contains("invalid batchWrite request as number of unique pk's to delete exceeds set limit"));
     }

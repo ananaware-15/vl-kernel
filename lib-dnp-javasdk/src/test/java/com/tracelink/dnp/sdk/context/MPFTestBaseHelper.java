@@ -157,24 +157,16 @@ public class MPFTestBaseHelper {
     protected static PrefixLookupManager prefixLookupManager;
     protected static MPFContextReqsCarrier contextReqs;
     protected static MPFConfigRetriever mpfConfigRetriever;
-    protected static MPFPartitionGroupInfoRetriever mpfPartitionGroupInfoRetriever;
     protected static MPFMessagePipelineManagerRegistry msgPipelineManagerRegistry;
     protected static MPFKafkaProducer mpfKafkaProducer;
     protected static ApplicationCoordinator applicationCoordinator;
     private static final String DETAILED_KEY_1 = "incident.welcomeMessage";
     private static final String DETAILED_KEY_2 = "incident.farewellMessage";
-    private static final String MSG_SERVICE_AND_TYPE = "app-name:activity-service:v1app-name:activity:v1";
-    private static final String MSG_SERVICE = "app-name:activity-service:v1";
-    private static final String MSG_TYPE = "app-name:activity:v1";
     private static final String DATASPACE = "default";
     public static final String MOCK_TRANSACTION_SERVICE_FQN = "[mockedMessageServiceFQN]";
     private static final Boolean ignoreSolutionIdLookupException = true;
 
     private static final String MPF_DECIDER_ERROR_MESSAGE_TYPE_VERSIONED = MPF_DECIDER_ERROR_MESSAGE_TYPE + ":v1";
-
-    public static class TransformablePayload implements TLObject {
-       public Map<String, String> keyValues = new HashMap<>();
-    }
 
     @BeforeClass
     public static void beforeAll() {
@@ -468,7 +460,7 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getOutboundRequestMessageType()));
         when(mpfConfigRetriever.useNewS3Prefix()).thenReturn(true);
-        when(mpfConfigRetriever.useMessageStateInRedis()).thenReturn(true);
+        when(mpfConfigRetriever.useMessageState()).thenReturn(true);
         when(mpfConfigRetriever.useServiceIdInTimers()).thenReturn(true);
 
         when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.TIMER_MESSAGE_TYPE_V6))

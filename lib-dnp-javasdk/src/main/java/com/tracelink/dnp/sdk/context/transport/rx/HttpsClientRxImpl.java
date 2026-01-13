@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.transport.rx;
 
 import com.google.common.collect.Lists;
-import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.HttpResponse;
@@ -33,7 +32,6 @@ import org.apache.commons.collections4.MapUtils;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -44,8 +42,6 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     private final DefaultMetricRegistry metricRegistry;
     private final Vertx vertx;
     private final DnpContextRx context;
-    private final Object lock = new Object();
-    private volatile Set<String> cachedWhitelist = null;
 
     protected static final int HTTPS_STANDARD_PORT = 443;
     static final int WHITELIST_EXPIRY = (int) TimeUnit.HOURS.toSeconds(1);
@@ -152,35 +148,17 @@ public class HttpsClientRxImpl implements HttpsClientRx {
                 });
     }
 
-    private Single<Set<String>> getWhitelist() {
-        if (cachedWhitelist == null) {
-            synchronized (lock) {
-                if (cachedWhitelist == null) {
-                    return fetchWhitelist()
-                            .doOnSuccess(newWhitelist -> cachedWhitelist = newWhitelist)
-                            .doOnError(ex -> logger.error("Error creating whitelist", ex));
-                }
-            }
-        }
-        return Single.just(cachedWhitelist);
-    }
-
-    private Single<Set<String>> fetchWhitelist() {
+    private Single<List<String>> getWhitelist() {
         return context.worldview().memcached().get(WHITELIST_KEY)
                 .flatMap(listJson -> Json.decodeValue(listJson, TypeReferences.LIST_STRING).toMaybe())
                 .filter(CollectionUtils::isNotEmpty)
                 .switchIfEmpty(Maybe.defer(this::fetchAndCacheWhitelist))
-                .switchIfEmpty(Maybe.fromCallable(() -> {
-                    KernelConfigurationSettingsTypeDefinition kernelConfig = moduleContext.getKernelConfiguration();
-                    return kernelConfig == null || kernelConfig.getHttpWhitelist() == null
-                            ? Lists.newArrayList()
-                            : kernelConfig.getHttpWhitelist();
-                }))
-                .flatMapSingle(whitelist -> Single.fromCallable(() -> Sets.newHashSet(whitelist)));
+                .toSingle();
     }
 
     private Maybe<List<String>> fetchAndCacheWhitelist() {
         var memcached = context.worldview().memcached();
+        // TODO: Reach out to COM for the whitelist, and if it fails fallback to the kernel config
         return Maybe.fromCallable(() -> {
             KernelConfigurationSettingsTypeDefinition kernelConfig = moduleContext.getKernelConfiguration();
             return kernelConfig == null || kernelConfig.getHttpWhitelist() == null
@@ -194,7 +172,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     /**
      * Ensure that the host (domain) in the request is present in the configured whitelist.
      */
-    private Try<Boolean> validateRequestHostAgainstWhitelist(Set<String> whitelist, String host) {
+    private Try<Boolean> validateRequestHostAgainstWhitelist(List<String> whitelist, String host) {
         if (whitelist.contains(host)) {
             logger.debug(() -> String.format(
                     "Successfully validated host %s against whitelist %s", host, whitelist));

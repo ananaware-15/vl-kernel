@@ -26,7 +26,6 @@ public class MeterBuilder {
         return DistributionSummary.builder(name)
                 .tags(tags)
                 .publishPercentiles(PUBLISH_PERCENTILES)
-                .publishPercentileHistogram()
                 .distributionStatisticExpiry(EXPIRY)
                 .distributionStatisticBufferLength(BUFFER_LENGTH)
                 .register(registry);
@@ -67,7 +66,6 @@ public class MeterBuilder {
         return Timer.builder(name)
                 .tags(tags)
                 .publishPercentiles(PUBLISH_PERCENTILES)
-                .publishPercentileHistogram()
                 .maximumExpectedValue(MAX_TIMER_VALUE)
                 .distributionStatisticExpiry(EXPIRY)
                 .distributionStatisticBufferLength(BUFFER_LENGTH)

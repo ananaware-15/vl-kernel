@@ -38,6 +38,7 @@ import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
+import com.tracelink.dnp.sdk.mpf.client.MemcachedClientHolder;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
@@ -1004,11 +1005,22 @@ public class MessageClientBase {
                         .flatMapCompletable(pausedTransaction -> {
                             pausedTransaction.setPayload(payload);
                             pausedTransaction.setMessageState(null);
-                            return removeCompletedStatusFromRedis(
+                            return removeCompletedStatusFromMemcached(
                                     MessageUtils.getLatestMessageStackEntry(pausedTransaction).getMessageProcessingId())
                                     .andThen(Completable.defer(() ->
                                             sendKafkaMessage(pausedTransaction, true, true, true, holder)));
                         }));
+    }
+
+    /**
+     * Deletes a message's message state in memcached.
+     *
+     * @param messageProcessingId Message to remove state
+     * @return Completable if successful
+     */
+    private Completable removeCompletedStatusFromMemcached(String messageProcessingId) {
+        logger.debug("Removing message state from memcached for message id: {}", messageProcessingId);
+        return new MemcachedClientHolder(context).delete(MESSAGE_STATE_PREFIX + messageProcessingId);
     }
 
     /**

@@ -8,11 +8,14 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
+import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -25,6 +28,7 @@ public class MessageHolder {
 
     private final KafkaConsumerRecord<String, String> consumerRecord;
     private final Set<TLMessageProcessor> messageProcessors;
+    private List<KafkaOutboundMessageWrapper> outgoingMessages;
     private MessageAdapter messageAdapter;
     private int currentRetryCount;
 
@@ -36,6 +40,7 @@ public class MessageHolder {
     public MessageHolder(KafkaConsumerRecord<String, String> consumerRecord) {
         this.consumerRecord = consumerRecord;
         this.messageProcessors = new HashSet<>();
+        this.outgoingMessages = new ArrayList<>();
         this.currentRetryCount = 0;
     }
 
@@ -49,6 +54,19 @@ public class MessageHolder {
 
     public MessageHolder withHandlers(Set<TLMessageProcessor> handlers) {
         messageProcessors.addAll(handlers);
+        return this;
+    }
+
+    public List<KafkaOutboundMessageWrapper> getOutgoingMessages() {
+        return outgoingMessages;
+    }
+
+    public void setOutgoingMessages(List<KafkaOutboundMessageWrapper> outgoingMessages) {
+        this.outgoingMessages = outgoingMessages;
+    }
+
+    public MessageHolder withOutgoingMessages(List<KafkaOutboundMessageWrapper> outgoingMessages) {
+        this.outgoingMessages = outgoingMessages;
         return this;
     }
 

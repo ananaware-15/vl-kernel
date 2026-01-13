@@ -48,6 +48,7 @@ import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateAndCreateRetrialConfiguration;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
@@ -113,11 +114,11 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                 logger,
                                 header.getProcessNetworkId(),
                                 messageOptions.getRetrialConfiguration().getMaxRetryCount(),
-                        messageOptions.getRetrialConfiguration().getParkBackOffInSeconds(),
-                        Collections.emptyList(),
-                        null,
-                        getDestinationTLRegion(messageOptions).orElse(null),
-                                null, header.getContext().getEventId(), null, null))));
+                                messageOptions.getRetrialConfiguration().getParkBackOffInSeconds(),
+                                Collections.emptyList(),
+                                null,
+                                getDestinationTLRegion(messageOptions).orElse(null),
+                                null, header.getContext().getEventId(), null, null, null))));
     }
 
 
@@ -144,12 +145,12 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                 .flatMap(includeMessageKey -> RequestMessageUtils
                         .getUpdatedStackForRequestMessage(mpfIntermediateMessage)
                         .flatMap(updatedStack -> {
+                            long messageProcessingStartedTime = getTimeNow();
                             String messageKey = determineMessageKey(includeMessageKey, mpfIntermediateMessage,
-                                    timerMessage);
-
+                                    timerMessage, messageProcessingStartedTime);
                             return createTimerMessage(mpfIntermediateMessage, updatedStack,
                                     translateClient, timerMessage, disableTranslate, logger, messageKey,
-                                    parentProcessingID, null);
+                                    parentProcessingID, null, messageProcessingStartedTime);
                         }))
                 .map(messageTimer -> mpfIntermediateMessage.getMessage().getMessageType()
                         .equals(MPF_DECIDER_ERROR_MESSAGE_TYPE) ? messageTimer.withPartitionGroupConfiguration(
@@ -160,22 +161,24 @@ public class MessageTimerUtils extends NotificationMessageUtils {
     /**
      * Creates a timer message for a request or fact from a message handler.
      *
-     * @param mpfIntermediateMessage    -intermediate message
-     * @param updatedMessageStack       -message stack of message
-     * @param translateClient           -translateClient
-     * @param timerMessage              -Timer object to build message from
-     * @param disableTranslate          -boolean for disabling translate
-     * @param contextLogger             -logger to use
-     * @param messageKey                -s3 message key
-     * @param parentProcessingId        -parent processing ID
-     * @param targetApp                 -App to target the timer for
+     * @param mpfIntermediateMessage       -intermediate message
+     * @param updatedMessageStack          -message stack of message
+     * @param translateClient              -translateClient
+     * @param timerMessage                 -Timer object to build message from
+     * @param disableTranslate             -boolean for disabling translate
+     * @param contextLogger                -logger to use
+     * @param messageKey                   -s3 message key
+     * @param parentProcessingId           -parent processing ID
+     * @param targetApp                    -App to target the timer for
+     * @param messageProcessingStartedTime -messageProcessingStartedTime to set on message published by timer
      * @return  New submit timer message
      */
     public static Single<Message> createTimerMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                      List<MessageStackEntry> updatedMessageStack,
                                                      TranslateClient translateClient, TLTimerMessageV2 timerMessage,
                                                      boolean disableTranslate, ContextLogger contextLogger,
-                                                     String messageKey, String parentProcessingId, String targetApp) {
+                                                     String messageKey, String parentProcessingId, String targetApp,
+                                                     Long messageProcessingStartedTime) {
         HeadersInternalRequestHeaderV2 header = Optional.ofNullable(mpfIntermediateMessage.getUpdatedHeader())
                 .orElse(mpfIntermediateMessage.getMessage().getContext().getHeaders());
         Message message = mpfIntermediateMessage.getMessage();
@@ -204,12 +207,10 @@ public class MessageTimerUtils extends NotificationMessageUtils {
         String finalProcessNetworkId = processNetworkId;
         return MultiRegionMessageUtils.getAvailableTLRegions(contextLogger)
                 .flatMapCompletable(availableRegions ->
-                        Completable.fromAction(() -> {
-                            validateMessageOptions(timerMessage.getMessageOptions(), availableRegions,
-                                    contextLogger);
-                        })).andThen(Single.defer(() ->
-                        Single.just(getDestinationTLRegion(timerMessage.getMessageOptions()))
-                ))
+                        Completable.fromAction(() ->
+                                validateMessageOptions(timerMessage.getMessageOptions(), availableRegions,
+                                        contextLogger)))
+                .andThen(Single.defer(() -> Single.just(getDestinationTLRegion(timerMessage.getMessageOptions()))))
                 .flatMap(destinationRegion ->
                         MessageTimerUtils.validateTimer(PAUSE_TIMER_NAME + timerMessage.getTimerName(),
                                         timerMessage.getMsUntilExecute())
@@ -221,7 +222,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         updatedMessageStack,
                                         mpfIntermediateMessage.getMessage().getTransactionObjectId(),
                                         destinationRegion.orElse(null),
-                                        messageKey, parentProcessingId, message.getMessageError(), targetApp)
+                                        messageKey, parentProcessingId, message.getMessageError(), targetApp,
+                                        messageProcessingStartedTime)
                                 )));
     }
 
@@ -263,7 +265,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                 .flatMap(timerMessage -> createTimerMessage(intermediateMessage,
                         intermediateMessage.getMessage().getStack(), translateClient, timerMessage, disableTranslate,
                         intermediateMessage.getContextLogger(), intermediateMessage.getMessage().getS3MessageKey(),
-                        intermediateMessage.getMessage().getParentProcessingId(), targetApp))
+                        intermediateMessage.getMessage().getParentProcessingId(), targetApp, null))
                 .map(messageTimer -> messageTimer.withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                         .withPartitionGroupName(ERROR_RETRY_PARTITION_GROUP)));
     }
@@ -272,17 +274,19 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * Determine whether to use the existing message key or create a new one of requests,
      * or make new on consuming side for facts
      *
-     * @param includeMessageKey         whether to include the existing message key
-     * @param mpfIntermediateMessage    intermediate message
-     * @param timerMessage              timer message to create
+     * @param includeMessageKey            whether to include the existing message key
+     * @param mpfIntermediateMessage       intermediate message
+     * @param timerMessage                 timer message to create
+     * @param messageProcessingStartedTime messageProcessingStartedTime that will be set for message published by timer
      * @return message key for new timer message
      */
     private static String determineMessageKey(boolean includeMessageKey,
                                               MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                              TLTimerMessageV2 timerMessage) {
+                                              TLTimerMessageV2 timerMessage,
+                                              long messageProcessingStartedTime) {
         if (includeMessageKey) {
             mpfIntermediateMessage.setMessageStateToAwaitResponse(mpfIntermediateMessage.getMessage()
-                    .getMessageProcessingId());
+                    .getMessageProcessingId(), messageProcessingStartedTime);
             return mpfIntermediateMessage.getMessage().getS3MessageKey();
         } else {
             if (Objects.isNull(mpfIntermediateMessage.getMessageStateHolder().getMessageState())
@@ -290,10 +294,11 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                     && Objects.nonNull(timerMessage.getMessageService())) {
                 String messageProcessingId = String.format("%s-%s-%s", timerMessage.getMessageService(), "PROCESS",
                         Guid.type1());
-                mpfIntermediateMessage.setMessageStateToAwaitResponse(messageProcessingId);
+                mpfIntermediateMessage
+                        .setMessageStateToAwaitResponse(messageProcessingId, messageProcessingStartedTime);
                 return MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId,
                         mpfIntermediateMessage.getMessage().getContext().getHeaders().getContext().getOwnerId(),
-                        System.currentTimeMillis() + timerMessage.getMsUntilExecute(),
+                        messageProcessingStartedTime,
                         mpfIntermediateMessage.getMessage().getContext().getHeaders().getDataspace());
             } else {
                 return null;
@@ -305,18 +310,19 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * Creates a timer message for a request or fact to be.
      * The message is sent to the v3 timer submit handler in MSM
      *
-     * @param header                -internal request header
-     * @param currentRetryCount     -Current retry count of message
-     * @param timerMessage          -Timer Object used to create message
-     * @param translateClient       -translateClient
-     * @param disableTranslate      -boolean for disabling translate
-     * @param contextLogger         -logger to use
-     * @param finalProcessNetworkId -final process network id
-     * @param maxRetryCount         -max retry count
-     * @param parkBackOffInSeconds  -pack back off in seconds
-     * @param updatedMessageStack   -updated message stack
-     * @param transactionObjectId   -S3 location of Transaction object
-     * @param targetApplication     -Application to target the timer att
+     * @param header                       -internal request header
+     * @param currentRetryCount            -Current retry count of message
+     * @param timerMessage                 -Timer Object used to create message
+     * @param translateClient              -translateClient
+     * @param disableTranslate             -boolean for disabling translate
+     * @param contextLogger                -logger to use
+     * @param finalProcessNetworkId        -final process network id
+     * @param maxRetryCount                -max retry count
+     * @param parkBackOffInSeconds         -pack back off in seconds
+     * @param updatedMessageStack          -updated message stack
+     * @param transactionObjectId          -S3 location of Transaction object
+     * @param targetApplication            -Application to target the timer att
+     * @param messageProcessingStartedTime -messageProcessingStartedTime to set for timer-published message
      * @return New Fact Timer with a request payload.
      */
     private static Single<Message> createTimerMessagePayload(
@@ -325,7 +331,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             String finalProcessNetworkId, Integer maxRetryCount, Long parkBackOffInSeconds,
             List<MessageStackEntry> updatedMessageStack, String transactionObjectId,
             String destinationRegion, String messageKey, String parentProcessingID, MessageError messageError,
-            String targetApplication) {
+            String targetApplication, Long messageProcessingStartedTime) {
 
         String lp = header.getLicensePlate();
         Map<String, Object> headerStack = header.getStack();
@@ -364,6 +370,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         .withTimerMessage(timerMessage)
                         .withMessageError(messageError)
                         .withTargetApplication(targetApplication)
+                        .withMessageProcessingStartedTime(messageProcessingStartedTime)
                         .buildTimerPayload())
                         .flatMap(timerMessagePayload -> NotificationMessageUtils.createFactMessage(contextLogger,
                                 useLatestTimerMessageType

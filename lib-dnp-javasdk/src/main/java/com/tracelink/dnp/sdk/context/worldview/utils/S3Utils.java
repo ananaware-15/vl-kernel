@@ -18,21 +18,15 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
-import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.wv.utils.security.AccessControlHelper;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
-import org.slf4j.helpers.MessageFormatter;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import software.amazon.awssdk.core.ResponseBytes;
@@ -42,11 +36,13 @@ import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.CONTEXTUAL_OWNER_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.CREATED_BY_USER_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.CREATED_BY_AGENT_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.CREATION_DATE_TIME;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.DATA_NODE;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.DATA_VERSION;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.INTERNALLY_POPULATED_METADATA_FIELDS;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.LAST_UPDATED_BY_USER_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.LAST_UPDATED_BY_AGENT_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.LAST_UPDATED_DATE_TIME;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.OWNER_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_ID;
@@ -247,25 +243,27 @@ public class S3Utils {
      * This function transforms metadata for aws s3
      *
      * @param contextLogger                  Logger
-     * @param metadata                       metadata that needs to be transforned
-     * @param processNetworkIdExistsInSchema bool value if processNetworkI in schema
-     * @param currentStateExistsInSchema     boolean value if currentState is in schema
-     * @param jsonObject                     orgininal jsonObject from
+     * @param metadata                       metadata that needs to be transformed
+     * @param processNetworkIdExistsInSchema whether processNetworkId is in schema
+     * @param currentStateExistsInSchema     whether currentState is in schema
+     * @param isModifiedByAgent              whether object is created/updated by agent
+     * @param jsonObject                     original jsonObject from
      * @param objectFromStore                jsonObject from aws3
-     * @param update                         bool value whether it was an update
+     * @param update                         whether this operation is an update
      * @param keyRelative                    relative key of aws s3 bucket
      * @param ownerId                        Owner for bucket
      * @param contextualOwner                owner performing operation
      * @param processNetworkId               process network for caller
      * @param userId                         user of caller
+     * @param agentId                        agent of caller
      * @return transformed metadata
      * @throws Exception if access to aws s3 object is denied
      */
     public static Map<String, String> transformMetadata(
             ContextLogger contextLogger, Map<String, String> metadata, AtomicBoolean processNetworkIdExistsInSchema,
-            AtomicBoolean currentStateExistsInSchema, JsonObject jsonObject, JsonObject objectFromStore,
-            boolean update, String keyRelative, String ownerId, String contextualOwner, String processNetworkId,
-            String userId) {
+            AtomicBoolean currentStateExistsInSchema, AtomicBoolean isModifiedByAgent, JsonObject jsonObject,
+            JsonObject objectFromStore, boolean update, String keyRelative, String ownerId, String contextualOwner,
+            String processNetworkId, String userId, String agentId) {
         contextLogger.debug("PutS3ModeldObject: transformMetadata metadata: {}, "
                         + "processNetworkIdExistsInSchema: {}, "
                         + "jsonObject: {}, objectFromStore: {}, "
@@ -288,7 +286,8 @@ public class S3Utils {
             jsonObject.put(JsonAttributes.DATA, dataNodeWithProcessNetworkId);
         }
 
-        // put createdByUserId, lastUpdatedByUserId, creationDateTime and lastUpdatedDateTime
+        // put createdByUserId, lastUpdatedByUserId, createdByAgentId,
+        // lastUpdatedByAgentId, creationDateTime and lastUpdatedDateTime
         if (update) {
             putIntoMetadataAndJsonObject(metadata, jsonObject,
                     Pair.of(CREATED_BY_USER_ID, objectFromStore
@@ -301,6 +300,14 @@ public class S3Utils {
             }
             putIntoMetadataAndJsonObject(metadata, jsonObject,
                     Pair.of(LAST_UPDATED_DATE_TIME, DnpUtils.utcNow()));
+
+            if (isModifiedByAgent.get()) {
+                putIntoMetadataAndJsonObject(metadata, jsonObject,
+                        Pair.of(CREATED_BY_AGENT_ID, objectFromStore
+                                .getString(CREATED_BY_AGENT_ID, "")),
+                        Pair.of(LAST_UPDATED_BY_AGENT_ID, objectFromStore
+                                .getString(CREATED_BY_AGENT_ID, "")));
+            }
         } else {
             var currentTime = DnpUtils.utcNow();
             putIntoMetadataAndJsonObject(metadata, jsonObject,
@@ -309,6 +316,12 @@ public class S3Utils {
             putIntoMetadataAndJsonObject(metadata, jsonObject,
                     Pair.of(LAST_UPDATED_BY_USER_ID, userId),
                     Pair.of(LAST_UPDATED_DATE_TIME, currentTime));
+
+            if (isModifiedByAgent.get()) {
+                putIntoMetadataAndJsonObject(metadata, jsonObject,
+                        Pair.of(CREATED_BY_AGENT_ID, agentId),
+                        Pair.of(LAST_UPDATED_BY_AGENT_ID, agentId));
+            }
         }
         populateCurrentState(currentStateExistsInSchema, jsonObject, metadata);
 

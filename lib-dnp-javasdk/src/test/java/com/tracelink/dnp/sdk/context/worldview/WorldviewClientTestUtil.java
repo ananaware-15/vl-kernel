@@ -29,6 +29,7 @@ public final class WorldviewClientTestUtil {
         }
         when(tokenClient.getNetworkNodeId()).thenReturn(appOwnerId);
         when(tokenClient.getUserId()).thenReturn("Test-User-Id");
+        when(tokenClient.getAgentId()).thenReturn("Test-Agent-Id");
         return tokenClient;
     }
 

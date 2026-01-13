@@ -262,9 +262,9 @@ public interface MessageAdapter {
     void setErrorMessageState();
 
     /**
-     * Set the message state based on the state value in the adapter in REDIS
+     * Set the message state in memcached based on the state value in the adapter
      *
      * @return Completable
      */
-    Completable setMessageStateInRedis();
+    Completable setMessageStateInMemcached();
 }

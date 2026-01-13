@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -22,6 +22,8 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
@@ -99,6 +101,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EVENT_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MESSAGE_PROCESSING_STARTED_TIME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_KEY;
@@ -164,6 +167,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     private EventClientRx eventClientRx;
     private ContextLogger contextLogger;
     private RedisClient redisClient;
+    private MemcachedClientRx memcachedClientRx;
     private Message parentMessage;
     private Message savedInnerMessage;
     private Message capturedKafkaMessage;
@@ -262,8 +266,14 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class), any(TLContext.class))).thenReturn(Single.just(adapter));
 
         TransportClientRx clients = mock(TransportClientRx.class);
+        memcachedClientRx = mock(MemcachedClientRx.class);
+        when(memcachedClientRx.delete(anyString())).thenReturn(Completable.complete());
+        WorldviewClientRx worldviewClientRx = mock(WorldviewClientRx.class);
+        when(worldviewClientRx.memcached()).thenReturn(memcachedClientRx);
+
         DnpContextRx context = mock(DnpContextRx.class);
         when(context.log()).thenReturn(contextLogger);
+        when(context.worldview()).thenReturn(worldviewClientRx);
 
         doReturn(clients).when(context).transport();
         doReturn(eventClientRx).when(clients).events();
@@ -380,7 +390,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         verifyMultiRegionMessage();
         assertSuccessfulPublishMultiRegionFactBase(savedInnerMessage, capturedKafkaMessage, savedOutboundMessage);
-        assertSuccessfulPublishMultiRegionMessageFile(savedInnerMessage, savedOutboundMessage);
+        assertSuccessfulPublishMultiRegionMessageFile(savedOutboundMessage);
     }
 
     @Test
@@ -406,6 +416,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .setHeaderStack("null")
                 .setDestinationRegion(CURRENT_TL_REGION)
                 .setParentProcessingId(PARENT_PROCESSING_ID)
+                .setMessageProcessingStartedTime(MESSAGE_PROCESSING_STARTED_TIME)
                 .setPartitionGroupConfiguration(new PartitionGroupConfiguration()
                         .withPartitionGroupName(PARTITION_GROUP_NAME)
                         .withPartitionKey(PARTITION_KEY)
@@ -427,6 +438,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
         assertEquals(PARENT_PROCESSING_ID, capturedMessage.getParentProcessingId());
+        assertEquals(MESSAGE_PROCESSING_STARTED_TIME, capturedMessage.getMessageProcessingStartedTime());
+        assertNotEquals(capturedMessage.getMessagePublishedTime(), capturedMessage.getMessageProcessingStartedTime());
         assertEquals(PARTITION_GROUP_NAME, capturedMessage.getPartitionGroupConfiguration().getPartitionGroupName());
         assertEquals(PARTITION_KEY, capturedMessage.getPartitionGroupConfiguration().getPartitionKey());
         assertTrue(capturedMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
@@ -496,6 +509,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
         assertEquals(PARENT_PROCESSING_ID, capturedMessage.getParentProcessingId());
+        assertEquals(capturedMessage.getMessagePublishedTime(), capturedMessage.getMessageProcessingStartedTime());
         assertEquals(PARTITION_GROUP_NAME, capturedMessage.getPartitionGroupConfiguration().getPartitionGroupName());
         assertEquals(PARTITION_KEY, capturedMessage.getPartitionGroupConfiguration().getPartitionKey());
         assertTrue(capturedMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
@@ -958,8 +972,13 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                         .withRequestMessageService("requestMessageService")));
         when(mpfs3Helper.getAndDecodeS3File("messageKey", contextLogger)).thenReturn(Single.just(originalMessage));
 
+        PartitionGroupConfiguration pgConfig = new PartitionGroupConfiguration()
+                .withPartitionGroupName(PARTITION_GROUP_NAME)
+                .withPartitionKey(PARTITION_KEY);
         // Create timer holder
-        TimerRequestHolder timerRequestHolder = createTimerHolderBuilder().build();
+        TimerRequestHolder timerRequestHolder = createTimerHolderBuilder()
+                .setPartitionGroupConfiguration(pgConfig)
+                .setMessageProcessingStartedTime(MESSAGE_PROCESSING_STARTED_TIME).build();
 
         // Call the test method
         spiedMessageClientBase.timerPublishRequestOrResponseBase(timerRequestHolder)
@@ -975,6 +994,10 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(timerRequestHolder.getMessageType(), capturedMessage.getMessageType());
         assertEquals(timerRequestHolder.getMessageService(), capturedMessage.getMessageService());
         assertEquals(timerRequestHolder.getCurrentRetryCount().intValue(), capturedMessage.getCurrentRetryCount());
+        assertEquals(pgConfig, timerRequestHolder.getPartitionGroupConfiguration());
+
+        // MessageProcessingStartedTime is only applicable to request, so not copied over
+        assertNotEquals(MESSAGE_PROCESSING_STARTED_TIME, capturedMessage.getMessageProcessingStartedTime());
 
         // Verify that some of the fields are copied over from original message
         assertFalse(capturedMessage.getStack().isEmpty());
@@ -1194,11 +1217,9 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     /**
      * Asserting that published message has presignedS3MessageFile field.
      *
-     * @param savedInnerMessage    Captured multi-region message that gets saved to the static bucket
      * @param savedOutboundMessage Captured outbound message that gets saved to s3 by the adapter
      */
-    public static void assertSuccessfulPublishMultiRegionMessageFile(Message savedInnerMessage,
-                                                               Message savedOutboundMessage) {
+    public static void assertSuccessfulPublishMultiRegionMessageFile(Message savedOutboundMessage) {
         assertNotNull(decodeOutboundPayload(savedOutboundMessage.getPayload()).getData().getPresignedS3MessageFile());
         assertNull(decodeOutboundPayload(savedOutboundMessage.getPayload()).getData().getAppS3Message());
     }
@@ -1321,7 +1342,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .assertResult();
         verifyMultiRegionMessage();
         assertSuccessfulSendMultiRegionRequest(savedInnerMessage, capturedKafkaMessage, savedOutboundMessage);
-        assertSuccessfulPublishMultiRegionMessageFile(savedInnerMessage, savedOutboundMessage);
+        assertSuccessfulPublishMultiRegionMessageFile(savedOutboundMessage);
     }
 
     /**
@@ -1752,7 +1773,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
         assertEquals(existingMessage, outgoingMessage);
-        verify(redisClient, times(1)).rxDeleteKey(
+        verify(memcachedClientRx, times(1)).delete(
                 eq(MESSAGE_STATE_PREFIX + MessageUtils.getLatestMessageStackEntry(existingMessage).getMessageProcessingId()));
     }
 

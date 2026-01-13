@@ -404,7 +404,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
                                 idToOperationMap, readResultEntryCache))
                         .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext, primaryKeyContextualOwnerIdMap,
-                                idToOperationMap))
+                                idToOperationMap, readResultEntryCache))
                         .flatMap(result -> {
                             WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
                             workflowTLDBAdapter.setData(result.documents());
@@ -608,7 +608,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                     map, packContext, dbRx, primaryKeyContextualOwnerIdMap, idToOperationMap,
                                     readResultEntryCache))
                             .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext,
-                                    primaryKeyContextualOwnerIdMap))
+                                    primaryKeyContextualOwnerIdMap, readResultEntryCache))
                             .flatMap(result -> {
                                 WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
                                 workflowTLDBAdapter.setData(result.documents());
@@ -661,6 +661,51 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         combinedJsonsList.addAll(createJsonsList);
         combinedJsonsList.addAll(updateJsonsList);
         combinedJsonsList.addAll(saveJsonsList);
+
+        List<JsonNode> jsonNodes = null;
+        List<JsonNode> jsonNodesForUpdates = null;
+        try {
+            jsonNodes = ProcessChainUtils.convertToJsonNode(saveJsonsList);
+            jsonNodesForUpdates = ProcessChainUtils.convertToJsonNode(updateJsonsList);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+        List<String> pks = new ArrayList<>();
+        Map<String, Boolean> mapPkToBoolean = new HashMap<>();
+        for (JsonNode jsonNode : jsonNodes) {
+            String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode));
+            String id = ProcessChainUtils.extractId(jsonNode);
+            String pk = DbUtils.generatePrimaryKey(schemaId, id);
+            mapPkToBoolean.put(pk, false);
+            pks.add(pk);
+        }
+
+        //Add pks for getMany
+        for (JsonNode jsonNode : jsonNodesForUpdates) {
+            String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode));
+            String id = ProcessChainUtils.extractId(jsonNode);
+            String pk = DbUtils.generatePrimaryKey(schemaId, id);
+            pks.add(pk);
+        }
+        ReadResultEntryCache readResultEntryCache = new ReadResultEntryCache();
+        Single<Map<String, Boolean>> mapPkToIsExistsSingle = Single.just(Collections.emptyMap());
+        if (!pks.isEmpty()) {
+            mapPkToIsExistsSingle = dbRx.getMany(pks, genNewReadContextPack())
+                    .map(ReadResult::documents).map(readResultEntryList -> {
+                        for (ReadResultEntry readResultEntry : readResultEntryList) {
+                            Optional<String> optionalPk = readResultEntry.primaryKey();
+                            optionalPk.ifPresent(primaryKey -> {
+                                if (mapPkToBoolean.containsKey(primaryKey)) {
+                                    //this will done only for the saveJsonLists as per legacy code
+                                    mapPkToBoolean.put(primaryKey, true);
+                                }
+                                readResultEntryCache.put(primaryKey, readResultEntry);
+                            });
+                        }
+                        return mapPkToBoolean;
+                    });
+        }
+
         Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments =
                 new ConcurrentHashMap<>();
         Single<List<String>> updatedCreateJsonsListSingle = Observable.fromIterable(createJsonsList)
@@ -695,36 +740,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                     }).map(fileAttachmentsPair -> saveJsonAtomic.get());
                 }).toList();
-        List<JsonNode> jsonNodes = null;
-        try {
-            jsonNodes = ProcessChainUtils.convertToJsonNode(saveJsonsList);
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
-        List<String> pks = new ArrayList<>();
-        Map<String, Boolean> mapPkToBoolean = new HashMap<>();
-        for (JsonNode jsonNode : jsonNodes) {
-            String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode));
-            String id = ProcessChainUtils.extractId(jsonNode);
-            String pk = DbUtils.generatePrimaryKey(schemaId, id);
-            mapPkToBoolean.put(pk, false);
-            pks.add(pk);
-        }
-        ReadResultEntryCache readResultEntryCache = new ReadResultEntryCache();
-        Single<Map<String, Boolean>> mapPkToIsExistsSingle = Single.just(Collections.emptyMap());
-        if (!pks.isEmpty()) {
-            mapPkToIsExistsSingle = dbRx.getMany(pks, genNewReadContextPack())
-                    .map(ReadResult::documents).map(readResultEntryList -> {
-                        for (ReadResultEntry readResultEntry : readResultEntryList) {
-                            Optional<String> optionalPk = readResultEntry.primaryKey();
-                            optionalPk.ifPresent(primaryKey -> {
-                                mapPkToBoolean.put(primaryKey, true);
-                                readResultEntryCache.put(primaryKey, readResultEntry);
-                            });
-                        }
-                        return mapPkToBoolean;
-                    });
-        }
+
         return Single.zip(updatedCreateJsonsListSingle, updatedUpdateJsonsListSingle, updatedSaveJsonsListSingle,
                         mapPkToIsExistsSingle, (updatedCreateJsonsList, updatedUpdateJsonsList,
                  updatedSaveJsonsList, mapPkToIsExists) -> {
@@ -814,7 +830,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     }
                 })
                 .flatMap(newBatch -> dbRx.batchWrite(newBatch, packContext, primaryKeyContextualOwnerIdMap,
-                        getMaxDeleteLimit()))
+                        getMaxDeleteLimit(), readResultEntryCache))
                 .flatMap(batchWriteResult -> {
                     WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
                     workflowTLDBAdapter.setData(batchWriteResult.getDocuments());

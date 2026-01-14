@@ -50,13 +50,13 @@ import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement.OffsetManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ParallelKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ParallelSqsConsumer;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.RebalanceNotifier;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.SqsPartitionQueueManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement.OffsetManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SimpleWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SizeBasedWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -126,6 +126,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockMessagePipeline
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.SEPARATE_CONSUMERS_PER_TOPIC;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertTrue;
+import static org.bouncycastle.asn1.ASN1Boolean.TRUE;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -148,7 +149,6 @@ import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
-import static org.testcontainers.shaded.org.bouncycastle.asn1.ASN1Boolean.TRUE;
 
 /**
  * Test class for TLMessagePipeline.

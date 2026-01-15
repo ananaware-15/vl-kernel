@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.transport.rx;
 import com.tracelink.dnp.api.context.transport.HttpResponseEntity;
 import com.tracelink.dnp.api.context.transport.rx.HttpsClientRx;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.transport.HttpsTestHelper;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -22,8 +23,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-import static com.tracelink.dnp.sdk.context.transport.rx.HttpsClientRxImpl.WHITELIST_EXPIRY;
-import static com.tracelink.dnp.sdk.context.transport.rx.HttpsClientRxImpl.WHITELIST_KEY;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -44,9 +43,8 @@ public class HttpsClientRxImplTest extends ContextTestHelper {
 
     @Test
     public void testPostSuccess() throws InterruptedException {
-        HttpsTestHelper httpsTestHelper = new HttpsTestHelper();
-        httpsTestHelper.mockMetrics();
-        var mockClients = httpsTestHelper.mockHttpsClientForPost(true, vertx, HOST);
+        HttpsTestHelper httpsTestHelper = new HttpsTestHelper(vertx);
+        var mockClients = httpsTestHelper.mockHttpsClientForPost(true, HOST);
 
         HttpsClientRx httpsClientRx = mockClients.getHttpsClientRx();
         httpsClientRx.post(HOST, PATH, DATA)
@@ -96,9 +94,8 @@ public class HttpsClientRxImplTest extends ContextTestHelper {
 
     @Test
     public void testPostSuccess_CustomHeaders() throws InterruptedException {
-        HttpsTestHelper httpsTestHelper = new HttpsTestHelper();
-        httpsTestHelper.mockMetrics();
-        var mockClients = httpsTestHelper.mockHttpsClientForPost(true, vertx, HOST);
+        HttpsTestHelper httpsTestHelper = new HttpsTestHelper(vertx);
+        var mockClients = httpsTestHelper.mockHttpsClientForPost(true, HOST);
 
         Map<String, Object> customHeaders = new HashMap<>();
         customHeaders.put(REQ_CUSTOM_HEADER_KEY, REQ_CUSTOM_HEADER_VALUE);
@@ -155,9 +152,8 @@ public class HttpsClientRxImplTest extends ContextTestHelper {
 
     @Test
     public void testPostFailure_MemcachedKeyNotFoundAndHostNotWhitelisted() throws InterruptedException {
-        HttpsTestHelper httpsTestHelper = new HttpsTestHelper();
-        httpsTestHelper.mockMetrics();
-        var mockClients = httpsTestHelper.mockHttpsClientForPost(true, vertx, "");
+        HttpsTestHelper httpsTestHelper = new HttpsTestHelper(vertx);
+        var mockClients = httpsTestHelper.mockHttpsClientForPost(true, "");
         Mockito.when(mockClients.getMemcachedClientRx().get(anyString())).thenReturn(Maybe.empty());
         mockClients.getModuleContext().getKernelConfiguration().getHttpWhitelist().add(NON_WHITELISTED_HOST);
 
@@ -176,21 +172,44 @@ public class HttpsClientRxImplTest extends ContextTestHelper {
                 .test() // no need to assert client is closed; request is rejected before client is created
                 .await(5000, TimeUnit.MILLISECONDS);
 
-        // Since Memcached key was not found it should have been set with the non-whitelisted host
-        ArgumentCaptor<String> memcachedSetKey = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<Integer> memcachedSetTTL = ArgumentCaptor.forClass(Integer.class);
-        ArgumentCaptor<String> memcachedSetData = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(mockClients.getMemcachedClientRx()).set(memcachedSetKey.capture(), memcachedSetTTL.capture(), memcachedSetData.capture());
-        assertThat(memcachedSetKey.getValue(), is(WHITELIST_KEY));
-        assertThat(memcachedSetTTL.getValue(), is(WHITELIST_EXPIRY));
-        assertThat(memcachedSetData.getValue(), is("[\"" + NON_WHITELISTED_HOST + "\"]"));
+        // Verify kernel configuration was used 3 times:
+        // - once above when adding NON_WHITELISTED_HOST
+        // - twice in HttpsClientRxImpl.getWhitelistFromKernelConfig(), first to check for null and then to get the data
+        Mockito.verify(mockClients.getModuleContext().getKernelConfiguration(), Mockito.times(3)).getHttpWhitelist();
+    }
+
+    @Test
+    public void testPostFailure_MemcachedErrorAndHostNotWhitelisted() throws InterruptedException {
+        HttpsTestHelper httpsTestHelper = new HttpsTestHelper(vertx);
+        var mockClients = httpsTestHelper.mockHttpsClientForPost(true, "");
+        Mockito.when(mockClients.getMemcachedClientRx().get(anyString())).thenReturn(Maybe.error(new InternalServerErrorException("Expected")));
+        mockClients.getModuleContext().getKernelConfiguration().getHttpWhitelist().add(NON_WHITELISTED_HOST);
+
+        HttpsClientRx httpsClientRx = mockClients.getHttpsClientRx();
+        httpsClientRx.post(HOST, PATH, DATA)
+                .doOnSuccess(res -> {
+                    System.out.println("POST request wrongly succeeded.");
+                    Assert.fail();
+                })
+                .doOnError(ex -> {
+                    // Ensure correct exception is thrown
+                    System.out.println("Failed to POST request: " + ex.getMessage());
+                    assertThat(ex, Matchers.instanceOf(ForbiddenException.class));
+                    assertThat(ex.getMessage(), Matchers.containsString("Failed to validate host"));
+                })
+                .test() // no need to assert client is closed; request is rejected before client is created
+                .await(5000, TimeUnit.MILLISECONDS);
+
+        // Verify kernel configuration was used 3 times:
+        // - once above when adding NON_WHITELISTED_HOST
+        // - twice in HttpsClientRxImpl.getWhitelistFromKernelConfig(), first to check for null and then to get the data
+        Mockito.verify(mockClients.getModuleContext().getKernelConfiguration(), Mockito.times(3)).getHttpWhitelist();
     }
 
     @Test
     public void testPostFailure_ServerError() throws InterruptedException {
-        HttpsTestHelper httpsTestHelper = new HttpsTestHelper();
-        httpsTestHelper.mockMetrics();
-        var mockClients = httpsTestHelper.mockHttpsClientForPost(false, vertx, HOST);
+        HttpsTestHelper httpsTestHelper = new HttpsTestHelper(vertx);
+        var mockClients = httpsTestHelper.mockHttpsClientForPost(false, HOST);
 
         HttpsClientRx httpsClientRx = mockClients.getHttpsClientRx();
         httpsClientRx.post(HOST, PATH, DATA)
@@ -214,9 +233,8 @@ public class HttpsClientRxImplTest extends ContextTestHelper {
 
     @Test
     public void testPostFailure_HostNotWhitelisted() throws InterruptedException {
-        HttpsTestHelper httpsTestHelper = new HttpsTestHelper();
-        httpsTestHelper.mockMetrics();
-        var mockClients = httpsTestHelper.mockHttpsClientForPost(true, vertx, HOST);
+        HttpsTestHelper httpsTestHelper = new HttpsTestHelper(vertx);
+        var mockClients = httpsTestHelper.mockHttpsClientForPost(true, HOST);
 
         HttpsClientRx httpsClientRx = mockClients.getHttpsClientRx();
         httpsClientRx.post(NON_WHITELISTED_HOST, PATH, DATA)

@@ -34,9 +34,8 @@ public class HttpsClientJsTest extends JsTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
 
-        HttpsTestHelper httpsTestHelper = new HttpsTestHelper();
-        httpsTestHelper.mockMetrics();
-        var mockClients = httpsTestHelper.mockHttpsClientForPost(true, vertx, HOST, dnpContext);
+        HttpsTestHelper httpsTestHelper = new HttpsTestHelper(vertx);
+        var mockClients = httpsTestHelper.mockHttpsClientForPost(true, HOST, dnpContext);
         httpsClientRx = mockClients.getHttpsClientRx();
         whenNew(HttpsClientRxImpl.class).withAnyArguments().thenReturn((HttpsClientRxImpl) httpsClientRx);
     }

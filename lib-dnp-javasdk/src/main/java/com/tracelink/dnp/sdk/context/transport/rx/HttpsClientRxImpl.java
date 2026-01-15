@@ -28,6 +28,7 @@ import io.vertx.reactivex.core.http.HttpClient;
 import io.vertx.reactivex.core.http.HttpClientResponse;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.lang3.NotImplementedException;
 
 import java.util.HashMap;
 import java.util.List;
@@ -152,21 +153,38 @@ public class HttpsClientRxImpl implements HttpsClientRx {
         return context.worldview().memcached().get(WHITELIST_KEY)
                 .flatMap(listJson -> Json.decodeValue(listJson, TypeReferences.LIST_STRING).toMaybe())
                 .filter(CollectionUtils::isNotEmpty)
-                .switchIfEmpty(Maybe.defer(this::fetchAndCacheWhitelist))
+                .onErrorResumeNext(Maybe.empty())
+                .switchIfEmpty(Maybe.defer(this::getAndCacheWhitelist))
                 .toSingle();
     }
 
-    private Maybe<List<String>> fetchAndCacheWhitelist() {
+    private Maybe<List<String>> getAndCacheWhitelist() {
+        return getWhitelistFromCOM()
+                .flatMap(this::cacheWhitelist)
+                .onErrorResumeNext(Maybe.defer(this::getWhitelistFromKernelConfig));
+    }
+
+    private Maybe<List<String>> getWhitelistFromCOM() {
+        // TODO: Reach out to COM for the whitelist
+        return Maybe.error(new NotImplementedException("Not yet implemented"));
+    }
+
+    private Maybe<List<String>> cacheWhitelist(List<String> whitelist) {
         var memcached = context.worldview().memcached();
-        // TODO: Reach out to COM for the whitelist, and if it fails fallback to the kernel config
+        return Json.encode(whitelist).toMaybe()
+                .flatMap(listJson -> memcached.set(WHITELIST_KEY, WHITELIST_EXPIRY, listJson)
+                        .onErrorResumeNext(ex -> Single.just(false))
+                        .toMaybe())
+                .map(ign -> whitelist);
+    }
+
+    private Maybe<List<String>> getWhitelistFromKernelConfig() {
         return Maybe.fromCallable(() -> {
             KernelConfigurationSettingsTypeDefinition kernelConfig = moduleContext.getKernelConfiguration();
             return kernelConfig == null || kernelConfig.getHttpWhitelist() == null
-                    ? Lists.<String>newArrayList()
+                    ? Lists.newArrayList()
                     : kernelConfig.getHttpWhitelist();
-        }).flatMap(whitelist -> Json.encode(whitelist).toMaybe()
-                .flatMap(listJson -> memcached.set(WHITELIST_KEY, WHITELIST_EXPIRY, listJson)
-                        .flatMapMaybe(ign -> Maybe.just(whitelist))));
+        });
     }
 
     /**

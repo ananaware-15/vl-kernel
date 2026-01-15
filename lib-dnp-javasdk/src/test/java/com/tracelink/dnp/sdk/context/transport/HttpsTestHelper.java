@@ -2,7 +2,9 @@ package com.tracelink.dnp.sdk.context.transport;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.HttpsClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.KernelConfigurationSettingsTypeDefinition;
@@ -44,11 +46,13 @@ public class HttpsTestHelper {
     private static final String REASON_PHRASE = "OK";
     private static final String RAW_JSON_RESPONSE_BODY = "{\"message\":\"OK\"}";
     private static final String VERTX_EXCEPTION_MESSAGE = "Failed to connect to server foo-bar";
+    private final Vertx mockedVertx;
 
-    /**
-     * Mock the usage of the Metric Client for HTTPS methods.
-     */
-    public void mockMetrics() {
+    @SuppressWarnings("unchecked")
+    public HttpsTestHelper(Vertx mockedVertx) {
+        this.mockedVertx = mockedVertx;
+
+        // Mock metrics
         PowerMockito.mockStatic(DefaultMetricRegistry.class);
         DefaultMetricRegistry mockedDefaultMetricRegistry = Mockito.mock(DefaultMetricRegistry.class,
                 Mockito.withSettings().verboseLogging());
@@ -62,33 +66,34 @@ public class HttpsTestHelper {
     }
 
     /**
-     * Mock a TL HttpsClientRx, Vert.x HttpClient and HttpClientRequest for the post() method.
+     * Mock a TL HttpsClientRx, Vert.x HttpClient, and HttpClientRequest for the post() method.
      *
-     * @param success       - Should mocked POST return success or not
-     * @param mockedVertx   - Mocked Vert.x instance
+     * @param success       - True for successful mocked POST results, false for failure
      * @param whitelistHost - Host to whitelist (empty for no whitelist)
      * @return An object containing the mocked HttpClient, HttpClientRequest, and Vert.x HttpClient
      */
-    public MockClients mockHttpsClientForPost(boolean success, Vertx mockedVertx, String whitelistHost) {
+    public MockClients mockHttpsClientForPost(boolean success, String whitelistHost) {
+        EventClientRx eventClientRx = Mockito.mock(EventClientRx.class);
+        TransportClientRx transportClientRx = Mockito.mock(TransportClientRx.class);
+        Mockito.when(transportClientRx.events()).thenReturn(eventClientRx);
         MemcachedClientRx memcachedClientRx = Mockito.mock(MemcachedClientRx.class);
         WorldviewClientRx worldviewClientRx = Mockito.mock(WorldviewClientRx.class);
         Mockito.when(worldviewClientRx.memcached()).thenReturn(memcachedClientRx);
         DnpContextRx contextRx = Mockito.mock(DnpContextRx.class);
+        Mockito.when(contextRx.transport()).thenReturn(transportClientRx);
         Mockito.when(contextRx.worldview()).thenReturn(worldviewClientRx);
-        return mockHttpsClientForPost(success, mockedVertx, whitelistHost, contextRx);
+        return mockHttpsClientForPost(success, whitelistHost, contextRx);
     }
 
     /**
-     * Mock a TL HttpsClientRx, Vert.x HttpClient and HttpClientRequest for the post() method.
+     * Mock a TL HttpsClientRx, Vert.x HttpClient, and HttpClientRequest for the post() method.
      *
-     * @param success       - Should mocked POST return success or not
-     * @param mockedVertx   - Mocked Vert.x instance
+     * @param success       - True for successful mocked POST results, false for failure
      * @param whitelistHost - Host to whitelist (empty for no whitelist)
-     * @param contextRx     - DnpContextRx instance
+     * @param contextRx     - DNP ContextRx instance
      * @return An object containing the mocked HttpClient, HttpClientRequest, and Vert.x HttpClient
      */
     public MockClients mockHttpsClientForPost(boolean success,
-                                              Vertx mockedVertx,
                                               String whitelistHost,
                                               DnpContextRx contextRx) {
 
@@ -108,7 +113,7 @@ public class HttpsTestHelper {
 
         HttpClientResponse mockedVertxHttpClientResponse = Mockito.mock(HttpClientResponse.class);
         MultiMap mockedVertxHeaders = Mockito.mock(MultiMap.class);
-        Map.Entry<String, String> headerEntry = new AbstractMap.SimpleEntry<String, String>("foo", "bar");
+        Map.Entry<String, String> headerEntry = new AbstractMap.SimpleEntry<>("foo", "bar");
         List<Map.Entry<String, String>> headers = Collections.singletonList(headerEntry);
         Mockito.when(mockedVertxHeaders.entries()).thenReturn(headers);
 

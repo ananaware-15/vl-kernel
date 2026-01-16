@@ -167,6 +167,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     private EventClientRx eventClientRx;
     private ContextLogger contextLogger;
     private RedisClient redisClient;
+    private MemcachedClientRx memcachedClientRx;
     private Message parentMessage;
     private Message savedInnerMessage;
     private Message capturedKafkaMessage;
@@ -265,7 +266,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class), any(TLContext.class))).thenReturn(Single.just(adapter));
 
         TransportClientRx clients = mock(TransportClientRx.class);
-        MemcachedClientRx memcachedClientRx = mock(MemcachedClientRx.class);
+        memcachedClientRx = mock(MemcachedClientRx.class);
         when(memcachedClientRx.delete(anyString())).thenReturn(Completable.complete());
         WorldviewClientRx worldviewClientRx = mock(WorldviewClientRx.class);
         when(worldviewClientRx.memcached()).thenReturn(memcachedClientRx);
@@ -1772,7 +1773,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
         assertEquals(existingMessage, outgoingMessage);
-        verify(redisClient, times(1)).rxDeleteKey(
+        verify(memcachedClientRx, times(1)).delete(
                 eq(MESSAGE_STATE_PREFIX + MessageUtils.getLatestMessageStackEntry(existingMessage).getMessageProcessingId()));
     }
 

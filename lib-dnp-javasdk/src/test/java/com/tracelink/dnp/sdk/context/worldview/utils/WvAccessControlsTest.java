@@ -171,7 +171,7 @@ public class WvAccessControlsTest {
     }
 
     @Test
-    public void testAppOwnerWithValidProcessNetworkIdMatchingProcessTeamsHasAccessToDocWithNoPartners()
+    public void testAppOwnerWithValidProcessNetworkIdMatchingProcessTeamsNoAccessToDocWithNoPartners()
             throws Exception {
         String authorizedProcessNetworkId = "authorizedProcessNetworkId";
         String authorizedPartnerNodeId = "authorizedPartnerNodeId";
@@ -195,7 +195,7 @@ public class WvAccessControlsTest {
                         Sets.newHashSet(),
                         contextLogger);
 
-        assertTrue(wvAccessControls.hasAccess("targetObject",
+        assertFalse(wvAccessControls.hasAccess("targetObject",
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 false,

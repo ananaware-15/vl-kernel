@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.google.common.collect.ImmutableList;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -7,7 +8,6 @@ import com.tracelink.wvcache.LockAcquisitionException;
 import io.reactivex.Completable;
 import org.junit.Test;
 import org.mockito.Mockito;
-import org.testcontainers.shaded.com.google.common.collect.ImmutableList;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;

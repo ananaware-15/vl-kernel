@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.security.RequestAccessControl;
 import io.reactivex.Maybe;
+import org.apache.poi.hslf.record.CString;
 
 import java.util.Set;
 
@@ -72,6 +73,12 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
                     authzTokenClient);
             if (!processTeamMemberships.isEmpty()) {
                 requestAccessControlBuilder.withProcessTeamMemberships(processTeamMemberships);
+            }
+        } else {
+            Set<String> processTeamMemberships = WvUtils
+                    .getProcessTeamMembershipsForApp(ownerId, appName, authzTokenClient);
+            if (!processTeamMemberships.isEmpty()) {
+                requestAccessControlBuilder.withAppMembershipNetworkNodeIds(processTeamMemberships);
             }
         }
         requestAccessControlBuilder.withBaseObjectType(headers.getBaseObjectType());

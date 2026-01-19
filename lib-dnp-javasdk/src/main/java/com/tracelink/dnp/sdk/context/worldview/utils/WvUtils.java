@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -110,6 +111,25 @@ public class WvUtils {
                 .filter(pn -> pn.processNetworkId().equals(processNetworkId))
                 .findFirst()
                 .map(ProcessNetworkMembership::partnerNetworkNodeIds)
+                .map(processTeamMemberships ->
+                        processTeamMemberships.stream().collect(Collectors.toSet())).orElse(new HashSet<>());
+    }
+
+    /***
+     * Fetches the process team memberships (if available) for the given ownerId-Application.
+     * @param ownerId application ownerId.
+     * @param application application name
+     * @param tokenClient token client used to fetch.
+     * @return Set of process team memberships for that Application-ownerId.
+     */
+    public static Set<String> getProcessTeamMembershipsForApp(String ownerId, String application,
+                                                              TLAuthzTokenClient tokenClient) {
+        return tokenClient.getApplicationMemberships()
+                .stream()
+                .filter(app -> app.applicationOwnerNetworkNodeId().equals(ownerId) &&
+                        app.applicationName().equals(application))
+                .findFirst()
+                .map(ApplicationMembership::partnerNetworkNodeIds)
                 .map(processTeamMemberships ->
                         processTeamMemberships.stream().collect(Collectors.toSet())).orElse(new HashSet<>());
     }

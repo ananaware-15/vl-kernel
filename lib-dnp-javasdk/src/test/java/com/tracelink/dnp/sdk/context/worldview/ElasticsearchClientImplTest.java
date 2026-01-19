@@ -36,18 +36,18 @@ import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.search.SearchResponse;
-import org.opensearch.OpenSearchStatusException;
-import org.opensearch.action.DocWriteRequest;
-import org.opensearch.client.RestClient;
-import org.opensearch.client.RestHighLevelClient;
-import org.opensearch.core.rest.RestStatus;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
-import org.powermock.api.mockito.PowerMockito;
+import org.opensearch.OpenSearchStatusException;
+import org.opensearch.action.DocWriteRequest;
+import org.opensearch.client.RestClient;
+import org.opensearch.client.RestHighLevelClient;
+import org.opensearch.core.rest.RestStatus;
 import org.opensearch.testcontainers.OpensearchContainer;
+import org.powermock.api.mockito.PowerMockito;
 import org.testcontainers.utility.DockerImageName;
 
 import java.io.InputStream;
@@ -177,10 +177,10 @@ public class ElasticsearchClientImplTest {
         PowerMockito.doAnswer(invocation -> {
             TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
             String schemaId = invocation.getArgument(1);
-            org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper mapper = new org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper();
+            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
             List<String> schemasMatched = new ArrayList<>();
             for (String schemaStr : schemas) {
-                org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode schema = mapper.readTree(schemaStr);
+                com.fasterxml.jackson.databind.JsonNode schema = mapper.readTree(schemaStr);
                 if (schema.get(JsonAttributes.OBJECT_TYPE).asText().equals(schemaId.split(".json")[0])) {
                     schemasMatched.add(schemaStr);
                 }

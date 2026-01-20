@@ -844,7 +844,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             PresignedGetObjectRequest presignedRequest =
                                     presigner.presignGetObject(getObjectPresignRequest);
 
-                            return presignedRequest.url().toURI().toString();
+                            return S3Utils.getURIString(presignedRequest);
                         });
                     } else {
                         return Single.error(keyRelativeNotFoundException(keyRelative));
@@ -907,7 +907,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             PresignedPutObjectRequest presignedRequest =
                                     presigner.presignPutObject(putObjectPresignRequest);
 
-                            return presignedRequest.url().toURI().toString();
+                            return S3Utils.getURIString(presignedRequest);
                         });
                     } else {
                         return Single.error(new NotFoundException(

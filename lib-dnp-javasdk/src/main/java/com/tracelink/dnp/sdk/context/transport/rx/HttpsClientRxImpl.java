@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.context.transport.rx;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.HttpResponse;
 import com.tracelink.dnp.api.context.transport.rx.HttpsClientRx;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
@@ -10,8 +12,11 @@ import com.tracelink.dnp.sdk.context.transport.HttpResponseEntityImpl;
 import com.tracelink.dnp.sdk.context.transport.HttpResponseImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.micrometer.core.instrument.Timer;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.MultiMap;
 import io.vertx.core.http.HttpMethod;
@@ -23,13 +28,12 @@ import io.vertx.reactivex.core.http.HttpClient;
 import io.vertx.reactivex.core.http.HttpClientResponse;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.lang3.NotImplementedException;
 
-import java.util.Collections;
-import java.util.Objects;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 public class HttpsClientRxImpl implements HttpsClientRx {
@@ -38,9 +42,11 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     private final ContextLogger logger;
     private final DefaultMetricRegistry metricRegistry;
     private final Vertx vertx;
-    private final HashSet<String> whitelist;
+    private final DnpContextRx context;
 
     protected static final int HTTPS_STANDARD_PORT = 443;
+    static final int WHITELIST_EXPIRY = (int) TimeUnit.HOURS.toSeconds(1);
+    static final String WHITELIST_KEY = "__internal/__http_whitelist";
     private static final String HTTPS_TIMER = "https";
     private static final String HTTPS_SUCCESS_COUNTER = "httpsSuccessCount";
     private static final String HTTPS_FAILURE_COUNTER = "httpsFailureCount";
@@ -53,14 +59,17 @@ public class HttpsClientRxImpl implements HttpsClientRx {
      * @param moduleContext - module context
      * @param logger        - context logger
      * @param vertx         - Vert.x instance
+     * @param context       - DNP Context instance
      */
-    public HttpsClientRxImpl(ModuleContext moduleContext, ContextLogger logger, Vertx vertx) {
+    public HttpsClientRxImpl(ModuleContext moduleContext,
+                             ContextLogger logger,
+                             Vertx vertx,
+                             DnpContextRx context) {
         this.moduleContext = moduleContext;
         this.logger = logger;
         this.vertx = vertx;
-
-        metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        this.whitelist = createWhitelist();
+        this.context = context;
+        this.metricRegistry = DefaultMetricRegistry.instance(moduleContext);
     }
 
     /**
@@ -68,15 +77,15 @@ public class HttpsClientRxImpl implements HttpsClientRx {
      *
      * @param httpsClientRx - existing HTTPS Client
      * @param logger        - context logger
+     * @param context       - DNP Context instance
      */
-    public HttpsClientRxImpl(HttpsClientRx httpsClientRx, ContextLogger logger) {
+    public HttpsClientRxImpl(HttpsClientRx httpsClientRx, ContextLogger logger, DnpContextRx context) {
         HttpsClientRxImpl httpsClientRxImpl = (HttpsClientRxImpl) httpsClientRx;
         this.moduleContext = httpsClientRxImpl.moduleContext;
         this.logger = logger;
         this.vertx = httpsClientRxImpl.vertx;
-
-        metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        this.whitelist = createWhitelist();
+        this.context = context;
+        this.metricRegistry = DefaultMetricRegistry.instance(moduleContext);
     }
 
     /**
@@ -103,8 +112,8 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     public Single<HttpResponse> post(String host, String path, JsonObject data, Map<String, Object> headers) {
         logRequest(host, path, data, headers);
 
-        return validateRequestHostAgainstWhitelist(host)
-                .toSingle()
+        return getWhitelist()
+                .flatMap(whitelist -> validateRequestHostAgainstWhitelist(whitelist, host).toSingle())
                 .map(valid -> {
                     RequestOptions requestOptions = new RequestOptions()
                             .setSsl(true)
@@ -140,27 +149,55 @@ public class HttpsClientRxImpl implements HttpsClientRx {
                 });
     }
 
-    private HashSet<String> createWhitelist() {
-        HashSet<String> newWhitelist = new HashSet<>();
-        KernelConfigurationSettingsTypeDefinition kernelConfig = moduleContext.getKernelConfiguration();
-        if (Objects.nonNull(kernelConfig)) {
-            List<String> whitelist = kernelConfig.getHttpWhitelist();
-            newWhitelist = new HashSet<>(CollectionUtils.emptyIfNull(whitelist));
-        }
-        return newWhitelist;
+    private Single<List<String>> getWhitelist() {
+        return context.worldview().memcached().get(WHITELIST_KEY)
+                .flatMap(listJson -> Json.decodeValue(listJson, TypeReferences.LIST_STRING).toMaybe())
+                .filter(CollectionUtils::isNotEmpty)
+                .onErrorResumeNext(Maybe.empty())
+                .switchIfEmpty(Maybe.defer(this::getAndCacheWhitelist))
+                .toSingle();
+    }
+
+    private Maybe<List<String>> getAndCacheWhitelist() {
+        return getWhitelistFromCOM()
+                .flatMap(this::cacheWhitelist)
+                .onErrorResumeNext(Maybe.defer(this::getWhitelistFromKernelConfig));
+    }
+
+    private Maybe<List<String>> getWhitelistFromCOM() {
+        // TODO: Reach out to COM for the whitelist
+        return Maybe.error(new NotImplementedException("Not yet implemented"));
+    }
+
+    private Maybe<List<String>> cacheWhitelist(List<String> whitelist) {
+        var memcached = context.worldview().memcached();
+        return Json.encode(whitelist).toMaybe()
+                .flatMap(listJson -> memcached.set(WHITELIST_KEY, WHITELIST_EXPIRY, listJson)
+                        .onErrorResumeNext(ex -> Single.just(false))
+                        .toMaybe())
+                .map(ign -> whitelist);
+    }
+
+    private Maybe<List<String>> getWhitelistFromKernelConfig() {
+        return Maybe.fromCallable(() -> {
+            KernelConfigurationSettingsTypeDefinition kernelConfig = moduleContext.getKernelConfiguration();
+            return kernelConfig == null || kernelConfig.getHttpWhitelist() == null
+                    ? Lists.newArrayList()
+                    : kernelConfig.getHttpWhitelist();
+        });
     }
 
     /**
      * Ensure that the host (domain) in the request is present in the configured whitelist.
      */
-    private Try<Boolean> validateRequestHostAgainstWhitelist(String host) {
+    private Try<Boolean> validateRequestHostAgainstWhitelist(List<String> whitelist, String host) {
         if (whitelist.contains(host)) {
             logger.debug(() -> String.format(
-                    "Successfully validated host %s against whitelist %s", host, whitelist.toString()));
+                    "Successfully validated host %s against whitelist %s", host, whitelist));
             return Try.success(true);
         } else {
             String errorText = "Failed to validate host " + host;
-            String expandedErrorText = errorText + " against whitelist " + whitelist.toString();
+            String expandedErrorText = errorText + " against whitelist " + whitelist;
             logger.debug(expandedErrorText);
             return Try.failure(new ForbiddenException(errorText));
         }
@@ -220,7 +257,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
                 Map<String, String> stringMap = customHeaders.entrySet().stream()
                         .collect(Collectors.toMap(Map.Entry::getKey, entry -> (String) entry.getValue()));
                 HashMap<String, String> stringHashMap = (HashMap<String, String>) stringMap;
-                logger.info("Custom headers provided: " + stringHashMap.toString());
+                logger.info("Custom headers provided: " + stringHashMap);
             } else {
                 logger.debug("Header override not provided.");
             }

@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.polyglot.PolyglotContext;
 import com.tracelink.dnp.polyglot.PolyglotInterop;
@@ -43,17 +44,18 @@ public class TransportClientJs {
     /**
      * Copy-construct a TransportClientJs.
      *
-     * @param client    - existing TransportClientJs
-     * @param headers   - headers
-     * @param logger    - context logger
+     * @param client  - existing TransportClientJs
+     * @param headers - headers
+     * @param logger  - context logger
+     * @param context - DNP context
      */
-    public TransportClientJs(TransportClientJs client, Headers headers, ContextLogger logger) {
+    public TransportClientJs(TransportClientJs client, Headers headers, ContextLogger logger, DnpContextRx context) {
         this.moduleContext = client.moduleContext;
         this.delegate = client.delegate;
         this.interop = client.interop;
         this.eventClient = new EventClientJs(client.eventClient, headers, logger);
         this.messageClient = new MessageClientJs(client.messageClient, headers, logger);
-        this.httpsClient = new HttpsClientJs(client.httpsClient, logger);
+        this.httpsClient = new HttpsClientJs(client.httpsClient, logger, context);
     }
 
     public void init(ReferenceCountedEnvelope<? extends PolyglotContext> contextRef) {

@@ -7,7 +7,6 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.google.common.collect.Lists;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
@@ -111,9 +110,7 @@ public class TLMessagePipelineManager {
     }
 
     public void setTLContext(TLContext tlContext) {
-        if (Objects.isNull(this.tlContext) || tlContext instanceof DnpContext) {
-            this.tlContext = tlContext;
-        }
+        this.tlContext = tlContext;
     }
 
     public TLContext getTLContext() {

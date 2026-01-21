@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.HttpResponse;
 import com.tracelink.dnp.api.context.transport.rx.HttpsClientRx;
 import com.tracelink.dnp.api.models.TLJsonObject;
@@ -43,10 +42,9 @@ public class HttpsClientJs {
      *
      * @param clientJs - existing HttpsClientJs
      * @param logger   - context logger
-     * @param context  - DNP context
      */
-    public HttpsClientJs(HttpsClientJs clientJs, ContextLogger logger, DnpContextRx context) {
-        this.delegate = new HttpsClientRxImpl(clientJs.delegate, logger, context);
+    public HttpsClientJs(HttpsClientJs clientJs, ContextLogger logger) {
+        this.delegate = new HttpsClientRxImpl(clientJs.delegate, logger);
         this.jsJava = clientJs.jsJava;
     }
 

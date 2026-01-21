@@ -639,12 +639,12 @@ public class DnpContextRxImpl implements DnpContextRx {
 
     @Override
     public DnpContextRx createChildContext() {
-        return new DnpContextRxImpl(this, logger.createChildLogger());
+        return new DnpContextRxImpl(this, logger.createChildLogger()).initClients();
     }
 
     @Override
     public DnpContextRx createChildContext(String childName) {
-        return new DnpContextRxImpl(this, logger.createChildLogger(childName));
+        return new DnpContextRxImpl(this, logger.createChildLogger(childName)).initClients();
     }
 
     @Override
@@ -733,6 +733,11 @@ public class DnpContextRxImpl implements DnpContextRx {
 
     public boolean isLinking() {
         return isLinking;
+    }
+
+    private DnpContextRx initClients() {
+        ((TransportClientRxImpl) transportClient).initialize(this);
+        return this;
     }
 
     private Maybe<DnpContextRx> validateFieldsMaybe(DnpContextRx context) {

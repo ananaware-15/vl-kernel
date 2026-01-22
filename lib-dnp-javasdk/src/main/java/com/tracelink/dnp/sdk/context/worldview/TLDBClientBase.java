@@ -100,6 +100,8 @@ public abstract class TLDBClientBase {
 
     protected abstract String getAgentId();
 
+    protected abstract String getServiceId();
+
     protected abstract Single<Map<Triple<String, String, String>, TLCustomizationCache.Customization>>
                                 getCustomization(String solutionId, List<Pair<String, String>> schemaIdsAndSubTypes,
                                                  ContextLogger contextLogger);

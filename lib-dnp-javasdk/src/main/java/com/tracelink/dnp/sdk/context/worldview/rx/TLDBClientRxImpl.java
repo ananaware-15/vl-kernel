@@ -6,6 +6,7 @@ import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -887,6 +888,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> query(Query query, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setApplicationPartnerNodesInTLDBContext(readContext);
         var contextPack = packContext(readContext);
         return getCustomizationSchemasForQuery(dbRx, query,contextPack)
                 .flatMap(db -> dbRx.query(query, contextPack));
@@ -908,6 +910,20 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     /**
+     * sets application partners for given owner
+     * @param tldbContext TLDBContext
+     */
+    public void setApplicationPartnerNodesInTLDBContext(TLDBContext tldbContext) {
+        TLAuthzTokenClient tokenClient = getTokenClient();
+        String serviceId = getServiceId();
+        List<ApplicationMembership> appMemberships = tokenClient.getApplicationMemberships();
+        List<String> appPartnerNodes = getPartnerNetworkNodeIdsFromApplicationMemberships(serviceId,
+                appMemberships);
+        dnpContext.log().debug(() -> "Partner nodes from application memberships: " + appPartnerNodes);
+        tldbContext.setAppPartnerNodesForOwner(appPartnerNodes);
+    }
+
+    /**
      * return list of partners
      * @param processNetworkId process network id
      * @param memberships list of memberships
@@ -922,9 +938,24 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * @param serviceId service id
+     * @param memberships list of application memberships
+     * @return list of partnerss
+     */
+    public List<String> getPartnerNetworkNodeIdsFromApplicationMemberships(
+            String serviceId, List<ApplicationMembership> memberships) {
+        dnpContext.log().debug(() -> "Fetching partners for serviceId: " + serviceId);
+        return memberships.stream()
+                .filter(membership -> membership.serviceId().equals(serviceId))
+                .flatMap(membership -> membership.partnerNetworkNodeIds().stream())
+                .collect(Collectors.toList());
+    }
+
     @Override
     public Single<ReadResult> queryAfterTransaction(Query query, long dbTxId, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setApplicationPartnerNodesInTLDBContext(readContext);
         return wrapInMetricsSingle(dbRx.queryAfterTransaction(query, dbTxId, packContext(readContext)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_QUERY_AFTER_TRANSACTION_REQUEST);
     }
@@ -932,6 +963,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> queryLatest(Query query, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setApplicationPartnerNodesInTLDBContext(readContext);
         var contextPack = packContext(readContext);
         var customizationSchemaForQuery = getCustomizationSchemasForQuery(dbRx, query, contextPack)
                 .flatMap(db -> dbRx.queryLatest(query, contextPack));
@@ -990,6 +1022,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .map(DnpContextRx::headers)
                 .map(Headers::event)
                 .map(EventHeaders::processNetworkId)
+                .orElse(null);
+    }
+
+    @Override
+    public String getServiceId() {
+        return Optional.ofNullable(dnpContext)
+                .map(DnpContextRx::headers)
+                .map(Headers::event)
+                .map(EventHeaders::serviceId)
                 .orElse(null);
     }
 

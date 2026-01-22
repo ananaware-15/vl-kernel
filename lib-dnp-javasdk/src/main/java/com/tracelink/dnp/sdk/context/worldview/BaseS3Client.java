@@ -260,6 +260,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             "application/x-bat", "application/textedit", "zz-application/zz-winassoc-ini",
             "application/x-shellscript", "application/vnd.microsoft.portable-executable"
     );
+    public static final Set<String> BLACKLISTED_EXTENSIONS = Set.of("sh", "bat", "exe",
+            "msi", "ini", "bash", "dll");
 
 
     protected BaseS3Client(Vertx vertx,
@@ -3487,6 +3489,16 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                     return Single.error(new BadRequestException(
                                             "Invalid characters in filename. '/' and ';' are not allowed: "
                                                     + filename));
+                                }
+                                // Check file extension
+                                String s3FileReference = attachment.getRight().getS3FileReference();
+                                String extension = s3FileReference.substring(s3FileReference.lastIndexOf('.') + 1);
+                                if (BLACKLISTED_EXTENSIONS.contains(extension)) {
+                                    contextLogger.debug("s3FileReference: {}, Extension: {}",
+                                            s3FileReference, extension);
+                                    return Single.error(new BadRequestException(
+                                            "The file attachment referenced has blacklisted extension: "
+                                                    + s3FileReference));
                                 }
 
                                 // Check MIME type validation

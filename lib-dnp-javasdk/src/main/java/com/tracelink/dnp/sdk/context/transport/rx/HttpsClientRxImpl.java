@@ -42,7 +42,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     private final ContextLogger logger;
     private final DefaultMetricRegistry metricRegistry;
     private final Vertx vertx;
-    private final DnpContextRx context;
+    private DnpContextRx context;
 
     protected static final int HTTPS_STANDARD_PORT = 443;
     static final int WHITELIST_EXPIRY = (int) TimeUnit.HOURS.toSeconds(1);
@@ -59,16 +59,13 @@ public class HttpsClientRxImpl implements HttpsClientRx {
      * @param moduleContext - module context
      * @param logger        - context logger
      * @param vertx         - Vert.x instance
-     * @param context       - DNP Context instance
      */
     public HttpsClientRxImpl(ModuleContext moduleContext,
                              ContextLogger logger,
-                             Vertx vertx,
-                             DnpContextRx context) {
+                             Vertx vertx) {
         this.moduleContext = moduleContext;
         this.logger = logger;
         this.vertx = vertx;
-        this.context = context;
         this.metricRegistry = DefaultMetricRegistry.instance(moduleContext);
     }
 
@@ -77,15 +74,22 @@ public class HttpsClientRxImpl implements HttpsClientRx {
      *
      * @param httpsClientRx - existing HTTPS Client
      * @param logger        - context logger
-     * @param context       - DNP Context instance
      */
-    public HttpsClientRxImpl(HttpsClientRx httpsClientRx, ContextLogger logger, DnpContextRx context) {
+    public HttpsClientRxImpl(HttpsClientRx httpsClientRx, ContextLogger logger) {
         HttpsClientRxImpl httpsClientRxImpl = (HttpsClientRxImpl) httpsClientRx;
         this.moduleContext = httpsClientRxImpl.moduleContext;
         this.logger = logger;
         this.vertx = httpsClientRxImpl.vertx;
-        this.context = context;
         this.metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+    }
+
+    /**
+     * Initialize the HTTPS Client.
+     *
+     * @param context - DnpContextRx instance
+     */
+    public void initialize(DnpContextRx context) {
+        this.context = context;
     }
 
     /**

@@ -695,19 +695,6 @@
             <version>1.65</version>
         </dependency>
 
-        <!-- LaunchDarkly feature flag dependencies -->
-        <dependency>
-            <groupId>com.launchdarkly</groupId>
-            <artifactId>launchdarkly-java-server-sdk</artifactId>
-            <version>5.10.8</version>
-        </dependency>
-
-        <dependency>
-            <groupId>com.launchdarkly</groupId>
-            <artifactId>launchdarkly-java-server-sdk-dynamodb-store</artifactId>
-            <version>4.0.0</version>
-        </dependency>
-
         <dependency>
             <groupId>org.apache.httpcomponents</groupId>
             <artifactId>httpclient</artifactId>

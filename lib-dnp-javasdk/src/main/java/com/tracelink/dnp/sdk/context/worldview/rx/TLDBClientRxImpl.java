@@ -6,6 +6,7 @@ import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -198,6 +199,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<WriteResult> insertOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
         setPartnerNodesInTLDBContext(writeContext);
+        setPartnerNodesForAppMembership(writeContext);
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         AtomicReference<String> modifiedJson = new AtomicReference<>(ProcessChainUtils
                 .injectIdAndOwnerId(json, packContext.getOwnerId(),
@@ -317,6 +319,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
      */
     public Single<WriteResult> saveOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
         setPartnerNodesInTLDBContext(writeContext);
+        setPartnerNodesForAppMembership(writeContext);
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         AtomicReference<String> modifiedJson = new AtomicReference<>(
                 ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(), packContext.getContextLogger()));
@@ -455,6 +458,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<DeleteResult> deleteOne(String key, WriteContext writeContext) {
         setPartnerNodesInTLDBContext(writeContext);
+        setPartnerNodesForAppMembership(writeContext);
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Map<String, String> idToOperationMap = new HashMap<>();
@@ -472,6 +476,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<WriteResult> insertMany(List<String> jsons, WriteContext writeContext, boolean bypassWorkflow) {
         setPartnerNodesInTLDBContext(writeContext);
+        setPartnerNodesForAppMembership(writeContext);
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
@@ -529,6 +534,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<WriteResult> saveMany(List<String> jsons, WriteContext writeContext, boolean bypassWorkflow) {
         setPartnerNodesInTLDBContext(writeContext);
+        setPartnerNodesForAppMembership(writeContext);
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
@@ -622,6 +628,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<DeleteResult> deleteMany(List<String> keys, WriteContext writeContext) {
         setPartnerNodesInTLDBContext(writeContext);
+        setPartnerNodesForAppMembership(writeContext);
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Map<String, String> idToOperationMap = new HashMap<>();
@@ -908,6 +915,20 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     /**
+     * sets partners of appMemberships for given owner
+     * @param tldbContext TLDBContext
+     */
+    public void setPartnerNodesForAppMembership(TLDBContext tldbContext) {
+        TLAuthzTokenClient tokenClient = getTokenClient();
+        String serviceId = getServiceId();
+        List<ApplicationMembership> memberships = tokenClient.getApplicationMemberships();
+        List<String> partnerNodes = getPartnerNodesFromMemberships(serviceId,
+                memberships);
+        dnpContext.log().debug(() -> "Partner nodes from application memberships: " + partnerNodes);
+        tldbContext.setPartnersByAppMemberships(partnerNodes);
+    }
+
+    /**
      * return list of partners
      * @param processNetworkId process network id
      * @param memberships list of memberships
@@ -918,6 +939,21 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         dnpContext.log().debug(() -> "Fetching partners for processNetworkId: " + processNetworkId);
         return memberships.stream()
                 .filter(membership -> membership.processNetworkId().equals(processNetworkId))
+                .flatMap(membership -> membership.partnerNetworkNodeIds().stream())
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * return list of partners
+     * @param serviceId serviceId of context
+     * @param memberships list of memberships
+     * @return list of partners present in ApplicationMemberships
+     */
+    public List<String> getPartnerNodesFromMemberships(
+            String serviceId, List<ApplicationMembership> memberships) {
+        dnpContext.log().debug(() -> "Fetching ApplicationMembership partners for serviceId: " + serviceId);
+        return memberships.stream()
+                .filter(membership -> membership.serviceId().equals(serviceId))
                 .flatMap(membership -> membership.partnerNetworkNodeIds().stream())
                 .collect(Collectors.toList());
     }
@@ -990,6 +1026,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .map(DnpContextRx::headers)
                 .map(Headers::event)
                 .map(EventHeaders::processNetworkId)
+                .orElse(null);
+    }
+
+    @Override
+    public String getServiceId() {
+        return Optional.ofNullable(dnpContext)
+                .map(DnpContextRx::headers)
+                .map(Headers::event)
+                .map(EventHeaders::serviceId)
                 .orElse(null);
     }
 

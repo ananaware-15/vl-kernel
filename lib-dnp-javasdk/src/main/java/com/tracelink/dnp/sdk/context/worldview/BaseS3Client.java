@@ -2974,8 +2974,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                             PutObjectResponse res) {
         ElasticsearchClientRxImpl elasticsearchClientRxImpl =
                 getElasticsearchClientRxImplInstance(elasticsearchClientRx);
-        return elasticsearchClientRxImpl.indexInternal(esIndexTypeEnum, List.of(jsonObject.toString()),
-                        DocWriteRequest.OpType.INDEX, ESApiVersionEnum.V1, true)
+        return elasticsearchClientRxImpl.indexForICS(esIndexTypeEnum, List.of(jsonObject.toString()),
+                        DocWriteRequest.OpType.INDEX, ESApiVersionEnum.V1)
                 .flatMap(indexResponse -> Single.just(res));
     }
 

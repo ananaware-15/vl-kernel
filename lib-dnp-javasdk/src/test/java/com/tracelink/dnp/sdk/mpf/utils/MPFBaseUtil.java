@@ -230,6 +230,8 @@ public class MPFBaseUtil {
     public static final String MPF_TEST_TOPIC = "mpf-test:default-topic";
     public static final String MPF_TEST_TOPIC2 = "mpf-test:default-topic2";
 
+    public static final String EXPECTED_IO_THREAD_PREFIX = "RxCachedThreadScheduler";
+
     /**************
      * Helper methods
      */

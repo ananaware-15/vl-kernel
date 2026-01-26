@@ -2235,11 +2235,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Schema fetchSchema(String keyToGetSchema, int schemaVersion) throws Exception {
         clientSchemaManager.setRedisClient(redisClient.init().blockingGet());
         clientSchemaManager.setEventClientRx(eventClientRx);
-        Schema schema = clientSchemaManager.getSchema(keyToGetSchema);
-        if (schema == null) {
+        contextLogger.debug("BaseS3Client.fetchSchema keyToGetSchema:{}, schemaVersion:{}", keyToGetSchema,
+                schemaVersion);
+        Optional<Schema> optionalSchema =
+                clientSchemaManager.getSchema(keyToGetSchema, schemaVersion);
+        if (optionalSchema.isEmpty()) {
             throw schemaNotFoundException(keyToGetSchema, schemaVersion);
         }
-        return schema;
+        return optionalSchema.get();
     }
 
     /*

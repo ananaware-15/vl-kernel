@@ -43,9 +43,9 @@ public class TransportClientJs {
     /**
      * Copy-construct a TransportClientJs.
      *
-     * @param client    - existing TransportClientJs
-     * @param headers   - headers
-     * @param logger    - context logger
+     * @param client  - existing TransportClientJs
+     * @param headers - headers
+     * @param logger  - context logger
      */
     public TransportClientJs(TransportClientJs client, Headers headers, ContextLogger logger) {
         this.moduleContext = client.moduleContext;

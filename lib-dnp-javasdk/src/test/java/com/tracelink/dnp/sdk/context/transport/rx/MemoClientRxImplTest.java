@@ -369,7 +369,7 @@ public class MemoClientRxImplTest extends JavaTestBase {
         MPFContext mpfContext = Mockito.mock(MPFContext.class);
         Headers headers = new HeadersImpl(moduleContext, requestHeader, tokenClient, mpfContext, contextLogger);
         DnpContextRx context = Mockito.mock(DnpContextRx.class);
-        MemoClientRx copyClient = new MemoClientRxImpl(memoClientRx, headers, contextLogger, context);
+        MemoClientRx copyClient = new MemoClientRxImpl(memoClientRx, headers, contextLogger).initialize(context);
         assertThat(copyClient, (is(notNullValue())));
     }
 
@@ -387,6 +387,6 @@ public class MemoClientRxImplTest extends JavaTestBase {
         DnpContextRx context = Mockito.mock(DnpContextRx.class);
         Mockito.when(context.configuration()).thenReturn(configurationClient);
         Mockito.when(context.transport()).thenReturn(transportClient);
-        return Pair.of(new MemoClientRxImpl(dnpContextBuilder.withHeader(headerV2), context), context);
+        return Pair.of(new MemoClientRxImpl(dnpContextBuilder.withHeader(headerV2)).initialize(context), context);
     }
 }

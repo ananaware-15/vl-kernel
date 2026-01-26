@@ -132,7 +132,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
         this.diagnosticClient = new DiagnosticClientImpl(builder);
         this.logger = builder.getLogger();
-        this.transportClient = new TransportClientRxImpl(builder, this);
+        this.transportClient = new TransportClientRxImpl(builder);
         this.metricClient = DefaultMetricRegistry.instance(builder.getModuleContext());
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         this.synchronizationClient = new SynchronizationClientRxImpl(builder.getModuleContext());
@@ -146,7 +146,7 @@ public class DnpContextRxImpl implements DnpContextRx {
      * @param context - DnpContextRxImpl to copy
      * @param logger  - Logger
      */
-    public DnpContextRxImpl(DnpContextRxImpl context, ContextLogger logger) {
+    DnpContextRxImpl(DnpContextRxImpl context, ContextLogger logger) {
         this.vertx = context.vertx;
         this.moduleContext = context.moduleContext;
         this.configurationClient = context.configurationClient;
@@ -157,7 +157,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.tokenClient = context.tokenClient;
         this.timerClient = new TimerClientRxImpl(this.vertx, this);
         this.secretClient = context.secretClient;
-        this.transportClient = new TransportClientRxImpl(context.transportClient, this.headers, logger, this);
+        this.transportClient = new TransportClientRxImpl(context.transportClient, this.headers, logger);
         this.instanceCacheClient = context.instanceCacheClient;
         this.metricClient = context.metricClient;
         this.javaScriptClient = context.javaScriptClient;
@@ -639,12 +639,12 @@ public class DnpContextRxImpl implements DnpContextRx {
 
     @Override
     public DnpContextRx createChildContext() {
-        return new DnpContextRxImpl(this, logger.createChildLogger());
+        return new DnpContextRxImpl(this, logger.createChildLogger()).initClients();
     }
 
     @Override
     public DnpContextRx createChildContext(String childName) {
-        return new DnpContextRxImpl(this, logger.createChildLogger(childName));
+        return new DnpContextRxImpl(this, logger.createChildLogger(childName)).initClients();
     }
 
     @Override
@@ -733,6 +733,11 @@ public class DnpContextRxImpl implements DnpContextRx {
 
     public boolean isLinking() {
         return isLinking;
+    }
+
+    private DnpContextRx initClients() {
+        ((TransportClientRxImpl) transportClient).initialize(this);
+        return this;
     }
 
     private Maybe<DnpContextRx> validateFieldsMaybe(DnpContextRx context) {

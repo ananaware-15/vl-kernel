@@ -70,6 +70,7 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.FilenameUtils;
@@ -238,6 +239,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                     AtomicBoolean shouldStopTimer = new AtomicBoolean(true);
                     return Single.fromCallable(Timer::start)
                             .flatMap(sample -> handleMessage(in, payload)
+                                    .observeOn(Schedulers.io())
                                     .doOnSuccess(response -> {
                                         stopProcessMessageTimerIfNeeded(sample,
                                                 intermediateMessage.getMessage(), shouldStopTimer, false);

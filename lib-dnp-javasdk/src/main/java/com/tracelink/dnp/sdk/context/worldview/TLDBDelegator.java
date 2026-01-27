@@ -2223,7 +2223,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
         if (writeContext.getProcessNetworkId().isPresent()) {
             readContext.setProcessNetworkId(writeContext.getProcessNetworkId().get());
         }
-        if (writeContext.getPartnersByAppMemberships() != null && !writeContext.getPartnersByAppMemberships().isEmpty()) {
+        if (writeContext.getPartnersByAppMemberships() != null
+                && !writeContext.getPartnersByAppMemberships().isEmpty()) {
             readContext.setPartnersByAppMemberships(writeContext.getPartnersByAppMemberships());
         }
 

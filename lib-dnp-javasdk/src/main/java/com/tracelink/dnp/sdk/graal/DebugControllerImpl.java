@@ -9,9 +9,11 @@ import com.tracelink.dnp.polyglot.ContextPoolType;
 import com.tracelink.dnp.polyglot.EngineDebugOptions;
 import com.tracelink.dnp.polyglot.pubsub.PolyglotTopics;
 import com.tracelink.dnp.polyglot.pubsub.messages.ContextPoolCreatedMessage;
+import com.tracelink.dnp.sdk.appregister.ConditionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.EventScanRecord;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
+import com.tracelink.dnp.sdk.appregister.TransitionEventScanRecord;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.models.moduledef.HandlerInfo;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
@@ -89,7 +91,20 @@ public class DebugControllerImpl implements RemoteDebugController {
                     .filter(StringUtils::isNotEmpty)
                     .collect(Collectors.toList());
 
-            List<String> allHandlers = Stream.concat(eventHandlers.stream(), messageHandlers.stream())
+            List<String> conditionHandlers = config.getConditions().stream()
+                    .map(handler -> getFileNameByConditionHandler(handler, logger))
+                    .filter(StringUtils::isNotEmpty)
+                    .collect(Collectors.toList());
+
+            List<String> transitionHandlers = config.getTransitions().stream()
+                    .map(handler -> getFileNameByTransitionHandler(handler, logger))
+                    .filter(StringUtils::isNotEmpty)
+                    .collect(Collectors.toList());
+
+            var eventsAndMessages = Stream.concat(eventHandlers.stream(), messageHandlers.stream());
+            var conditionAndTransition = Stream.concat(conditionHandlers.stream(), transitionHandlers.stream());
+
+            List<String> allHandlers = Stream.concat(eventsAndMessages, conditionAndTransition)
                     .distinct()
                     .collect(Collectors.toList());
 
@@ -171,6 +186,46 @@ public class DebugControllerImpl implements RemoteDebugController {
         } else {
             logger.warn("No handler found for messageType [{}] with messageService [{}]",
                     handler.getMessageType(), handler.getMessageService());
+            return StringUtils.EMPTY;
+        }
+    }
+
+    private String getFileNameByConditionHandler(RemoteDebugConfig.ConditionTransitionHandler handler,
+                                                 ContextLogger logger) {
+        var filename = scannerResults.getConditionHandlers().stream()
+                .map(ConditionEventScanRecord.class::cast)
+                .map(ConditionEventScanRecord::getHandlerInfo)
+                .filter(info -> info.getFromState().equalsIgnoreCase(handler.getFromState())
+                        && info.getToState().equalsIgnoreCase(handler.getToState())
+                        && info.getObjectType().equalsIgnoreCase(handler.getObjectType()))
+                .map(HandlerInfo::getHandler)
+                .findFirst();
+
+        if (filename.isPresent()) {
+            return filename.get();
+        } else {
+            logger.warn("No handler found for condition fromState [{}] and toState [{}] with objectType [{}]",
+                    handler.getFromState(), handler.getToState(), handler.getObjectType());
+            return StringUtils.EMPTY;
+        }
+    }
+
+    private String getFileNameByTransitionHandler(RemoteDebugConfig.ConditionTransitionHandler handler,
+                                                 ContextLogger logger) {
+        var filename = scannerResults.getTransitionHandlers().stream()
+                .map(TransitionEventScanRecord.class::cast)
+                .map(TransitionEventScanRecord::getHandlerInfo)
+                .filter(info -> info.getFromState().equalsIgnoreCase(handler.getFromState())
+                        && info.getToState().equalsIgnoreCase(handler.getToState())
+                        && info.getObjectType().equalsIgnoreCase(handler.getObjectType()))
+                .map(HandlerInfo::getHandler)
+                .findFirst();
+
+        if (filename.isPresent()) {
+            return filename.get();
+        } else {
+            logger.warn("No handler found for transition fromState [{}] and toState [{}] with objectType [{}]",
+                    handler.getFromState(), handler.getToState(), handler.getObjectType());
             return StringUtils.EMPTY;
         }
     }

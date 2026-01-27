@@ -9,7 +9,7 @@ public class TransitionEventHandlerInfo extends HandlerInfo<TransitionEventHandl
     private String toState;
     private String objectType;
 
-    TransitionEventHandlerInfo() {
+    public TransitionEventHandlerInfo() {
     }
 
     public String getFromState() {
@@ -20,6 +20,11 @@ public class TransitionEventHandlerInfo extends HandlerInfo<TransitionEventHandl
         this.fromState = fromState;
     }
 
+    public TransitionEventHandlerInfo withFromState(String fromState) {
+        this.fromState = fromState;
+        return this;
+    }
+
     public String getToState() {
         return toState;
     }
@@ -28,12 +33,22 @@ public class TransitionEventHandlerInfo extends HandlerInfo<TransitionEventHandl
         this.toState = toState;
     }
 
+    public TransitionEventHandlerInfo withToState(String toState) {
+        this.toState = toState;
+        return this;
+    }
+
     public String getObjectType() {
         return objectType;
     }
 
     public void setObjectType(String objectType) {
         this.objectType = objectType;
+    }
+
+    public TransitionEventHandlerInfo withObjectType(String objectType) {
+        this.objectType = objectType;
+        return this;
     }
 
     @Override

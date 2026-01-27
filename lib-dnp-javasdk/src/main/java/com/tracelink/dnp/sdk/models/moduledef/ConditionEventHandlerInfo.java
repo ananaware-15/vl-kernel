@@ -9,7 +9,7 @@ public class ConditionEventHandlerInfo extends HandlerInfo<ConditionEventHandler
     private String toState;
     private String objectType;
 
-    ConditionEventHandlerInfo() {
+    public ConditionEventHandlerInfo() {
     }
 
     public String getFromState() {
@@ -20,6 +20,11 @@ public class ConditionEventHandlerInfo extends HandlerInfo<ConditionEventHandler
         this.fromState = fromState;
     }
 
+    public ConditionEventHandlerInfo withFromState(String fromState) {
+        this.fromState = fromState;
+        return this;
+    }
+
     public String getToState() {
         return toState;
     }
@@ -28,12 +33,22 @@ public class ConditionEventHandlerInfo extends HandlerInfo<ConditionEventHandler
         this.toState = toState;
     }
 
+    public ConditionEventHandlerInfo withToState(String toState) {
+        this.toState = toState;
+        return this;
+    }
+
     public String getObjectType() {
         return objectType;
     }
 
     public void setObjectType(String objectType) {
         this.objectType = objectType;
+    }
+
+    public ConditionEventHandlerInfo withObjectType(String objectType) {
+        this.objectType = objectType;
+        return this;
     }
 
     @Override

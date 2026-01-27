@@ -15,16 +15,19 @@ import com.tracelink.dnp.polyglot.PolyglotSource;
 import com.tracelink.dnp.polyglot.RestrictedFileSystem;
 import com.tracelink.dnp.polyglot.pubsub.PolyglotTopics;
 import com.tracelink.dnp.polyglot.pubsub.messages.ContextPoolCreatedMessage;
+import com.tracelink.dnp.sdk.appregister.ConditionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.EventScanRecord;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
-import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
+import com.tracelink.dnp.sdk.appregister.TransitionEventScanRecord;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptSnippetEntity;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.models.moduledef.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
+import com.tracelink.dnp.sdk.models.moduledef.TransitionEventHandlerInfo;
 import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
@@ -78,10 +81,18 @@ public class DebugControllerImplTest {
     private static final Path NPM_DIRECTORY = BASE_ROOT_DIRECTORY.resolve("node_modules");
 
     private static final String TEST_EVENT = "app:test-event:v1";
+    private static final String PATH_TO_TEST_EVENT_FILE = "path/to/test-event-file";
     private static final String TEST_MESSAGE_TYPE = "app:test-message-type:v1";
     private static final String TEST_MESSAGE_SERVICE = "app:test-message-service";
-    private static final String PATH_TO_TEST_EVENT_FILE = "path/to/test-event-file";
     private static final String PATH_TO_TEST_MESSAGE_FILE = "path/to/test-message-file";
+    private static final String TEST_CONDITION_FROM = "fromStateCon";
+    private static final String TEST_CONDITION_TO = "toStateCon";
+    private static final String TEST_CONDITION_OBJECT_TYPE = "objectTypeCon";
+    private static final String PATH_TO_TEST_CONDITION_FILE = "path/to/test-condition-file";
+    private static final String TEST_TRANSITION_FROM = "fromStateTra";
+    private static final String TEST_TRANSITION_TO = "toStateTra";
+    private static final String TEST_TRANSITION_OBJECT_TYPE = "objectTypeTra";
+    private static final String PATH_TO_TEST_TRANSITION_FILE = "path/to/test-transition-file";
 
     private static final CountDownLatchHelper LATCH_HELPER = new CountDownLatchHelper(3);
     private static final AtomicReference<JsonObject> DEBUG_CONFIG_DATA = new AtomicReference<>();
@@ -141,14 +152,25 @@ public class DebugControllerImplTest {
         // Add an event handler and a message handler to the scanner results
         EventHandler eventHandlerInfo = new EventHandler()
                 .withInput(TEST_EVENT).withHandler(PATH_TO_TEST_EVENT_FILE);
-        List<ScanRecord> eventHandlers = Collections.singletonList(new EventScanRecord(eventHandlerInfo));
 
         MessageHandler messageHandlerInfo = new MessageHandler()
-                .withMessageType(TEST_MESSAGE_TYPE).withMessageService(TEST_MESSAGE_SERVICE).withHandler(PATH_TO_TEST_MESSAGE_FILE);
-        List<ScanRecord> messageHandlers = Collections.singletonList(new MessageScanRecord(messageHandlerInfo));
+                .withMessageType(TEST_MESSAGE_TYPE).withMessageService(TEST_MESSAGE_SERVICE)
+                .withHandler(PATH_TO_TEST_MESSAGE_FILE);
+
+        ConditionEventHandlerInfo conditionHandlerInfo = new ConditionEventHandlerInfo()
+                .withFromState(TEST_CONDITION_FROM).withToState(TEST_CONDITION_TO)
+                .withObjectType(TEST_CONDITION_OBJECT_TYPE).withHandler(PATH_TO_TEST_CONDITION_FILE);
+
+        TransitionEventHandlerInfo transitionHandlerInfo = new TransitionEventHandlerInfo()
+                .withFromState(TEST_TRANSITION_FROM).withToState(TEST_TRANSITION_TO)
+                .withObjectType(TEST_TRANSITION_OBJECT_TYPE).withHandler(PATH_TO_TEST_TRANSITION_FILE);
 
         TLAppScannerResults scannerResults = new TLAppScannerResults()
-                .withEventHandlers(eventHandlers).withMessageHandlers(messageHandlers);
+                .withEventHandlers(Collections.singletonList(new EventScanRecord(eventHandlerInfo)))
+                .withMessageHandlers(Collections.singletonList(new MessageScanRecord(messageHandlerInfo)))
+                .withConditionHandlers(Collections.singletonList(new ConditionEventScanRecord(conditionHandlerInfo)))
+                .withTransitionHandlers(Collections.singletonList(new TransitionEventScanRecord(transitionHandlerInfo)));
+
         debugController = DebugControllerImpl.builder()
                 .withAppEntities(appEntities)
                 .withCoordinator(applicationCoordinator)
@@ -227,7 +249,9 @@ public class DebugControllerImplTest {
         // Construct remote debug config
         RemoteDebugConfig remoteDebugConfig = new RemoteDebugConfig()
                 .withEvent(TEST_EVENT)
-                .withMessage(TEST_MESSAGE_TYPE, TEST_MESSAGE_SERVICE);
+                .withMessage(TEST_MESSAGE_TYPE, TEST_MESSAGE_SERVICE)
+                .withCondition(TEST_CONDITION_FROM, TEST_CONDITION_TO, TEST_CONDITION_OBJECT_TYPE)
+                .withTransition(TEST_TRANSITION_FROM, TEST_TRANSITION_TO, TEST_TRANSITION_OBJECT_TYPE);
 
         RemoteDebugInfo remoteDebugInfo = debugController.updateConfig(remoteDebugConfig, logger);
         assertThat(remoteDebugInfo, is(notNullValue()));
@@ -240,7 +264,8 @@ public class DebugControllerImplTest {
         assertThat(engineDebugOptions.isDebugEnabled(), is(true));
         assertThat(engineDebugOptions.getInspect(), is("0.0.0.0:" + remoteDebugInfo.getPort()));
         assertThat(engineDebugOptions.getPath(), is(remoteDebugInfo.getPath()));
-        assertThat(engineDebugOptions.getHandlers(), contains(PATH_TO_TEST_EVENT_FILE, PATH_TO_TEST_MESSAGE_FILE));
+        assertThat(engineDebugOptions.getHandlers(),
+                contains(PATH_TO_TEST_EVENT_FILE, PATH_TO_TEST_MESSAGE_FILE, PATH_TO_TEST_CONDITION_FILE, PATH_TO_TEST_TRANSITION_FILE));
 
         ArgumentCaptor<String> warnMsg = ArgumentCaptor.forClass(String.class);
         Mockito.verify(logger, Mockito.atLeastOnce()).warn(warnMsg.capture());

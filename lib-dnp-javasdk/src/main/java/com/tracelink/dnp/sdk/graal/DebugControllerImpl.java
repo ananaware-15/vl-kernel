@@ -42,6 +42,7 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 public class DebugControllerImpl implements RemoteDebugController {
 
     static final int INITIAL_DEBUG_PORT = 3000;
+    private static final int MAX_DEBUG_PORT = 7900;
     private static final AtomicInteger DEBUG_PORT = new AtomicInteger(INITIAL_DEBUG_PORT);
 
     private final DnpContextJs context;
@@ -110,7 +111,7 @@ public class DebugControllerImpl implements RemoteDebugController {
 
             String path = uuid().replaceAll("-", "");
             int port = DEBUG_PORT.getAndIncrement();
-            if (port > 9000) {
+            if (port > MAX_DEBUG_PORT) {
                 DEBUG_PORT.compareAndSet(port, INITIAL_DEBUG_PORT);
             }
 

@@ -303,7 +303,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-system-debug</artifactId>
-            <version>1.4.0-CB-PR-10-DRAFT-SNAPSHOT</version>
+            <version>1.4.0</version>
         </dependency>
 
         <dependency>

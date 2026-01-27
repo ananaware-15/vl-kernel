@@ -51,22 +51,20 @@ public class MemoClientRxImpl implements MemoClientRx {
     private final HeadersInternalRequestHeaderV2 header;
     private final ModuleContext moduleContext;
     private final ContextLogger logger;
-    private final DnpContextRx context;
     private final MetricRegistry metricRegistry;
     private final TLOpenTelemetryClientVertxImpl openTelemetryClient;
+    private DnpContextRx context;
 
     /**
      * Construct MemoClientRxImpl.
      *
      * @param builder - DNP context builder
-     * @param context - DNP context
      */
-    public MemoClientRxImpl(DnpContextBuilder builder, DnpContextRx context) {
+    public MemoClientRxImpl(DnpContextBuilder builder) {
         this.dnpContextBuilder = builder;
         this.header = builder.getHeader();
         this.moduleContext = builder.getModuleContext();
         this.logger = builder.getLogger();
-        this.context = context;
         this.metricRegistry = ModuleCollection.getItem(builder.getModuleContext(), MetricRegistry.class);
         this.openTelemetryClient = new TLOpenTelemetryClientVertxImpl(builder.getVertx(), logger);
     }
@@ -77,16 +75,25 @@ public class MemoClientRxImpl implements MemoClientRx {
      * @param client  - Memo client
      * @param headers - Headers
      * @param logger  - Context logger
-     * @param context - DNP context
      */
-    public MemoClientRxImpl(MemoClientRx client, Headers headers, ContextLogger logger, DnpContextRx context) {
+    public MemoClientRxImpl(MemoClientRx client, Headers headers, ContextLogger logger) {
         this.dnpContextBuilder = ((MemoClientRxImpl) client).dnpContextBuilder;
         this.header = ((HeadersImpl) headers).getRequestHeader();
         this.moduleContext = dnpContextBuilder.getModuleContext();
         this.logger = logger;
-        this.context = context;
         this.metricRegistry = ((MemoClientRxImpl) client).metricRegistry;
         this.openTelemetryClient = new TLOpenTelemetryClientVertxImpl(dnpContextBuilder.getVertx(), logger);
+    }
+
+    /**
+     * Initialize the Memo Client.
+     *
+     * @param context - DNP context
+     * @return This MemoClientRx instance
+     */
+    public MemoClientRx initialize(DnpContextRx context) {
+        this.context = context;
+        return this;
     }
 
     /**

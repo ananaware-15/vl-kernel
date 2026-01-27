@@ -25,12 +25,11 @@ public class TransportClientRxImpl implements TransportClientRx {
      * Construct the TransportClientRxImpl.
      *
      * @param builder Context builder
-     * @param context DNP Context
      */
-    public TransportClientRxImpl(DnpContextBuilder builder, DnpContextRx context) {
+    public TransportClientRxImpl(DnpContextBuilder builder) {
         this.eventClient = createEventClient(builder);
         this.messageClient = createMessageClient(builder);
-        this.memoClient = createMemoClient(builder, context);
+        this.memoClient = createMemoClient(builder);
         this.httpsClient = createHttpsClient(builder);
         this.sqsSubscriberClient = null;    // TODO
     }
@@ -41,15 +40,11 @@ public class TransportClientRxImpl implements TransportClientRx {
      * @param client  - Client to copy
      * @param headers - Headers to use
      * @param logger  - New context logger
-     * @param context - DNP Context
      */
-    public TransportClientRxImpl(TransportClientRx client,
-                                 Headers headers,
-                                 ContextLogger logger,
-                                 DnpContextRx context) {
+    public TransportClientRxImpl(TransportClientRx client, Headers headers, ContextLogger logger) {
         this.eventClient = new EventClientRxImpl(client.events(), headers, logger);
         this.messageClient = new MessageClientRxImpl(client.messages(), headers, logger);
-        this.memoClient = new MemoClientRxImpl(client.memos(), headers, logger, context);
+        this.memoClient = new MemoClientRxImpl(client.memos(), headers, logger);
         this.httpsClient = new HttpsClientRxImpl(client.https(), logger);
         this.sqsSubscriberClient = client.sqsSubscriber();
     }
@@ -61,6 +56,8 @@ public class TransportClientRxImpl implements TransportClientRx {
      */
     public void initialize(DnpContextRx context) {
         ((MessageClientBase) messageClient).initialize(context);
+        ((MemoClientRxImpl) memoClient).initialize(context);
+        ((HttpsClientRxImpl) httpsClient).initialize(context);
     }
 
     @Override
@@ -101,8 +98,8 @@ public class TransportClientRxImpl implements TransportClientRx {
                 MPFContextReqsCarrier.createContextReqsCarrier(builder));
     }
 
-    private MemoClientRx createMemoClient(DnpContextBuilder builder, DnpContextRx context) {
-        return new MemoClientRxImpl(builder, context);
+    private MemoClientRx createMemoClient(DnpContextBuilder builder) {
+        return new MemoClientRxImpl(builder);
     }
 
     private HttpsClientRx createHttpsClient(DnpContextBuilder builder) {

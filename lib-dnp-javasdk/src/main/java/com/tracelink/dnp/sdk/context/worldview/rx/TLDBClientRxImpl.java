@@ -280,6 +280,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> getOne(String key, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE).increment();
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_TIME)
                 .record(() -> dbRx.getOne(key, packContext(readContext)));
@@ -288,6 +289,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> getOneAfterTransaction(String key, long dbTxId, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         return wrapInMetricsSingle(dbRx.getOneAfterTransaction(key, dbTxId, packContext(readContext)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_AFTER_TRANSACTION_REQUEST);
     }
@@ -295,6 +297,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> getOneLatest(String key, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         return wrapInMetricsSingle(dbRx.getOneLatest(key, packContext(readContext)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_LATEST_REQUEST);
     }
@@ -852,12 +855,14 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> getMany(List<String> keys, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         return dbRx.getMany(keys, packContext(readContext));
     }
 
     @Override
     public Single<ReadResult> getManyAfterTransaction(List<String> keys, long dbTxId, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         return wrapInMetricsSingle(dbRx.getManyAfterTransaction(keys, dbTxId, packContext(readContext)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_MANY_AFTER_TRANSACTION_REQUEST);
     }
@@ -865,6 +870,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> getManyLatest(List<String> keys, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         return wrapInMetricsSingle(dbRx.getManyLatest(keys, packContext(readContext)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_MANY_LATEST_REQUEST);
     }

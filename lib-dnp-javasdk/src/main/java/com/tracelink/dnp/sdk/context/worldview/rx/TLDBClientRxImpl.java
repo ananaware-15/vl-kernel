@@ -920,7 +920,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         List<String> appPartnerNodes = getPartnerNetworkNodeIdsFromApplicationMemberships(serviceId,
                 appMemberships);
         dnpContext.log().debug(() -> "Partner nodes from application memberships: " + appPartnerNodes);
-        tldbContext.setAppPartnerNodesForOwner(appPartnerNodes);
+        tldbContext.setPartnersByAppMemberships(appPartnerNodes);
     }
 
     /**

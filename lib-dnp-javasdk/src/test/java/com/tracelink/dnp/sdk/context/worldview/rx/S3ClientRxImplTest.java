@@ -1682,8 +1682,14 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         var previousCounterValues = getCounterValues(S3MetricsEnum.PUT_MODELED_OBJECT);
         var previousTimerValues = getTimerValues(S3MetricsEnum.PUT_MODELED_OBJECT);
 
-        String blacklistedFileKey = "ShellScript.sh";
+        //Comment this while testing with below .exe file
+        String blacklistedFileKey = "ShellScript";
         byte[] executableBytes = new byte[]{0x23, 0x21, 0x2F, 0x62}; // "#!/b" - shell script header (application/x-sh)
+
+          //Uncomment this to test executable file and change path with your executable file.
+//        String blacklistedFileKey = "executableFile";
+//        File file = new File("/Users/ananaware/Downloads/TestData/hello.exe");
+//        byte[] executableBytes = Files.readAllBytes(file.toPath());
 
         // Put the blacklisted file to S3 STATIC bucket first and ensure it completes
         final Object[] putResult = {null};

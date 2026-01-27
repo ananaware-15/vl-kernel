@@ -258,7 +258,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             "application/x-ms-installer", "application/x-ole-storage", "application/x-sh",
             "application/x-shar", "text/x-shellscript", "application/bat",
             "application/x-bat", "application/textedit", "zz-application/zz-winassoc-ini",
-            "application/x-shellscript", "application/vnd.microsoft.portable-executable"
+            "application/x-shellscript", "application/vnd.microsoft.portable-executable",
+            "text/x-ini","text/x-sh"
     );
     public static final Set<String> BLACKLISTED_EXTENSIONS = Set.of("sh", "bat", "exe",
             "msi", "ini", "bash", "dll");
@@ -3542,7 +3543,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     private Single<Boolean> isMimeTypeBlacklisted(String mimeType) {
-        return Single.fromCallable(() -> BLACKLISTED_FILE_TYPES.contains(mimeType));
+        return Single.fromCallable(() -> {
+            if (mimeType == null) {
+                return false;
+            }
+            return BLACKLISTED_FILE_TYPES.stream()
+                    .anyMatch(mimeType::contains);
+        });
     }
 
     private Single<Boolean> getMimeTypeAndCheckBlacklist(RftFileAttachment rftFileAttachment, S3TypeEnum s3TypeEnum) {

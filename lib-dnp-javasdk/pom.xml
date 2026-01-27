@@ -466,7 +466,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.92.0</version>
+            <version>5.93.0-integration-TL-96647-Adding-PartnerNetworkNodeIds-for-AppMembership-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

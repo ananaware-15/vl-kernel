@@ -894,6 +894,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> query(Query query, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         var contextPack = packContext(readContext);
         return getCustomizationSchemasForQuery(dbRx, query,contextPack)
                 .flatMap(db -> dbRx.query(query, contextPack));
@@ -961,6 +962,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> queryAfterTransaction(Query query, long dbTxId, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         return wrapInMetricsSingle(dbRx.queryAfterTransaction(query, dbTxId, packContext(readContext)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_QUERY_AFTER_TRANSACTION_REQUEST);
     }
@@ -968,6 +970,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> queryLatest(Query query, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         var contextPack = packContext(readContext);
         var customizationSchemaForQuery = getCustomizationSchemasForQuery(dbRx, query, contextPack)
                 .flatMap(db -> dbRx.queryLatest(query, contextPack));
@@ -1030,7 +1033,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     @Override
-    public String getServiceId() {
+    protected String getServiceId() {
         return Optional.ofNullable(dnpContext)
                 .map(DnpContextRx::headers)
                 .map(Headers::event)

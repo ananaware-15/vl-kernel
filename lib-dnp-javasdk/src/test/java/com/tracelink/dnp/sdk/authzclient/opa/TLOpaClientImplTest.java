@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
-import com.launchdarkly.shaded.com.google.common.collect.Maps;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.exceptions.ConnectionNotAvailableException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.utils.parser.JsonObject;

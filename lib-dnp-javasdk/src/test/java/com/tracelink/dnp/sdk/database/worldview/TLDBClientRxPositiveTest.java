@@ -267,6 +267,7 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.headers().event().contextualOwner()).thenReturn(CONTEXTUAL_OWNER);
         when(dnpContext.headers().event().appName()).thenReturn("mockedAppName");
         when(dnpContext.headers().event().dataSpace()).thenReturn("default");
+        when(dnpContext.headers().event().serviceId()).thenReturn("serviceId");
         when(dnpContext.javaScript()).thenReturn(spy(JavaScriptClientRx.class));
         when(dnpContext.log()).thenReturn(logger);
         ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);

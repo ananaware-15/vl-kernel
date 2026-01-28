@@ -413,7 +413,7 @@ public class TLDBClientRxPositiveTest {
         List<String> partnerNodes = Arrays.asList("node1", "node2");
         List<String> partnerNodesApp = Arrays.asList("nodeApp1", "nodeApp2");
         doReturn(partnerNodes).when(clientRx).getPartnerNetworkNodeIdsFromProcessNetworkMemberships(anyString(),any());
-        doReturn(partnerNodesApp).when(clientRx).getPartnerNodesFromMemberships(anyString(),any());
+        doReturn(partnerNodesApp).when(clientRx).getPartnerNodesFromMemberships(anyString(), anyString(), any());
         // Call the method under test
 
         clientRx.setPartnerNodesInTLDBContext(tldbContext);

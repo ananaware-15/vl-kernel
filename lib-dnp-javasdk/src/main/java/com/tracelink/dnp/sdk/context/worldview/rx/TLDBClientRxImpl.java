@@ -927,10 +927,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
      */
     public void setPartnerNodesForAppMembership(TLDBContext tldbContext) {
         TLAuthzTokenClient tokenClient = getTokenClient();
-        String serviceId = getServiceId();
+        String appName = getAppName();
+        String ownerId = getOwnerId();
         List<ApplicationMembership> memberships = tokenClient.getApplicationMemberships();
-        List<String> partnerNodes = getPartnerNodesFromMemberships(serviceId,
-                memberships);
+        List<String> partnerNodes = getPartnerNodesFromMemberships(appName, ownerId, memberships);
         dnpContext.log().debug(() -> "Partner nodes from application memberships: " + partnerNodes);
         tldbContext.setPartnersByAppMemberships(partnerNodes);
     }
@@ -952,15 +952,18 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     /**
      * return list of partners
-     * @param serviceId serviceId of context
+     * @param appName appName of the client
+     * @param ownerId ownerId of the client
      * @param memberships list of memberships
      * @return list of partners present in ApplicationMemberships
      */
     public List<String> getPartnerNodesFromMemberships(
-            String serviceId, List<ApplicationMembership> memberships) {
-        dnpContext.log().debug(() -> "Fetching ApplicationMembership partners for serviceId: " + serviceId);
+            String appName, String ownerId, List<ApplicationMembership> memberships) {
+        dnpContext.log().debug(() -> "Fetching ApplicationMembership partners for appName: "
+                + appName + " and ownerId : " + ownerId);
         return memberships.stream()
-                .filter(membership -> membership.serviceId().equals(serviceId))
+                .filter(membership -> membership.applicationName().equals(appName)
+                        && membership.applicationOwnerNetworkNodeId().equals(ownerId))
                 .flatMap(membership -> membership.partnerNetworkNodeIds().stream())
                 .collect(Collectors.toList());
     }

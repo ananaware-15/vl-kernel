@@ -1682,14 +1682,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         var previousCounterValues = getCounterValues(S3MetricsEnum.PUT_MODELED_OBJECT);
         var previousTimerValues = getTimerValues(S3MetricsEnum.PUT_MODELED_OBJECT);
 
-        //Comment this while testing with below .exe file
         String blacklistedFileKey = "ShellScript";
         byte[] executableBytes = new byte[]{0x23, 0x21, 0x2F, 0x62}; // "#!/b" - shell script header (application/x-sh)
-
-          //Uncomment this to test executable file and change path with your executable file.
-//        String blacklistedFileKey = "executableFile";
-//        File file = new File("/Users/ananaware/Downloads/TestData/hello.exe");
-//        byte[] executableBytes = Files.readAllBytes(file.toPath());
 
         // Put the blacklisted file to S3 STATIC bucket first and ensure it completes
         final Object[] putResult = {null};
@@ -1767,6 +1761,98 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                         err[0].getMessage().contains("not allowed") ||
                         err[0].getMessage().contains("executable") ||
                         err[0].getMessage().contains("File type is blacklisted"));
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 0, 1);
+
+        // Clean up - delete the test file
+        s3ClientRxUnderTest.deleteObject(S3TypeEnum.DYNAMIC, blacklistedFileKey)
+                .test().awaitCount(1).assertNoErrors();
+    }
+
+    @Test
+    public void testPutModeledObjectWithBlacklistedFileExtension() throws Exception {
+        String testKey = "testPutModeledObjectWithBlacklistedFileExtension";
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+
+        String blacklistedFileKey = "ShellScript";
+        byte[] executableBytes = new byte[]{0x23, 0x21, 0x2F, 0x62}; // "#!/b" - shell script header (application/x-sh)
+
+        // Put the blacklisted file to S3 STATIC bucket first and ensure it completes
+        final Object[] putResult = {null};
+        final Throwable[] putError = {null};
+        // Put the blacklisted file to S3 first
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, blacklistedFileKey, executableBytes)
+                .doOnSuccess(response -> putResult[0] = response)
+                .doOnError(throwable -> putError[0] = throwable)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        Assert.assertNotNull("Put operation should succeed", putResult[0]);
+        Assert.assertNull("Put operation should not have errors", putError[0]);
+
+        // Verify the file exists before creating attachment
+        boolean keyExist=s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, blacklistedFileKey)
+                .blockingGet();
+
+        // Mock the getUnmodeledObjectAsBytes call to return the executable bytes
+        when(s3ClientRxUnderTest.getUnmodeledObjectAsBytes(any(S3TypeEnum.class), eq(blacklistedFileKey)))
+                .thenReturn(Maybe.just(executableBytes));
+
+        JsonObject fileAttachment = new JsonObject()
+                .put("fileName", "malicious_script.sh")
+                .put("fileExtension", "sh")
+                .put("mimeType", "text/plain")
+                .put("s3FileReference", blacklistedFileKey)
+                .put("fileStatus", "UPLOADED")
+                .put("fileSize", executableBytes.length);
+
+        // Create documentDetails object with the file attachment to make isDocument = true
+        JsonObject documentDetails = new JsonObject()
+                .put("documentName", "Malicious Document")
+                .put("fileExtension", "sh")
+                .put("mimeType", "application/pdf")
+                .put("fileSize", executableBytes.length)
+                .put("contentIndexStatus", "IN_PROGRESS")
+                .put("document", fileAttachment.toString()); // Add the blacklisted file as document attachment
+
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("documentDetails", documentDetails) // This makes isDocument = true
+                        .put("maliciousFile", fileAttachment)
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        final Object[] out = {null};
+        final Throwable[] err = {null};
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    out[0] = response;
+                    Assert.fail("Must have failed, blacklisted file type");
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                })
+                .test().awaitCount(1);
+
+        Assert.assertNull(out[0]);
+        Assert.assertNotNull(err[0]);       // expecting to fail
+        Assert.assertTrue("Error should mention blacklisted file type",
+                err[0].getMessage().contains("blacklisted extension"));
 
         // verify metrics
         verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 0, 1);

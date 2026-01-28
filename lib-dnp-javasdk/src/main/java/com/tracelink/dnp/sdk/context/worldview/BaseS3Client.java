@@ -3504,6 +3504,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             .flatMapSingle(attachment -> {
                                 // Check filename validation
                                 String filename = attachment.getRight().getFileName();
+                                String s3FileReference = attachment.getRight().getS3FileReference();
                                 contextLogger.debug("Filename: {}",filename);
                                 if (filename != null && (filename.contains("/") || filename.contains(";"))) {
                                     return Single.error(new BadRequestException(
@@ -3517,7 +3518,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                     contextLogger.debug("Filename: {}, Extension: {}",
                                             filename, fileExtension);
                                     return Single.error(new BadRequestException(
-                                            "The file attachment has blacklisted extension"));
+                                            "The file attachment has blacklisted extension: "
+                                                    + s3FileReference));
                                 }
 
                                 //Check extension in fileName
@@ -3534,12 +3536,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                         contextLogger.debug("Filename: {}, Extension: {}",
                                                 filename, extensionInFileName);
                                         return Single.error(new BadRequestException(
-                                                "The file attachment has blacklisted extension"));
+                                                "The file attachment has blacklisted extension: "
+                                                        + s3FileReference));
                                     }
                                 }
 
                                 // Check s3fileReference extension
-                                String s3FileReference = attachment.getRight().getS3FileReference();
                                 String s3RefExtension = "";
                                 lastDotIndex = s3FileReference.lastIndexOf('.');
                                 if (lastDotIndex > 0 && lastDotIndex < s3FileReference.length() - 1) {

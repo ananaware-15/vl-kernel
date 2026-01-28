@@ -393,6 +393,7 @@ public class TLDBClientRxPositiveTest {
     @Test
     public void testSetPartnerNodesInTLDBContext() throws NoSuchMethodException {
         // Mock the process network ID
+        when(dnpContext.headers().event().ownerId()).thenReturn("ownerId");
 
         TLDBContext tldbContext = spy(TLDBContext.class);
         TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);

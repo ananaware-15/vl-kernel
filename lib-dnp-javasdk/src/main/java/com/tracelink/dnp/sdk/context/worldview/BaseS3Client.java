@@ -3510,15 +3510,47 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                             "Invalid characters in filename. '/' and ';' are not allowed: "
                                                     + filename));
                                 }
-                                // Check file extension
-                                String s3FileReference = attachment.getRight().getS3FileReference();
-                                String extension = s3FileReference.substring(s3FileReference.lastIndexOf('.') + 1);
-                                if (BLACKLISTED_EXTENSIONS.contains(extension)) {
-                                    contextLogger.debug("s3FileReference: {}, Extension: {}",
-                                            s3FileReference, extension);
+
+                                //check fileExtension
+                                String fileExtension = attachment.getRight().getFileExtension();
+                                if (BLACKLISTED_EXTENSIONS.contains(fileExtension)) {
+                                    contextLogger.debug("Filename: {}, Extension: {}",
+                                            filename, fileExtension);
                                     return Single.error(new BadRequestException(
-                                            "The file attachment referenced has blacklisted extension: "
-                                                    + s3FileReference));
+                                            "The file attachment has blacklisted extension"));
+                                }
+
+                                //Check extension in fileName
+                                int lastDotIndex = -1;
+                                String  extensionInFileName = "";
+
+                                if (filename != null) {
+                                    lastDotIndex = filename.lastIndexOf('.');
+                                }
+
+                                if (lastDotIndex > 0 && lastDotIndex < filename.length() - 1) {
+                                    extensionInFileName = filename.substring(lastDotIndex + 1);
+                                    if (BLACKLISTED_EXTENSIONS.contains(extensionInFileName)) {
+                                        contextLogger.debug("Filename: {}, Extension: {}",
+                                                filename, extensionInFileName);
+                                        return Single.error(new BadRequestException(
+                                                "The file attachment has blacklisted extension"));
+                                    }
+                                }
+
+                                // Check s3fileReference extension
+                                String s3FileReference = attachment.getRight().getS3FileReference();
+                                String s3RefExtension = "";
+                                lastDotIndex = s3FileReference.lastIndexOf('.');
+                                if (lastDotIndex > 0 && lastDotIndex < s3FileReference.length() - 1) {
+                                    s3RefExtension = s3FileReference.substring(lastDotIndex + 1);
+                                    if (BLACKLISTED_EXTENSIONS.contains(s3RefExtension)) {
+                                        contextLogger.debug("s3FileReference: {}, Extension: {}",
+                                                s3FileReference, s3RefExtension);
+                                        return Single.error(new BadRequestException(
+                                                "The file attachment referenced has blacklisted extension: "
+                                                        + s3FileReference));
+                                    }
                                 }
 
                                 // Check MIME type validation
@@ -3543,10 +3575,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     private Single<Boolean> isMimeTypeBlacklisted(String mimeType) {
+        if (mimeType == null) {
+            return Single.just(false);
+        }
         return Single.fromCallable(() -> {
-            if (mimeType == null) {
-                return false;
-            }
             return BLACKLISTED_FILE_TYPES.stream()
                     .anyMatch(mimeType::contains);
         });

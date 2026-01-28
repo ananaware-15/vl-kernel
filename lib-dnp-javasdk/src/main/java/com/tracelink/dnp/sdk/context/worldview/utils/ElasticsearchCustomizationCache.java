@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.RemovalCause;
 import com.google.common.cache.RemovalNotification;
@@ -35,6 +36,7 @@ import org.opensearch.client.RestHighLevelClient;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -80,7 +82,7 @@ import static com.tracelink.wv.utils.util.schema.SubTypeUtils.EMPTY_STRING;
 public class ElasticsearchCustomizationCache {
 
     private static final ElasticsearchCustomizationCache INSTANCE = new ElasticsearchCustomizationCache();
-    private final Map<String, ElasticSearchCacheEntry> esMappingAndMappingFieldsMap;
+    private final Cache<String, ElasticSearchCacheEntry> esMappingAndMappingFieldsMap;
     private final Map<String, ElasticSearchCacheEntry> esBaseMappingMap;
     private final Map<String, Boolean> mapOfSubTypePrimaryKeyBasedOnProviderName;
 
@@ -94,9 +96,7 @@ public class ElasticsearchCustomizationCache {
     private ElasticsearchCustomizationCache() {
         this.esMappingAndMappingFieldsMap = CacheBuilder.newBuilder()
                 .expireAfterWrite(5, TimeUnit.MINUTES) // Expire after 5 minutes
-                .removalListener(this::onCacheRemoval)
-                .build()
-                .asMap();
+                .build();
         this.esBaseMappingMap = new ConcurrentHashMap<>();
         this.mapOfSubTypePrimaryKeyBasedOnProviderName = new ConcurrentHashMap<>();
     }
@@ -486,7 +486,8 @@ public class ElasticsearchCustomizationCache {
                     contextLogger.debug("OS_SUBTYPE: ES Mapping fetched from Redis is: {}", esMappingFromRedis);
 
                     ElasticSearchCacheEntry localCacheEntry =
-                            esMappingAndMappingFieldsMap.getOrDefault(subTypeCacheKey, new ElasticSearchCacheEntry());
+                            Optional.ofNullable(esMappingAndMappingFieldsMap
+                            .getIfPresent(subTypeCacheKey)).orElse(new ElasticSearchCacheEntry());
                     String esMappingFromRedisWithoutTopLevel = SchemasRepo.removeTopLevelFields(esMappingFromRedis);
                     String esMappingFromRedisWithBaseTypeAsRoot =
                             getEsSubtypeMappingWithBaseTypeAtRoot(esMappingFromRedisWithoutTopLevel,
@@ -571,8 +572,8 @@ public class ElasticsearchCustomizationCache {
                     redisEntry.setEsSchema(vdbSchema);
 
                     esMappingAndMappingFieldsMap.put(baseTypeCacheKey, redisEntry);
-                    return Maybe.just(esMappingAndMappingFieldsMap
-                            .getOrDefault(baseTypeCacheKey, new ElasticSearchCacheEntry()));
+                    return Maybe.just(Optional.ofNullable(esMappingAndMappingFieldsMap
+                            .getIfPresent(baseTypeCacheKey)).orElse(new ElasticSearchCacheEntry()));
                 });
 
     }
@@ -585,21 +586,22 @@ public class ElasticsearchCustomizationCache {
 
         String baseTypeCacheKey = getBaseTypeCacheKeyWithoutVersion(indexType, baseSchemaId);
         contextLogger.debug("OS_SUBTYPE: Querying local cache for key: {} where cache keyset is: {} ",
-                baseTypeCacheKey, this.esMappingAndMappingFieldsMap.keySet());
+                baseTypeCacheKey, this.esMappingAndMappingFieldsMap.asMap().keySet());
 
-        if (!esMappingAndMappingFieldsMap.isEmpty()
-                && esMappingAndMappingFieldsMap.containsKey(baseTypeCacheKey)) {
+        if (!esMappingAndMappingFieldsMap.asMap().isEmpty()
+                && esMappingAndMappingFieldsMap.getIfPresent(baseTypeCacheKey) != null) {
             contextLogger.debug("getBaseTypeCacheEntry: Data found in cache for baseSchema: {}",baseTypeCacheKey);
-            return Maybe.just(esMappingAndMappingFieldsMap.getOrDefault(baseTypeCacheKey,
-                    new ElasticSearchCacheEntry()));
+            return Maybe.just(Optional.ofNullable(esMappingAndMappingFieldsMap.getIfPresent(baseTypeCacheKey))
+                    .orElse(new ElasticSearchCacheEntry()));
         }
 
         return populateCacheFromSchemaRepo(appName, indexType, contextLogger, enableStripOffNonIndexedFields)
                 .andThen(Maybe.fromCallable(() -> {
                     contextLogger.debug("OS_SUBTYPE: Finally querying local cache now "
                                     + "with key: {} when cache keyset is: {}",
-                            baseTypeCacheKey, this.esMappingAndMappingFieldsMap.keySet());
-                    return esMappingAndMappingFieldsMap.getOrDefault(baseTypeCacheKey, new ElasticSearchCacheEntry());
+                            baseTypeCacheKey, this.esMappingAndMappingFieldsMap.asMap().keySet());
+                    return Optional.ofNullable(esMappingAndMappingFieldsMap.getIfPresent(baseTypeCacheKey))
+                            .orElse(new ElasticSearchCacheEntry());
                 }));
     }
 
@@ -616,7 +618,7 @@ public class ElasticsearchCustomizationCache {
         String baseTypeCacheKey;
         if (schemaVersion == null || indexType.equals(ESIndexTypeEnum.VECTOR)) {
             baseTypeCacheKey = getBaseTypeCacheKeyWithoutVersion(indexType, baseSchemaId);
-            baseTypeMapping = esMappingAndMappingFieldsMap;
+            baseTypeMapping = esMappingAndMappingFieldsMap.asMap();
         } else {
             baseTypeCacheKey = getBaseTypeCacheKey(indexType, baseSchemaId, schemaVersion);
             baseTypeMapping = esBaseMappingMap;
@@ -675,7 +677,7 @@ public class ElasticsearchCustomizationCache {
                             esMappingEntry.getMiddle());
                 })
                 .filter(triple -> StringUtils.isNotBlank(triple.getLeft())
-                        && !esMappingAndMappingFieldsMap.containsKey(triple.getLeft()))
+                        && !(esMappingAndMappingFieldsMap.getIfPresent(triple.getLeft()) != null))
                 .doOnNext(triple -> {
                     ElasticSearchCacheEntry baseEntry = triple.getMiddle();
                     contextLogger.debug("OS_SUBTYPE: Adding base type {} to ElasticSearchMappingCache"
@@ -727,9 +729,9 @@ public class ElasticsearchCustomizationCache {
     private Maybe<ElasticSearchCacheEntry> finallyReturnSubtypeCacheEntry(String subTypeKey,
                                                                           ContextLogger contextLogger) {
         contextLogger.debug("OS_SUBTYPE: Finally querying local cache for subTypeKey: {} from cache, which currently"
-                + " contains keyset: {}", subTypeKey, this.esMappingAndMappingFieldsMap.keySet());
-        if (this.esMappingAndMappingFieldsMap.containsKey(subTypeKey)) {
-            ElasticSearchCacheEntry foundEntry = this.esMappingAndMappingFieldsMap.get(subTypeKey);
+                + " contains keyset: {}", subTypeKey, this.esMappingAndMappingFieldsMap.asMap().keySet());
+        if (this.esMappingAndMappingFieldsMap.getIfPresent(subTypeKey) != null) {
+            ElasticSearchCacheEntry foundEntry = this.esMappingAndMappingFieldsMap.getIfPresent(subTypeKey);
             contextLogger.debug("OS_SUBTYPE: Entry found in cache for subTypeKey: {} "
                             + "with mappingFieldSet: {} and mapping: {}",
                     subTypeKey, foundEntry.getMappingFieldsSet(), foundEntry.getEsMapping());
@@ -758,9 +760,9 @@ public class ElasticsearchCustomizationCache {
     private static void evictCacheEntryOnError(String cacheKey, ContextLogger contextLogger) {
         contextLogger.warn("OS_SUBTYPE: Attempting to evict the cacheKey {}"
                         + " from local cache with keyset: {} ", cacheKey,
-                INSTANCE.esMappingAndMappingFieldsMap.keySet());
+                INSTANCE.esMappingAndMappingFieldsMap.asMap().keySet());
 
-        INSTANCE.esMappingAndMappingFieldsMap.remove(cacheKey);
+        INSTANCE.esMappingAndMappingFieldsMap.invalidate(cacheKey);
     }
 
 

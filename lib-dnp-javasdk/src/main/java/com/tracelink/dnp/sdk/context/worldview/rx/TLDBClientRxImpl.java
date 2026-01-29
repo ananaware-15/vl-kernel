@@ -305,6 +305,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> getById(String id, Set<String> schemaIds, ReadContext context) {
         setPartnerNodesInTLDBContext(context);
+        setPartnerNodesForAppMembership(context);
         return dbRx.getById(id, schemaIds, packContext(context));
     }
 
@@ -447,6 +448,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                                       long dbTxId,
                                                       ReadContext context) {
         setPartnerNodesInTLDBContext(context);
+        setPartnerNodesForAppMembership(context);
         return wrapInMetricsSingle(dbRx.getByIdAfterTransaction(id, schemaIds, dbTxId, packContext(context)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_BY_ID_AFTER_TRANSACTION_REQUEST);
     }
@@ -454,6 +456,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> getByIdLatest(String id, Set<String> schemaIds, ReadContext context) {
         setPartnerNodesInTLDBContext(context);
+        setPartnerNodesForAppMembership(context);
         return wrapInMetricsSingle(dbRx.getByIdLatest(id, schemaIds, packContext(context)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_BY_ID_LATEST_REQUEST);
     }
@@ -650,7 +653,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext, boolean bypassWorkflow) {
         setPartnerNodesInTLDBContext(writeContext);
-
+        setPartnerNodesForAppMembership(writeContext);
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
                 packContext.getContextLogger());
@@ -878,6 +881,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> scan(String lastScanKey, int pageSize, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         return wrapInMetricsSingle(dbRx.scan(lastScanKey, pageSize, packContext(readContext)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SCAN_REQUEST);
     }
@@ -886,6 +890,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     public Single<ReadResult> scanAfterTransaction(String lastScanKey, int pageSize,
                                                    long dbTxId, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         return wrapInMetricsSingle(dbRx.scanAfterTransaction(lastScanKey, pageSize, dbTxId, packContext(readContext)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SCAN_AFTER_TRANSACTION_REQUEST);
     }
@@ -893,6 +898,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> scanLatest(String lastScanKey, int pageSize, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         return wrapInMetricsSingle(dbRx.scanLatest(lastScanKey, pageSize, packContext(readContext)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SCAN_LATEST_REQUEST);
     }

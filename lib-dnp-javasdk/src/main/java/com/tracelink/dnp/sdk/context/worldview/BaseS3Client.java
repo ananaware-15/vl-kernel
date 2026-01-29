@@ -2200,7 +2200,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         String keyToGetSchema = getKeyToFetchSchema(owningAppName, schemaId, subType, solutionId);
         String subtypeName = getSubTypeName(owningAppName, subType);
 
-        Schema schema = fetchSchema(keyToGetSchema, schemaVersion);
+        Schema schema = fetchSchema(keyToGetSchema, schemaVersion, subtypeName);
 
         return clientSchemaManager.rotCheckAndValidateData(schema, jsonObject,
                 isPrimaryObject,
@@ -2232,17 +2232,33 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return "";
     }
 
-    protected Schema fetchSchema(String keyToGetSchema, int schemaVersion) throws Exception {
+    protected Schema fetchSchema(String keyToGetSchema, int schemaVersion, String subTypeName) throws Exception {
         clientSchemaManager.setRedisClient(redisClient.init().blockingGet());
         clientSchemaManager.setEventClientRx(eventClientRx);
-        contextLogger.debug("BaseS3Client.fetchSchema keyToGetSchema:{}, schemaVersion:{}", keyToGetSchema,
-                schemaVersion);
-        Optional<Schema> optionalSchema =
-                clientSchemaManager.getSchema(keyToGetSchema, schemaVersion);
-        if (optionalSchema.isEmpty()) {
+        contextLogger.debug("BaseS3Client.fetchSchema keyToGetSchema:{}, schemaVersion:{}, subTypeName:{}",
+                keyToGetSchema, schemaVersion, subTypeName);
+
+        return isEmpty(subTypeName)
+                ? fetchSchemaByVersion(keyToGetSchema, schemaVersion)
+                : fetchSchemaWithoutVersion(keyToGetSchema, schemaVersion);
+    }
+
+    private Schema fetchSchemaByVersion(String keyToGetSchema, int schemaVersion) throws Exception {
+        contextLogger.debug("BaseS3Client.fetchSchemaByVersion keyToGetSchema:{}, schemaVersion:{}",
+                keyToGetSchema, schemaVersion);
+        return clientSchemaManager
+                .getSchema(keyToGetSchema, schemaVersion)
+                .orElseThrow(() -> schemaNotFoundException(keyToGetSchema, schemaVersion));
+    }
+
+    private Schema fetchSchemaWithoutVersion(String keyToGetSchema, int schemaVersion) throws Exception {
+        contextLogger.debug("BaseS3Client.fetchSchemaWithoutVersion keyToGetSchema:{}, schemaVersion:{}",
+                keyToGetSchema, schemaVersion);
+        Schema schema = clientSchemaManager.getSchema(keyToGetSchema);
+        if (schema == null) {
             throw schemaNotFoundException(keyToGetSchema, schemaVersion);
         }
-        return optionalSchema.get();
+        return schema;
     }
 
     /*
@@ -2974,8 +2990,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                             PutObjectResponse res) {
         ElasticsearchClientRxImpl elasticsearchClientRxImpl =
                 getElasticsearchClientRxImplInstance(elasticsearchClientRx);
-        return elasticsearchClientRxImpl.indexInternal(esIndexTypeEnum, List.of(jsonObject.toString()),
-                        DocWriteRequest.OpType.INDEX, ESApiVersionEnum.V1, true)
+        return elasticsearchClientRxImpl.indexForICS(esIndexTypeEnum, List.of(jsonObject.toString()),
+                        DocWriteRequest.OpType.INDEX, ESApiVersionEnum.V1)
                 .flatMap(indexResponse -> Single.just(res));
     }
 
@@ -3168,7 +3184,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             // access control.
                             String keyToGetSchema = getKeyToFetchSchema(owningAppName, schemaId, null,
                                     getSolutionId());
-                            Schema schema = fetchSchema(keyToGetSchema, schemaVersion);
+                            Schema schema = fetchSchema(keyToGetSchema, schemaVersion, null);
                             return filterPartnerNetworkFieldsFromMetadata(metadata, schema);
                         }).map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,
                                 processNetworkIdExistsInSchema, currentStateExistsInSchema, isModifiedByAgent,

@@ -258,8 +258,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             "application/x-ms-installer", "application/x-ole-storage", "application/x-sh",
             "application/x-shar", "text/x-shellscript", "application/bat",
             "application/x-bat", "application/textedit", "zz-application/zz-winassoc-ini",
-            "application/x-shellscript", "application/vnd.microsoft.portable-executable"
+            "application/x-shellscript", "application/vnd.microsoft.portable-executable",
+            "text/x-ini","text/x-sh"
     );
+    public static final Set<String> BLACKLISTED_EXTENSIONS = Set.of("sh", "bat", "exe",
+            "msi", "ini", "bash", "dll");
 
 
     protected BaseS3Client(Vertx vertx,
@@ -3501,11 +3504,55 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             .flatMapSingle(attachment -> {
                                 // Check filename validation
                                 String filename = attachment.getRight().getFileName();
+                                String s3FileReference = attachment.getRight().getS3FileReference();
                                 contextLogger.debug("Filename: {}",filename);
                                 if (filename != null && (filename.contains("/") || filename.contains(";"))) {
                                     return Single.error(new BadRequestException(
                                             "Invalid characters in filename. '/' and ';' are not allowed: "
                                                     + filename));
+                                }
+
+                                //check fileExtension
+                                String fileExtension = attachment.getRight().getFileExtension();
+                                if (BLACKLISTED_EXTENSIONS.contains(fileExtension)) {
+                                    contextLogger.debug("Filename: {}, Extension: {}",
+                                            filename, fileExtension);
+                                    return Single.error(new BadRequestException(
+                                            "The file attachment has blacklisted extension: "
+                                                    + s3FileReference));
+                                }
+
+                                //Check extension in fileName
+                                int lastDotIndex = -1;
+                                String  extensionInFileName = "";
+
+                                if (filename != null) {
+                                    lastDotIndex = filename.lastIndexOf('.');
+                                }
+
+                                if (lastDotIndex > 0 && lastDotIndex < filename.length() - 1) {
+                                    extensionInFileName = filename.substring(lastDotIndex + 1);
+                                    if (BLACKLISTED_EXTENSIONS.contains(extensionInFileName)) {
+                                        contextLogger.debug("Filename: {}, Extension: {}",
+                                                filename, extensionInFileName);
+                                        return Single.error(new BadRequestException(
+                                                "The file attachment has blacklisted extension: "
+                                                        + s3FileReference));
+                                    }
+                                }
+
+                                // Check s3fileReference extension
+                                String s3RefExtension = "";
+                                lastDotIndex = s3FileReference.lastIndexOf('.');
+                                if (lastDotIndex > 0 && lastDotIndex < s3FileReference.length() - 1) {
+                                    s3RefExtension = s3FileReference.substring(lastDotIndex + 1);
+                                    if (BLACKLISTED_EXTENSIONS.contains(s3RefExtension)) {
+                                        contextLogger.debug("s3FileReference: {}, Extension: {}",
+                                                s3FileReference, s3RefExtension);
+                                        return Single.error(new BadRequestException(
+                                                "The file attachment referenced has blacklisted extension: "
+                                                        + s3FileReference));
+                                    }
                                 }
 
                                 // Check MIME type validation
@@ -3530,7 +3577,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     private Single<Boolean> isMimeTypeBlacklisted(String mimeType) {
-        return Single.fromCallable(() -> BLACKLISTED_FILE_TYPES.contains(mimeType));
+        if (mimeType == null) {
+            return Single.just(false);
+        }
+        return Single.fromCallable(() -> {
+            return BLACKLISTED_FILE_TYPES.stream()
+                    .anyMatch(mimeType::contains);
+        });
     }
 
     private Single<Boolean> getMimeTypeAndCheckBlacklist(RftFileAttachment rftFileAttachment, S3TypeEnum s3TypeEnum) {

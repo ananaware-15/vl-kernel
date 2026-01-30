@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.appregister.EventScanRecord;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.ModuleScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
+import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.appregister.TransitionEventScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -54,6 +55,11 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);
+    }
+
+    @Override
+    void setScannerResults(TLAppScannerResults scannerResults) {
+        this.scannerResults = scannerResults;
     }
 
     @Override

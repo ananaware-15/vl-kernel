@@ -138,7 +138,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @SuppressWarnings("rawtypes")
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({
-        BackendRegistries.class, MPFConfigRetriever.class,
+        BackendRegistries.class, MPFConfigRetriever.class, RedisClientHolder.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, DefaultMetricRegistry.class,
         DnpContextBuilder.class, MPFKafkaProducer.class, FeatureToggleClient.class, DnpContextRx.class,
         TLRedisClientRegistry.class, RequestMessageUtils.class, AwsUtils.class, NotificationMessageUtils.class,
@@ -180,6 +180,7 @@ public class MPFTestBaseHelper {
 
     @Before
     public void init() {
+        initRedisMocks();
         initMetricsMocks();
         try {
             initMocks();

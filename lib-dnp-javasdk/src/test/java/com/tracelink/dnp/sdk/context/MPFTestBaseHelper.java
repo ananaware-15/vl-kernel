@@ -123,11 +123,13 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_M
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
@@ -168,7 +170,6 @@ public class MPFTestBaseHelper {
 
     @BeforeClass
     public static void beforeAll() {
-        VertxUtils.getInstance().init(VertxHelper.getVertx());
         VERTX = VertxHelper.getVertx();
     }
 
@@ -356,11 +357,6 @@ public class MPFTestBaseHelper {
     }
 
     static void initMocks() throws Exception {
-        initMocks(true);
-    }
-
-    static void initMocks(Vertx vertx) throws Exception {
-        VERTX = vertx;
         initMocks(true);
     }
 
@@ -631,6 +627,16 @@ public class MPFTestBaseHelper {
         Mockito.when(regionUtils.getTlRegion(anyString()))
                 .thenReturn(Single.error(new RuntimeException(EXPECTED_ERROR_MESSAGE)));
         Mockito.when(regionUtils.getTlRegions()).thenReturn(Single.error(new RuntimeException(EXPECTED_ERROR_MESSAGE)));
+    }
+
+    public static void initRedisMocks() {
+        var redisClient = PowerMockito.mock(RedisClient.class);
+        var tlRedisClient = PowerMockito.mock(TLRedisClient.class);
+        doReturn(Single.just(tlRedisClient)).when(redisClient).init();
+
+        PowerMockito.mockStatic(RedisClientHolder.class);
+        PowerMockito.when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
+        PowerMockito.when(RedisClientHolder.getInstance(anyString(), anyInt(), any())).thenReturn(redisClient);
     }
 
     public static void initMetricsMocks() {

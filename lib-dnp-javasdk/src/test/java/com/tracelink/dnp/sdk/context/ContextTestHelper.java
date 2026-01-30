@@ -192,6 +192,7 @@ public class ContextTestHelper {
 
         Mockito.when(vertx.eventBus()).thenReturn(eventBus);
         VertxUtils.getInstance().init(vertx);
+        MPFTestBaseHelper.beforeAll();
     }
 
     @AfterClass
@@ -252,7 +253,7 @@ public class ContextTestHelper {
         PowerMockito.when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
         PowerMockito.when(RedisClientHolder.getInstance(anyString(), anyInt(), any())).thenReturn(redisClient);
 
-        MPFTestBaseHelper.initMocks(vertx);
+        MPFTestBaseHelper.beforeAll();
 
         verticleMessengerCountDown.reset();
         var altLogger = UnitTestUtils.createUnitTestLogger(getClass());

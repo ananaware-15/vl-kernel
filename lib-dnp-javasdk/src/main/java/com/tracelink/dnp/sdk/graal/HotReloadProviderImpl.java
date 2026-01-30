@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.google.auto.service.AutoService;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.systemdebug.js.hotreload.HotReloadController;
@@ -8,6 +9,7 @@ import com.tracelink.dnp.utils.functional.Try;
 
 import java.util.Optional;
 
+@AutoService(HotReloadProvider.class)
 public class HotReloadProviderImpl implements HotReloadProvider {
 
     /**

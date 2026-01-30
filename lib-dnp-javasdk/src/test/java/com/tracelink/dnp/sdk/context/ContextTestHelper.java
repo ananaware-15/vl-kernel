@@ -254,6 +254,7 @@ public class ContextTestHelper {
         PowerMockito.when(RedisClientHolder.getInstance(anyString(), anyInt(), any())).thenReturn(redisClient);
 
         MPFTestBaseHelper.beforeAll();
+        MPFTestBaseHelper.initMocks();
 
         verticleMessengerCountDown.reset();
         var altLogger = UnitTestUtils.createUnitTestLogger(getClass());

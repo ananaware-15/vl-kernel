@@ -12,7 +12,6 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.region.RegionUtils;
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
@@ -106,7 +105,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -138,14 +136,14 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @SuppressWarnings("rawtypes")
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({
-        BackendRegistries.class, MPFConfigRetriever.class, RedisClientHolder.class,
+        BackendRegistries.class, MPFConfigRetriever.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, DefaultMetricRegistry.class,
         DnpContextBuilder.class, MPFKafkaProducer.class, FeatureToggleClient.class, DnpContextRx.class,
         TLRedisClientRegistry.class, RequestMessageUtils.class, AwsUtils.class, NotificationMessageUtils.class,
         MultiRegionMessageUtils.class, MPFPayloadScanner.class, MPFRedisClient.class
 })
 public class MPFTestBaseHelper {
-    protected static final Vertx VERTX = VertxHelper.init();
+    protected static Vertx VERTX;
     public static final String MOCK_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_SERVICE = "qe:qe-document-object-service";
     protected static ModuleContext moduleContext = ModuleContext.builder()
             .withApplicationId(uuid())
@@ -171,6 +169,7 @@ public class MPFTestBaseHelper {
     @BeforeClass
     public static void beforeAll() {
         VertxUtils.getInstance().init(VertxHelper.getVertx());
+        VERTX = VertxHelper.getVertx();
     }
 
     @AfterClass
@@ -357,6 +356,11 @@ public class MPFTestBaseHelper {
     }
 
     static void initMocks() throws Exception {
+        initMocks(true);
+    }
+
+    static void initMocks(Vertx vertx) throws Exception {
+        VERTX = vertx;
         initMocks(true);
     }
 
@@ -549,19 +553,17 @@ public class MPFTestBaseHelper {
         // Must be overridden to use MPF V1
         when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(true);
         when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContext.class))).thenReturn(true);
-        Vertx vertx = mock(Vertx.class);
-        mockStatic(RedisClientHolder.class);
-        RedisClient redisClient = PowerMockito.mock(RedisClient.class);
-        Mockito.when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
         ActionFetchMessageTopicMessageTopicTypeDef topicTypeDef = new ActionFetchMessageTopicMessageTopicTypeDef();
         List<PartitionGroup> pgs = new ArrayList<>();
         PartitionGroup myPg = new PartitionGroup().withName("myPg");
         pgs.add(myPg);
         topicTypeDef.setPartitionGroups(pgs);
         topicTypeDef.setNumberPartitions(10);
+
+        RedisClient redisClient = RedisClientHolder.getInstance(VERTX);
         Mockito.when(redisClient.rxGetHashFieldValue(eq("MESSAGE_TOPICS_TABLE"), anyString()))
                 .thenReturn(Single.just(Json.encode(topicTypeDef)));
-        MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
+        MPFPartitionGroupInfoRetriever.getInstance().init(VERTX);
         MPFRedisClient mpfRedisClient = mock(MPFRedisClient.class);
         mockStatic(MPFRedisClient.class);
         when(MPFRedisClient.getInstance()).thenReturn(mpfRedisClient);

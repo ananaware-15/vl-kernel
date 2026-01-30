@@ -62,7 +62,7 @@ public class TestUtils {
             System.out.println("Expecting Try.isSuccess(), instead: " + theTry.getCause().getMessage());
             theTry.getCause().printStackTrace(System.out);
             TestUtils.sleep(100);
-            Assert.fail("Expecting Try.isSuccess()");
+            Assert.fail("Expecting Try.isSuccess(), instead: " + theTry.getCause().getMessage());
         }
         return theTry.get();
     }

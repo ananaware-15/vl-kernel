@@ -307,6 +307,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         .map(results -> internalDelegates.stream()
                                 .map(delegate -> Pair.of(delegate,
                                         TLAppScannerResultsHelper.getSubset(results, delegate.getClass())))
+                                .peek(pair -> pair.getLeft().setScannerResults(pair.getRight()))
                                 .collect(Collectors.toList()))
                         .flatMapObservable(Observable::fromIterable);
 
@@ -431,6 +432,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         List<Object> conditions = Collections.synchronizedList(new ArrayList<>());
         List<Object> transitions = Collections.synchronizedList(new ArrayList<>());
         List<TLMessageProcessor> errorMessageProcessors = Collections.synchronizedList(new ArrayList<>());
+        TLAppScannerResults scannerResults;
 
         InternalDelegate(TLApplicationVerticle parent) {
             LogLicensePlate logLicensePlate = new LogLicensePlate(parent.baseLogger.getLicensePlate());
@@ -445,6 +447,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             createProcessorCountMetric(metricRegistry, "conditions", conditions);
             createProcessorCountMetric(metricRegistry, "transitions", transitions);
             createProcessorCountMetric(metricRegistry, "errorMessages", errorMessageProcessors);
+        }
+
+        void setScannerResults(TLAppScannerResults scannerResults) {
+            this.scannerResults = scannerResults;
         }
 
         private void createProcessorCountMetric(MetricRegistry metricRegistry, String name, List<?> processors) {

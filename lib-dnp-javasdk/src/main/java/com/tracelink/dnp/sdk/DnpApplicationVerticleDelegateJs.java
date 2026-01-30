@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.DebugControllerImpl;
 import com.tracelink.dnp.sdk.graal.HotReloadControllerImpl;
 import com.tracelink.dnp.sdk.graal.HotReloadRegistry;
+import com.tracelink.dnp.sdk.graal.RemoteDebugRegistry;
 import com.tracelink.dnp.sdk.handlers.conditions.DnpConditionProcessorJs;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
@@ -78,14 +79,18 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
     }
 
     private Completable initDebugging(DnpContextJs contextJs) {
+        ModuleContext moduleContext = parent.moduleContext;
+
         return DebugControllerImpl.builder()
                 .withContext(contextJs)
-                .withConfig(JsonObject.of(parent.moduleContext.getConfigMap()))
+                .withConfig(JsonObject.of(moduleContext.getConfigMap()))
                 .withCoordinator(parent.getApplicationCoordinator())
                 .withAppEntities(appEntities)
                 .withMessenger(parent.getMessenger())
+                .withScannerResults(scannerResults)
                 .build()
                 .onSuccess(dbg -> this.debugController = dbg)
+                .onSuccess(dbg -> RemoteDebugRegistry.registerController(moduleContext, dbg, defaultLogger))
                 .onFailure(ex -> defaultLogger.error("Failed to create DebugController", ex))
                 .toCompletable();
     }

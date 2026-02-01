@@ -704,16 +704,16 @@ public class ElasticsearchUtils {
 
             List<String> fileNames = new ArrayList<>();
             if (jarFile.isFile()) {  // Run with JAR file
-                JarFile jar = new JarFile(jarFile);
-                Enumeration<JarEntry> entries = jar.entries(); //gives ALL entries in jar
-                while (entries.hasMoreElements()) {
-                    String name = entries.nextElement().getName();
-                    if (name.startsWith(directoryPath.replaceAll("^/+", "") + "/")
-                            && name.endsWith(".json")) { //filter according to the path
-                        fileNames.add(name.substring(name.lastIndexOf("/") + 1));
+                try (JarFile jar = new JarFile(jarFile)) {
+                    Enumeration<JarEntry> entries = jar.entries(); //gives ALL entries in jar
+                    while (entries.hasMoreElements()) {
+                        String name = entries.nextElement().getName();
+                        if (name.startsWith(directoryPath.replaceAll("^/+", "") + "/")
+                                && name.endsWith(".json")) { //filter according to the path
+                            fileNames.add(name.substring(name.lastIndexOf("/") + 1));
+                        }
                     }
                 }
-                jar.close();
             } else {
                 try (InputStream resourceStream = ElasticsearchUtils.class
                         .getResourceAsStream(directoryPath)) {

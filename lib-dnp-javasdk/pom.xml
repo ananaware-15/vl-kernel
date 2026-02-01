@@ -65,7 +65,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-utils</artifactId>
-            <version>1.34.0</version>
+            <version>1.35.0</version>
         </dependency>
 
         <dependency>
@@ -179,13 +179,13 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-k8sredis-cluster-manager</artifactId>
-            <version>1.28.0</version>
+            <version>1.29.0</version>
         </dependency>
 
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.104.0</version>
+            <version>4.105.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>org.elasticsearch</groupId>
@@ -303,7 +303,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-system-debug</artifactId>
-            <version>1.3.0</version>
+            <version>1.4.0</version>
         </dependency>
 
         <dependency>

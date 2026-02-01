@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.appregister.EventScanRecord;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.ModuleScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
+import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.appregister.TransitionEventScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -17,6 +18,7 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.DebugControllerImpl;
 import com.tracelink.dnp.sdk.graal.HotReloadControllerImpl;
 import com.tracelink.dnp.sdk.graal.HotReloadRegistry;
+import com.tracelink.dnp.sdk.graal.RemoteDebugRegistry;
 import com.tracelink.dnp.sdk.handlers.conditions.DnpConditionProcessorJs;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
@@ -56,6 +58,11 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
     }
 
     @Override
+    void setScannerResults(TLAppScannerResults scannerResults) {
+        this.scannerResults = scannerResults;
+    }
+
+    @Override
     protected Completable onInitialize() {
         return super.onInitialize()
                 .andThen(Single.defer(this::createStartupContext)
@@ -78,14 +85,18 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
     }
 
     private Completable initDebugging(DnpContextJs contextJs) {
+        ModuleContext moduleContext = parent.moduleContext;
+
         return DebugControllerImpl.builder()
                 .withContext(contextJs)
-                .withConfig(JsonObject.of(parent.moduleContext.getConfigMap()))
+                .withConfig(JsonObject.of(moduleContext.getConfigMap()))
                 .withCoordinator(parent.getApplicationCoordinator())
                 .withAppEntities(appEntities)
                 .withMessenger(parent.getMessenger())
+                .withScannerResults(scannerResults)
                 .build()
                 .onSuccess(dbg -> this.debugController = dbg)
+                .onSuccess(dbg -> RemoteDebugRegistry.registerController(moduleContext, dbg, defaultLogger))
                 .onFailure(ex -> defaultLogger.error("Failed to create DebugController", ex))
                 .toCompletable();
     }

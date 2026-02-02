@@ -449,8 +449,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             createProcessorCountMetric(metricRegistry, "errorMessages", errorMessageProcessors);
         }
 
+        // Only needed for the JavaScript delegate so it will be overridden there
         void setScannerResults(TLAppScannerResults scannerResults) {
-            this.scannerResults = scannerResults;
         }
 
         private void createProcessorCountMetric(MetricRegistry metricRegistry, String name, List<?> processors) {

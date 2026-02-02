@@ -185,7 +185,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.105.0-CB-PR-572-DRAFT-SNAPSHOT</version>
+            <version>4.106.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>org.elasticsearch</groupId>
@@ -327,7 +327,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>2.127.0-CB-PR-359-DRAFT-SNAPSHOT</version>
+            <version>2.127.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -466,7 +466,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.93.0-CB-PR-333-DRAFT-SNAPSHOT</version>
+            <version>5.93.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

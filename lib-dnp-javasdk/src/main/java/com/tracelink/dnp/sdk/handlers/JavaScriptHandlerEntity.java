@@ -24,18 +24,13 @@ public class JavaScriptHandlerEntity<T> extends ApplicationEntity<T> {
                                    HandlerInfo<?> handlerInfo,
                                    List<String> defaultExports,
                                    Class<T> responseType) {
-        super(Language.JavaScript, createName(handlerInfo), moduleContext.getDeployedAt(),
+        super(Language.JavaScript, handlerInfo.getHandler(), moduleContext.getDeployedAt(),
                 handlerInfo.getHandler(), defaultExports, responseType);
         this.loggerName = createLoggerName(handlerInfo);
     }
 
     public String getLoggerName() {
         return loggerName;
-    }
-
-    private static String createName(HandlerInfo<?> handlerInfo) {
-        String[] parts = handlerInfo.getHandler().split("/");
-        return parts[parts.length - 1].replace(".js", "");
     }
 
     private static String createLoggerName(HandlerInfo<?> handlerInfo) {
@@ -45,7 +40,9 @@ public class JavaScriptHandlerEntity<T> extends ApplicationEntity<T> {
 
         List<String> parts = Lists.newArrayList(handler.split("/"));
         parts.add(0, "js");
-        parts.set(parts.size() - 1, createName(handlerInfo));
+
+        int lastIdx = parts.size() - 1;
+        parts.set(lastIdx, parts.get(lastIdx).replace(".js", ""));
         return String.join(".", parts);
     }
 }

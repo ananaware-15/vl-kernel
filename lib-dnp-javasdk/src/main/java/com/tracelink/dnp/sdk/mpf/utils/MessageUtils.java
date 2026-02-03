@@ -133,6 +133,9 @@ public class MessageUtils {
      * @return Message type
      */
     public static Single<ActionFetchMessageTypeMessageTypeTypeDef> getMessageType(String messageType) {
+        System.out.println("HEREEEEEE2: " + getMessageTypeFqn(messageType));
+        System.out.println("MPFConfigRetriever.getInstance(): " + MPFConfigRetriever.getInstance());
+        System.out.println(MPFConfigRetriever.getInstance().getConfigForMessageType(getMessageTypeFqn(messageType)));
         return MPFConfigRetriever.getInstance().getConfigForMessageType(getMessageTypeFqn(messageType))
                 .flatMap(MessageUtils::validateMessageType);
     }
@@ -845,8 +848,7 @@ public class MessageUtils {
                 .flatMap(timerPayload -> getMessageType(timerPayload.getData().getMessageType())
                         .flatMap(messageType -> getNestedPayloadToUpdateForMessage(timerPayload.getData().getPayload(),
                                 messageType.getPayloadSchemaName())))
-                .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
-                        + "payload and schema of timer payload to update for presigned urls.", err)))
+                .onErrorResumeNext(Single::error)
                 : getNestedPayloadToUpdateForMessage(message.getPayload(), message.getPayloadSchemaName());
     }
 
@@ -896,8 +898,7 @@ public class MessageUtils {
                                 timerPayload.getData().setPayload(updatedPayload);
                                 return Json.encode(timerPayload).toSingle();
                             })
-                ).onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
-                        + "payload and schema of timer payload to update for presigned urls.", err)))
+                ).onErrorResumeNext(Single::error)
                 : updateNestedPayloadForMessage(message.getPayload(), message.getPayloadSchemaName(),
                 updatedInnerPayload);
     }
@@ -929,8 +930,7 @@ public class MessageUtils {
                                                 .toSingle();
                                     }
                                 }))
-                .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
-                        + "payload and schema of error payload to update for presigned urls.", err)))
+                .onErrorResumeNext(Single::error)
                 : Json.IMPL.decodeValueRelaxed(payload, GenericTLObject.class)
                 .map(payloadObject -> Pair.of(payloadObject, payloadSchemaName)).toSingle();
     }
@@ -989,8 +989,7 @@ public class MessageUtils {
                                 .flatMap(updatedInitiatingPayload -> {
                                     errorPayload.getData().setInitiatingPayload(updatedInitiatingPayload);
                                     return Json.encode(errorPayload).toSingle();
-                                })).onErrorResumeNext(err -> Single.error(new MPFBadRequestException(
-                                "Failed to update payload of error payload for presigned urls.", err)))
+                                })).onErrorResumeNext(Single::error)
                 : Single.just(updatedInnerPayload);
     }
 

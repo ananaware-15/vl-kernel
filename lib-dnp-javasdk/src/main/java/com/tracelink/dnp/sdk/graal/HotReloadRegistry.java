@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -65,6 +66,7 @@ public class HotReloadRegistry {
     /**
      * Clear the internal map.  For unit tests only.
      */
+    @VisibleForTesting
     static void clear() {
         INSTANCE.controllerMap.clear();
     }

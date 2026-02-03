@@ -36,6 +36,11 @@ public class JsInteropDelegate implements PolyglotInterop {
     }
 
     @Override
+    public Value toAsyncNumber(Single<? extends Number> result) {
+        return delegate.toAsyncNumber(result);
+    }
+
+    @Override
     public <T> Value toAsyncObject(Single<T> result) {
         return delegate.toAsyncObject(result);
     }

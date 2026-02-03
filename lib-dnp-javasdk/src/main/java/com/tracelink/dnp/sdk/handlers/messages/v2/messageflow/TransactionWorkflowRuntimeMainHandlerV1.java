@@ -28,6 +28,7 @@ import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
@@ -335,6 +336,13 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, objectId, transaction,
                         S3Options.builder().withEnableOptimisticLocking(true).build())
                 .onErrorResumeNext(err -> {
+                    if (err instanceof Try.NonFatalException) {
+                        context.log().warn("Try.NonFatalException in BTPA transaction "
+                                        + "- BSTPA returned invalid data while updating transaction into S3: {}",
+                                err.getMessage());
+                        return Single.error(new ValidationException(
+                                "BSTPA validation failed: " + err.getMessage()));
+                    }
                     if (err instanceof OptimisticLockingException) {
                         context.log().warn(
                                 "Found the optimisticLockingException while updating transaction object.");
@@ -592,6 +600,13 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                             S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, objectId, transaction,
                             S3Options.builder().withEnableOptimisticLocking(true).build())
                     .onErrorResumeNext(err -> {
+                        if (err instanceof Try.NonFatalException) {
+                            context.log().warn("Try.NonFatalException in CTPA transaction "
+                                            + "- CTPA returned invalid data while updating transaction into S3: {}",
+                                    err.getMessage());
+                            return Single.error(new ValidationException(
+                                    "CTPA validation failed: " + err.getMessage()));
+                        }
                         if (err instanceof OptimisticLockingException) {
                             context.log().warn(
                                     "Found the optimisticLockingException while updating transaction object.");
@@ -697,6 +712,13 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, keyRelative, transaction,
                         S3Options.builder().withEnableOptimisticLocking(true).build())
                 .onErrorResumeNext(err -> {
+                    if (err instanceof Try.NonFatalException) {
+                        context.log().warn("Try.NonFatalException in errorTransactionWorkflow "
+                                        + "- Error BSTPA returned invalid data while updating transaction into S3: {}",
+                                err.getMessage());
+                        return Single.error(new ValidationException(
+                                "Error BSTPA validation failed: " + err.getMessage()));
+                    }
                     if (err instanceof OptimisticLockingException) {
                         context.log().warn("Found the optimisticLockingException while updating transaction "
                                 + "object for errorTransaction.");

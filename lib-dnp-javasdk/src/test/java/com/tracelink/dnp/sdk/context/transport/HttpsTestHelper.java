@@ -156,7 +156,8 @@ public class HttpsTestHelper {
 
         ContextLogger mockedContextLogger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
-        HttpsClientRxImpl httpsClientRx = new HttpsClientRxImpl(mockedModuleContext, mockedContextLogger, mockedVertx, contextRx);
+        HttpsClientRxImpl httpsClientRx = new HttpsClientRxImpl(mockedModuleContext, mockedContextLogger, mockedVertx);
+        httpsClientRx.initialize(contextRx);
 
         return new MockClients()
                 .withHttpsClientRx(httpsClientRx)

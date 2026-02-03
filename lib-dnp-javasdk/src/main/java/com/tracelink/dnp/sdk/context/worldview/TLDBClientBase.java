@@ -80,6 +80,8 @@ public abstract class TLDBClientBase {
 
     protected abstract String getProcessNetworkId();
 
+    protected abstract String getServiceId();
+
     protected abstract Set<String> getProcessNetworkMemberships();
 
     protected abstract String getAppName();

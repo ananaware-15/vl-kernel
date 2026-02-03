@@ -359,6 +359,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(messages -> ((Message) messages.get(0)).getContextVariables().isEmpty())
                 .assertValue(messages -> ((Message) messages.get(0)).getContext().getHeaders().getContext()
@@ -410,6 +411,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(messages -> ((Message) messages.get(0)).getContext().getHeaders().getContext()
                         .getAuthzToken().equals(AUTHZ_TOKEN_2))
@@ -469,7 +471,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         Map<String, String> originalContextVariables = new HashMap<>(message.getContextVariables());
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors()
                 .assertValue(messages -> ((Message) messages.get(0)).getContextVariables().isEmpty())
                 .assertValue(messages -> ((Message) messages.get(0)).getContext().getHeaders().getContext()
@@ -533,7 +535,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors();
 
         verify(mpfs3Helper, times(4)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
@@ -576,7 +578,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         Map<String, String> originalContextVariables = new HashMap<>(legacyMessage.getContextVariables());
         dnpDeciderProcessorRx
                 .processMessage(legacyIntermediateMessage, mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors()
                 .assertValue(messages -> ((Message) messages.get(0)).getContextVariables().isEmpty());
 
@@ -615,7 +617,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors()
                 .assertValue(val -> ((Message) val.get(1)).getStack().get(0).getS3VersionId().equals(VERSION_ID));
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
@@ -647,7 +649,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors();
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
                 eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false),
@@ -681,7 +683,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors();
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
                 eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false),
@@ -727,7 +729,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors()
                 .assertValue(val -> val.stream().map(msg -> ((Message) msg).getMessageType()).collect(Collectors.toSet())
                         .containsAll(Set.of(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE)))
@@ -778,7 +780,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors();
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
                 eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false),
@@ -811,7 +813,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors()
                 .assertValue(val -> ((Message) val.get(0)).getMessageState().equals(MPFMessageState.COMPLETED));
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
@@ -843,7 +845,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors()
                 .assertValue(val -> 2 == val.size())
                 .assertValue(val -> FACT_MESSAGE_TYPE.equals(((Message) val.get(0)).getMessageType()))
@@ -897,7 +899,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 });
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors()
                 .assertValue(val -> 4 == val.size())
                 .assertValue(val -> val.stream().map(message -> ((Message) message).getMessageType()).collect(Collectors.toList())
@@ -946,7 +948,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 });
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors()
                 .assertValue(val -> 1 == val.size())
                 .assertValue(val -> ((Message) val.get(0)).getMessageType().equals(ACTIVITY_MESSAGE_TYPE))
@@ -981,7 +983,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
         assertSuccessfulMultiRegionFact(dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors()
                 .assertValue(value -> pnwId.equals(MPFBaseUtil.decodeOutboundAppS3Message(
                         ((Message) value.get(1)).getPayload()).getContext().getHeaders().getProcessNetworkId()))
@@ -1012,7 +1014,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
         assertSuccessfulMultiRegionFact(dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors()
                 .assertValue(value -> pnwId.equals(MPFBaseUtil.decodeOutboundAppS3Message(
                         ((Message) value.get(1)).getPayload()).getContext().getHeaders().getProcessNetworkId()))
@@ -1043,7 +1045,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors()
                 .assertValue(value -> 2 == value.size())
                 .assertValue(value -> FACT_MESSAGE_TYPE.equals(((Message) value.get(0)).getMessageType()))
@@ -1129,7 +1131,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 });
         dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors()
                 .assertValue(value -> 2 == value.size())
                 .assertValue(value -> FACT_MESSAGE_TYPE.equals(((Message) value.get(0)).getMessageType()))
@@ -1196,7 +1198,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         mockMultiRegionRequestHandlerResponse(OTHER_REGION);
         assertSuccessfulMultiRegionRequest(dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
-                .test());
+                .test().awaitCount(1));
     }
 
     @Test
@@ -1205,7 +1207,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         mockMultiRegionRequestHandlerResponse(OTHER_REGION);
         assertSuccessfulMultiRegionRequest(dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
-                .test());
+                .test().awaitCount(1));
     }
 
     @Test
@@ -1215,7 +1217,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         mockMultiRegionRequestHandlerResponse(OTHER_REGION);
         assertSuccessfulMultiRegionRequest(dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
-                .test());
+                .test().awaitCount(1));
     }
 
     @Test
@@ -1225,7 +1227,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         mockMultiRegionRequestHandlerResponse(OTHER_REGION);
         assertSuccessfulMultiRegionRequest(dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
-                .test());
+                .test().awaitCount(1));
     }
 
     @Test
@@ -1253,7 +1255,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors()
                 .assertValue(value -> 3 == value.size())
                 .assertValue(value -> 2 == value.stream().map(message -> (Message) message)
@@ -1757,7 +1759,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors();
         Mockito.verify(mpfs3Helper, never()).saveMPFMessageToS3(any(Message.class), anyString());
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
@@ -1837,7 +1839,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors();
         Message capturedMessage = updatedMessageCaptor.getValue();
         Mockito.verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString());
@@ -1883,7 +1885,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors();
         Message capturedMessage = updatedMessageCaptor.getValue();
         Mockito.verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString());
@@ -1939,7 +1941,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors();
 
         Mockito.verify(mpfs3Helper, times(1)).saveMPFMessageToS3(updatedMessageCaptor.capture(),
@@ -2003,7 +2005,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
-                .test()
+                .test().awaitCount(1)
                 .assertNoErrors();
 
         Mockito.verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());

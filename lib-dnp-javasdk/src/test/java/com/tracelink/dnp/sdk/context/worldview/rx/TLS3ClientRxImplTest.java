@@ -532,14 +532,13 @@ public class TLS3ClientRxImplTest {
     public void intOS() {
         elasticsearchClientRxImpl = Mockito.mock(ElasticsearchClientRxImpl.class);
         contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
-        Mockito.when(elasticsearchClientRxImpl.indexInternal(any(), anyList(), any(), any(), anyBoolean())).thenReturn(mockBulkResponse());
+        Mockito.when(elasticsearchClientRxImpl.indexForICS(any(), anyList(), any(), any())).thenReturn(mockBulkResponse());
         when(mockBulkResponse.hasFailures()).thenReturn(false);
-        when(elasticsearchClientRxImpl.indexInternal(
+        when(elasticsearchClientRxImpl.indexForICS(
                 any(ESIndexTypeEnum.class),
                 anyList(),
                 eq(DocWriteRequest.OpType.INDEX),
-                eq(ESApiVersionEnum.V1),
-                eq(true)))
+                eq(ESApiVersionEnum.V1)))
                 .thenReturn(Single.just(mockBulkResponse));
     }
 

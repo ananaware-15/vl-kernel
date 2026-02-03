@@ -38,6 +38,11 @@ public abstract class HandlerInfo<C extends HandlerInfo<C>> {
         this.handler = handler;
     }
 
+    public C withHandler(String handler) {
+        this.handler = handler;
+        return self();
+    }
+
     public String[] getEnforcementPoints() {
         return enforcementPoints;
     }

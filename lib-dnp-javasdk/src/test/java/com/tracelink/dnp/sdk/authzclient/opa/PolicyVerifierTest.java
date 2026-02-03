@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
-import com.launchdarkly.shaded.com.google.common.collect.Maps;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;

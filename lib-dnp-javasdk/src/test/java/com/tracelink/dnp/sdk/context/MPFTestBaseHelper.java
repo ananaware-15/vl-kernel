@@ -557,7 +557,7 @@ public class MPFTestBaseHelper {
         topicTypeDef.setPartitionGroups(pgs);
         topicTypeDef.setNumberPartitions(10);
 
-        RedisClient redisClient = RedisClientHolder.getInstance(VERTX);
+        RedisClient redisClient = RedisClientHolder.getInstance();
         Mockito.when(redisClient.rxGetHashFieldValue(eq("MESSAGE_TOPICS_TABLE"), anyString()))
                 .thenReturn(Single.just(Json.encode(topicTypeDef)));
         MPFPartitionGroupInfoRetriever.getInstance().init(VERTX);
@@ -636,8 +636,8 @@ public class MPFTestBaseHelper {
         doReturn(Single.just(tlRedisClient)).when(redisClient).init();
 
         PowerMockito.mockStatic(RedisClientHolder.class);
-        PowerMockito.when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
-        PowerMockito.when(RedisClientHolder.getInstance(anyString(), anyInt(), any())).thenReturn(redisClient);
+        PowerMockito.when(RedisClientHolder.getInstance()).thenReturn(redisClient);
+        PowerMockito.when(RedisClientHolder.getInstance(anyString(), anyInt())).thenReturn(redisClient);
     }
 
     public static void initMetricsMocks() {

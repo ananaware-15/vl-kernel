@@ -1031,7 +1031,7 @@ public class MessageClientBase {
      */
     private Completable removeCompletedStatusFromRedis(String messageProcessingId) {
         logger.debug("Removing message state from redis for message id: {}", messageProcessingId);
-        RedisClient redis = RedisClientHolder.getInstance(vertx);
+        RedisClient redis = RedisClientHolder.getInstance();
         return redis.rxDeleteKey(MESSAGE_STATE_PREFIX + messageProcessingId).ignoreElement();
     }
 

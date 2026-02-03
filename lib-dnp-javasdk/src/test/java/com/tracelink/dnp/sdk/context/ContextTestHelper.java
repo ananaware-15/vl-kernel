@@ -250,8 +250,8 @@ public class ContextTestHelper {
         doReturn(Single.just(tlRedisClient)).when(redisClient).init();
 
         PowerMockito.mockStatic(RedisClientHolder.class);
-        PowerMockito.when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
-        PowerMockito.when(RedisClientHolder.getInstance(anyString(), anyInt(), any())).thenReturn(redisClient);
+        PowerMockito.when(RedisClientHolder.getInstance()).thenReturn(redisClient);
+        PowerMockito.when(RedisClientHolder.getInstance(anyString(), anyInt())).thenReturn(redisClient);
 
         MPFTestBaseHelper.initMocks();
 

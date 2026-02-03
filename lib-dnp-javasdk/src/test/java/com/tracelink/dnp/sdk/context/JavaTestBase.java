@@ -41,8 +41,6 @@ public class JavaTestBase extends ContextTestHelper {
     @Spy
     protected static Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
             memcachedClientDelegateMap = Maps.newConcurrentMap();
-    @Mock
-    protected ContextLogger contextLogger;
     protected DnpContextRx dnpContext;
 
     @Before
@@ -50,7 +48,6 @@ public class JavaTestBase extends ContextTestHelper {
         super.beforeEach();
         RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.trampoline());
 
-        contextLogger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         PowerMockito.when(prefixLookupManager.resolvePrefix(any(), any()))
                 .thenAnswer(inv -> {

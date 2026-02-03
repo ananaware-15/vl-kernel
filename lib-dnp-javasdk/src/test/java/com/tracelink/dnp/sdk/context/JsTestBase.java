@@ -4,7 +4,6 @@ import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.HttpsClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -22,7 +21,6 @@ import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
-import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -65,7 +63,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({MPFConfigRetriever.class, KafkaProducer.class, MessageClientBase.class,
-        DnpBaseMessageProcessorV2.class, DnpBaseDeciderProcessorV2.class, MPFPayloadScanner.class , RedisClientHolder.class})
+        DnpBaseMessageProcessorV2.class, DnpBaseDeciderProcessorV2.class, MPFPayloadScanner.class})
 public class JsTestBase extends ContextTestHelper {
     protected static final long TIMEOUT = 15000;
 

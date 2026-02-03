@@ -267,6 +267,7 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.headers().event().contextualOwner()).thenReturn(CONTEXTUAL_OWNER);
         when(dnpContext.headers().event().appName()).thenReturn("mockedAppName");
         when(dnpContext.headers().event().dataSpace()).thenReturn("default");
+        when(dnpContext.headers().event().serviceId()).thenReturn("serviceId");
         when(dnpContext.javaScript()).thenReturn(spy(JavaScriptClientRx.class));
         when(dnpContext.log()).thenReturn(logger);
         ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
@@ -392,6 +393,7 @@ public class TLDBClientRxPositiveTest {
     @Test
     public void testSetPartnerNodesInTLDBContext() throws NoSuchMethodException {
         // Mock the process network ID
+        when(dnpContext.headers().event().ownerId()).thenReturn("ownerId");
 
         TLDBContext tldbContext = spy(TLDBContext.class);
         TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
@@ -410,10 +412,15 @@ public class TLDBClientRxPositiveTest {
         doReturn(memberships).when(tokenClient).getProcessNetworkMemberships();
         // Mock the partner node IDs
         List<String> partnerNodes = Arrays.asList("node1", "node2");
+        List<String> partnerNodesApp = Arrays.asList("nodeApp1", "nodeApp2");
         doReturn(partnerNodes).when(clientRx).getPartnerNetworkNodeIdsFromProcessNetworkMemberships(anyString(),any());
+        doReturn(partnerNodesApp).when(clientRx).getPartnerNodesFromMemberships(anyString(), anyString(), any());
         // Call the method under test
+
         clientRx.setPartnerNodesInTLDBContext(tldbContext);
         verify(tldbContext).setPartnerNodesForOwner(eq(partnerNodes));
+        clientRx.setPartnerNodesForAppMembership(tldbContext);
+        verify(tldbContext).setPartnersByAppMemberships(eq(partnerNodesApp));
     }
 
 

@@ -30,6 +30,7 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
 import org.mockito.Mockito;
+import org.opensearch.OpenSearchStatusException;
 import org.opensearch.action.DocWriteRequest;
 import org.opensearch.action.admin.indices.alias.get.GetAliasesRequest;
 import org.opensearch.action.bulk.BulkRequest;
@@ -60,6 +61,7 @@ import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.when;
 
 /**
  * Unit tests for ElasticsearchClientRxImpl class.
@@ -289,6 +291,51 @@ public class ElasticsearchClientRxImplUnitTest {
                         vectorValue.isNumber());
             }
         }
+    }
+
+    /**
+     * Verifies that indexForICS handles OpenSearch token expiry correctly.
+     * The test simulates a token expiry on the first call, triggers a retry
+     * with a refreshed Elasticsearch client, and ensures the indexing
+     * operation completes successfully.
+     *
+     * @throws Exception if an unexpected error occurs during test execution
+     */
+    @Test
+    public void testIndexForICS_WithTokenExpiry() throws Exception {
+        String testPayload = createVectorDbTestingPayload(true, false);
+        List<String> payloads = Arrays.asList(testPayload);
+
+        // First call fails due to token expiry, second succeeds
+        PowerMockito.when(restHighLevelClient.indices().getAlias(any(), any()))
+                .thenThrow(new OpenSearchStatusException(
+                        "Unable to parse response body",
+                        RestStatus.fromCode(403),
+                        new Exception("The security token included in the request is expired")))
+                .thenReturn(mock(GetAliasesResponse.class));
+
+        ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
+        when(restHighLevelClient.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
+                .thenReturn(mockBulkResponse);
+
+        // Act
+        Single<org.opensearch.action.bulk.BulkResponse> result =
+                elasticsearchClient.indexForICS(
+                        ESIndexTypeEnum.VECTOR,
+                        payloads,
+                        DocWriteRequest.OpType.INDEX,
+                        ESApiVersionEnum.V1
+                );
+
+        org.opensearch.action.bulk.BulkResponse response = result.blockingGet();
+
+        // Assert response
+        assertNotNull(response);
+        assertEquals(org.opensearch.core.rest.RestStatus.OK, response.status());
+
+        verify(factory, times(2)).getElasticsearchClient(anyBoolean());
+        verify(factory, times(1)).getElasticsearchClient(false);
+        verify(factory, times(1)).getElasticsearchClient(true);
     }
 
     /**

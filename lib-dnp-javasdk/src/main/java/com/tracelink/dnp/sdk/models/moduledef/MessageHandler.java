@@ -56,12 +56,22 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
         this.messageType = messageType;
     }
 
+    public MessageHandler withMessageType(String messageType) {
+        this.messageType = messageType;
+        return this;
+    }
+
     public String getMessageService() {
         return messageService;
     }
 
     public void setMessageService(String messageService) {
         this.messageService = messageService;
+    }
+
+    public MessageHandler withMessageService(String messageService) {
+        this.messageService = messageService;
+        return this;
     }
 
     public String getHandlerType() {

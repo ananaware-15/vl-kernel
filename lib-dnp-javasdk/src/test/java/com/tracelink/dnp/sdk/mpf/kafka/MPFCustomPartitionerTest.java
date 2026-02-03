@@ -89,10 +89,12 @@ public class MPFCustomPartitionerTest {
         System.out.printf("**** Begin Test %s%n", MPFCustomPartitionerTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+        MPFTestBaseHelper.beforeAll();
     }
 
     @AfterClass
     public static void after() {
+        MPFTestBaseHelper.afterAll();
         System.out.println("*************************************************************");
         System.out.printf("**** End Test %s%n", MPFCustomPartitionerTest.class);
         System.out.println("*************************************************************");
@@ -100,6 +102,7 @@ public class MPFCustomPartitionerTest {
 
     @Before
     public void beforeEach() throws Exception {
+        MPFTestBaseHelper.initRedisMocks();
         MPFTestBaseHelper.initMetricsMocks();
         MPFTestBaseHelper.initMocks(false);
         mpfCustomPartitioner = new MPFCustomPartitioner();

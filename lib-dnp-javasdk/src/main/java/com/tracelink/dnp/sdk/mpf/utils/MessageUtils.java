@@ -133,9 +133,6 @@ public class MessageUtils {
      * @return Message type
      */
     public static Single<ActionFetchMessageTypeMessageTypeTypeDef> getMessageType(String messageType) {
-        System.out.println("HEREEEEEE2: " + getMessageTypeFqn(messageType));
-        System.out.println("MPFConfigRetriever.getInstance(): " + MPFConfigRetriever.getInstance());
-        System.out.println(MPFConfigRetriever.getInstance().getConfigForMessageType(getMessageTypeFqn(messageType)));
         return MPFConfigRetriever.getInstance().getConfigForMessageType(getMessageTypeFqn(messageType))
                 .flatMap(MessageUtils::validateMessageType);
     }

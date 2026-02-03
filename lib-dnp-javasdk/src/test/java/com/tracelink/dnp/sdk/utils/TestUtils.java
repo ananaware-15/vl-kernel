@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -59,10 +60,13 @@ public class TestUtils {
 
     public static <T> T assertTry(Try<T> theTry) {
         if (theTry.isFailure()) {
-            System.out.println("Expecting Try.isSuccess(), instead: " + theTry.getCause().getMessage());
-            theTry.getCause().printStackTrace(System.out);
-            TestUtils.sleep(100);
-            Assert.fail("Expecting Try.isSuccess()");
+            var cause = theTry.getCause();
+            String msg = String.format("Expecting Try.isSuccess(), instead: %s : %s",
+                    cause.getClass().getName(), cause.getMessage());
+
+            UnitTestUtils.createUnitTestLogger(TestUtils.class).error(msg, cause);
+            sleep(10);
+            Assert.fail(msg);
         }
         return theTry.get();
     }

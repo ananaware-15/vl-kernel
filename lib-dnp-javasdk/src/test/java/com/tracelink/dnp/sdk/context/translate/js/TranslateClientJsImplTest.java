@@ -12,7 +12,6 @@ import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
-import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -24,9 +23,7 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
@@ -56,7 +53,6 @@ import static org.mockito.Mockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({RedisClientHolder.class})
 public class TranslateClientJsImplTest extends JsTestBase {
     private static final String scriptLocation = "src/test/resources/js/context/translate/TranslateInEventHandler.js";
     private static final String PROMETHEUS = "00000000-0000-0000-0000-000000000000";
@@ -82,9 +78,6 @@ public class TranslateClientJsImplTest extends JsTestBase {
     public void beforeEach()
             throws Exception {
         super.beforeEach();
-        PowerMockito.mockStatic(RedisClientHolder.class);
-        PowerMockito.when(RedisClientHolder.getInstance(vertx))
-                .thenReturn(redisClient);
         TranslateClientImpl translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
                 DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(),
                 EN_LANG, EN_LANG);

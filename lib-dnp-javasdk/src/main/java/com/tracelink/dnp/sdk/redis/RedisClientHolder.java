@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.redis;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.Maps;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.vertx.reactivex.core.Vertx;
@@ -23,7 +24,8 @@ public class RedisClientHolder {
         return String.join(":", host, String.valueOf(port), String.valueOf(vertx.hashCode()));
     }
 
-    public static RedisClient setInstance(String host, int port, Vertx vertx, RedisClient redisClient) {
-        return INSTANCE_MAP.put(getKey(host, port, vertx), redisClient);
+    @VisibleForTesting
+    public static void setInstance(String host, int port, Vertx vertx, RedisClient redisClient) {
+        INSTANCE_MAP.put(getKey(host, port, vertx), redisClient);
     }
 }

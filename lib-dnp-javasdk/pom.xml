@@ -25,7 +25,7 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
-        <lib.dnp.polyglot.version>1.25.0-integration-TL-88196-upgrade-elasticsearch-rest-high-client-to-7-17-29-SNAPSHOT</lib.dnp.polyglot.version>
+        <lib.dnp.polyglot.version>1.26.0-CB-PR-48-DRAFT-SNAPSHOT</lib.dnp.polyglot.version>
     </properties>
 
     <reporting>
@@ -185,7 +185,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.105.0-integration-TL-88196-upgrade-elasticsearch-rest-high-client-to-7-17-29-SNAPSHOT</version>
+            <version>4.107.0-CB-PR-574-DRAFT-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>org.elasticsearch</groupId>

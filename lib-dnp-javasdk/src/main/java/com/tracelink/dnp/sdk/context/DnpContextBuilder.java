@@ -174,7 +174,7 @@ public class DnpContextBuilder {
      */
     public DnpContextBuilder withVertx(Vertx vertx) {
         this.vertx = vertx;
-        this.redisClient = RedisClientHolder.getInstance(vertx);
+        this.redisClient = RedisClientHolder.getInstance();
         return this;
     }
 

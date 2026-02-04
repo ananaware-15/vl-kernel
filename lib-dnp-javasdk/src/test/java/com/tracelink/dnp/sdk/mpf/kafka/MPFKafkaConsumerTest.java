@@ -431,7 +431,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         mockStatic(RedisClientHolder.class);
         redisClient = mock(RedisClient.class);
-        when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
+        when(RedisClientHolder.getInstance()).thenReturn(redisClient);
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
                 .thenReturn(Single.just("[mockedMessageServiceFQN]"));
 

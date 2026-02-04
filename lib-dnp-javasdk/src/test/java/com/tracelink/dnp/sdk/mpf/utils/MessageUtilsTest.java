@@ -816,7 +816,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testGetPayloadToUpdateForIncomingErrorMessage_errorFromRedisOperation() {
+    public void testGetNestedPayloadToUpdateForErrorMessage_errorFromRedisOperation() {
         String initiatingPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
         int numNestedErrorPayloads = 1;
         String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
@@ -833,7 +833,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testGetUpdatedPayloadForIncomingErrorMessage_errorFromRedisOperation() {
+    public void testUpdateNestedPayloadForErrorMessage_errorFromRedisOperation() {
         String initiatingPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
         int numNestedErrorPayloads = 0;
         String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,

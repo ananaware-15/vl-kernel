@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedUrlPar
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
@@ -57,6 +58,8 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.rule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
+import com.tracelink.wvcache.LockAcquisitionException;
+import com.tracelink.wvcache.utils.CacheExceptionUtils;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -4816,6 +4819,79 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                     S3Options.builder()
                             .withEnableOptimisticLocking(true).build())
                     .test().assertError(BadRequestException.class);
+    }
+
+    /**
+     * Verifies that updating a modeled object with optimistic locking enabled throws the expected
+     * exception when lock acquisition fails.
+     * <p>
+     * This test exercises the {@code updateModeledObject} flow with optimistic locking enabled and
+     * simulates failure scenarios during cache key locking. It verifies that a
+     * {@link LockAcquisitionException} is correctly mapped to an {@link OptimisticLockingException},
+     * and that any other exception type is propagated as a generic {@link DnpException}, explicitly
+     * ensuring it is not treated as an optimistic locking failure.
+     * </p>
+     */
+    @Test
+    public void testUpdateOptimisticLockingOtherException() {
+        String testKey = "upsertModeledData";
+        Mockito.when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfigMock);
+        Mockito.when(wvCacheConfigMock.isEnableS3DataCache()).thenReturn(false);
+
+        CacheInvalidator cacheInvalidator = mock(CacheInvalidator.class);
+        when(cacheAdapterMock.getCacheInvalidator()).thenReturn(cacheInvalidator);
+
+        MemcachedClientRxImpl memcachedClientRx = mock(MemcachedClientRxImpl.class);
+        when(cacheAdapterMock.getMemcachedClient()).thenReturn(memcachedClientRx);
+
+        CacheInvalidator.Result result1 = CacheInvalidator.Result.newInstance("key");
+        result1.setSuccess(false).setThrowable(CacheExceptionUtils.toCacheException(new LockAcquisitionException("Lock acquisition exception")));
+        when(cacheInvalidator.lockKey(any(MemcachedClientRx.class), anyString(), anyInt()))
+                .thenReturn(Single.just(result1));
+
+        when(cacheInvalidator.invalidateKey(any(MemcachedClientRx.class), anyString()))
+                .thenReturn(Single.just(CacheInvalidator.Result.newInstance("unused")));
+
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.STATIC, testKey, jsonObject,
+                        S3Options.builder()
+                                .withEnableOptimisticLocking(true).build())
+                .test()
+                // LockAcquisitionException from lockCacheKey -> expect an OptimisticLockingException
+                .assertError(OptimisticLockingException.class);
+
+        CacheInvalidator.Result result2 = CacheInvalidator.Result.newInstance("key");
+        result2.setSuccess(false).setThrowable(new Exception("Other exception"));
+        when(cacheInvalidator.lockKey(any(MemcachedClientRx.class), anyString(), anyInt()))
+                .thenReturn(Single.just(result2));
+
+        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.STATIC, testKey, jsonObject,
+                        S3Options.builder()
+                                .withEnableOptimisticLocking(true).build())
+                .test()
+                // Some other Exception from lockCacheKey -> expect a miscellaneous DnpException
+                .assertError(DnpException.class)
+                // OptimisticLockingException extends DnpException; expect *not* an OptimisticLockingException
+                .assertError(throwable -> !(throwable instanceof OptimisticLockingException));
     }
 
     @Test

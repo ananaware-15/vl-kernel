@@ -845,7 +845,6 @@ public class MessageUtils {
                 .flatMap(timerPayload -> getMessageType(timerPayload.getData().getMessageType())
                         .flatMap(messageType -> getNestedPayloadToUpdateForMessage(timerPayload.getData().getPayload(),
                                 messageType.getPayloadSchemaName())))
-                .onErrorResumeNext(Single::error)
                 : getNestedPayloadToUpdateForMessage(message.getPayload(), message.getPayloadSchemaName());
     }
 
@@ -895,7 +894,7 @@ public class MessageUtils {
                                 timerPayload.getData().setPayload(updatedPayload);
                                 return Json.encode(timerPayload).toSingle();
                             })
-                ).onErrorResumeNext(Single::error)
+                )
                 : updateNestedPayloadForMessage(message.getPayload(), message.getPayloadSchemaName(),
                 updatedInnerPayload);
     }
@@ -927,7 +926,6 @@ public class MessageUtils {
                                                 .toSingle();
                                     }
                                 }))
-                .onErrorResumeNext(Single::error)
                 : Json.IMPL.decodeValueRelaxed(payload, GenericTLObject.class)
                 .map(payloadObject -> Pair.of(payloadObject, payloadSchemaName)).toSingle();
     }
@@ -986,7 +984,7 @@ public class MessageUtils {
                                 .flatMap(updatedInitiatingPayload -> {
                                     errorPayload.getData().setInitiatingPayload(updatedInitiatingPayload);
                                     return Json.encode(errorPayload).toSingle();
-                                })).onErrorResumeNext(Single::error)
+                                }))
                 : Single.just(updatedInnerPayload);
     }
 

@@ -400,6 +400,9 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 }).flatMap(presignedMessageContents -> {
                     Single<String> messageFileJson;
                     if (presignedMessageContents.contains(EXPIRED_URL_CONTENTS)) {
+                        dnpContextRx.log().error(String.format(
+                                "The presignedS3MessageFile has expired. Expired URL Full Error Response: %s",
+                                presignedMessageContents));
                         messageFileJson = Single.error(new RetryableException(
                                 "Request for presignedS3MessageFile has expired"));
                     } else {

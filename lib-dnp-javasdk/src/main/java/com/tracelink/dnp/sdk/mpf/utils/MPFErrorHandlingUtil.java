@@ -1273,6 +1273,7 @@ public class MPFErrorHandlingUtil {
             String messageProcessingId = String.format("%s-%s-%s", message.getMessageType(), DLQ_FACT, Guid.type1());
             return message.clone()
                     .withS3MessageFile(messageProcessingId)
+                    .withBypassS3(redisMsgType.getBypassS3())
                     .withMessageProcessingId(messageProcessingId)
                     .withMessageType(INDEX_DLQ_MESSAGE_TYPE_V_1)
                     .withMessageService(null)

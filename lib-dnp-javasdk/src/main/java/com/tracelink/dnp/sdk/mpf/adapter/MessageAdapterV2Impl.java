@@ -82,6 +82,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlateIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_THROTTLE_TIME_SUMMARY;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOO_LARGE_TO_BYPASS_S3_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TYPE_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PARTITION_GROUP_INVALID_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_ERROR_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_SUCCESS_TIMER;
@@ -101,6 +103,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private TLContext tlContext;
     private final MPFS3Helper mpfS3Helper;
     private Message incomingMessage;
+    private final DefaultMetricRegistry metricRegistry;
     private DistributionSummary kafkaMetricThrottle;
     private final Counter invalidPartitionGroupsCounter;
     private ContextLogger messageLogger;
@@ -123,7 +126,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private MessageAdapterV2Impl(Message incomingMessage, ModuleContext moduleContext,
                                  ContextLogger contextLogger, MPFContextReqsCarrier contextReqs,
                                  Integer preSignedUrlExpiry) {
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         kafkaMetricThrottle = metricRegistry.summary(MPFKafkaConsumer.class, KAFKA_THROTTLE_TIME_SUMMARY);
         invalidPartitionGroupsCounter = metricRegistry.counter(MPFKafkaProducer.class, PARTITION_GROUP_INVALID_COUNTER);
         this.mpfS3Helper = new MPFS3Helper(contextLogger, moduleContext, preSignedUrlExpiry);
@@ -151,7 +154,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         this.contextReqs = contextReqs;
         this.messageLogger = messageLogger;
         this.tlContext = tlContext;
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         invalidPartitionGroupsCounter = metricRegistry.counter(MPFKafkaProducer.class, PARTITION_GROUP_INVALID_COUNTER);
     }
 
@@ -234,13 +237,33 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         Message uploadMessage = trimLicensePlateIfNeeded(message, moduleContext, messageLogger);
         return Json.encode(message).toSingle()
                 .map(encodedMsg -> {
-                    uploadMessage.increaseTotalMessageSize(encodedMsg.length());
-                    return message;
+                    int messageSize = encodedMsg.length();
+                    uploadMessage.increaseTotalMessageSize(messageSize);
+                    messageLogger.debug(() -> "Message file size: " + messageSize + " Total Message Size: "
+                            + uploadMessage.getTotalMessageSize());
+                    int kafkaStoragePayloadSize = getKafkaStoragePayloadSize();
+                    boolean shouldSaveToS3 = true;
+                    if (uploadMessage.isBypassS3()) {
+                        if (messageSize < kafkaStoragePayloadSize) {
+                            messageLogger.debug(() -> "Message size < " + kafkaStoragePayloadSize + " and message type "
+                                    + uploadMessage.getMessageType() + " has bypassS3. Storing message payload only in "
+                                    + "kafka and not S3. Object Id [" + uploadMessage.getS3MessageKey() + "]");
+                            shouldSaveToS3 = false;
+                        } else {
+                            metricRegistry.counter(MPFKafkaProducer.class, MESSAGE_TOO_LARGE_TO_BYPASS_S3_COUNTER,
+                                    Pair.of(MESSAGE_TYPE_NAME_TAG, uploadMessage.getMessageType())).increment();
+                        }
+                    }
+                    return shouldSaveToS3;
                 })
-                .flatMap(updatedMsg -> !isDlqManagerSupported(tlContext) && isErrorMessageForDLQ(uploadMessage)
-                        ? Single.just(MessageKeyUtils.determineS3MessageKey(uploadMessage))
-                        : mpfS3Helper.saveMPFMessageToS3(uploadMessage,
-                        MessageKeyUtils.determineS3MessageKey(uploadMessage)))
+                .flatMap(shouldSaveToS3 -> {
+                    if (!shouldSaveToS3 || (!isDlqManagerSupported(tlContext) && isErrorMessageForDLQ(uploadMessage))) {
+                        return Single.fromCallable(() -> MessageKeyUtils.determineS3MessageKey(uploadMessage));
+                    } else {
+                        return mpfS3Helper.saveMPFMessageToS3(uploadMessage,
+                                MessageKeyUtils.determineS3MessageKey(uploadMessage));
+                    }
+                })
                 .map(id -> Pair.of(id, message));
     }
 
@@ -295,17 +318,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             outgoingMessage.setS3MessageFile(outgoingMessage.getMessageProcessingId());
             outgoingMessage.setS3MessageKey(s3ObjectId);
 
-            int kafkaStoragePayloadSize = MapUtils.getInteger(moduleContext.getConfigMap(), "kafkaStoragePayloadSize",
-                    MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT);
-            if (kafkaStoragePayloadSize > MAX_PAYLOAD_SIZE_KAFKA_STORAGE_LIMIT) {
-                messageLogger.warn("Configured kafkaStoragePayloadSize of {} bytes is greater than the 1MB limit "
-                        + "in Kafka. Will use 1MB as the size", kafkaStoragePayloadSize);
-                kafkaStoragePayloadSize = MAX_PAYLOAD_SIZE_KAFKA_STORAGE_LIMIT;
-            }
-
-            int messageSize = Json.encode(message).get().length();
+            int kafkaStoragePayloadSize = getKafkaStoragePayloadSize();
             boolean isMessageForDLQ = isErrorMessageForDLQ(outgoingMessage);
-
+            int messageSize = Json.encode(message).map(String::length)
+                    .orElse((int) outgoingMessage.getTotalMessageSize());
             messageLogger.debug(() -> "Message file size: " + messageSize + " Total Message Size: "
                     + outgoingMessage.getTotalMessageSize());
             if (!isDlqManagerSupported(tlContext) && isMessageForDLQ) {
@@ -321,7 +337,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 outgoingMessage.setMessageState(null);
                 outgoingMessage.setContextVariables(null);
             } else if (messageSize < kafkaStoragePayloadSize) {
-                messageLogger.debug("Message size < {}. Storing message payload in kafka and S3. "
+                messageLogger.debug("Message size < {}. Storing message payload in kafka. "
                         + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
             } else {
                 outgoingMessage.setPayload(null);
@@ -343,6 +359,22 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                         }))
                 .map(topic -> getKafkaOutboundMessageWrapper(outgoingMessageAndIsForDLQ.getLeft(), topic,
                         targetApplication)));
+    }
+
+    /**
+     * Get kafkaStoragePayloadSize from app config with max of 1 MB.
+     *
+     * @return kafkaStoragePayloadSize in bytes, 1 MB max.
+     */
+    private int getKafkaStoragePayloadSize() {
+        int kafkaStoragePayloadSize = MapUtils.getInteger(moduleContext.getConfigMap(), "kafkaStoragePayloadSize",
+                MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT);
+        if (kafkaStoragePayloadSize > MAX_PAYLOAD_SIZE_KAFKA_STORAGE_LIMIT) {
+            messageLogger.warn("Configured kafkaStoragePayloadSize of {} bytes is greater than the 1MB limit "
+                    + "in Kafka. Will use 1MB as the size", kafkaStoragePayloadSize);
+            kafkaStoragePayloadSize = MAX_PAYLOAD_SIZE_KAFKA_STORAGE_LIMIT;
+        }
+        return kafkaStoragePayloadSize;
     }
 
     /**

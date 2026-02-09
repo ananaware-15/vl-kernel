@@ -1505,7 +1505,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
         verify(prefixLookupManager, never()).getErrorMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), anyString());
+                anyString(), anyString(), anyBoolean());
         verify(prefixLookupManager).getErrorMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), anyString(), anyBoolean());
         verify(adapterV2, never()).processMessage(any(), eq(dnpBaseDeciderErrorMessageProcessorV2));

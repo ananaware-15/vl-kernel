@@ -288,7 +288,7 @@ public class BaseS3ClientTest {
     public void testHttpClientReuse() throws ExecutionException, InterruptedException, TimeoutException {
         baseS3ClientUnderTest1 = Mockito.spy(baseS3ClientUnderTest);
         int repetitions = 5;
-        String mockSourcePresignedUrl = "https://tracelink.com";
+        String mockSourcePresignedUrl = "https://www.tracelink.com";
         List<HttpClient> capturedClients = Collections.synchronizedList(new ArrayList<>());
 
         doAnswer(invocation -> {

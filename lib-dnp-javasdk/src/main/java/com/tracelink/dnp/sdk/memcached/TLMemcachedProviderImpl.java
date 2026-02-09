@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.memcached;
 
+import com.google.auto.service.AutoService;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.memcached.TLMemcachedClient;
 import com.tracelink.dnp.adminutils.memcached.TLMemcachedClientConfig;
@@ -15,6 +16,7 @@ import io.reactivex.Single;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Supplier;
 
+@AutoService(TLMemcachedClientProvider.class)
 public class TLMemcachedProviderImpl implements TLMemcachedClientProvider {
 
     private static final ConcurrentMap<TLMemcachedClientConfig, TLMemcachedClientHolder> CLIENT_MAP =

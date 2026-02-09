@@ -622,7 +622,7 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
     @Test
     public void testHttpClientReuse() throws ExecutionException, InterruptedException, TimeoutException {
         int repetitions = 5;
-        String mockSourcePresignedUrl = "https://tracelink.com";
+        String mockSourcePresignedUrl = "https://www.tracelink.com";
         List<HttpClient> capturedClients = Collections.synchronizedList(new ArrayList<>());
 
         doAnswer(invocation -> {

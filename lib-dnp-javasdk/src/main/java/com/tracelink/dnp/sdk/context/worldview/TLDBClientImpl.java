@@ -373,6 +373,15 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     }
 
     @Override
+    protected String getServiceId() {
+        return Optional.ofNullable(dnpContext)
+                .map(DnpContext::headers)
+                .map(Headers::event)
+                .map(EventHeaders::serviceId)
+                .orElse(null);
+    }
+
+    @Override
     protected Set<String> getProcessNetworkMemberships() {
         return Try.ofNullable(tokenClient)
                 .map(client -> tokenClient.getProcessNetworkMembershipNetworkNodeIds(getProcessNetworkId()))

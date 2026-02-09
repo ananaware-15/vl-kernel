@@ -10,7 +10,6 @@ import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.JavaTestBase;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
-import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
@@ -20,9 +19,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
@@ -40,7 +37,6 @@ import static org.mockito.Mockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({RedisClientHolder.class})
 public class TranslateClientJavaImplTest extends JavaTestBase {
     private static final String PROMETHEUS = "00000000-0000-0000-0000-000000000000";
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
@@ -61,9 +57,6 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
     public void beforeEach()
             throws Exception {
         super.beforeEach();
-        PowerMockito.mockStatic(RedisClientHolder.class);
-        PowerMockito.when(RedisClientHolder.getInstance(vertx))
-                .thenReturn(redisClient);
         TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
                 DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(), EN_LANG, EN_LANG);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
@@ -412,9 +405,6 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
 
     @Test
     public void testIncorrectTokenlocale() {
-        PowerMockito.mockStatic(RedisClientHolder.class);
-        PowerMockito.when(RedisClientHolder.getInstance(vertx))
-                .thenReturn(redisClient);
         TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
                 DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(), "INVALID_LOCALE", EN_LANG);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);

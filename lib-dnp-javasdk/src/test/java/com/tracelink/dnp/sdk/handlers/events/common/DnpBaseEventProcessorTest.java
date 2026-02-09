@@ -30,7 +30,6 @@ import com.tracelink.dnp.sdk.handlers.events.ProcessorTestBase;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerGood;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
-import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -83,8 +82,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @SuppressWarnings({"rawtypes"})
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({TLDBDelegator.class, SolutionIdCache.class, AwsHub.class, RedisClientHolder.class, Schedulers.class,
-        EventUtils.class})
+@PrepareForTest({TLDBDelegator.class, SolutionIdCache.class, AwsHub.class, Schedulers.class, EventUtils.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
@@ -118,9 +116,6 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
     @Test(timeout = TIMEOUT)
     public void testTranslateSuccessV2() {
-        PowerMockito.mockStatic(RedisClientHolder.class);
-        PowerMockito.when(RedisClientHolder.getInstance(vertx))
-                .thenReturn(redisClient);
         String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
         String APP_KEY_FORMAT = "i18n.app.%s.%s.i18n";
         String k2 = String.format(APP_KEY_FORMAT, "foo" , "currency");
@@ -233,9 +228,6 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
     @Test(timeout = TIMEOUT)
     public void testTranslateSuccess() {
-        PowerMockito.mockStatic(RedisClientHolder.class);
-        PowerMockito.when(RedisClientHolder.getInstance(vertx))
-                .thenReturn(redisClient);
         String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
         String APP_KEY_FORMAT = "i18n.app.%s.%s.i18n";
         String k2 = String.format(APP_KEY_FORMAT, "foo" , "currency");

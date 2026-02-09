@@ -34,6 +34,7 @@
             -XX:+UnlockExperimentalVMOptions -XX:+EnableJVMCI -XX:+UseJVMCICompiler \
             --module-path=$COMPILER_HOME/graal-sdk.jar:$COMPILER_HOME/truffle-api.jar \
             --upgrade-module-path=$COMPILER_HOME/compiler.jar:$COMPILER_HOME/compiler-management.jar \
+            -Dvertx.jackson.defaultReadMaxStringLength=500000000 \
             -jar $VERTICLE_HOME/$VERTICLE_FILE \
             -cp /usr/src/app/config/ com.tracelink.dnp.sdk.TLLauncher run $VERTICLE_NAME
         </docker.cmd>

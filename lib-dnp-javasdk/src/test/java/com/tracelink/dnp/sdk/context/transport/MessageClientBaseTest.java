@@ -210,7 +210,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         eventClientRx = mock(EventClientRx.class);
         redisClient = mock(RedisClient.class);
         mockStatic(RedisClientHolder.class);
-        when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
+        when(RedisClientHolder.getInstance()).thenReturn(redisClient);
         when(redisClient.rxDeleteKey(any())).thenReturn(Single.just(""));
 
         mpfs3Helper = mock(MPFS3Helper.class);

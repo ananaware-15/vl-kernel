@@ -26,6 +26,8 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -135,20 +137,23 @@ public class TLMemcachedClientImpl implements TLMemcachedClient {
 
     @Override
     public Single<String> get(String key) {
-        return Single.fromCallable(() -> client.asyncGet(key))
-                .flatMap(Single::fromFuture)
-                .map(String::valueOf);
+        return Single.fromFuture(client.asyncGet(key))
+                .map(value -> {
+                    if (Objects.isNull(value)) {
+                        throw new NoSuchElementException("Key [" + key + "] not found");
+                    } else {
+                        return String.valueOf(value);
+                    }
+                });
     }
 
     @Override
     public Single<Boolean> set(String key, String value, int expiryInSeconds) {
-        return Single.fromCallable(() -> client.set(key, expiryInSeconds, value))
-                .flatMap(Single::fromFuture);
+        return Single.fromFuture(client.set(key, expiryInSeconds, value));
     }
 
     @Override
     public Single<Boolean> delete(String key) {
-        return Single.fromCallable(() -> client.delete(key))
-                .flatMap(Single::fromFuture);
+        return Single.fromFuture(client.delete(key));
     }
 }

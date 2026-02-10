@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wvcache.CacheConfiguration;
 import com.tracelink.wvcache.ServerAddressLoader;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import net.spy.memcached.ClientMode;
@@ -26,8 +27,6 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.NoSuchElementException;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -136,15 +135,9 @@ public class TLMemcachedClientImpl implements TLMemcachedClient {
     }
 
     @Override
-    public Single<String> get(String key) {
-        return Single.fromFuture(client.asyncGet(key))
-                .map(value -> {
-                    if (Objects.isNull(value)) {
-                        throw new NoSuchElementException("Key [" + key + "] not found");
-                    } else {
-                        return String.valueOf(value);
-                    }
-                });
+    public Maybe<String> get(String key) {
+        return Maybe.fromFuture(client.asyncGet(key))
+                .map(String::valueOf);
     }
 
     @Override

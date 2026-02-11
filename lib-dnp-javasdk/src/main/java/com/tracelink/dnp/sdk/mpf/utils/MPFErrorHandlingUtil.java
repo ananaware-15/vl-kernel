@@ -1429,11 +1429,14 @@ public class MPFErrorHandlingUtil {
     /**
      * Uploads a single message to S3.
      *
-     * @param messageV2 intermediate message
-     * @param mpfS3Helper utility
+     * @param messageV2 MPF Intermediate Message
+     * @param mpfS3Helper utility for S3 operations
+     * @param moduleContext Module Context
+     *
      * @return Pair of the S3 key and the message that was uploaded
      */
-    public static Completable uploadMessageToS3(MPFIntermediateMessageV2 messageV2, MPFS3Helper mpfS3Helper, ModuleContext moduleContext) {
+    public static Completable uploadMessageToS3(MPFIntermediateMessageV2 messageV2,
+                                                MPFS3Helper mpfS3Helper, ModuleContext moduleContext) {
         Message message = messageV2.getMessage();
         if (doesMessageFileExistInS3(message)) {
             Message uploadMessage = trimLicensePlateIfNeeded(message,

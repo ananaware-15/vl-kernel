@@ -1289,4 +1289,14 @@ public class MessageUtils {
             mpfIntermediateMessage.getUpdatedHeader().getContext().setAuthzToken(originalAuthzToken.get());
         }
     }
+
+    /**
+     * Checks whether message file is present in S3 based on s3VersionId existing on message
+     *
+     * @param message Message
+     * @return boolean indicating whether message file for given message exists in S3 or not
+     */
+    public static boolean doesMessageFileExistInS3(Message message) {
+        return StringUtils.isBlank(message.getS3VersionId());
+    }
 }

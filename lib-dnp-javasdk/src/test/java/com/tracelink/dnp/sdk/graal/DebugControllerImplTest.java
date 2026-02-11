@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.common.pubsub.CommonTopics;
 import com.tracelink.dnp.common.pubsub.MessageHelper;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
@@ -37,6 +38,7 @@ import com.tracelink.dnp.systemdebug.js.remotedebug.RemoteDebugInfo;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.exceptions.CompositeException;
 import io.reactivex.schedulers.Schedulers;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -59,6 +61,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.graal.DebugControllerImpl.INITIAL_DEBUG_PORT;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -66,9 +69,12 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.blankOrNullString;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertTrue;
 
 @RunWith(PowerMockRunner.class)
@@ -245,7 +251,7 @@ public class DebugControllerImplTest {
     }
 
     @Test
-    public void testUpdateConfigEnableDebugging() {
+    public void testUpdateConfigEnableDebugging() throws NoSuchFieldException, IllegalAccessException {
         // Construct remote debug config
         RemoteDebugConfig remoteDebugConfig = new RemoteDebugConfig()
                 .withEvent(TEST_EVENT)
@@ -253,7 +259,11 @@ public class DebugControllerImplTest {
                 .withCondition(TEST_CONDITION_FROM, TEST_CONDITION_TO, TEST_CONDITION_OBJECT_TYPE)
                 .withTransition(TEST_TRANSITION_FROM, TEST_TRANSITION_TO, TEST_TRANSITION_OBJECT_TYPE);
 
-        RemoteDebugInfo remoteDebugInfo = debugController.updateConfig(remoteDebugConfig, logger);
+        RemoteDebugInfo remoteDebugInfo = debugController.updateConfig(remoteDebugConfig, logger)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .values().get(0);
         assertThat(remoteDebugInfo, is(notNullValue()));
         assertThat(remoteDebugInfo.getPath(), is(not(blankOrNullString())));
         assertThat(remoteDebugInfo.getPort(), is(INITIAL_DEBUG_PORT));
@@ -270,13 +280,27 @@ public class DebugControllerImplTest {
         ArgumentCaptor<String> warnMsg = ArgumentCaptor.forClass(String.class);
         Mockito.verify(logger, Mockito.atLeastOnce()).warn(warnMsg.capture());
         assertThat(warnMsg.getValue(), containsString("JAVASCRIPT DEBUGGING ENABLED"));
+
+        // Make sure isDebugEnabled is set to true
+        var field = DebugControllerImpl.class.getDeclaredField("isDebugEnabled");
+        field.setAccessible(true);
+        Boolean value = (Boolean) field.get(debugController);
+        assertThat(value, is(true));
     }
 
     @Test
-    public void testUpdateConfigDisableDebugging() {
-        RemoteDebugConfig remoteDebugConfig = new RemoteDebugConfig();
+    public void testUpdateConfigDisableDebugging() throws NoSuchFieldException, IllegalAccessException {
+        // Use reflection to set isDebugEnabled to true
+        var field = DebugControllerImpl.class.getDeclaredField("isDebugEnabled");
+        field.setAccessible(true);
+        field.set(debugController, true);
 
-        RemoteDebugInfo remoteDebugInfo = debugController.updateConfig(remoteDebugConfig, logger);
+        RemoteDebugConfig remoteDebugConfig = new RemoteDebugConfig();
+        RemoteDebugInfo remoteDebugInfo = debugController.updateConfig(remoteDebugConfig, logger)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .values().get(0);
         assertThat(remoteDebugInfo, is(notNullValue()));
         assertThat(remoteDebugInfo.getPath(), is(blankOrNullString()));
         assertThat(remoteDebugInfo.getPort(), is(0));
@@ -289,6 +313,79 @@ public class DebugControllerImplTest {
         ArgumentCaptor<String> warnMsg = ArgumentCaptor.forClass(String.class);
         Mockito.verify(logger, Mockito.atLeastOnce()).warn(warnMsg.capture());
         assertThat(warnMsg.getValue(), containsString("JAVASCRIPT DEBUGGING DISABLED"));
+    }
+
+    @Test
+    public void testUpdateConfigNoChangeDebugging() throws NoSuchFieldException, IllegalAccessException {
+        // Use reflection to set isDebugEnabled to true
+        var field = DebugControllerImpl.class.getDeclaredField("isDebugEnabled");
+        field.setAccessible(true);
+        field.set(debugController, true);
+
+        RemoteDebugConfig remoteDebugConfig = new RemoteDebugConfig().withEvent(TEST_EVENT);
+        debugController.updateConfig(remoteDebugConfig, logger)
+                .test()
+                .awaitCount(1)
+                .assertError(BadRequestException.class)
+                .assertErrorMessage("JavaScript debugging is already enabled");
+    }
+
+    @Test
+    public void testUpdateConfigNoChangeNotDebugging() {
+        RemoteDebugConfig remoteDebugConfig = new RemoteDebugConfig();
+        debugController.updateConfig(remoteDebugConfig, logger)
+                .test()
+                .awaitCount(1)
+                .assertError(BadRequestException.class)
+                .assertErrorMessage("JavaScript debugging is not active");
+    }
+
+    @Test
+    public void testUnresolvedHandler() {
+        RemoteDebugConfig remoteDebugConfig = new RemoteDebugConfig().withEvent(TEST_EVENT + "1");
+        debugController.updateConfig(remoteDebugConfig, logger)
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitCount(1)
+                .assertError(BadRequestException.class)
+                .assertError(ex -> {
+                    assertThat(ex.getMessage(), startsWith("No handler found for event"));
+                    return true;
+                });
+    }
+
+    @Test
+    public void testUnresolvedHandlers() {
+        RemoteDebugConfig remoteDebugConfig = new RemoteDebugConfig()
+                .withEvent(TEST_EVENT + "1")
+                .withMessage(TEST_MESSAGE_TYPE + "1", TEST_MESSAGE_SERVICE)
+                .withCondition(TEST_CONDITION_FROM, TEST_CONDITION_TO, TEST_CONDITION_OBJECT_TYPE + "_foo")
+                .withTransition(TEST_TRANSITION_FROM, TEST_TRANSITION_TO, TEST_TRANSITION_OBJECT_TYPE + "_f00");
+
+        debugController.updateConfig(remoteDebugConfig, logger)
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitCount(1)
+                .assertError(BadRequestException.class)
+                .assertErrorMessage("Multiple errors occurred while parsing config")
+                .assertError(ex -> {
+                    var cause = ex.getCause();
+                    assertThat(cause, is(instanceOf(CompositeException.class)));
+
+                    CompositeException cex = (CompositeException) cause;
+                    assertThat(cex.size(), is(4));
+
+                    List<Throwable> exceptions = cex.getExceptions();
+                    exceptions.forEach(t -> assertThat(t, is(instanceOf(BadRequestException.class))));
+
+                    List<String> msgs = exceptions.stream().map(Throwable::getMessage).collect(Collectors.toList());
+                    assertThat(msgs, hasItem(startsWith("No handler found for event")));
+                    assertThat(msgs, hasItem(startsWith("No handler found for messageType")));
+                    assertThat(msgs, hasItem(startsWith("No handler found for condition")));
+                    assertThat(msgs, hasItem(startsWith("No handler found for transition")));
+                    return true;
+                });
+
     }
 
     private static Completable onDebugConfigChange(JsonObject data) {

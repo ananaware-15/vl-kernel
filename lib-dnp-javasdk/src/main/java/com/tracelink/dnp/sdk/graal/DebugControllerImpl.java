@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.common.pubsub.CommonTopics;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.polyglot.ApplicationCoordinator;
@@ -25,6 +27,8 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
+import io.reactivex.Single;
+import io.reactivex.exceptions.CompositeException;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -34,8 +38,7 @@ import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -55,6 +58,7 @@ public class DebugControllerImpl implements RemoteDebugController {
     private final String invalCacheSubId;
     private JsContextOptions currentContextOptions = null;
     private CountDownLatch poolCreateLatch = null;
+    private boolean isDebugEnabled = false;
 
     private DebugControllerImpl(Builder builder) {
         this.context = builder.context;
@@ -78,74 +82,32 @@ public class DebugControllerImpl implements RemoteDebugController {
      * @return Information about the remote debugging session
      */
     @Override
-    public RemoteDebugInfo updateConfig(RemoteDebugConfig config, ContextLogger logger) {
-        EngineDebugOptions engineDebugOptions;
-        RemoteDebugInfo results;
-        if (config.isDebugEnabled()) {
-            List<String> eventHandlers = config.getEvents().stream()
-                    .map(event -> getFileNameByEventHandler(event, logger))
-                    .filter(StringUtils::isNotEmpty)
-                    .collect(Collectors.toList());
+    public Single<RemoteDebugInfo> updateConfig(RemoteDebugConfig config, ContextLogger logger) {
 
-            List<String> messageHandlers = config.getMessages().stream()
-                    .map(handler -> getFileNameByMessageHandler(handler, logger))
-                    .filter(StringUtils::isNotEmpty)
-                    .collect(Collectors.toList());
-
-            List<String> conditionHandlers = config.getConditions().stream()
-                    .map(handler -> getFileNameByConditionHandler(handler, logger))
-                    .filter(StringUtils::isNotEmpty)
-                    .collect(Collectors.toList());
-
-            List<String> transitionHandlers = config.getTransitions().stream()
-                    .map(handler -> getFileNameByTransitionHandler(handler, logger))
-                    .filter(StringUtils::isNotEmpty)
-                    .collect(Collectors.toList());
-
-            var eventsAndMessages = Stream.concat(eventHandlers.stream(), messageHandlers.stream());
-            var conditionAndTransition = Stream.concat(conditionHandlers.stream(), transitionHandlers.stream());
-
-            List<String> allHandlers = Stream.concat(eventsAndMessages, conditionAndTransition)
-                    .distinct()
-                    .collect(Collectors.toList());
-
-            String path = uuid().replaceAll("-", "");
-            int port = DEBUG_PORT.getAndIncrement();
-            if (port > MAX_DEBUG_PORT) {
-                DEBUG_PORT.compareAndSet(port, INITIAL_DEBUG_PORT);
-            }
-
-            engineDebugOptions = new EngineDebugOptions()
-                    .withInspect(String.valueOf(port)).withPath(path).withDebugHandlers(allHandlers);
-            TitleBanner.logAlert(logger, "JAVASCRIPT DEBUGGING ENABLED");
-            logger.info("JavaScript debugging enabled with the options port=[{}] path=[{}] handlers={}",
-                    port, path, allHandlers);
-            results = new RemoteDebugInfo(path, port);
-            poolCreateLatch = new CountDownLatch(1);
-        } else {
-            TitleBanner.logAlert(logger, "JAVASCRIPT DEBUGGING DISABLED");
-            engineDebugOptions = EngineDebugOptions.empty();
-            results = new RemoteDebugInfo(StringUtils.EMPTY, 0);
+        // Check if the requested configuration is different from the current one
+        if (config.isDebugEnabled() && isDebugEnabled) {
+            return Single.error(new BadRequestException("JavaScript debugging is already enabled"));
+        } else if (!config.isDebugEnabled() && !isDebugEnabled) {
+            return Single.error(new BadRequestException("JavaScript debugging is not active"));
         }
 
-        JsonObject msgData = JsonObject.mapFrom(engineDebugOptions).orElse(new JsonObject());
-        messenger.publish(PolyglotTopics.REMOTE_DEBUG_CONFIG_CHANGE, msgData);
+        AtomicReference<List<String>> allHandlers = new AtomicReference<>();
+        Single<EngineDebugOptions> engineDebugOptions = config.isDebugEnabled()
+                ? parseConfigRequest(config, logger).doOnSuccess(allHandlers::set).flatMap(this::createDebugOptions)
+                : Single.just(EngineDebugOptions.empty());
 
-        if (poolCreateLatch != null) {
-            // Wait for the pool to be created before returning
-            try {
-                boolean success = poolCreateLatch.await(15, TimeUnit.SECONDS);
-                if (!success) {
-                    logger.warn("Timed out waiting for pool to be created");
-                }
-            } catch (InterruptedException ex) {
-                logger.error("Interrupted while waiting for pool to be created", ex);
-            }
-
-            poolCreateLatch = null;
-        }
-
-        return results;
+        return engineDebugOptions.flatMap(options -> publishEngineDebugOptions(options, logger))
+                .flatMap(this::convertEngineDebugOptionsToRemoteDebugInfo)
+                .doOnSuccess(info -> {
+                    isDebugEnabled = info.getPort() > 0;
+                    if (isDebugEnabled) {
+                        TitleBanner.logAlert(logger, "JAVASCRIPT DEBUGGING ENABLED");
+                        logger.info("JavaScript debugging enabled with the options port=[{}] path=[{}] handlers={}",
+                                info.getPort(), info.getPath(), allHandlers.get());
+                    } else {
+                        TitleBanner.logAlert(logger, "JAVASCRIPT DEBUGGING DISABLED");
+                    }
+                });
     }
 
     /**
@@ -157,7 +119,39 @@ public class DebugControllerImpl implements RemoteDebugController {
         messenger.unsubscribe(invalCacheSubId);
     }
 
-    private String getFileNameByEventHandler(String eventName, ContextLogger logger) {
+    /**
+     * Convert from RemoteDebugConfig (with individual events, messages, conditions, and transitions)
+     * to a list of filenames.
+     *
+     * @param config - RemoteDebugConfig
+     * @return List of filenames
+     */
+    @SuppressWarnings("UnstableApiUsage")
+    private Single<List<String>> parseConfigRequest(RemoteDebugConfig config, ContextLogger logger) {
+        Single<List<String>> events = Observable.fromIterable(config.getEvents())
+                .map(this::getFileNameByEventHandler)
+                .toList();
+
+        Single<List<String>> messages = Observable.fromIterable(config.getMessages())
+                .map(this::getFileNameByMessageHandler)
+                .toList();
+
+        Single<List<String>> conditions = Observable.fromIterable(config.getConditions())
+                .map(this::getFileNameByConditionHandler)
+                .toList();
+
+        Single<List<String>> transitions = Observable.fromIterable(config.getTransitions())
+                .map(this::getFileNameByTransitionHandler)
+                .toList();
+
+        return Single.mergeDelayError(Lists.newArrayList(events, messages, conditions, transitions))
+                .flatMapIterable(items -> items)
+                .distinct()
+                .toList()
+                .onErrorResumeNext(ex -> handleParseConfigError(ex, logger));
+    }
+
+    private String getFileNameByEventHandler(String eventName) throws BadRequestException {
         var filename = scannerResults.getEventHandlers().stream()
                 .map(EventScanRecord.class::cast)
                 .map(EventScanRecord::getHandlerInfo)
@@ -168,12 +162,12 @@ public class DebugControllerImpl implements RemoteDebugController {
         if (filename.isPresent()) {
             return filename.get();
         } else {
-            logger.warn("No handler found for event [{}]", eventName);
-            return StringUtils.EMPTY;
+            String msg = String.format("No handler found for event [%s]", eventName);
+            throw new BadRequestException(msg);
         }
     }
 
-    private String getFileNameByMessageHandler(RemoteDebugConfig.MessageHandler handler, ContextLogger logger) {
+    private String getFileNameByMessageHandler(RemoteDebugConfig.MessageHandler handler) throws BadRequestException {
         var filename = scannerResults.getMessageHandlers().stream()
                 .map(MessageScanRecord.class::cast)
                 .map(MessageScanRecord::getHandlerInfo)
@@ -185,14 +179,15 @@ public class DebugControllerImpl implements RemoteDebugController {
         if (filename.isPresent()) {
             return filename.get();
         } else {
-            logger.warn("No handler found for messageType [{}] with messageService [{}]",
+            String msg = String.format("No handler found for messageType [%s] with messageService [%s]",
                     handler.getMessageType(), handler.getMessageService());
-            return StringUtils.EMPTY;
+            throw new BadRequestException(msg);
         }
     }
 
-    private String getFileNameByConditionHandler(RemoteDebugConfig.ConditionTransitionHandler handler,
-                                                 ContextLogger logger) {
+    private String getFileNameByConditionHandler(RemoteDebugConfig.ConditionTransitionHandler handler)
+            throws BadRequestException {
+
         var filename = scannerResults.getConditionHandlers().stream()
                 .map(ConditionEventScanRecord.class::cast)
                 .map(ConditionEventScanRecord::getHandlerInfo)
@@ -205,14 +200,16 @@ public class DebugControllerImpl implements RemoteDebugController {
         if (filename.isPresent()) {
             return filename.get();
         } else {
-            logger.warn("No handler found for condition fromState [{}] and toState [{}] with objectType [{}]",
+            String msg = String.format(
+                    "No handler found for condition fromState [%s] and toState [%s] with objectType [%s]",
                     handler.getFromState(), handler.getToState(), handler.getObjectType());
-            return StringUtils.EMPTY;
+            throw new BadRequestException(msg);
         }
     }
 
-    private String getFileNameByTransitionHandler(RemoteDebugConfig.ConditionTransitionHandler handler,
-                                                 ContextLogger logger) {
+    private String getFileNameByTransitionHandler(RemoteDebugConfig.ConditionTransitionHandler handler)
+            throws BadRequestException {
+
         var filename = scannerResults.getTransitionHandlers().stream()
                 .map(TransitionEventScanRecord.class::cast)
                 .map(TransitionEventScanRecord::getHandlerInfo)
@@ -225,10 +222,83 @@ public class DebugControllerImpl implements RemoteDebugController {
         if (filename.isPresent()) {
             return filename.get();
         } else {
-            logger.warn("No handler found for transition fromState [{}] and toState [{}] with objectType [{}]",
+            String msg = String.format(
+                    "No handler found for transition fromState [%s] and toState [%s] with objectType [%s]",
                     handler.getFromState(), handler.getToState(), handler.getObjectType());
-            return StringUtils.EMPTY;
+            throw new BadRequestException(msg);
         }
+    }
+
+    private Single<List<String>> handleParseConfigError(Throwable ex, ContextLogger logger) {
+        if (ex instanceof CompositeException) {
+            logger.error("Multiple errors occurred while parsing config", ex);
+            return Single.error(new BadRequestException("Multiple errors occurred while parsing config", ex));
+        } else if (ex instanceof BadRequestException) {
+            logger.error("Error occurred while parsing config", ex);
+            return Single.error(ex);
+        } else {
+            return Single.error(new BadRequestException("Error occurred while parsing config", ex));
+        }
+    }
+
+    private Single<EngineDebugOptions> createDebugOptions(List<String> handlers) {
+        return Single.fromCallable(() -> {
+            if (handlers.isEmpty()) {
+                return EngineDebugOptions.empty();
+            } else {
+                String path = uuid().replaceAll("-", "");
+                int port = DEBUG_PORT.getAndIncrement();
+                if (port > MAX_DEBUG_PORT) {
+                    DEBUG_PORT.compareAndSet(port, INITIAL_DEBUG_PORT);
+                }
+
+                return new EngineDebugOptions()
+                        .withInspect(String.valueOf(port))
+                        .withPath(path)
+                        .withDebugHandlers(handlers);
+            }
+        });
+    }
+
+    private Single<EngineDebugOptions> publishEngineDebugOptions(EngineDebugOptions options,
+                                                                 ContextLogger logger) {
+        return Single.fromCallable(() -> {
+            // If we are turning debugging on, wait for the pool to be created
+            poolCreateLatch = options.isDebugEnabled() ? new CountDownLatch(1) : null;
+
+            JsonObject msgData = JsonObject.mapFrom(options).orElse(new JsonObject());
+            messenger.publish(PolyglotTopics.REMOTE_DEBUG_CONFIG_CHANGE, msgData);
+
+            // Wait for the pool to be created before returning
+            if (poolCreateLatch != null) {
+                try {
+                    boolean success = poolCreateLatch.await(15, TimeUnit.SECONDS);
+                    if (!success) {
+                        logger.warn("Timed out waiting for pool to be created");
+                    }
+                } catch (InterruptedException ex) {
+                    logger.error("Interrupted while waiting for pool to be created", ex);
+                }
+                poolCreateLatch = null;
+            }
+
+            return options;
+        });
+    }
+
+    private Single<RemoteDebugInfo> convertEngineDebugOptionsToRemoteDebugInfo(EngineDebugOptions options) {
+        return Single.fromCallable(() -> {
+            int port = 0;
+            String inspect = options.getInspect();
+            if (StringUtils.isNotEmpty(inspect)) {
+                if (inspect.contains(":")) {
+                    inspect = inspect.substring(inspect.indexOf(":") + 1);
+                }
+                port = Integer.parseInt(inspect);
+            }
+
+            return new RemoteDebugInfo(options.getPath(), port);
+        });
     }
 
     /**

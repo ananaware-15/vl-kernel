@@ -85,8 +85,10 @@ import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.util.Guid;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import com.tracelink.wvcache.CacheException;
+import com.tracelink.wvcache.LockAcquisitionException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import com.tracelink.wvcache.rx.impl.MemCacheKey;
+import com.tracelink.wvcache.utils.CacheExceptionUtils;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -96,6 +98,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import org.opensearch.action.DocWriteRequest;
@@ -841,7 +844,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             PresignedGetObjectRequest presignedRequest =
                                     presigner.presignGetObject(getObjectPresignRequest);
 
-                            return presignedRequest.url().toURI().toString();
+                            return S3Utils.getURIString(presignedRequest);
                         });
                     } else {
                         return Single.error(keyRelativeNotFoundException(keyRelative));
@@ -904,7 +907,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             PresignedPutObjectRequest presignedRequest =
                                     presigner.presignPutObject(putObjectPresignRequest);
 
-                            return presignedRequest.url().toURI().toString();
+                            return S3Utils.getURIString(presignedRequest);
                         });
                     } else {
                         return Single.error(new NotFoundException(
@@ -2660,10 +2663,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             .doOnSuccess(result -> {
                                 Throwable throwable = result.getThrowable();
                                 if (Objects.nonNull(throwable)) {
-                                    //This conditioning needs to be enhanced to not throw OLE
-                                    //in case granting of lock fails due to memcache instability.
-                                    throwOLEOnFailToAcquireMemcacheLock(keyRelative,
-                                            optimisticLockKey, throwable);
+                                    if (throwable instanceof CacheException
+                                            && throwable.getCause() instanceof LockAcquisitionException) {
+                                        throwOLEOnFailToAcquireMemcacheLock(keyRelative, optimisticLockKey, throwable);
+                                    } else {
+                                        throw CacheExceptionUtils.toDnpException(throwable);
+                                    }
                                 }
                                 cacheKeyForOptimisticLocking.set(optimisticLockKey);
                             })).ignoreElement();

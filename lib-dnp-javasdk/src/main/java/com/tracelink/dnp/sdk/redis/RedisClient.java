@@ -13,7 +13,6 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
 
 import java.util.List;
 import java.util.Map;
@@ -32,11 +31,9 @@ public class RedisClient {
      *
      * @param redisServerAddr - redis server addresss
      * @param redisServerPort - redis server port
-     * @param vertx           - vertx
      */
-    RedisClient(String redisServerAddr, int redisServerPort, Vertx vertx) {
+    RedisClient(String redisServerAddr, int redisServerPort) {
         this.redisClientConfig = new TLRedisClientConfig()
-                .withVertx(vertx)
                 .withHost(redisServerAddr)
                 .withPort(redisServerPort);
     }

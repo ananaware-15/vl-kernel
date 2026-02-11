@@ -52,7 +52,6 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 
 @RunWith(PowerMockRunner.class)
@@ -68,8 +67,6 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
     public void beforeEach() throws Exception {
         super.beforeEach();
         mockFeatureToggleClient();
-        mockStatic(RedisClientHolder.class);
-        when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
                 .thenReturn(Single.just("[mockedMessageServiceFQN]"));
         when(FeatureToggleClient.initialize(any(DnpContextRx.class))).thenReturn(Completable.complete());

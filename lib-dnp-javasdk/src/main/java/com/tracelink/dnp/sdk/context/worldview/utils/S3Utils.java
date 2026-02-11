@@ -25,10 +25,12 @@ import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.net.URISyntaxException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import software.amazon.awssdk.awscore.presigner.PresignedRequest;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
@@ -517,5 +519,16 @@ public class S3Utils {
         } catch (JsonProcessingException e) {
             throw new InternalException("Failed to parse json " + jsonNode, e);
         }
+    }
+
+    /**
+     * Returns the URI string representation of the URL contained in the given presigned request.
+     *
+     * @param presignedRequest the presigned request whose URL will be converted to a URI string
+     * @return the URI string for the presigned request URL
+     * @throws URISyntaxException if the URL cannot be converted to a valid URI
+     */
+    public static String getURIString(PresignedRequest presignedRequest) throws URISyntaxException {
+        return presignedRequest.url().toURI().toString();
     }
 }

@@ -78,6 +78,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 /**
  * Util class for message
@@ -379,6 +380,7 @@ public class MessageUtils {
         }
         Message message = MessageUtils.createNewMessage(stack, header, logger, parentProcessingID)
                 .withS3MessageFile(messageProcessingId)
+                .withS3VersionId(uuid())
                 .withPartitionGroupConfiguration(partitionGroupConfiguration)
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)

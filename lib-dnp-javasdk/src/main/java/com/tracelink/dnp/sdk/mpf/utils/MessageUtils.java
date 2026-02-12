@@ -380,7 +380,6 @@ public class MessageUtils {
         }
         Message message = MessageUtils.createNewMessage(stack, header, logger, parentProcessingID)
                 .withS3MessageFile(messageProcessingId)
-                .withS3VersionId(uuid())
                 .withPartitionGroupConfiguration(partitionGroupConfiguration)
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
@@ -1299,6 +1298,6 @@ public class MessageUtils {
      * @return boolean indicating whether message file for given message exists in S3 or not
      */
     public static boolean doesMessageFileExistInS3(Message message) {
-        return StringUtils.isBlank(message.getS3VersionId());
+        return StringUtils.isNotBlank(message.getS3VersionId());
     }
 }

@@ -730,9 +730,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         this.setErrorMessageState();
 
         Completable uploadStep = doesMessageFileExistInS3(incomingMessage)
-                ? uploadMessageToS3(incomingMessage)
-                    .ignoreElement()
-                : Completable.complete();
+                ? Completable.complete()
+                : uploadMessageToS3(incomingMessage)
+                .ignoreElement();
 
         return uploadStep.andThen(
             isDlqManagerSupported(tlContext)

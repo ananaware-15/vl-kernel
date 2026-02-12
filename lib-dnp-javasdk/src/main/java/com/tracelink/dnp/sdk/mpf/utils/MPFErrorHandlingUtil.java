@@ -1438,7 +1438,7 @@ public class MPFErrorHandlingUtil {
     public static Completable uploadMessageToS3(MPFIntermediateMessageV2 messageV2,
                                                 MPFS3Helper mpfS3Helper, ModuleContext moduleContext) {
         Message message = messageV2.getMessage();
-        if (doesMessageFileExistInS3(message)) {
+        if (!doesMessageFileExistInS3(message)) {
             Message uploadMessage = trimLicensePlateIfNeeded(message,
                     moduleContext, messageV2.getContextLogger());
 

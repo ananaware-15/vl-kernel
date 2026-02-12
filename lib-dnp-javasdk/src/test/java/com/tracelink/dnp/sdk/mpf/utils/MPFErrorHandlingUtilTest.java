@@ -140,6 +140,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PAYLOAD_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TRANSACTION_SCHEMA;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityOutboundMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
@@ -278,6 +279,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         kafkaIntermediateMessage = new MPFIntermediateMessageV2(kafkaMessage, contextReqs)
                 .withContextLogger(contextLogger);
         responseMessage = createMockDeciderResponseMessage(contextLogger);
+        responseMessage.setS3VersionId(VERSION_ID);
         responseIntermediateMessageV2 = new MPFIntermediateMessageV2(responseMessage, contextReqs)
                 .withContextLogger(contextLogger)
                 .withUpdatedHeader(responseMessage.getContext().getHeaders());
@@ -1384,7 +1386,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertTrue(timerMessagePayload.getData().getTimerName().contains("pauseDurationTimer-"));
                     return true;
                 });
-        verify(mpfS3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 eq(multiRegionResponse.getPayloadSchemaName()), any(Message.class), any(ContextLogger.class));
     }
@@ -1429,7 +1431,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertTrue(timerMessagePayload.getData().getTimerName().contains("pauseDurationTimer-"));
                     return true;
                 });
-        verify(mpfS3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 eq(multiRegionResponse.getPayloadSchemaName()), any(Message.class), any(ContextLogger.class));
     }
@@ -1472,7 +1474,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertTrue(timerMessagePayload.getData().getTimerName().contains("pauseDurationTimer-"));
                     return true;
                 });
-        verify(mpfS3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(1)).putObjectAsBytes(eq(MessageKeyUtils.createS3TransferMessageKeyForSelf(multiRegionResponse)),
                 any(), eq(S3TypeEnum.TRANSFER));
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
@@ -1749,7 +1751,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     verifyStackUnchanged(timerJsonData, originalCallStack);
                     return true;
                 });
-        verify(mpfS3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
     }
@@ -1790,7 +1792,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertEquals(APP_NAME, timerJsonData.getTargetApplication());
                     return true;
                 });
-        verify(mpfS3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
     }
@@ -1810,6 +1812,22 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         moduleContext, true, new NonRetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .assertError(NonRetryableException.class);
+    }
+
+    @Test
+    public void testHandleFactRetry_uploadMessageFileSinceNotPresentInS3() {
+        Message failedMessage = createMockNotificationMessage(context.log(), new MPFBaseUtil.MessagePayload()
+                .withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
+                .withS3VersionId(null);
+
+        responseIntermediateMessageV2.setMessage(failedMessage);
+        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
+                        moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
+                .test()
+                .assertNoErrors();
+
+        verify(mpfS3Helper, times(1)).saveMPFMessageToS3(eq(failedMessage), eq(failedMessage.getS3MessageKey()));
     }
 
     @Test
@@ -1876,7 +1894,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertNull(timerJsonData.getTargetApplication());
                     return true;
                 });
-        verify(mpfS3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 eq(response.getPayloadSchemaName()), any(Message.class), any(ContextLogger.class));
     }
@@ -1919,7 +1937,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertNull(timerJsonData.getTargetApplication());
                     return true;
                 });;
-        verify(mpfS3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 eq(response.getPayloadSchemaName()), any(Message.class), any(ContextLogger.class));
     }
@@ -1998,7 +2016,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     verifyStackUnchanged(timerJsonData, originalStack);
                     return true;
                 });;
-        verify(mpfS3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 eq(response.getPayloadSchemaName()), any(Message.class), any(ContextLogger.class));
     }
@@ -2108,6 +2126,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 new MessageRetrialConfiguration().withParkBackOffInSeconds(10).withMaxRetryCount(3);
         parentDeciderMessage.getStack().clear();
         responseIntermediateMessageV2.getMessage().setRetrialConfiguration(mockRetrialConfig);
+        System.out.println("responseIntermediateMessageV2.getMessage(): " + responseIntermediateMessageV2.getMessage().getS3VersionId());
         Map<String, Object> originalCallStack = pushMessageToAndGetOriginalStack(responseIntermediateMessageV2);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
                         responseIntermediateMessageV2.getMessage().getStack(),
@@ -2136,7 +2155,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     verifyStackUnchanged(timerJsonData, originalCallStack);
                     return true;
                 });;
-        verify(mpfS3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
     }
@@ -2175,7 +2194,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertNull(timerJsonData.getTargetApplication());
                     return true;
                 });;
-        verify(mpfS3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
     }

@@ -333,6 +333,7 @@ public class GenericAddAttachmentEventHandlerRxTest {
             Map<String,String> map = new HashMap<>();
 
             map.put("av-scan", "infected");
+            map.put("GuardDutyMalwareScanStatus", "NO_THREATS_FOUND");
             return Single.just(map);
         }));
 
@@ -357,7 +358,7 @@ public class GenericAddAttachmentEventHandlerRxTest {
 
         when(S3Utils.getObjectTags(any(), any(), any())).thenReturn(Single.defer(() -> {
             Map<String,String> map = new HashMap<>();
-            map.put("av-scan", "clean");
+            map.put("GuardDutyMalwareScanStatus", "NO_THREATS_FOUND");
             return Single.just(map);
         }));
         when(worldview.s3()).thenReturn(s3Imp);

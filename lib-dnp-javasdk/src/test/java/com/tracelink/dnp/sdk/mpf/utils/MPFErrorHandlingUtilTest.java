@@ -2126,7 +2126,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 new MessageRetrialConfiguration().withParkBackOffInSeconds(10).withMaxRetryCount(3);
         parentDeciderMessage.getStack().clear();
         responseIntermediateMessageV2.getMessage().setRetrialConfiguration(mockRetrialConfig);
-        System.out.println("responseIntermediateMessageV2.getMessage(): " + responseIntermediateMessageV2.getMessage().getS3VersionId());
         Map<String, Object> originalCallStack = pushMessageToAndGetOriginalStack(responseIntermediateMessageV2);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
                         responseIntermediateMessageV2.getMessage().getStack(),

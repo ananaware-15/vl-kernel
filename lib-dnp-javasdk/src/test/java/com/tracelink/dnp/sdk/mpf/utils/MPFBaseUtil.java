@@ -575,6 +575,7 @@ public class MPFBaseUtil {
                 .withPayload(getPayload(contextLogger, "Decider createStartMessageInternal"));
         message.withS3MessageFile(message.getMessageProcessingId())
                 .withS3Details(s3Detail)
+                .withS3VersionId(uuid())
                 .withMessageClass(MPFMessageClass.DECIDER_REQUEST)
                 .withMessageService(DECIDER_MESSAGE_SERVICE)
                 .withMessageType(DECIDER_MESSAGE_TYPE)
@@ -605,6 +606,7 @@ public class MPFBaseUtil {
                 .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME))
                 .withHistory(new ArrayList<>());
         message.withS3MessageFile(Guid.type1())
+                .withS3VersionId(uuid())
                 .withMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE)
                 .withMessageService(DECIDER_MESSAGE_SERVICE)
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.ERROR_RESPONSE)

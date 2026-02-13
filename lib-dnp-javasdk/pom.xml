@@ -322,7 +322,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-route-manager</artifactId>
-            <version>5.0.0-CB-PR-179-DRAFT-SNAPSHOT</version>
+            <version>5.0.0</version>
         </dependency>
 
         <dependency>

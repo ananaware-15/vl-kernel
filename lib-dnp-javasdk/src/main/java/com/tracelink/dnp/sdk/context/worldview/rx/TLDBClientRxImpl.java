@@ -6,6 +6,7 @@ import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -198,6 +199,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<WriteResult> insertOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
         setPartnerNodesInTLDBContext(writeContext);
+        setPartnerNodesForAppMembership(writeContext);
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         AtomicReference<String> modifiedJson = new AtomicReference<>(ProcessChainUtils
                 .injectIdAndOwnerId(json, packContext.getOwnerId(),
@@ -278,6 +280,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> getOne(String key, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE).increment();
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_TIME)
                 .record(() -> dbRx.getOne(key, packContext(readContext)));
@@ -286,6 +289,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> getOneAfterTransaction(String key, long dbTxId, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         return wrapInMetricsSingle(dbRx.getOneAfterTransaction(key, dbTxId, packContext(readContext)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_AFTER_TRANSACTION_REQUEST);
     }
@@ -293,6 +297,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> getOneLatest(String key, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         return wrapInMetricsSingle(dbRx.getOneLatest(key, packContext(readContext)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_LATEST_REQUEST);
     }
@@ -300,6 +305,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> getById(String id, Set<String> schemaIds, ReadContext context) {
         setPartnerNodesInTLDBContext(context);
+        setPartnerNodesForAppMembership(context);
         return dbRx.getById(id, schemaIds, packContext(context));
     }
 
@@ -317,6 +323,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
      */
     public Single<WriteResult> saveOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
         setPartnerNodesInTLDBContext(writeContext);
+        setPartnerNodesForAppMembership(writeContext);
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         AtomicReference<String> modifiedJson = new AtomicReference<>(
                 ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(), packContext.getContextLogger()));
@@ -441,6 +448,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                                       long dbTxId,
                                                       ReadContext context) {
         setPartnerNodesInTLDBContext(context);
+        setPartnerNodesForAppMembership(context);
         return wrapInMetricsSingle(dbRx.getByIdAfterTransaction(id, schemaIds, dbTxId, packContext(context)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_BY_ID_AFTER_TRANSACTION_REQUEST);
     }
@@ -448,6 +456,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> getByIdLatest(String id, Set<String> schemaIds, ReadContext context) {
         setPartnerNodesInTLDBContext(context);
+        setPartnerNodesForAppMembership(context);
         return wrapInMetricsSingle(dbRx.getByIdLatest(id, schemaIds, packContext(context)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_BY_ID_LATEST_REQUEST);
     }
@@ -455,6 +464,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<DeleteResult> deleteOne(String key, WriteContext writeContext) {
         setPartnerNodesInTLDBContext(writeContext);
+        setPartnerNodesForAppMembership(writeContext);
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Map<String, String> idToOperationMap = new HashMap<>();
@@ -472,6 +482,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<WriteResult> insertMany(List<String> jsons, WriteContext writeContext, boolean bypassWorkflow) {
         setPartnerNodesInTLDBContext(writeContext);
+        setPartnerNodesForAppMembership(writeContext);
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
@@ -529,6 +540,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<WriteResult> saveMany(List<String> jsons, WriteContext writeContext, boolean bypassWorkflow) {
         setPartnerNodesInTLDBContext(writeContext);
+        setPartnerNodesForAppMembership(writeContext);
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
@@ -622,6 +634,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<DeleteResult> deleteMany(List<String> keys, WriteContext writeContext) {
         setPartnerNodesInTLDBContext(writeContext);
+        setPartnerNodesForAppMembership(writeContext);
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Map<String, String> idToOperationMap = new HashMap<>();
@@ -640,7 +653,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext, boolean bypassWorkflow) {
         setPartnerNodesInTLDBContext(writeContext);
-
+        setPartnerNodesForAppMembership(writeContext);
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
                 packContext.getContextLogger());
@@ -845,12 +858,14 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> getMany(List<String> keys, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         return dbRx.getMany(keys, packContext(readContext));
     }
 
     @Override
     public Single<ReadResult> getManyAfterTransaction(List<String> keys, long dbTxId, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         return wrapInMetricsSingle(dbRx.getManyAfterTransaction(keys, dbTxId, packContext(readContext)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_MANY_AFTER_TRANSACTION_REQUEST);
     }
@@ -858,6 +873,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> getManyLatest(List<String> keys, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         return wrapInMetricsSingle(dbRx.getManyLatest(keys, packContext(readContext)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_MANY_LATEST_REQUEST);
     }
@@ -865,6 +881,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> scan(String lastScanKey, int pageSize, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         return wrapInMetricsSingle(dbRx.scan(lastScanKey, pageSize, packContext(readContext)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SCAN_REQUEST);
     }
@@ -873,6 +890,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     public Single<ReadResult> scanAfterTransaction(String lastScanKey, int pageSize,
                                                    long dbTxId, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         return wrapInMetricsSingle(dbRx.scanAfterTransaction(lastScanKey, pageSize, dbTxId, packContext(readContext)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SCAN_AFTER_TRANSACTION_REQUEST);
     }
@@ -880,6 +898,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> scanLatest(String lastScanKey, int pageSize, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         return wrapInMetricsSingle(dbRx.scanLatest(lastScanKey, pageSize, packContext(readContext)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SCAN_LATEST_REQUEST);
     }
@@ -887,6 +906,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> query(Query query, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         var contextPack = packContext(readContext);
         return getCustomizationSchemasForQuery(dbRx, query,contextPack)
                 .flatMap(db -> dbRx.query(query, contextPack));
@@ -908,6 +928,20 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     /**
+     * sets partners of appMemberships for given owner
+     * @param tldbContext TLDBContext
+     */
+    public void setPartnerNodesForAppMembership(TLDBContext tldbContext) {
+        TLAuthzTokenClient tokenClient = getTokenClient();
+        String appName = getAppName();
+        String ownerId = getOwnerId();
+        List<ApplicationMembership> memberships = tokenClient.getApplicationMemberships();
+        List<String> partnerNodes = getPartnerNodesFromMemberships(appName, ownerId, memberships);
+        dnpContext.log().debug(() -> "Partner nodes from application memberships: " + partnerNodes);
+        tldbContext.setPartnersByAppMemberships(partnerNodes);
+    }
+
+    /**
      * return list of partners
      * @param processNetworkId process network id
      * @param memberships list of memberships
@@ -922,9 +956,28 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * return list of partners
+     * @param appName appName of the client
+     * @param ownerId ownerId of the client
+     * @param memberships list of memberships
+     * @return list of partners present in ApplicationMemberships
+     */
+    public List<String> getPartnerNodesFromMemberships(
+            String appName, String ownerId, List<ApplicationMembership> memberships) {
+        dnpContext.log().debug(() -> "Fetching ApplicationMembership partners for appName: "
+                + appName + " and ownerId : " + ownerId);
+        return memberships.stream()
+                .filter(membership -> membership.applicationName().equals(appName)
+                        && membership.applicationOwnerNetworkNodeId().equals(ownerId))
+                .flatMap(membership -> membership.partnerNetworkNodeIds().stream())
+                .collect(Collectors.toList());
+    }
+
     @Override
     public Single<ReadResult> queryAfterTransaction(Query query, long dbTxId, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         return wrapInMetricsSingle(dbRx.queryAfterTransaction(query, dbTxId, packContext(readContext)),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_QUERY_AFTER_TRANSACTION_REQUEST);
     }
@@ -932,6 +985,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> queryLatest(Query query, ReadContext readContext) {
         setPartnerNodesInTLDBContext(readContext);
+        setPartnerNodesForAppMembership(readContext);
         var contextPack = packContext(readContext);
         var customizationSchemaForQuery = getCustomizationSchemasForQuery(dbRx, query, contextPack)
                 .flatMap(db -> dbRx.queryLatest(query, contextPack));
@@ -990,6 +1044,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .map(DnpContextRx::headers)
                 .map(Headers::event)
                 .map(EventHeaders::processNetworkId)
+                .orElse(null);
+    }
+
+    @Override
+    protected String getServiceId() {
+        return Optional.ofNullable(dnpContext)
+                .map(DnpContextRx::headers)
+                .map(Headers::event)
+                .map(EventHeaders::serviceId)
                 .orElse(null);
     }
 

@@ -845,8 +845,6 @@ public class MessageUtils {
                 .flatMap(timerPayload -> getMessageType(timerPayload.getData().getMessageType())
                         .flatMap(messageType -> getNestedPayloadToUpdateForMessage(timerPayload.getData().getPayload(),
                                 messageType.getPayloadSchemaName())))
-                .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
-                        + "payload and schema of timer payload to update for presigned urls.", err)))
                 : getNestedPayloadToUpdateForMessage(message.getPayload(), message.getPayloadSchemaName());
     }
 
@@ -896,8 +894,7 @@ public class MessageUtils {
                                 timerPayload.getData().setPayload(updatedPayload);
                                 return Json.encode(timerPayload).toSingle();
                             })
-                ).onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
-                        + "payload and schema of timer payload to update for presigned urls.", err)))
+                )
                 : updateNestedPayloadForMessage(message.getPayload(), message.getPayloadSchemaName(),
                 updatedInnerPayload);
     }
@@ -929,8 +926,6 @@ public class MessageUtils {
                                                 .toSingle();
                                     }
                                 }))
-                .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
-                        + "payload and schema of error payload to update for presigned urls.", err)))
                 : Json.IMPL.decodeValueRelaxed(payload, GenericTLObject.class)
                 .map(payloadObject -> Pair.of(payloadObject, payloadSchemaName)).toSingle();
     }
@@ -989,8 +984,7 @@ public class MessageUtils {
                                 .flatMap(updatedInitiatingPayload -> {
                                     errorPayload.getData().setInitiatingPayload(updatedInitiatingPayload);
                                     return Json.encode(errorPayload).toSingle();
-                                })).onErrorResumeNext(err -> Single.error(new MPFBadRequestException(
-                                "Failed to update payload of error payload for presigned urls.", err)))
+                                }))
                 : Single.just(updatedInnerPayload);
     }
 

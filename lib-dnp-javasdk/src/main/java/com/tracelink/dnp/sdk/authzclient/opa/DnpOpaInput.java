@@ -37,9 +37,10 @@ import static com.tracelink.dnp.adminutils.authorization.PermissionUtils.generat
 import static com.tracelink.dnp.sdk.authzclient.AuthzConstants.TokenClaimKeyName.USER;
 import static com.tracelink.dnp.sdk.context.headers.membership.accessrole.AccessRoleImpl.getAccessRoleV2;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.CONDITION_HANDLER_EVENT;
+import static com.tracelink.dnp.sdk.context.transport.EventClientBase.CONFIGURE_REMOTE_DEBUG;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.ENV_MANAGER_APP_NAME;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.LIBRARY_SOURCE_EVENT_NAME;
-import static com.tracelink.dnp.sdk.context.transport.EventClientBase.MODULE_CONFIGURE_HOT_RELOAD;
+import static com.tracelink.dnp.sdk.context.transport.EventClientBase.CONFIGURE_HOT_RELOAD;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.MODULE_SOURCE_EVENT_NAME;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.TRANSACTION_MAIN_HANDLER_MESSAGE;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.TRANSACTION_TRANSITION_HANDLER_MESSAGE;
@@ -64,7 +65,8 @@ public class DnpOpaInput {
     private static final Set<String> SYSTEM_DEBUG_HANDLERS = Set.of(
             LIBRARY_SOURCE_EVENT_NAME,
             MODULE_SOURCE_EVENT_NAME,
-            MODULE_CONFIGURE_HOT_RELOAD);
+            CONFIGURE_HOT_RELOAD,
+            CONFIGURE_REMOTE_DEBUG);
 
     private static final Map<String, Set<String>> PASS_FREE_MAP_FOR_BASE_APPS =
             Map.ofEntries(

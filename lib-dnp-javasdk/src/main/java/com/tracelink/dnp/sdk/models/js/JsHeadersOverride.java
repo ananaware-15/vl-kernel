@@ -19,6 +19,11 @@ public class JsHeadersOverride {
             description = "The partnerNetworkNodeId to override the default partnerNetworkNodeId in the Headers")
     public String partnerNetworkNodeId;
 
+    @JsProperty(name = "serviceId",
+            type = String.class,
+            description = "The serviceId to override the default serviceId in the Headers")
+    public String serviceId;
+
     @JsProperty(name = "businessObject",
             type = String.class,
             description = "The Business Object name for which the request is being processed")

@@ -119,6 +119,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -137,7 +138,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class,
         SolutionIdCache.class, MPFKafkaProducer.class, VertxUtils.class, FeatureToggleClient.class, FeatureFlags.class,
         DnpContextRx.class, TLRedisClientRegistry.class, RequestMessageUtils.class, AwsUtils.class,
-        NotificationMessageUtils.class, MessageUtils.class , RedisClientHolder.class, MultiRegionMessageUtils.class,
+        NotificationMessageUtils.class, MessageUtils.class, RedisClientHolder.class, MultiRegionMessageUtils.class,
         MPFPayloadScanner.class, MPFRedisClient.class})
 public class ContextTestHelper {
 
@@ -191,6 +192,7 @@ public class ContextTestHelper {
 
         Mockito.when(vertx.eventBus()).thenReturn(eventBus);
         VertxUtils.getInstance().init(vertx);
+        MPFTestBaseHelper.beforeAll();
     }
 
     @AfterClass
@@ -245,8 +247,11 @@ public class ContextTestHelper {
         header = createRequestHeader("foo:foo-bar:v1");
         redisClient = PowerMockito.mock(RedisClient.class);
         tlRedisClient = PowerMockito.mock(TLRedisClient.class);
-        doReturn(Single.just(tlRedisClient))
-                .when(redisClient).init();
+        doReturn(Single.just(tlRedisClient)).when(redisClient).init();
+
+        PowerMockito.mockStatic(RedisClientHolder.class);
+        PowerMockito.when(RedisClientHolder.getInstance()).thenReturn(redisClient);
+        PowerMockito.when(RedisClientHolder.getInstance(anyString(), anyInt())).thenReturn(redisClient);
 
         MPFTestBaseHelper.initMocks();
 

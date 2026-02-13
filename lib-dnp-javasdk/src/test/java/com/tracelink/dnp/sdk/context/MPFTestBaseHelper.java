@@ -12,7 +12,6 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.region.RegionUtils;
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
@@ -106,7 +105,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -125,11 +123,13 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_M
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
@@ -145,7 +145,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         MultiRegionMessageUtils.class, MPFPayloadScanner.class, MPFRedisClient.class
 })
 public class MPFTestBaseHelper {
-    protected static final Vertx VERTX = VertxHelper.init();
+    protected static Vertx VERTX;
     public static final String MOCK_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_SERVICE = "qe:qe-document-object-service";
     protected static ModuleContext moduleContext = ModuleContext.builder()
             .withApplicationId(uuid())
@@ -170,7 +170,7 @@ public class MPFTestBaseHelper {
 
     @BeforeClass
     public static void beforeAll() {
-        VertxUtils.getInstance().init(VertxHelper.getVertx());
+        VERTX = VertxHelper.getVertx();
     }
 
     @AfterClass
@@ -180,6 +180,7 @@ public class MPFTestBaseHelper {
 
     @Before
     public void init() {
+        initRedisMocks();
         initMetricsMocks();
         try {
             initMocks();
@@ -549,19 +550,17 @@ public class MPFTestBaseHelper {
         // Must be overridden to use MPF V1
         when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(true);
         when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContext.class))).thenReturn(true);
-        Vertx vertx = mock(Vertx.class);
-        mockStatic(RedisClientHolder.class);
-        RedisClient redisClient = PowerMockito.mock(RedisClient.class);
-        Mockito.when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
         ActionFetchMessageTopicMessageTopicTypeDef topicTypeDef = new ActionFetchMessageTopicMessageTopicTypeDef();
         List<PartitionGroup> pgs = new ArrayList<>();
         PartitionGroup myPg = new PartitionGroup().withName("myPg");
         pgs.add(myPg);
         topicTypeDef.setPartitionGroups(pgs);
         topicTypeDef.setNumberPartitions(10);
+
+        RedisClient redisClient = RedisClientHolder.getInstance();
         Mockito.when(redisClient.rxGetHashFieldValue(eq("MESSAGE_TOPICS_TABLE"), anyString()))
                 .thenReturn(Single.just(Json.encode(topicTypeDef)));
-        MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
+        MPFPartitionGroupInfoRetriever.getInstance().init(VERTX);
         MPFRedisClient mpfRedisClient = mock(MPFRedisClient.class);
         mockStatic(MPFRedisClient.class);
         when(MPFRedisClient.getInstance()).thenReturn(mpfRedisClient);
@@ -629,6 +628,16 @@ public class MPFTestBaseHelper {
         Mockito.when(regionUtils.getTlRegion(anyString()))
                 .thenReturn(Single.error(new RuntimeException(EXPECTED_ERROR_MESSAGE)));
         Mockito.when(regionUtils.getTlRegions()).thenReturn(Single.error(new RuntimeException(EXPECTED_ERROR_MESSAGE)));
+    }
+
+    public static void initRedisMocks() {
+        var redisClient = PowerMockito.mock(RedisClient.class);
+        var tlRedisClient = PowerMockito.mock(TLRedisClient.class);
+        doReturn(Single.just(tlRedisClient)).when(redisClient).init();
+
+        PowerMockito.mockStatic(RedisClientHolder.class);
+        PowerMockito.when(RedisClientHolder.getInstance()).thenReturn(redisClient);
+        PowerMockito.when(RedisClientHolder.getInstance(anyString(), anyInt())).thenReturn(redisClient);
     }
 
     public static void initMetricsMocks() {

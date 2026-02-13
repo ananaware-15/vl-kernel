@@ -178,7 +178,7 @@ public class EmMpfMetadataInitializer {
      * @return Completable
      */
     private Completable createRedisMetadata(String redisTable, String redisKey, String redisValue) {
-        RedisClient redisClient = RedisClientHolder.getInstance(vertx);
+        RedisClient redisClient = RedisClientHolder.getInstance();
         return redisClient.rxSetHashWithKeyValueIfNotExist(redisTable, redisKey,
                         redisValue)
                 .ignoreElement()

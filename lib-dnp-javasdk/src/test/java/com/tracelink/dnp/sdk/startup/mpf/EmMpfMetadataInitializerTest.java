@@ -39,11 +39,11 @@ import java.util.concurrent.TimeUnit;
 import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.APP_MESSAGE_INFO_TABLE;
 import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.EM_APP_MESSAGE_INFO_KEY;
 import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.EM_APP_MESSAGE_INFO_VALUE;
+import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.KAFKA_STARTUP_TOPIC_NAME;
 import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.MODULE_MESSAGING_CLUSTER_ADMIN;
 import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.REDIS_STARTUP_TOPIC_NAME;
 import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.STARTUP_MESSAGE_2_TYPE_KEY;
 import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.STARTUP_MESSAGE_2_TYPE_VALUE;
-import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.KAFKA_STARTUP_TOPIC_NAME;
 import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.STARTUP_TOPIC_VALUE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TOPICS_TABLE;
@@ -114,7 +114,7 @@ public class EmMpfMetadataInitializerTest {
                 .thenReturn(Single.just("1"));
 
         mockStatic(RedisClientHolder.class);
-        when(RedisClientHolder.getInstance(vertx)).thenReturn(redisClient);
+        when(RedisClientHolder.getInstance()).thenReturn(redisClient);
 
         MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
         whenNew(MPFConfigRetriever.class).withNoArguments().thenReturn(mpfConfigRetriever);

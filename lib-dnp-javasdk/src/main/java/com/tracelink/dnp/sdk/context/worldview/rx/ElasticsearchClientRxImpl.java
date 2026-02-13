@@ -315,6 +315,31 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     }
 
     /**
+     * Indexes documents for ICS client with OpenSearch token-expiry handling.
+     * This method wraps {@link #indexInternal} to retry the operation when the
+     * OpenSearch security token expires. It intentionally does not apply metrics
+     * or response conversion.
+     *
+     * @param indexType  the Elasticsearch index type
+     * @param payload    the list of documents to be indexed
+     * @param opType     the index operation type (INDEX, CREATE, UPDATE)
+     * @param apiVersion the API version to use
+     * @return a {@link Single} emitting the OpenSearch {@link BulkResponse}
+     */
+    public Single<BulkResponse> indexForICS(
+            ESIndexTypeEnum indexType,
+            List<String> payload,
+            DocWriteRequest.OpType opType,
+            ESApiVersionEnum apiVersion) {
+
+        AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
+
+        return validateAccessAndInitialize(indexType, VECTOR_WRITE_WHITELIST_APPS, isRetryWithNewESClient)
+                .andThen(Single.defer(() -> indexInternal(indexType, payload, opType, apiVersion, true)))
+                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
+    }
+
+    /**
      * {@inheritDoc}
      */
     @Override
@@ -1732,7 +1757,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return A Single {@link BulkResponse} object containing the information returned by Amazon elasticsearch for
      *      the index request.
      */
-    public Single<BulkResponse> indexInternal(ESIndexTypeEnum indexType,
+    private Single<BulkResponse> indexInternal(ESIndexTypeEnum indexType,
                                               List<String> payload,
                                               DocWriteRequest.OpType opType,
                                               ESApiVersionEnum apiVersion,

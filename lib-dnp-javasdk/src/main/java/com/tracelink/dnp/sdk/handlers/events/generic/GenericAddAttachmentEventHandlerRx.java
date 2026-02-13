@@ -8,6 +8,7 @@ import com.tracelink.dnp.pojos.fileimportexportmanager.generatepresignedurlactio
 import com.tracelink.dnp.pojos.fileimportexportmanager.generatepresignedurlactionresponsev1.FileImportExportManagerGeneratePresignedUrlActionResponseV1;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.utils.AVScan;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
@@ -18,10 +19,13 @@ import io.reactivex.SingleSource;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.services.s3.model.S3Object;
+import software.amazon.awssdk.services.s3.model.Tag;
 
 import java.io.FileNotFoundException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
 
@@ -122,11 +126,20 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                             .andThen(Single.defer(() -> Single.error(new FileNotFoundException(errorMessage))));
                 })
                 .flatMap(map -> {
-                    String result = map.get("av-scan");
-                    if (StringUtils.isBlank(result) || result.equalsIgnoreCase("unscanned")) {
+                    if (map.isEmpty()) {
                         return formGenericObject(requestId, clientData, null,
                                 UPLOADING_STATUS, null);
-                    } else if (result.equalsIgnoreCase("CLEAN")) {
+                    }
+                    List<Tag> tags = map.entrySet().stream()
+                            .map(e -> Tag.builder().key(e.getKey()).value(e.getValue()).build())
+                            .collect(Collectors.toList());
+
+                    AVScan.Classification result = AVScan.Classification.getClassificationFromTags(tags);
+
+                    if (result == null || result == AVScan.Classification.UNSCANNED) {
+                        return formGenericObject(requestId, clientData, null,
+                                UPLOADING_STATUS, null);
+                    } else if (result == AVScan.Classification.CLEAN) {
                         return fileAVStatusClean(context, requestId, clientData);
                     } else {
                         String errorMessage = "Malware scan failed";

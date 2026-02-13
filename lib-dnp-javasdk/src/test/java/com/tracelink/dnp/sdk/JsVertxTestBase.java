@@ -7,6 +7,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
+import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -61,6 +62,7 @@ public class JsVertxTestBase extends JsTestBase {
 
     private final String appName;
     private final String moduleName;
+    @SuppressWarnings("ClassEscapesDefinedScope")
     protected DnpApplicationVerticleDelegateJs jsVerticleDelegate;
     protected io.vertx.reactivex.core.Vertx coreVertx;
     protected TLDBClientRxImpl tldbClientRx;
@@ -121,6 +123,7 @@ public class JsVertxTestBase extends JsTestBase {
         Whitebox.setInternalState(parentVerticle, registry, TLBaseVerticle.class);
 
         jsVerticleDelegate = PowerMockito.spy(new DnpApplicationVerticleDelegateJs(parentVerticle));
+        jsVerticleDelegate.setScannerResults(new TLAppScannerResults());
         jsVerticleDelegate.initialize(moduleContext)
                 .test()
                 .assertNoErrors();

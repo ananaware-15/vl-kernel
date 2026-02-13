@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.wv.utils.common.util.AwsUtils;
 import io.micrometer.core.instrument.Counter;
@@ -133,10 +134,12 @@ public class MPFKafkaProducerTest {
         System.out.printf("**** Begin Test %s%n", MPFKafkaProducerTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+        MPFTestBaseHelper.beforeAll();
     }
 
     @AfterClass
     public static void after() {
+        MPFTestBaseHelper.afterAll();
         System.out.println("*************************************************************");
         System.out.printf("**** End Test %s%n", MPFKafkaProducerTest.class);
         System.out.println("*************************************************************");
@@ -144,9 +147,10 @@ public class MPFKafkaProducerTest {
 
     @Before
     public void beforeEach() throws Exception {
+        MPFTestBaseHelper.initRedisMocks();
         MPFTestBaseHelper.initMetricsMocks();
         MPFTestBaseHelper.initMocks(false);
-        Vertx vertx = Vertx.vertx();
+        Vertx vertx = VertxHelper.getVertx();
 
         ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV6.class;

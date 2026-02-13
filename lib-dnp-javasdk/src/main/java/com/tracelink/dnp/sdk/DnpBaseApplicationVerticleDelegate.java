@@ -52,7 +52,6 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
@@ -316,7 +315,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      */
     protected Completable registerTransactionWorkflowHandlers(JsonObject config) {
         return doesApplicationHaveTransactionRuntimeService(
-                RedisClientHolder.getInstance(getVertex()), parent.moduleContext.getApplicationName())
+                RedisClientHolder.getInstance(), parent.moduleContext.getApplicationName())
                 .flatMapCompletable(doesAppHaveMessageService -> {
                     if (doesAppHaveMessageService) {
                         return registerTransactionMainRuntimeHandler(config)
@@ -492,7 +491,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         messageHandler.setDisableTranslation(false);
         return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(
                         new TransactionWorkflowRuntimeMainHandlerV1().withRedisClient(
-                                RedisClientHolder.getInstance(getVertex())))
+                                RedisClientHolder.getInstance()))
                 .withVertx(getVertex())
                 .withModuleConfig(config)
                 .withModuleContext(parent.moduleContext)
@@ -550,7 +549,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         messageHandler.setDisableTranslation(false);
         return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(
                 new TransactionWorkflowRuntimeTransitionHandlerV1().withRedisClient(
-                        RedisClientHolder.getInstance(getVertex())))
+                        RedisClientHolder.getInstance()))
                 .withVertx(getVertex())
                 .withModuleConfig(config)
                 .withModuleContext(parent.moduleContext)

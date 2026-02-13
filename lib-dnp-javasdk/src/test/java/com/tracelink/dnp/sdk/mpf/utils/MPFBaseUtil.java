@@ -57,9 +57,9 @@ import io.reactivex.Single;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.kafka.client.producer.RecordMetadata;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.header.Headers;
-import org.testcontainers.shaded.org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.regions.Region;
@@ -229,6 +229,8 @@ public class MPFBaseUtil {
     public static final String EXPECTED_ERROR_MESSAGE = "expected error";
     public static final String MPF_TEST_TOPIC = "mpf-test:default-topic";
     public static final String MPF_TEST_TOPIC2 = "mpf-test:default-topic2";
+
+    public static final String EXPECTED_IO_THREAD_PREFIX = "RxCachedThreadScheduler";
 
     /**************
      * Helper methods

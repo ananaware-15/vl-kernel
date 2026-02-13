@@ -88,7 +88,7 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
 
-        var client = RedisClientHolder.getInstance(vertx);
+        var client = RedisClientHolder.getInstance();
         PowerMockito.when(client.rxGetHashFieldValue(anyString(), anyString())).thenReturn(Single.just(""));
 
         AwsHub mockAwsHub = Mockito.mock(AwsHub.class);

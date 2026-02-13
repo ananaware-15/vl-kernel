@@ -15,7 +15,6 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.MultiMap;
@@ -55,7 +54,7 @@ import static org.mockito.Mockito.doReturn;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({RedisClientHolder.class, EventUtils.class, SolutionIdCache.class, SolutionIdUtils.class})
+@PrepareForTest({EventUtils.class, SolutionIdCache.class, SolutionIdUtils.class})
 public class EventUtilsTest extends JavaTestBase {
     private static final String DATASPACE = "default";
     private static final Boolean ignoreSolutionIdLookupException = true;
@@ -64,9 +63,6 @@ public class EventUtilsTest extends JavaTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
 
-        PowerMockito.mockStatic(RedisClientHolder.class);
-        PowerMockito.when(RedisClientHolder.getInstance(vertx))
-                .thenReturn(redisClient);
         TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
                 DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(), "en_US", "en-US");
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);

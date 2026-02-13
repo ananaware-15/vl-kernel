@@ -317,7 +317,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         PrefixLookupManager prefixLookupManager = mock(PrefixLookupManager.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), any())).thenReturn(
+                anyString(), any(), anyBoolean())).thenReturn(
                 Single.just(Pair.of("ownerId", PREFIX)));
 
         MPFContextReqsCarrier contextReqs = new MPFContextReqsCarrier(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, prefixLookupManager,

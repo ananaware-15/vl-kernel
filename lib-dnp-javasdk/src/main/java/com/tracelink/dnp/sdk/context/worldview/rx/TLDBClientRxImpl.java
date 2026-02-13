@@ -36,6 +36,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBOperations;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
+import com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -208,7 +209,13 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
         String jsonBeforeStatusUpdate = modifiedJson.get();
         return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJson, tlrotSchemaInfoCache, getContextLogger(),
-                tlCustomizationCache).flatMap(attachmentsListWithId -> {
+                tlCustomizationCache)
+                .flatMap(pair ->
+                        Gen2WVFileOperationsUtils.validateAttachments(
+                                        pair.getRight(), s3ClientRx, getContextLogger())
+                                .map(valid -> pair)
+                )
+                .flatMap(attachmentsListWithId -> {
                     getContextLogger().debug(() -> "attachmentsListWithId: " + attachmentsListWithId);
                     JsonObject jsonObjectBeforeUpdate = JsonObject.fromJson(jsonBeforeStatusUpdate).get();
                     getContextLogger().debug(() -> "insertOne: attachmentsListWithId: "
@@ -354,6 +361,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     getContextLogger().debug(() -> "saveOne:modified json: " + jsonBeforeStatusUpdate);
                     return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJson, tlrotSchemaInfoCache,
                                     getContextLogger(), tlCustomizationCache)
+                            .flatMap(pair ->
+                                    Gen2WVFileOperationsUtils.validateAttachments(
+                                            pair.getRight(), s3ClientRx, getContextLogger())
+                                            .map(valid -> pair)
+                            )
                             .flatMap(attachmentsListWithId -> {
                                 getContextLogger().debug(() -> "saveOne:attachmentsListWithId: "
                                         + attachmentsListWithId);
@@ -491,8 +503,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 new ConcurrentHashMap<>();
         return Observable.fromIterable(modifiedJsons).flatMapSingle(modifiedJson -> {
             AtomicReference<String> modifiedJsonAtomic = new AtomicReference<>(modifiedJson);
+            S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
             return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJsonAtomic, tlrotSchemaInfoCache,
-                    getContextLogger(), tlCustomizationCache).map(fileAttachmentsPair -> {
+                    getContextLogger(), tlCustomizationCache)
+                    .flatMap(pair ->
+                            Gen2WVFileOperationsUtils.validateAttachments(
+                                    pair.getRight(), s3ClientRx, getContextLogger())
+                                    .map(valid -> pair)
+                    )
+                    .map(fileAttachmentsPair -> {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                         return modifiedJsonAtomic.get();
                     });
@@ -549,8 +568,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 new ConcurrentHashMap<>();
         return Observable.fromIterable(modifiedJsons).flatMapSingle(modifiedJson -> {
             AtomicReference<String> modifiedJsonAtomic = new AtomicReference<>(modifiedJson);
+            S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
             return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJsonAtomic, tlrotSchemaInfoCache,
-                    getContextLogger(), tlCustomizationCache).map(fileAttachmentsPair -> {
+                    getContextLogger(), tlCustomizationCache)
+                    .flatMap(pair ->
+                            Gen2WVFileOperationsUtils.validateAttachments(
+                                            pair.getRight(), s3ClientRx, getContextLogger())
+                                    .map(valid -> pair)
+                    )
+                    .map(fileAttachmentsPair -> {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                         return modifiedJsonAtomic.get();
                     });
@@ -723,10 +749,16 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 new ConcurrentHashMap<>();
         Single<List<String>> updatedCreateJsonsListSingle = Observable.fromIterable(createJsonsList)
                 .flatMapSingle(createJson -> {
+                    S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview())
+                            .getRawS3Client();
                     AtomicReference<String> createJsonAtomic = new AtomicReference<>(createJson);
                     return SchemaUtils.getAttachmentsMap(
                             getSolutionId(), createJsonAtomic, tlrotSchemaInfoCache,
                             getContextLogger(), tlCustomizationCache
+                    ).flatMap(pair ->
+                            Gen2WVFileOperationsUtils.validateAttachments(
+                                            pair.getRight(), s3ClientRx, getContextLogger())
+                                    .map(valid -> pair)
                     ).doOnSuccess(fileAttachmentsPair -> {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                     }).map(fileAttachmentsPair -> createJsonAtomic.get());
@@ -735,9 +767,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         Single<List<String>> updatedUpdateJsonsListSingle = Observable.fromIterable(updateJsonsList)
                 .flatMapSingle(updateJson -> {
                     AtomicReference<String> updateJsonAtomic = new AtomicReference<>(updateJson);
+                    S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview())
+                            .getRawS3Client();
                     return SchemaUtils.getAttachmentsMap(
                             getSolutionId(), updateJsonAtomic, tlrotSchemaInfoCache,
                             getContextLogger(), tlCustomizationCache
+                    ).flatMap(pair ->
+                            Gen2WVFileOperationsUtils.validateAttachments(
+                                            pair.getRight(), s3ClientRx, getContextLogger())
+                                    .map(valid -> pair)
                     ).doOnSuccess(fileAttachmentsPair -> {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                     }).map(fileAttachmentsPair -> updateJsonAtomic.get());
@@ -746,9 +784,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         Single<List<String>> updatedSaveJsonsListSingle = Observable.fromIterable(saveJsonsList)
                 .flatMapSingle(saveJson -> {
                     AtomicReference<String> saveJsonAtomic = new AtomicReference<>(saveJson);
+                    S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview())
+                            .getRawS3Client();
                     return SchemaUtils.getAttachmentsMap(
                             getSolutionId(), saveJsonAtomic, tlrotSchemaInfoCache,
                             getContextLogger(), tlCustomizationCache
+                    ).flatMap(pair ->
+                            Gen2WVFileOperationsUtils.validateAttachments(
+                                            pair.getRight(), s3ClientRx, getContextLogger())
+                                    .map(valid -> pair)
                     ).doOnSuccess(fileAttachmentsPair -> {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                     }).map(fileAttachmentsPair -> saveJsonAtomic.get());

@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.tracelink.bedrock.utils.EmbeddingUtils;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
@@ -152,7 +154,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
             // Asserts
             Assert.assertNotNull(queryObject);
             Assert.assertEquals(query.getSchemaId(), queryObject.getSchemaId());
-            Assert.assertEquals(query.getMaximumResults(), queryObject.getResultSize());
+            Assert.assertEquals(query.getRetrieval().getRetrievalK(), queryObject.getResultSize());
             Assert.assertEquals(expectedVectorQuery, queryObject.getVectorQuery());
             Assert.assertEquals(expectedFinalQueryStringQuery, queryObject.getQueryStringQuery());
 
@@ -169,11 +171,11 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
     }
 
     @Test
-    public void testConvertToQueryObject_Success() {
+    public void testConvertToQueryObject_Success() throws JsonProcessingException {
         // Read json file and create JsonObject and then create Query object
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
-        SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
+        SemanticSearchQuery query = toVQuery(jsonObject).blockingGet(); // check by passing stringify json
 
         String expectedFinalQueryStringQuery = "(subType:\"\")";
 
@@ -187,10 +189,14 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
 
         QueryObject queryObject = queryObjectObserver.values().get(0);
 
+        ObjectMapper mapper = new ObjectMapper();
+
+        // Print "Pretty" (indented for humans)
+        System.out.println(mapper.writerWithDefaultPrettyPrinter().writeValueAsString(queryObject));
         // Asserts
         Assert.assertNotNull(queryObject);
         Assert.assertEquals(query.getSchemaId(), queryObject.getSchemaId());
-        Assert.assertEquals(query.getMaximumResults(), queryObject.getResultSize());
+        Assert.assertEquals(query.getRetrieval().getRetrievalK(), queryObject.getResultSize());
         Assert.assertEquals(expectedFinalQueryStringQuery, queryObject.getQueryStringQuery());
         Assert.assertNotNull(queryObject.getVectorQuery());
     }
@@ -236,7 +242,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
 
         // Set query string value to null
-        query.getFtsInfo().setValue(null);
+        query.getRetrieval().setFilter(null);
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
                 vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
@@ -250,7 +256,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         // Asserts
         Assert.assertNotNull(queryObject);
         Assert.assertEquals(query.getSchemaId(), queryObject.getSchemaId());
-        Assert.assertEquals(query.getMaximumResults(), queryObject.getResultSize());
+        Assert.assertEquals(query.getRetrieval().getRetrievalK(), queryObject.getResultSize());
         Assert.assertEquals(null, queryObject.getQueryStringQuery());
         Assert.assertNotNull(queryObject.getVectorQuery());
     }
@@ -262,7 +268,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
 
         // Set query string value to empty string
-        query.getFtsInfo().setValue("");
+        query.getRetrieval().setFilter("");
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
                 vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
@@ -276,7 +282,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         // Asserts
         Assert.assertNotNull(queryObject);
         Assert.assertEquals(query.getSchemaId(), queryObject.getSchemaId());
-        Assert.assertEquals(query.getMaximumResults(), queryObject.getResultSize());
+        Assert.assertEquals(query.getRetrieval().getRetrievalK(), queryObject.getResultSize());
         Assert.assertEquals(null, queryObject.getQueryStringQuery());
         Assert.assertNotNull(queryObject.getVectorQuery());
     }
@@ -288,7 +294,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
 
         // Set vector query to null
-        query.getFtsInfo().setVectorQuery(null);
+        query.getRetrieval().setVectorQuery(null);
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
                 vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
@@ -305,7 +311,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
 
         // Set vector query to empty string
-        query.getFtsInfo().setVectorQuery("");
+        query.getRetrieval().setVectorQuery("");
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
                 vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
@@ -363,7 +369,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
-        query.setMaximumResults(0);
+        query.getRetrieval().setRetrievalK(0);
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
                 vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
@@ -378,7 +384,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
-        query.setMaximumResults(-1);
+        query.getRetrieval().setRetrievalK(-1);
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
                 vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
@@ -393,7 +399,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
-        query.setMaximumResults(10);
+        query.getRetrieval().setRetrievalK(10);
 
 
         TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
@@ -406,7 +412,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         QueryObject queryObject = queryObjectObserver.values().get(0);
 
         // Asserts
-        Assert.assertEquals(query.getMaximumResults(), queryObject.getResultSize());
+        Assert.assertEquals(query.getRetrieval().getRetrievalK(), queryObject.getResultSize());
     }
 
     @Test

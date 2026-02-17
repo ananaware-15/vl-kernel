@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025. TraceLink Inc.
+ * Copyright (C) 2026. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -33,28 +33,36 @@ import java.util.stream.Collectors;
 import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED;
 import static com.tracelink.wvcache.utils.MemCachedEnvironment.getMemCachedServerAddress;
 
+/**
+ * Admin memcached client wrapper.
+ *
+ * @author Alex Stucki created on 13FEB2026
+ */
 public class TLMemcachedClientImpl implements TLMemcachedClient {
 
     private static final String DEFAULT_DATASPACE = "default";
     private static final String EVENT_NAME = "memcached-api";
     private static final String PROMETHEUS_OWNER_ID = "00000000-0000-0000-0000-000000000000";
+    public static final String GENERAL_EC_MEMCACHE = "general-ec-memcache";
     private MemcachedClient client;
-    private CacheConfiguration cacheConfiguration;
-    private TLMemcachedClientConfig config;
+    private final TLMemcachedClientConfig config;
     private final ContextLogger logger;
 
-    protected TLMemcachedClientImpl(TLMemcachedClientConfig config) {
+    TLMemcachedClientImpl(TLMemcachedClientConfig config) {
         this.config = config;
-        logger = DnpLoggerFactory.builder()
+        this.logger = DnpLoggerFactory.builder()
                 .withDataspace(DEFAULT_DATASPACE)
                 .withEventName(EVENT_NAME)
                 .withOwnerId(PROMETHEUS_OWNER_ID)
                 .createLogger(TLMemcachedClient.class);
     }
 
+    /**
+     * Initialize the client.
+     *
+     * @return Single of the client wrapper
+     */
     protected Single<TLMemcachedClientImpl> init() {
-
-
         return Single.fromCallable(this::getServiceAddressLoader)
                 .flatMap(serverAddressLoader -> serverAddressLoader.getServerAddresses().toSingle())
                 .flatMap(serverAddresses -> Observable.fromIterable(serverAddresses)
@@ -68,7 +76,7 @@ public class TLMemcachedClientImpl implements TLMemcachedClient {
                     }
 
                     if (addrs.size() == 1
-                            && addrs.get(0).getHostName().contains("general-ec-memcache")) {
+                            && addrs.get(0).getHostName().contains(GENERAL_EC_MEMCACHE)) {
                         client = getDynamicClient(addrs);
                     } else {
                         client = getStaticClient(addrs);
@@ -94,7 +102,7 @@ public class TLMemcachedClientImpl implements TLMemcachedClient {
                 .setDataspace(config.getDataspace())
                 .setEnvName(config.getEnvironment())
                 .build();
-        cacheConfiguration = new CacheConfiguration();
+        CacheConfiguration cacheConfiguration = new CacheConfiguration();
         cacheConfiguration.setCacheT5(wvConfig.getTtlMax());
         cacheConfiguration.setCacheT6(wvConfig.getTtlMax());
         cacheConfiguration.setCacheT7(wvConfig.getTtlMax());

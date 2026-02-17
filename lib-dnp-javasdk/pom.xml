@@ -262,7 +262,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.162.0-integration-TL-92728-investigate-memcache-client-SNAPSHOT</version>
+            <version>1.162.0-integration-TL-91989-unable-to-mark-messages-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

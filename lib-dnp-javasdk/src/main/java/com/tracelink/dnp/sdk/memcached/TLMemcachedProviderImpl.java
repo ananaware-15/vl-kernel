@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025. TraceLink Inc.
+ * Copyright (C) 2026. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -16,6 +16,11 @@ import io.reactivex.Single;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Supplier;
 
+/**
+ * Client provider implementation for TLMemcachedClient
+ *
+ * @author Alex Stucki created on 13FEB2026
+ */
 @AutoService(TLMemcachedClientProvider.class)
 public class TLMemcachedProviderImpl implements TLMemcachedClientProvider {
 
@@ -34,6 +39,9 @@ public class TLMemcachedProviderImpl implements TLMemcachedClientProvider {
         return new TLMemcachedClientHolder(tlMemcachedClientImpl, tlMemcachedClientImpl::init);
     }
 
+    /**
+     * Client holder for TLMemcachedClient.
+     */
     static class TLMemcachedClientHolder {
         private final TLMemcachedClient tlMemcachedClient;
         private final Supplier<Single<TLMemcachedClientImpl>> rxInit;
@@ -44,10 +52,11 @@ public class TLMemcachedProviderImpl implements TLMemcachedClientProvider {
             this.rxInit = initCallback;
         }
 
-        boolean isInitialized() {
-            return isInitialized;
-        }
-
+        /**
+         * Get the TLMemcachedClient instance. Initialize it if necessary.
+         *
+         * @return Single of the TLMemcachedClient
+         */
         Single<TLMemcachedClient> getTLMemcachedClient() {
             if (!isInitialized) {
                 synchronized (tlMemcachedClient) {

@@ -135,7 +135,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
                     .map(finalVectorQuery -> {
                         String rerankQuery = ctx.rerank != null ? ctx.rerank.getQuery() : "";
 
-                        if (rerankQuery != null && !rerankQuery.isEmpty()){
+                        if (rerankQuery != null && !rerankQuery.isEmpty()) {
                             String finalRerankQuery = constructRerankQuery(
                                     rerankQuery,
                                     ctx.indexMap,
@@ -344,7 +344,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
             );
         }
 
-        String vectorQuery =query.getRetrieval().getVectorQuery();
+        String vectorQuery = query.getRetrieval().getVectorQuery();
 
         if (vectorQuery == null || vectorQuery.trim().isEmpty()) {
             throw new BadRequestException(

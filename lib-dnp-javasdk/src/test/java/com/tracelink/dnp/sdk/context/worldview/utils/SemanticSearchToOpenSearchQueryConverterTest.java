@@ -188,11 +188,6 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertNoErrors();
 
         QueryObject queryObject = queryObjectObserver.values().get(0);
-
-        ObjectMapper mapper = new ObjectMapper();
-
-        // Print "Pretty" (indented for humans)
-        System.out.println(mapper.writerWithDefaultPrettyPrinter().writeValueAsString(queryObject));
         // Asserts
         Assert.assertNotNull(queryObject);
         Assert.assertEquals(query.getSchemaId(), queryObject.getSchemaId());

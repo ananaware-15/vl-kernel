@@ -394,21 +394,8 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                 outboundMpfMessage.getData().getPresignedS3MessageFile())
                                 .doOnEvent((ign, ex) -> sample.stop(presignedS3MessageTimer))
                                 .map(bytes -> new String(bytes, StandardCharsets.UTF_8)).onErrorResumeNext(err ->
-                                Single.error(new RetryableException("Failed to access presignedS3MessageFile")
-                                        .initCause(err)));
+                                Single.error(new RetryableException("Failed to access presignedS3MessageFile", err)));
                     }
-                }).flatMap(presignedMessageContents -> {
-                    Single<String> messageFileJson;
-                    if (presignedMessageContents.contains(EXPIRED_URL_CONTENTS)) {
-                        dnpContextRx.log().error(String.format(
-                                "The presignedS3MessageFile has expired. Expired URL Full Error Response: %s",
-                                presignedMessageContents));
-                        messageFileJson = Single.error(new RetryableException(
-                                "Request for presignedS3MessageFile has expired"));
-                    } else {
-                        messageFileJson = Single.just(presignedMessageContents);
-                    }
-                    return messageFileJson;
                 });
     }
 

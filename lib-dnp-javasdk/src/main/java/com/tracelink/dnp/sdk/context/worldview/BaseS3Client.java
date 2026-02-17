@@ -254,18 +254,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     public static final String SCHEMA_PREFIX = "schema-";
     protected static final String HTTP_HEADER_CONTENT_TYPE = "Content-Type";
     protected static final String HTTP_HEADER_CONTENT_DISPOSITION = "Content-Disposition";
-    // Set of blacklisted MIME types (executable files and others you want to block)
-    public static final Set<String> BLACKLISTED_FILE_TYPES = Set.of(
-            "application/x-msdownload", "application/x-msdos-program", "application/octet-stream",
-            "application/x-msi", "application/x-windows-installer",
-            "application/x-ms-installer", "application/x-ole-storage", "application/x-sh",
-            "application/x-shar", "text/x-shellscript", "application/bat",
-            "application/x-bat", "application/textedit", "zz-application/zz-winassoc-ini",
-            "application/x-shellscript", "application/vnd.microsoft.portable-executable",
-            "text/x-ini","text/x-sh"
-    );
-    public static final Set<String> BLACKLISTED_EXTENSIONS = Set.of("sh", "bat", "exe",
-            "msi", "ini", "bash", "dll");
 
 
     protected BaseS3Client(Vertx vertx,
@@ -844,7 +832,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             PresignedGetObjectRequest presignedRequest =
                                     presigner.presignGetObject(getObjectPresignRequest);
 
-                            return presignedRequest.url().toURI().toString();
+                            return S3Utils.getURIString(presignedRequest);
                         });
                     } else {
                         return Single.error(keyRelativeNotFoundException(keyRelative));
@@ -907,7 +895,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             PresignedPutObjectRequest presignedRequest =
                                     presigner.presignPutObject(putObjectPresignRequest);
 
-                            return presignedRequest.url().toURI().toString();
+                            return S3Utils.getURIString(presignedRequest);
                         });
                     } else {
                         return Single.error(new NotFoundException(
@@ -3506,106 +3494,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .flatMap(collectedAttachments -> {
                     // Validate attachments
                     return Observable.fromIterable(collectedAttachments)
-                            .flatMapSingle(attachment -> {
-                                // Check filename validation
-                                String filename = attachment.getRight().getFileName();
-                                String s3FileReference = attachment.getRight().getS3FileReference();
-                                contextLogger.debug("Filename: {}",filename);
-                                if (filename != null && (filename.contains("/") || filename.contains(";"))) {
-                                    return Single.error(new BadRequestException(
-                                            "Invalid characters in filename. '/' and ';' are not allowed: "
-                                                    + filename));
-                                }
-
-                                //check fileExtension
-                                String fileExtension = attachment.getRight().getFileExtension();
-                                if (BLACKLISTED_EXTENSIONS.contains(fileExtension)) {
-                                    contextLogger.debug("Filename: {}, Extension: {}",
-                                            filename, fileExtension);
-                                    return Single.error(new BadRequestException(
-                                            "The file attachment has blacklisted extension: "
-                                                    + s3FileReference));
-                                }
-
-                                //Check extension in fileName
-                                int lastDotIndex = -1;
-                                String  extensionInFileName = "";
-
-                                if (filename != null) {
-                                    lastDotIndex = filename.lastIndexOf('.');
-                                }
-
-                                if (lastDotIndex > 0 && lastDotIndex < filename.length() - 1) {
-                                    extensionInFileName = filename.substring(lastDotIndex + 1);
-                                    if (BLACKLISTED_EXTENSIONS.contains(extensionInFileName)) {
-                                        contextLogger.debug("Filename: {}, Extension: {}",
-                                                filename, extensionInFileName);
-                                        return Single.error(new BadRequestException(
-                                                "The file attachment has blacklisted extension: "
-                                                        + s3FileReference));
-                                    }
-                                }
-
-                                // Check s3fileReference extension
-                                String s3RefExtension = "";
-                                lastDotIndex = s3FileReference.lastIndexOf('.');
-                                if (lastDotIndex > 0 && lastDotIndex < s3FileReference.length() - 1) {
-                                    s3RefExtension = s3FileReference.substring(lastDotIndex + 1);
-                                    if (BLACKLISTED_EXTENSIONS.contains(s3RefExtension)) {
-                                        contextLogger.debug("s3FileReference: {}, Extension: {}",
-                                                s3FileReference, s3RefExtension);
-                                        return Single.error(new BadRequestException(
-                                                "The file attachment referenced has blacklisted extension: "
-                                                        + s3FileReference));
-                                    }
-                                }
-
-                                // Check MIME type validation
-                                return getMimeTypeAndCheckBlacklist(attachment.getRight(), s3TypeEnum)
-                                        .flatMap(isMimeBlacklisted -> {
-                                            if (isMimeBlacklisted) {
-                                                contextLogger.debug("S3FileReference: {}, isMimeBlacklisted:{}",
-                                                        attachment.getRight().getS3FileReference(),isMimeBlacklisted);
-                                                return Single.error(new BadRequestException(
-                                                        "The file attachment referenced has blacklisted MIME Type :"
-                                                                + attachment.getRight().getS3FileReference()));
-                                            }
-                                            return Single.just(attachment);
-                                        });
-                            })
+                            .flatMapSingle(attachment -> Gen2WVFileOperationsUtils
+                                    .validateAttachment(attachment, s3ClientRx, contextLogger))
                             .ignoreElements()
                             .andThen(Single.just(collectedAttachments));
                 })
                 .flatMap(validatedAttachments ->
                         proceedWithTaggingAndPutObject(jsonObject, validatedAttachments, s3TypeEnum,
                                 keyRelative, contentEncoding, metadata, update, s3ETag));
-    }
-
-    private Single<Boolean> isMimeTypeBlacklisted(String mimeType) {
-        if (mimeType == null) {
-            return Single.just(false);
-        }
-        return Single.fromCallable(() -> {
-            return BLACKLISTED_FILE_TYPES.stream()
-                    .anyMatch(mimeType::contains);
-        });
-    }
-
-    private Single<Boolean> getMimeTypeAndCheckBlacklist(RftFileAttachment rftFileAttachment, S3TypeEnum s3TypeEnum) {
-        // Extract S3 information from the attachment
-        String s3Key = rftFileAttachment.getS3FileReference();
-        return dnpContextRx.worldview().s3()
-                .getUnmodeledObjectAsBytes(s3TypeEnum,s3Key)
-                .flatMapSingle(bytes -> TikaProcessor.getInstance().getMimeType(bytes))
-                .flatMap(mimeType -> {
-                    contextLogger.debug("Detected MIME type: {} for S3 key: {}", mimeType, s3Key);
-                    return isMimeTypeBlacklisted(mimeType);
-                })
-                .onErrorReturn(throwable -> {
-                    contextLogger.warn("Failed to get MIME type for {}: {}", s3Key, throwable.getMessage());
-                    // If we can't determine MIME type, assume it's not blacklisted to be safe
-                    return false;
-                });
     }
 
     /**

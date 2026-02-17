@@ -770,7 +770,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                     //To ensure, new s3 object always gets stored on s3 path - partitioned by ownerId
                     s3FileToBeCheckedOnOldPath.remove(keyRelative);
-                    generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
+                    S3Utils.generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
                     initializeDataVersionForCreate(jsonObject, s3Options);
                     return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
                             WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
@@ -863,7 +863,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         if (isEmpty(keyRelative)) {
             return Single.error(emptyKeyRelativeException());
         }
-        generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
+        S3Utils.generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
         AtomicReference<String> cacheKeyForOptimisticLocking = new AtomicReference<>("");
         /***
          * For S3_OPTIMISTIC_LOCKING:
@@ -1586,12 +1586,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return wrapInMetricsSingle(action, S3MetricsEnum.ABORT_MULTIPART_UPLOAD);
     }
 
-    private void generateDefaultIdIfIdNotPresent(JsonObject jsonObject, S3TypeEnum s3TypeEnum, String keyRelative) {
-        if (!jsonObject.containsKey(ID) || isEmpty(jsonObject.getString(ID))) {
-            jsonObject.put(ID, s3TypeEnum + "#" + keyRelative);
-        }
-    }
-
     /**
      * Throws throwable when failed to publish fact message
      * @param throwable throwable
@@ -2133,7 +2127,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
 
         String versionId = getVersionId(s3TypeEnum, s3Options);
-        generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
+        S3Utils.generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
         AtomicReference<String> cacheKeyForOptimisticLocking = new AtomicReference<>("");
         /***
          * For S3_OPTIMISTIC_LOCKING:

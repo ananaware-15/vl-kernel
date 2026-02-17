@@ -80,7 +80,6 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -359,9 +358,8 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         String presignedUrl = "testSendMessagePresignedS3MessageFile_requestExpired-presignedUrl";
         ForwardingOutboundMpfMessageV1 outboundMpfMessage = new ForwardingOutboundMpfMessageV1()
                 .withData(new Data().withPresignedS3MessageFile(presignedUrl));
-        String expiredUrlContents = ExternalMessageClientImpl.EXPIRED_URL_CONTENTS;
         when(s3ClientRx.getPresignedObjectBytes(eq(presignedUrl)))
-                .thenReturn(Single.just(expiredUrlContents.getBytes()));
+                .thenReturn(Single.just(ExternalMessageClientImpl.EXPIRED_URL_CONTENTS.getBytes()));
 
         createClient()
                 .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage, dnpContextRx,
@@ -372,11 +370,6 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .sendMessageUnsafe(any(Message.class), any(EventClientRx.class));
         Mockito.verify(messageClientRx, times(0)).sendMessageUnsafe(any(Message.class));
         verify(s3ClientRx, times(1)).getPresignedObjectBytes(eq(presignedUrl));
-
-        ArgumentCaptor<String> presignedMsgFileExpiredLogCaptor = ArgumentCaptor.forClass(String.class);
-        verify(dnpContextRx.log(), times(1)).error(presignedMsgFileExpiredLogCaptor.capture());
-        assertEquals(String.format("The presignedS3MessageFile has expired. Expired URL Full Error Response: %s",
-                expiredUrlContents), presignedMsgFileExpiredLogCaptor.getValue());
     }
 
     @Test

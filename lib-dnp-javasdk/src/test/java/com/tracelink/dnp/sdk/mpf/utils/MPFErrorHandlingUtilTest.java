@@ -1852,7 +1852,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(mpfS3Helper, times(1)).saveMPFMessageToS3(eq(failedMessage), eq(failedMessage.getS3MessageKey()));
-        verify(spiedLogger, times(1)).error(eq("Failed to upload message file to S3"), eq(mockErr));
+        verify(spiedLogger, times(1)).error(eq("Failed to upload message file to S3 with message key: " + failedMessage.getS3MessageKey()), eq(mockErr));
     }
 
     @Test

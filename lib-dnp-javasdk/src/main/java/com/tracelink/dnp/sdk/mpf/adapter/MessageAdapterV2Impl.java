@@ -735,23 +735,23 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 .ignoreElement();
 
         return uploadStep.andThen(
-            isDlqManagerSupported(tlContext)
-                ? getTopicName(config, incomingMessage, true)
-                    .flatMap(dlqTopicName -> MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger,
-                            incomingMessage, error, mpfS3Helper, this.moduleContext, dlqTopicName))
-                    .map(message -> {
-                        incomingMessage.setMessageType(MPFErrorHandlingUtil
-                                .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
-                        defaultAuthZTokenIfNeeded(message);
-                        return message;
-                    })
-                : MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(messageLogger, incomingMessage, error,
-                            mpfS3Helper, this.moduleContext)
-                    .map(message -> {
-                        incomingMessage.setMessageType(MPFErrorHandlingUtil
-                                .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
-                        return message;
-                    }));
+                Single.defer(() -> isDlqManagerSupported(tlContext)
+                        ? getTopicName(config, incomingMessage, true)
+                        .flatMap(dlqTopicName -> MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger,
+                                incomingMessage, error, mpfS3Helper, this.moduleContext, dlqTopicName))
+                        .map(message -> {
+                            incomingMessage.setMessageType(MPFErrorHandlingUtil
+                                    .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
+                            defaultAuthZTokenIfNeeded(message);
+                            return message;
+                        })
+                        : MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(messageLogger, incomingMessage, error,
+                                mpfS3Helper, this.moduleContext)
+                        .map(message -> {
+                            incomingMessage.setMessageType(MPFErrorHandlingUtil
+                                    .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
+                            return message;
+                        })));
     }
 
     /**

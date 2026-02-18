@@ -1431,9 +1431,9 @@ public class MPFErrorHandlingUtil {
      * @param messageV2 MPF Intermediate Message
      * @param mpfS3Helper utility for S3 operations
      *
-     * @return Pair of the S3 key and the message that was uploaded
+     * @return Completable
      */
-    public static Completable uploadMessageToS3(MPFIntermediateMessageV2 messageV2,
+    private static Completable uploadMessageToS3(MPFIntermediateMessageV2 messageV2,
                                                 MPFS3Helper mpfS3Helper) {
         Message message = messageV2.getMessage();
         if (!doesMessageFileExistInS3(message)) {

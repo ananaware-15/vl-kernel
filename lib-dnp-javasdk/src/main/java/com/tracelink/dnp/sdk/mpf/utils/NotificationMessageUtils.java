@@ -205,7 +205,7 @@ public class NotificationMessageUtils {
                                 messageOptions.getPartitionGroupConfiguration(), translateClient,
                                 new ArrayList<>(), null, parentProcessingId)
                                 .withRetrialConfiguration(messageOptions.getRetrialConfiguration())
-                                .withBypassS3(redisMessageType.getBypassS3())
+                                .withBypassS3(Boolean.TRUE.equals(redisMessageType.getBypassS3()))
                 );
     }
 

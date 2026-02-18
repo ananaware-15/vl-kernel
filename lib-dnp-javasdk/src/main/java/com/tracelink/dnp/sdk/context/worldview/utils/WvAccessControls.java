@@ -254,7 +254,7 @@ public class WvAccessControls {
                         .getProcessTeamMembershipsForApp(dnpHeaderData.getOwnerId(),
                                 dnpHeaderData.getAppName(), tokenClient);
                 if(!processTeamMemberships.isEmpty()) {
-                    requestAccessControlBuilder.withProcessTeamMemberships(processTeamMemberships);
+                    requestAccessControlBuilder.withPartnersByAppMemberships(processTeamMemberships);
                 }
             }
         }

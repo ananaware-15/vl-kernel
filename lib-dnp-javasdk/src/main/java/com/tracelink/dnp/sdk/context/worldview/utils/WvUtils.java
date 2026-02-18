@@ -126,8 +126,8 @@ public class WvUtils {
                                                               TLAuthzTokenClient tokenClient) {
         return tokenClient.getApplicationMemberships()
                 .stream()
-                .filter(app -> app.applicationOwnerNetworkNodeId().equals(ownerId) &&
-                        app.applicationName().equals(application))
+                .filter(app -> app.applicationOwnerNetworkNodeId().equals(ownerId)
+                        && app.applicationName().equals(application))
                 .findFirst()
                 .map(ApplicationMembership::partnerNetworkNodeIds)
                 .map(processTeamMemberships ->

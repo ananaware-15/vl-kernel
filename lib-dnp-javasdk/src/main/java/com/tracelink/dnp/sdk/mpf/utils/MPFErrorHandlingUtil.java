@@ -1442,7 +1442,11 @@ public class MPFErrorHandlingUtil {
                             message,
                             MessageKeyUtils.determineS3MessageKey(message)
                     ))
-                    .ignoreElement();
+                    .ignoreElement()
+                    .doOnError(error -> messageV2.getContextLogger().error(
+                            "Failed to upload message file to S3",
+                            error))
+                    .onErrorComplete();
         }
         return Completable.complete();
     }

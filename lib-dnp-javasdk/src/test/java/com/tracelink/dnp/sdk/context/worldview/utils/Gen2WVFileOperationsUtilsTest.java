@@ -60,7 +60,6 @@ public class Gen2WVFileOperationsUtilsTest {
         RftFileAttachment attachment = new RftFileAttachment();
         attachment.setFileStatus(FileStatus.UPLOADED);
         attachment.setS3FileReference("s3-reference-1");
-        rftAttachmentMap.put(objectId, Collections.singletonList(Pair.of("/rftFileAttachment1", attachment)));
 
         var jsonObject = new JsonObject()
                 .put(ID, objectId)
@@ -97,6 +96,161 @@ public class Gen2WVFileOperationsUtilsTest {
         assertNotEquals(fileAttachment1
                 .getString("fileStatus"), "UPLOADED");
     }
+
+    private JsonObject createRftFileAttachmentJsonObj() {
+        return new JsonObject()
+                .put("fileStatus", "UPLOADED")
+                .put("s3FileReference", "s3-reference-1");
+    }
+
+    private JsonObject createRftFileAttachmentJsonObjDifferent() {
+        return new JsonObject()
+                .put("fileStatus", "UPLOADED")
+                .put("s3FileReference", "s3-reference-2");
+    }
+
+    private void addJsonObjToJsonArr(JsonArray jsonArray) {
+        jsonArray.add(createRftFileAttachmentJsonObj());
+    }
+
+    /***
+     * This method will test the update Tags method where we check jsonObject with RftFileAttachment
+     * field of collection type gets modified successfully or not
+     */
+    @Test
+    public void test_removeStageTagAndAddObjectIdAsTag_AllUploadedStatus_Success_Array() throws Exception {
+        // Arrange
+        String objectId = "test-object-id";
+        RftFileAttachment attachment = new RftFileAttachment();
+        attachment.setFileStatus(FileStatus.UPLOADED);
+        attachment.setS3FileReference("s3-reference-1");
+        int CONST = 5;
+
+        JsonArray jsonArray = new JsonArray();
+        for (int i = 0; i < CONST; i++) {
+            addJsonObjToJsonArr(jsonArray);
+        }
+
+        var jsonObject = new JsonObject()
+                .put(ID, objectId)
+                .put("rftFileAttachmentCollection", jsonArray);
+
+
+        Map<String, String> tags = new HashMap<>();
+        tags.put("staged", "true");
+
+        PutObjectTaggingResponse response = PutObjectTaggingResponse.builder().build();
+
+        when(s3ClientRx.getTags(any(), eq("s3-reference-1"))).thenReturn(Maybe.just(tags));
+        when(s3ClientRx.putTags(any(), eq("s3-reference-1"),
+                any(), isNull()))
+                .thenReturn(Single.just(new PutTagsResult(response.versionId())));
+        List<Pair<String, RftFileAttachment>> rftAttachmentsList = new ArrayList<>();
+        for (int i = 0; i < CONST; i++) {
+            rftAttachmentsList.add(Pair.of("/rftFileAttachmentCollection/" + i, attachment));
+        }
+
+        // Act
+        Single<List<PutTagsResult>> result = Gen2WVFileOperationsUtils.updateTags(jsonObject,
+                s3ClientRx, rftAttachmentsList, contextLogger);
+
+        when(s3ClientRx.doesObjectExist(any(), any()))
+                .thenReturn(Single.just(true));
+        // Assert
+        List<PutTagsResult> responses = result.blockingGet();
+        assertEquals(CONST, responses.size());
+        verify(contextLogger, times(CONST)).debug("Gen2WVFileOperationsUtils: Tags updated for attachment with key {}", "s3-reference-1");
+        assertEquals(FileStatus.ATTACHED, attachment.getFileStatus());
+
+        JsonArray fileAttachment1 = jsonObject.getJsonArray("rftFileAttachmentCollection");
+        for (int i = 0; i < CONST; i++) {
+            String fileStatus = JsonObject
+                    .fromJson(fileAttachment1.getString(i))
+                    .get()
+                    .getString("fileStatus");
+            assertEquals(fileStatus, "ATTACHED");
+            assertNotEquals(fileStatus, "UPLOADED");
+        }
+    }
+
+    /***
+     * This method will test the update Tags method where we check jsonObject with RftFileAttachment field
+     * of collection type and also RftFileAttachment field of string type combined gets modified successfully or not
+     */
+    @Test
+    public void test_removeStageTagAndAddObjectIdAsTag_AllUploadedStatus_Success_Array_SingletonEle() throws Exception {
+        // Arrange
+        String objectId = "test-object-id";
+        RftFileAttachment attachment = new RftFileAttachment();
+        attachment.setFileStatus(FileStatus.UPLOADED);
+        attachment.setS3FileReference("s3-reference-1");
+
+        RftFileAttachment attachment1 = new RftFileAttachment();
+        attachment1.setFileStatus(FileStatus.UPLOADED);
+        attachment1.setS3FileReference("s3-reference-2");
+        int CONST = 5;
+
+        JsonArray jsonArray = new JsonArray();
+        for (int i = 0; i < CONST; i++) {
+            addJsonObjToJsonArr(jsonArray);
+        }
+
+        var jsonObject = new JsonObject()
+                .put(ID, objectId)
+                .put("rftFileAttachmentCollection", jsonArray)
+                .put("rftFileAttachment", createRftFileAttachmentJsonObjDifferent());
+
+        Map<String, String> tags = new HashMap<>();
+        tags.put("staged", "true");
+
+        PutObjectTaggingResponse response = PutObjectTaggingResponse.builder().build();
+
+        when(s3ClientRx.getTags(any(), eq("s3-reference-1"))).thenReturn(Maybe.just(tags));
+        when(s3ClientRx.putTags(any(), eq("s3-reference-1"),
+                any(), isNull()))
+                .thenReturn(Single.just(new PutTagsResult(response.versionId())));
+
+        when(s3ClientRx.getTags(any(), eq("s3-reference-2"))).thenReturn(Maybe.just(tags));
+        when(s3ClientRx.putTags(any(), eq("s3-reference-2"),
+                any(), isNull()))
+                .thenReturn(Single.just(new PutTagsResult(response.versionId())));
+        List<Pair<String, RftFileAttachment>> rftAttachmentsList = new ArrayList<>();
+        for (int i = 0; i < CONST; i++) {
+            rftAttachmentsList.add(Pair.of("/rftFileAttachmentCollection/" + i, attachment));
+        }
+        rftAttachmentsList.add(Pair.of("/rftFileAttachment", attachment1));
+
+        // Act
+        Single<List<PutTagsResult>> result = Gen2WVFileOperationsUtils.updateTags(jsonObject,
+                s3ClientRx, rftAttachmentsList, contextLogger);
+
+        when(s3ClientRx.doesObjectExist(any(), any()))
+                .thenReturn(Single.just(true));
+        // Assert
+        List<PutTagsResult> responses = result.blockingGet();
+        assertEquals(CONST + 1, responses.size());
+        verify(contextLogger, times(CONST)).debug("Gen2WVFileOperationsUtils: Tags updated for attachment with key {}", "s3-reference-1");
+        verify(contextLogger, times( 1)).debug("Gen2WVFileOperationsUtils: Tags updated for attachment with key {}", "s3-reference-2");
+        assertEquals(FileStatus.ATTACHED, attachment.getFileStatus());
+
+        JsonArray fileAttachmentCollection = jsonObject.getJsonArray("rftFileAttachmentCollection");
+        for (int i = 0; i < CONST; i++) {
+            String fileStatus = JsonObject
+                    .fromJson(fileAttachmentCollection.getString(i))
+                    .get()
+                    .getString("fileStatus");
+            assertEquals(fileStatus, "ATTACHED");
+            assertNotEquals(fileStatus, "UPLOADED");
+        }
+
+        JsonObject fileAttachmentSingleton = JsonObject.fromJson(jsonObject.getString("rftFileAttachment")).get();
+
+        assertEquals(fileAttachmentSingleton
+                .getString("fileStatus"), "ATTACHED");
+        assertNotEquals(fileAttachmentSingleton
+                .getString("fileStatus"), "UPLOADED");
+    }
+
 
     @Test
     public void test_removeStageTagAndAddObjectIdAsTag_MultipleAttachments_Success() throws Exception {

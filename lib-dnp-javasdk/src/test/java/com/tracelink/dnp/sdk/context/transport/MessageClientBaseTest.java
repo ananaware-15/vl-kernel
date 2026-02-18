@@ -1789,9 +1789,9 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         when(MPFRedisClient.getInstance()).thenReturn(mockMPFRedisClient);
 
         when(mockMPFRedisClient.setKeyWithExpiry(
-                eq(messageStateToUpdate.getMessageStateKeyForRedis()),
+                eq(messageStateToUpdate.getMessageStateKeyForMemcached()),
                 eq(EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L),
-                eq(messageStateToUpdate.getMessageStateValueForRedis()),
+                eq(messageStateToUpdate.getMessageStateValueForMemcached()),
                 eq(contextLogger)
         )).thenReturn(Single.just(""));
 
@@ -1801,9 +1801,9 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(mockMPFRedisClient, times(1)).setKeyWithExpiry(
-                eq(messageStateToUpdate.getMessageStateKeyForRedis()),
+                eq(messageStateToUpdate.getMessageStateKeyForMemcached()),
                 eq(EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L),
-                eq(messageStateToUpdate.getMessageStateValueForRedis()),
+                eq(messageStateToUpdate.getMessageStateValueForMemcached()),
                 eq(contextLogger)
         );
     }
@@ -1823,9 +1823,9 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         Throwable mockException = new RuntimeException(mockErrorMessage);
 
         when(mockMPFRedisClient.setKeyWithExpiry(
-                eq(messageStateToUpdate.getMessageStateKeyForRedis()),
+                eq(messageStateToUpdate.getMessageStateKeyForMemcached()),
                 eq(EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L),
-                eq(messageStateToUpdate.getMessageStateValueForRedis()),
+                eq(messageStateToUpdate.getMessageStateValueForMemcached()),
                 eq(contextLogger)
         )).thenReturn(Single.error(mockException));
 
@@ -1835,15 +1835,15 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .assertErrorMessage(mockErrorMessage);
 
         verify(mockMPFRedisClient, times(1)).setKeyWithExpiry(
-                eq(messageStateToUpdate.getMessageStateKeyForRedis()),
+                eq(messageStateToUpdate.getMessageStateKeyForMemcached()),
                 eq(EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L),
-                eq(messageStateToUpdate.getMessageStateValueForRedis()),
+                eq(messageStateToUpdate.getMessageStateValueForMemcached()),
                 eq(contextLogger)
         );
 
         verify(contextLogger).error(eq("Failed to update message state in Redis with key '"
-                + messageStateToUpdate.getMessageStateKeyForRedis() + "' and value '"
-                + messageStateToUpdate.getMessageStateValueForRedis() + "'"),
+                + messageStateToUpdate.getMessageStateKeyForMemcached() + "' and value '"
+                + messageStateToUpdate.getMessageStateValueForMemcached() + "'"),
                 eq(mockException));
     }
 

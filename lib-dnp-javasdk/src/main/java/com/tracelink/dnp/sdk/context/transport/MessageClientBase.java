@@ -12,6 +12,9 @@ import com.google.gson.Gson;
 import com.tracelink.dnp.adminutils.FactGeneratorUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
+import com.tracelink.dnp.adminutils.memcached.TLMemcachedClient;
+import com.tracelink.dnp.adminutils.memcached.TLMemcachedClientConfig;
+import com.tracelink.dnp.adminutils.memcached.TLMemcachedClientRegistry;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
@@ -38,21 +41,17 @@ import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
-import com.tracelink.dnp.sdk.mpf.client.MemcachedClientHolder;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
-import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-import com.tracelink.dnp.sdk.redis.RedisClient;
-import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -114,8 +113,9 @@ public class MessageClientBase {
     private final MPFContextReqsCarrier contextReqs;
     private MetricRegistry metricRegistry;
 
-    protected static String CANCEL_MESSAGE_TIMER_TYPE = "message-service-manager:cancel-message-timer:v1";
-    protected static String MESSAGE_SERVICE_MANAGER_APP = "message-service-manager";
+    protected static final String CANCEL_MESSAGE_TIMER_TYPE = "message-service-manager:cancel-message-timer:v1";
+    protected static final String MESSAGE_SERVICE_MANAGER_APP = "message-service-manager";
+    protected static final String WVCACHEPREFIX = "WVCACHEPREFIX";
 
     /**
      * The constructor for MessageClientBase
@@ -794,13 +794,13 @@ public class MessageClientBase {
 
         int ttl = EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60;
 
-        return MPFRedisClient.getInstance()
-                .setKeyWithExpiry(messageStateToUpdate.getMessageStateKeyForRedis(), ttl,
-                        messageStateToUpdate.getMessageStateValueForRedis(), logger)
-                .doOnError(err -> logger.error("Failed to update message state in Redis with key '"
-                        + messageStateToUpdate.getMessageStateKeyForRedis() + "' and value '"
-                        + messageStateToUpdate.getMessageStateValueForRedis() + "'", err))
-                .ignoreElement();
+        return getMemcachedClient()
+                .flatMap(client -> client.set(messageStateToUpdate.getMessageStateKeyForMemcached(),
+                        messageStateToUpdate.getMessageStateValueForMemcached(), ttl))
+        .doOnError(err -> logger.error("Failed to update message state in Memcached with key '"
+                + messageStateToUpdate.getMessageStateKeyForMemcached() + "' and value '"
+                + messageStateToUpdate.getMessageStateValueForMemcached() + "'", err))
+        .ignoreElement();
     }
 
     /**
@@ -873,8 +873,9 @@ public class MessageClientBase {
                     message.setMessagePublishedTime(currentTime);
                     // Adding current time to indicating a message replay.
                     message.getMessageReplayTimes().add(currentTime);
-                    // track the replayed message in its parents child list.
-                    return removeCompletedStatusFromRedis(message.getMessageProcessingId())
+
+                    return this.removeCompletedStatusFromMemcached(message.getMessageProcessingId())
+                            // track the replayed message in its parents child list.
                             .andThen(Single.defer(() -> updateParentMessageForReplay(message, currentRegion)));
                 });
     }
@@ -1020,19 +1021,21 @@ public class MessageClientBase {
      */
     private Completable removeCompletedStatusFromMemcached(String messageProcessingId) {
         logger.debug("Removing message state from memcached for message id: {}", messageProcessingId);
-        return new MemcachedClientHolder(context).delete(MESSAGE_STATE_PREFIX + messageProcessingId);
+        return getMemcachedClient()
+                .flatMap(client -> client.delete(MESSAGE_STATE_PREFIX + messageProcessingId))
+                .ignoreElement();
     }
 
     /**
-     * Deletes a message's message state in redis.
+     * Get the memcached client.
      *
-     * @param messageProcessingId Message to remove state
-     * @return Completable if successful
+     * @return Single of TLMemcachedClient
      */
-    private Completable removeCompletedStatusFromRedis(String messageProcessingId) {
-        logger.debug("Removing message state from redis for message id: {}", messageProcessingId);
-        RedisClient redis = RedisClientHolder.getInstance();
-        return redis.rxDeleteKey(MESSAGE_STATE_PREFIX + messageProcessingId).ignoreElement();
+    private Single<TLMemcachedClient> getMemcachedClient() {
+        return TLMemcachedClientRegistry.getProvider().getClient(new TLMemcachedClientConfig()
+                .withDataspace(header.getDataspace())
+                .withEnvironment(EnvironmentUtils.getNamespace())
+                .withAppName(moduleContext.getApplicationName()));
     }
 
     /**

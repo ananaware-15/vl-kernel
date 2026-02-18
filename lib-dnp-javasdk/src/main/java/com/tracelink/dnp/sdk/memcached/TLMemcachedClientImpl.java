@@ -40,7 +40,6 @@ import static com.tracelink.wvcache.utils.MemCachedEnvironment.getMemCachedServe
  */
 public class TLMemcachedClientImpl implements TLMemcachedClient {
 
-    private static final String DEFAULT_DATASPACE = "default";
     private static final String EVENT_NAME = "memcached-api";
     private static final String PROMETHEUS_OWNER_ID = "00000000-0000-0000-0000-000000000000";
     public static final String GENERAL_EC_MEMCACHE = "general-ec-memcache";
@@ -51,7 +50,7 @@ public class TLMemcachedClientImpl implements TLMemcachedClient {
     TLMemcachedClientImpl(TLMemcachedClientConfig config) {
         this.config = config;
         this.logger = DnpLoggerFactory.builder()
-                .withDataspace(DEFAULT_DATASPACE)
+                .withDataspace(config.getDataspace())
                 .withEventName(EVENT_NAME)
                 .withOwnerId(PROMETHEUS_OWNER_ID)
                 .createLogger(TLMemcachedClient.class);
@@ -144,17 +143,20 @@ public class TLMemcachedClientImpl implements TLMemcachedClient {
 
     @Override
     public Maybe<String> get(String key) {
+        logger.info("GET: " + key);
         return Maybe.fromFuture(client.asyncGet(key))
                 .map(String::valueOf);
     }
 
     @Override
     public Single<Boolean> set(String key, String value, int expiryInSeconds) {
+        logger.info("SET: " + key + " value: " + value + " ttl: " + expiryInSeconds);
         return Single.fromFuture(client.set(key, expiryInSeconds, value));
     }
 
     @Override
     public Single<Boolean> delete(String key) {
+        logger.info("DELETE: " + key);
         return Single.fromFuture(client.delete(key));
     }
 }

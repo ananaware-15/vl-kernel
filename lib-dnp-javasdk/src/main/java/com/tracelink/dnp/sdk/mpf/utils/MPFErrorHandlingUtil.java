@@ -823,21 +823,20 @@ public class MPFErrorHandlingUtil {
                                 messageV2.getMessage().getRetrialConfiguration().getParkBackOffInSeconds(),
                                 singleMessage);
 
-                        return uploadMessageToS3(messageV2, mpfS3Helper, moduleContext)
+                        return uploadMessageToS3(messageV2, mpfS3Helper)
                                 .doOnComplete(() -> messageV2.getContextLogger().error(
                                         "Encountered error while processing"
                                         + " message with key: " + message.getS3MessageKey()
                                         + ". Will submit an MPF timer to replay the message for retry number "
                                         + currentRetryCount + " with wait interval "
                                         + waitIntervalSecs + " seconds."))
-                                .andThen(isForwardingOutboundMessage(messageV2.getMessage())
-                                        ? updateMessagePayloadForOutboundRequestRetry(messageV2,
-                                            message, mpfS3Helper)
-                                            .flatMap(updatedMessage ->
+                                .andThen(Single.defer(() -> isForwardingOutboundMessage(messageV2.getMessage())
+                                        ? updateMessagePayloadForOutboundRequestRetry(messageV2, message, mpfS3Helper)
+                                        .flatMap(updatedMessage ->
                                                 createTimerMessageForOutboundRequestReplay(messageV2,
                                                         waitIntervalSecs, disableTranslate, currentAppName))
                                         : createTimerMessageForOutboundRequestReplay(
-                                            messageV2, waitIntervalSecs, disableTranslate, currentAppName));
+                                        messageV2, waitIntervalSecs, disableTranslate, currentAppName)));
                     }
                 });
     }
@@ -1431,22 +1430,17 @@ public class MPFErrorHandlingUtil {
      *
      * @param messageV2 MPF Intermediate Message
      * @param mpfS3Helper utility for S3 operations
-     * @param moduleContext Module Context
      *
      * @return Pair of the S3 key and the message that was uploaded
      */
     public static Completable uploadMessageToS3(MPFIntermediateMessageV2 messageV2,
-                                                MPFS3Helper mpfS3Helper, ModuleContext moduleContext) {
+                                                MPFS3Helper mpfS3Helper) {
         Message message = messageV2.getMessage();
         if (!doesMessageFileExistInS3(message)) {
-            Message uploadMessage = trimLicensePlateIfNeeded(message,
-                    moduleContext, messageV2.getContextLogger());
-
             return Json.encode(message).toSingle()
-                    .doOnSuccess(encodedMsg -> uploadMessage.increaseTotalMessageSize(encodedMsg.length()))
                     .flatMap(encodedMsg -> mpfS3Helper.saveMPFMessageToS3(
-                            uploadMessage,
-                            MessageKeyUtils.determineS3MessageKey(uploadMessage)
+                            message,
+                            MessageKeyUtils.determineS3MessageKey(message)
                     ))
                     .ignoreElement();
         }

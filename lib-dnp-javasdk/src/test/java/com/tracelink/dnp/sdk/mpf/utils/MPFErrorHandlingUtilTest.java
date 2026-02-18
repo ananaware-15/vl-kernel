@@ -189,6 +189,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -1828,6 +1829,30 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(mpfS3Helper, times(1)).saveMPFMessageToS3(eq(failedMessage), eq(failedMessage.getS3MessageKey()));
+    }
+
+    @Test
+    public void testHandleFactRetry_uploadMessageFileSinceNotPresentInS3_errorInUploadingFile() {
+        Message failedMessage = createMockNotificationMessage(context.log(), new MPFBaseUtil.MessagePayload()
+                .withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
+                .withS3VersionId(null);
+
+        RuntimeException mockErr = new RuntimeException("mock exception");
+        when(mpfS3Helper.saveMPFMessageToS3(eq(failedMessage), eq(failedMessage.getS3MessageKey())))
+                .thenReturn(Single.error(mockErr));
+
+        ContextLogger spiedLogger = spy(contextLogger);
+        responseIntermediateMessageV2.setMessage(failedMessage);
+        responseIntermediateMessageV2.setContextLogger(spiedLogger);
+
+        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
+                        moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
+                .test()
+                .assertNoErrors();
+
+        verify(mpfS3Helper, times(1)).saveMPFMessageToS3(eq(failedMessage), eq(failedMessage.getS3MessageKey()));
+        verify(spiedLogger, times(1)).error(eq("Failed to upload message file to S3"), eq(mockErr));
     }
 
     @Test

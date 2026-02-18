@@ -73,7 +73,6 @@ import io.vertx.core.tracelink.impl.launcher.commands.TLWatcher;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
 import org.reactivestreams.Publisher;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
@@ -1444,7 +1443,8 @@ public class MPFErrorHandlingUtil {
                     ))
                     .ignoreElement()
                     .doOnError(error -> messageV2.getContextLogger().error(
-                            "Failed to upload message file to S3",
+                            String.format("Failed to upload message file to S3 with message key: %s",
+                                    message.getS3MessageKey()),
                             error))
                     .onErrorComplete();
         }

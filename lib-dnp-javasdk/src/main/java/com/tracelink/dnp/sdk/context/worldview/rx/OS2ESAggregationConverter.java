@@ -13,6 +13,7 @@ import org.elasticsearch.search.aggregations.metrics.Max;
 import org.elasticsearch.search.aggregations.metrics.ValueCount;
 import org.elasticsearch.search.aggregations.metrics.Cardinality;
 import org.elasticsearch.search.aggregations.bucket.range.Range;
+import org.elasticsearch.xcontent.XContentBuilder;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -153,9 +154,9 @@ public final class OS2ESAggregationConverter {
         }
 
         @Override
-        public org.elasticsearch.common.xcontent.XContentBuilder toXContent(
-                org.elasticsearch.common.xcontent.XContentBuilder builder,
-                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+        public XContentBuilder toXContent(
+                XContentBuilder builder,
+                Params params) throws java.io.IOException {
 
             builder.startObject(getName());
 
@@ -175,8 +176,8 @@ public final class OS2ESAggregationConverter {
         }
 
         protected abstract void addSpecificContent(
-                org.elasticsearch.common.xcontent.XContentBuilder builder,
-                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException;
+                XContentBuilder builder,
+                Params params) throws java.io.IOException;
 
         /**
          * Utility method to safely invoke methods using reflection
@@ -224,7 +225,7 @@ public final class OS2ESAggregationConverter {
         }
 
         @Override
-        public long getDocCountError() {
+        public Long getDocCountError() {
             return osTerms.getDocCountError();
         }
 
@@ -235,8 +236,8 @@ public final class OS2ESAggregationConverter {
 
         @Override
         protected void addSpecificContent(
-                org.elasticsearch.common.xcontent.XContentBuilder builder,
-                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+                XContentBuilder builder,
+                Params params) throws java.io.IOException {
 
             builder.field("doc_count_error_upper_bound", getDocCountError());
             builder.field("sum_other_doc_count", getSumOfOtherDocCounts());
@@ -317,9 +318,9 @@ public final class OS2ESAggregationConverter {
             }
 
             @Override
-            public org.elasticsearch.common.xcontent.XContentBuilder toXContent(
-                    org.elasticsearch.common.xcontent.XContentBuilder builder,
-                    org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+            public XContentBuilder toXContent(
+                    XContentBuilder builder,
+                    Params params) throws java.io.IOException {
 
                 builder.startObject();
                 builder.field("key", getKey());
@@ -359,8 +360,8 @@ public final class OS2ESAggregationConverter {
 
         @Override
         protected void addSpecificContent(
-                org.elasticsearch.common.xcontent.XContentBuilder builder,
-                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+                XContentBuilder builder,
+                Params params) throws java.io.IOException {
 
             builder.startArray("buckets");
             for (Histogram.Bucket bucket : getBuckets()) {
@@ -428,9 +429,9 @@ public final class OS2ESAggregationConverter {
             }
 
             @Override
-            public org.elasticsearch.common.xcontent.XContentBuilder toXContent(
-                    org.elasticsearch.common.xcontent.XContentBuilder builder,
-                    org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+            public XContentBuilder toXContent(
+                    XContentBuilder builder,
+                    Params params) throws java.io.IOException {
 
                 builder.startObject();
                 builder.field("key", getKey());
@@ -475,8 +476,8 @@ public final class OS2ESAggregationConverter {
 
         @Override
         protected void addSpecificContent(
-                org.elasticsearch.common.xcontent.XContentBuilder builder,
-                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+                XContentBuilder builder,
+                Params params) throws java.io.IOException {
 
             builder.startArray("buckets");
             for (Range.Bucket bucket : getBuckets()) {
@@ -557,9 +558,9 @@ public final class OS2ESAggregationConverter {
             }
 
             @Override
-            public org.elasticsearch.common.xcontent.XContentBuilder toXContent(
-                    org.elasticsearch.common.xcontent.XContentBuilder builder,
-                    org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+            public XContentBuilder toXContent(
+                    XContentBuilder builder,
+                    Params params) throws java.io.IOException {
 
                 builder.startObject();
                 builder.field("key", getKeyAsString());
@@ -614,8 +615,8 @@ public final class OS2ESAggregationConverter {
 
         @Override
         protected void addSpecificContent(
-                org.elasticsearch.common.xcontent.XContentBuilder builder,
-                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+                XContentBuilder builder,
+                Params params) throws java.io.IOException {
             builder.field("value", getValue());
             if (getValueAsString() != null) {
                 builder.field("value_as_string", getValueAsString());
@@ -654,8 +655,8 @@ public final class OS2ESAggregationConverter {
 
         @Override
         protected void addSpecificContent(
-                org.elasticsearch.common.xcontent.XContentBuilder builder,
-                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+                XContentBuilder builder,
+                Params params) throws java.io.IOException {
             builder.field("value", getValue());
             if (getValueAsString() != null) {
                 builder.field("value_as_string", getValueAsString());
@@ -694,8 +695,8 @@ public final class OS2ESAggregationConverter {
 
         @Override
         protected void addSpecificContent(
-                org.elasticsearch.common.xcontent.XContentBuilder builder,
-                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+                XContentBuilder builder,
+                Params params) throws java.io.IOException {
             builder.field("value", getValue());
             if (getValueAsString() != null) {
                 builder.field("value_as_string", getValueAsString());
@@ -734,8 +735,8 @@ public final class OS2ESAggregationConverter {
 
         @Override
         protected void addSpecificContent(
-                org.elasticsearch.common.xcontent.XContentBuilder builder,
-                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+                XContentBuilder builder,
+                Params params) throws java.io.IOException {
             builder.field("value", getValue());
             if (getValueAsString() != null) {
                 builder.field("value_as_string", getValueAsString());
@@ -772,8 +773,8 @@ public final class OS2ESAggregationConverter {
 
         @Override
         protected void addSpecificContent(
-                org.elasticsearch.common.xcontent.XContentBuilder builder,
-                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+                XContentBuilder builder,
+                Params params) throws java.io.IOException {
             builder.field("value", getValue());
         }
     }
@@ -807,8 +808,8 @@ public final class OS2ESAggregationConverter {
 
         @Override
         protected void addSpecificContent(
-                org.elasticsearch.common.xcontent.XContentBuilder builder,
-                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+                XContentBuilder builder,
+                Params params) throws java.io.IOException {
             builder.field("value", getValue());
         }
     }
@@ -836,8 +837,8 @@ public final class OS2ESAggregationConverter {
 
         @Override
         protected void addSpecificContent(
-                org.elasticsearch.common.xcontent.XContentBuilder builder,
-                org.elasticsearch.common.xcontent.ToXContent.Params params) throws java.io.IOException {
+                XContentBuilder builder,
+                Params params) throws java.io.IOException {
 
             if (value != null) {
                 if (value instanceof Number) {
@@ -936,9 +937,32 @@ public final class OS2ESAggregationConverter {
         }
 
         @Override
+        public java.util.List<String> valueNames() {
+            return java.util.Arrays.asList("min", "max", "avg", "sum", "count");
+        }
+
+        @Override
+        public double value(String name) {
+            switch (name) {
+                case "min":
+                    return min;
+                case "max":
+                    return max;
+                case "avg":
+                    return avg;
+                case "sum":
+                    return sum;
+                case "count":
+                    return count;
+                default:
+                    return Double.NaN;
+            }
+        }
+
+        @Override
         protected void addSpecificContent(
-                org.elasticsearch.common.xcontent.XContentBuilder builder,
-                org.elasticsearch.common.xcontent.ToXContent.Params params)
+                XContentBuilder builder,
+                Params params)
                 throws java.io.IOException {
 
             builder.field("min", getMin());

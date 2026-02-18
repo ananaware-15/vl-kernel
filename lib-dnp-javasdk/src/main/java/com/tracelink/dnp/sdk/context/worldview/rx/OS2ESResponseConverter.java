@@ -82,12 +82,13 @@ public final class OS2ESResponseConverter {
                     osItem.getFailure().getCause(),
                     convertRestStatus(osItem.getFailure().getStatus(), contextLogger)
             );
-            return new BulkItemResponse(osItem.getItemId(), convertOpType(osItem.getOpType(), contextLogger), failure);
+            return BulkItemResponse.failure(osItem.getItemId(), convertOpType(osItem.getOpType(), contextLogger),
+                    failure);
         }
 
         final org.opensearch.action.DocWriteResponse osResp = osItem.getResponse();
         final DocWriteResponse esResp = convertDocWriteResponse(osResp, contextLogger);
-        return new BulkItemResponse(osItem.getItemId(), convertOpType(osItem.getOpType(), contextLogger), esResp);
+        return BulkItemResponse.success(osItem.getItemId(), convertOpType(osItem.getOpType(), contextLogger), esResp);
     }
 
     private static org.elasticsearch.rest.RestStatus convertRestStatus(
@@ -429,8 +430,7 @@ public final class OS2ESResponseConverter {
         final org.elasticsearch.search.SearchShardTarget esShard = new org.elasticsearch.search.SearchShardTarget(
                 osShard.getNodeId(),
                 esShardId,
-                osShard.getClusterAlias(),
-                null
+                osShard.getClusterAlias()
         );
 
         final Exception exception = osFailure.getCause() != null

@@ -115,7 +115,6 @@ public class MessageClientBase {
 
     protected static final String CANCEL_MESSAGE_TIMER_TYPE = "message-service-manager:cancel-message-timer:v1";
     protected static final String MESSAGE_SERVICE_MANAGER_APP = "message-service-manager";
-    protected static final String WVCACHEPREFIX = "WVCACHEPREFIX";
 
     /**
      * The constructor for MessageClientBase

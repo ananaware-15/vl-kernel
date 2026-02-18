@@ -8,6 +8,10 @@ package com.tracelink.dnp.sdk.context.transport;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
+import com.tracelink.dnp.adminutils.memcached.TLMemcachedClient;
+import com.tracelink.dnp.adminutils.memcached.TLMemcachedClientConfig;
+import com.tracelink.dnp.adminutils.memcached.TLMemcachedClientProvider;
+import com.tracelink.dnp.adminutils.memcached.TLMemcachedClientRegistry;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
@@ -22,8 +26,6 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
@@ -48,7 +50,6 @@ import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
-import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
@@ -135,6 +136,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -159,21 +161,20 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({MPFS3Helper.class, JsonSchemaManager.class, MessageAdapterV2Impl.class, MessageClientBase.class,
-        MPFPayloadScanner.class, MPFKafkaProducer.class, RedisClientHolder.class})
+        MPFPayloadScanner.class, MPFKafkaProducer.class, RedisClientHolder.class, TLMemcachedClientRegistry.class})
 public class MessageClientBaseTest extends MPFTestBaseHelper {
     private MessageClientBase spiedMessageClientBase;
     private MPFS3Helper mpfs3Helper;
     private MessageAdapterV2Impl adapter;
     private EventClientRx eventClientRx;
     private ContextLogger contextLogger;
-    private RedisClient redisClient;
-    private MemcachedClientRx memcachedClientRx;
     private Message parentMessage;
     private Message savedInnerMessage;
     private Message capturedKafkaMessage;
     private Message savedOutboundMessage;
     private static int multiRegionMessageCount = 0;
     private static final String INVALID_PRESIGNED_URL_ERROR_MESSAGE = "Failed to copy presigned url for payload";
+    private TLMemcachedClient memcachedClient;
 
     @Captor
     private ArgumentCaptor<Message> s3MessageCaptor = ArgumentCaptor.forClass(Message.class);
@@ -208,10 +209,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 metricRegistry);
         init();
         eventClientRx = mock(EventClientRx.class);
-        redisClient = mock(RedisClient.class);
-        mockStatic(RedisClientHolder.class);
-        when(RedisClientHolder.getInstance()).thenReturn(redisClient);
-        when(redisClient.rxDeleteKey(any())).thenReturn(Single.just(""));
 
         mpfs3Helper = mock(MPFS3Helper.class);
 
@@ -266,14 +263,9 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class), any(TLContext.class))).thenReturn(Single.just(adapter));
 
         TransportClientRx clients = mock(TransportClientRx.class);
-        memcachedClientRx = mock(MemcachedClientRx.class);
-        when(memcachedClientRx.delete(anyString())).thenReturn(Completable.complete());
-        WorldviewClientRx worldviewClientRx = mock(WorldviewClientRx.class);
-        when(worldviewClientRx.memcached()).thenReturn(memcachedClientRx);
 
         DnpContextRx context = mock(DnpContextRx.class);
         when(context.log()).thenReturn(contextLogger);
-        when(context.worldview()).thenReturn(worldviewClientRx);
 
         doReturn(clients).when(context).transport();
         doReturn(eventClientRx).when(clients).events();
@@ -299,6 +291,13 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         when(MPFPayloadScanner.getInstance()).thenReturn(mpfPayloadScanner);
         when(mpfPayloadScanner.getPreSignedUrlFields(any(EventClientHolder.class), anyString()))
                 .thenReturn(Single.just(Collections.emptyList()));
+
+        memcachedClient = mock(TLMemcachedClient.class);
+        when(memcachedClient.delete(anyString())).thenReturn(Single.just(true));
+        TLMemcachedClientProvider provider = mock(TLMemcachedClientProvider.class);
+        when(provider.getClient(any(TLMemcachedClientConfig.class))).thenReturn(Single.just(memcachedClient));
+        mockStatic(TLMemcachedClientRegistry.class);
+        when(TLMemcachedClientRegistry.getProvider()).thenReturn(provider);
     }
 
     @Test
@@ -1773,7 +1772,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
         assertEquals(existingMessage, outgoingMessage);
-        verify(memcachedClientRx, times(1)).delete(
+        verify(memcachedClient, times(1)).delete(
                 eq(MESSAGE_STATE_PREFIX + MessageUtils.getLatestMessageStackEntry(existingMessage).getMessageProcessingId()));
     }
 
@@ -1784,27 +1783,17 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         messageStateToUpdate.setMessageProcessingIdKey(mockProcessingId);
         messageStateToUpdate.setMessageState(MPFMessageState.POISON);
 
-        MPFRedisClient mockMPFRedisClient = mock(MPFRedisClient.class);
-        PowerMockito.mockStatic(MPFRedisClient.class);
-        when(MPFRedisClient.getInstance()).thenReturn(mockMPFRedisClient);
-
-        when(mockMPFRedisClient.setKeyWithExpiry(
-                eq(messageStateToUpdate.getMessageStateKeyForMemcached()),
-                eq(EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L),
-                eq(messageStateToUpdate.getMessageStateValueForMemcached()),
-                eq(contextLogger)
-        )).thenReturn(Single.just(""));
+        when(memcachedClient.set(anyString(), anyString(), anyInt())).thenReturn(Single.just(true));
 
         spiedMessageClientBase.setMessageStateInRedisByMessageProcessingId(mockProcessingId, MPFMessageState.POISON)
                 .test()
                 .assertComplete()
                 .assertNoErrors();
 
-        verify(mockMPFRedisClient, times(1)).setKeyWithExpiry(
+        verify(memcachedClient, times(1)).set(
                 eq(messageStateToUpdate.getMessageStateKeyForMemcached()),
-                eq(EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L),
                 eq(messageStateToUpdate.getMessageStateValueForMemcached()),
-                eq(contextLogger)
+                eq((int) (EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L))
         );
     }
 
@@ -1815,33 +1804,23 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         messageStateToUpdate.setMessageProcessingIdKey(mockProcessingId);
         messageStateToUpdate.setMessageState(MPFMessageState.POISON);
 
-        MPFRedisClient mockMPFRedisClient = mock(MPFRedisClient.class);
-        PowerMockito.mockStatic(MPFRedisClient.class);
-        when(MPFRedisClient.getInstance()).thenReturn(mockMPFRedisClient);
-
         String mockErrorMessage = "Mock Error Message";
         Throwable mockException = new RuntimeException(mockErrorMessage);
 
-        when(mockMPFRedisClient.setKeyWithExpiry(
-                eq(messageStateToUpdate.getMessageStateKeyForMemcached()),
-                eq(EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L),
-                eq(messageStateToUpdate.getMessageStateValueForMemcached()),
-                eq(contextLogger)
-        )).thenReturn(Single.error(mockException));
+        when(memcachedClient.set(anyString(), anyString(), anyInt())).thenReturn(Single.error(mockException));
 
         spiedMessageClientBase.setMessageStateInRedisByMessageProcessingId(mockProcessingId, MPFMessageState.POISON)
                 .test()
                 .assertError(mockException)
                 .assertErrorMessage(mockErrorMessage);
 
-        verify(mockMPFRedisClient, times(1)).setKeyWithExpiry(
+        verify(memcachedClient, times(1)).set(
                 eq(messageStateToUpdate.getMessageStateKeyForMemcached()),
-                eq(EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L),
                 eq(messageStateToUpdate.getMessageStateValueForMemcached()),
-                eq(contextLogger)
+                eq((int)(EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L))
         );
 
-        verify(contextLogger).error(eq("Failed to update message state in Redis with key '"
+        verify(contextLogger).error(eq("Failed to update message state in Memcached with key '"
                 + messageStateToUpdate.getMessageStateKeyForMemcached() + "' and value '"
                 + messageStateToUpdate.getMessageStateValueForMemcached() + "'"),
                 eq(mockException));
@@ -1953,7 +1932,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 assertTrue(new ReflectionEquals(requestDetails.getRequestRetrialConfiguration()).matches(replayedMessage.getRetrialConfiguration())); // missing a proper equals method
             }
 
-            verify(redisClient).rxDeleteKey(eq(MESSAGE_STATE_PREFIX + replayedMessage.getMessageProcessingId()));
+            verify(memcachedClient).delete(eq(MESSAGE_STATE_PREFIX + replayedMessage.getMessageProcessingId()));
 
         } else {
             // Verify that the fact or request message was replayed "as-is" except for totalMessageSize and published time and messageReplayedTimes.

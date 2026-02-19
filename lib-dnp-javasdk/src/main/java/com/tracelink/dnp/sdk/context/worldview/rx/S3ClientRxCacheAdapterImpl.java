@@ -76,6 +76,7 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
         } else {
             Set<String> processTeamMemberships = WvUtils
                     .getProcessTeamMembershipsForApp(ownerId, appName, authzTokenClient);
+            logger.debug("getWithLoader: processTeamAppMemberships : {}", processTeamMemberships);
             if (!processTeamMemberships.isEmpty()) {
                 requestAccessControlBuilder.withAppMembershipNetworkNodeIds(processTeamMemberships);
             }

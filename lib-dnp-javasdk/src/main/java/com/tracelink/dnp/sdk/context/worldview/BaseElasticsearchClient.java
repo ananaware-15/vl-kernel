@@ -788,6 +788,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         if (AccessControlHelper.isOwner(ownerId, appMembershipNetworkNodeIds)) {
             Set<String> processTeamMemberships =
                     WvUtils.getProcessTeamMembershipsForApp(ownerId, application, wvAccessControls.getTokenClient());
+            contextLogger.debug("injectApplicationMembership: processTeamAppMemberships : {}", processTeamMemberships);
             queryStringSB.append(injectOwnerAccessControl())
                     .append(injectProcessTeamAccessControl(schemaId, processTeamMemberships));
         } else {

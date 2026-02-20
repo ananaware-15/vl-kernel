@@ -20,6 +20,7 @@ import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
 import io.vertx.core.json.Json;
+import io.vertx.core.json.JsonObject;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
@@ -175,7 +176,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         // Read json file and create JsonObject and then create Query object
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
-        SemanticSearchQuery query = toVQuery(jsonObject).blockingGet(); // check by passing stringify json
+        SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
 
         String expectedFinalQueryStringQuery = "(subType:\"\")";
 
@@ -371,7 +372,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
                 mockRedisClient, dnpContextRx, contextLogger).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
-        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Maximum results must be greater than 0.");
+        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: RetrievalK must be greater than 0.");
     }
 
     @Test
@@ -386,7 +387,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
                 mockRedisClient, dnpContextRx, contextLogger).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
-        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Maximum results must be greater than 0.");
+        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: RetrievalK must be greater than 0.");
     }
 
     @Test
@@ -438,6 +439,86 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
 
         queryObjectObserver.assertError(BadRequestException.class);
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Error in QueryStringQuery: VECTORDB_STORED_FIELDS index type is not supported. Index-field: index-essf-transactionDetails-errorMessage");
+    }
+
+    @Test
+    public void testConvertToQueryObject_NullRerank() {
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
+        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
+        SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
+
+        // Set vector query to null
+        query.setRerank(null);
+
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                mockRedisClient, dnpContextRx, contextLogger).test();
+
+        queryObjectObserver.assertNoErrors();
+        queryObjectObserver.assertComplete();
+    }
+
+    @Test
+    public void testConvertToQueryObject_EmptyRerank() {
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
+        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
+        SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
+
+        // Set vector query to null
+        query.getRerank().setQuery(null);
+        query.getRerank().setRerankK(0);
+
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                mockRedisClient, dnpContextRx, contextLogger).test();
+
+        queryObjectObserver.assertNoErrors();
+        queryObjectObserver.assertComplete();
+    }
+
+    @Test
+    public void testConvertToQueryObject_RerankKGreaterThanRetrievalK() {
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
+        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
+        SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
+        query.getRerank().setRerankK(100);
+
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                mockRedisClient, dnpContextRx, contextLogger).test();
+
+        queryObjectObserver.assertError(BadRequestException.class);
+        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: RerankK must be less than or equal to retrieval K");
+    }
+
+    @Test
+    public void testConvertToQueryObject_RerankKNegative() {
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
+        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
+        SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
+        query.getRerank().setRerankK(-1);
+
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                mockRedisClient, dnpContextRx, contextLogger).test();
+
+        queryObjectObserver.assertError(BadRequestException.class);
+        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: RerankK can't be negative");
+    }
+
+    @Test
+    public void testConvertToQueryObject_IndexModeisInValidForRerankQuery() {
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
+        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
+        SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
+        query.getRerank().setQuery("index-transitionPostActionStatus:\"sdagale@tracelink.com\"");
+
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                mockRedisClient, dnpContextRx, contextLogger).test();
+
+        queryObjectObserver.assertError(BadRequestException.class);
+        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Index field mentioned in rerank query is not found. Index field name: index-transitionPostActionStatus");
     }
 
 }

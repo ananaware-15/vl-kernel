@@ -59,11 +59,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
                     .orElseThrow(() -> new BadRequestException("Schema ID cannot be null or empty."));
 
             if (query.getRetrieval().getRetrievalK() <= 0) {
-                throw new BadRequestException("Maximum results must be greater than 0.");
-            }
-
-            if (query.getRerank().getRerankK() > query.getRetrieval().getRetrievalK()) {
-                throw new BadRequestException("RerankK must be less than or equal to retrieval K ");
+                throw new BadRequestException("RetrievalK must be greater than 0.");
             }
 
             String queryStringQueryValue = query.getRetrieval().getFilter();
@@ -91,23 +87,33 @@ public class SemanticSearchToOpenSearchQueryConverter {
                             contextLogger
                     );
 
+            String vectorQuery = extractVectorQuery(query);
+
+            SemanticSearchQuery.Rerank rerank = query.getRerank();
+
+            if (rerank != null && rerank.getQuery() != null
+                    && rerank.getRerankK() < 0) {
+                throw new BadRequestException("RerankK can't be negative");
+            }
+
+            if (rerank != null && rerank.getQuery() != null
+                    && rerank.getRerankK() > query.getRetrieval().getRetrievalK()) {
+                throw new BadRequestException("RerankK must be less than or equal to retrieval K");
+            }
+
             String[] includeFields =
                     ESQueryConverterUtils.constructESIncludeFields(
                             query.getIncludeFields(),
                             schemaId
                     );
 
-            String vectorQuery = extractVectorQuery(query);
-
-            SemanticSearchQuery.Rerank rerank = query.getRerank();
-
             return new QueryContext(
                     schemaId,
                     indexMap,
                     finalESQueryStringQuery,
                     vectorQuery,
-                    includeFields,
-                    rerank
+                    rerank,
+                    includeFields
             );
         }).flatMap(ctx -> {
 
@@ -136,6 +142,12 @@ public class SemanticSearchToOpenSearchQueryConverter {
                         String rerankQuery = ctx.rerank != null ? ctx.rerank.getQuery() : "";
 
                         if (rerankQuery != null && !rerankQuery.isEmpty()) {
+                            String[] rerankParts = ctx.vectorQuery.split(":", 2);
+
+                            if (rerankParts.length != 2) {
+                                throw new BadRequestException("Invalid rerank query format. Expected indexName:value");
+                            }
+
                             String finalRerankQuery = constructRerankQuery(
                                     rerankQuery,
                                     ctx.indexMap,
@@ -247,14 +259,16 @@ public class SemanticSearchToOpenSearchQueryConverter {
             String fieldValue = matcher.group(2);
 
             if (!indexMap.containsKey(fieldName)) {
-                throw new BadRequestException("Index field is not found. Index field name: " + fieldName);
+                throw new BadRequestException("Index field mentioned in rerank "
+                        + "query is not found. Index field name: " + fieldName);
             }
 
             IndexDef indexDef = indexMap.get(fieldName);
 
             if (!indexDef.getIndexMode().toString().contains("VECTORDB_")) {
                 throw new BadRequestException(
-                        "Index field '" + fieldName + "' with IndexMode: " + indexDef.getIndexMode()
+                        "Rerank Index field '" + fieldName
+                                + "' with IndexMode: " + indexDef.getIndexMode()
                                 + " is not configured for vector embedding search."
                 );
             }
@@ -367,7 +381,8 @@ public class SemanticSearchToOpenSearchQueryConverter {
                      Map<String, IndexDef> indexMap,
                      String finalESQueryStringQuery,
                      String vectorQuery,
-                     String[] includeFields, SemanticSearchQuery.Rerank rerank) {
+                     SemanticSearchQuery.Rerank rerank,
+                     String[] includeFields) {
             this.schemaId = schemaId;
             this.indexMap = indexMap;
             this.finalESQueryStringQuery = finalESQueryStringQuery;

@@ -762,6 +762,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             .map(message -> {
                 incomingMessage.setMessageType(MPFErrorHandlingUtil
                         .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
+                defaultAuthZTokenIfNeeded(message);
                 return message;
             });
     }

@@ -736,22 +736,52 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
         return uploadStep.andThen(
                 Single.defer(() -> isDlqManagerSupported(tlContext)
-                        ? getTopicName(config, incomingMessage, true)
-                        .flatMap(dlqTopicName -> MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger,
-                                incomingMessage, error, mpfS3Helper, this.moduleContext, dlqTopicName))
-                        .map(message -> {
-                            incomingMessage.setMessageType(MPFErrorHandlingUtil
-                                    .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
-                            defaultAuthZTokenIfNeeded(message);
-                            return message;
-                        })
-                        : MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(messageLogger, incomingMessage, error,
-                                mpfS3Helper, this.moduleContext)
-                        .map(message -> {
-                            incomingMessage.setMessageType(MPFErrorHandlingUtil
-                                    .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
-                            return message;
-                        })));
+                        ? createDlqMessage(config, incomingMessage, error)
+                        : createLegacyDlqMessage(incomingMessage, error)));
+    }
+
+    /**
+     * Construct and return the DLQ message
+     *
+     * @param config Kafka configuration
+     * @param incomingMessage Message body
+     * @param error The error that occurred
+     *
+     * @return DLQ Message
+     */
+    private Single<Message> createDlqMessage(MPFKafkaConfig config, Message incomingMessage, Throwable error) {
+        return getTopicName(config, incomingMessage, true)
+            .flatMap(dlqTopicName ->
+                MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(
+                    messageLogger,
+                    incomingMessage,
+                    error,
+                    mpfS3Helper,
+                    this.moduleContext,
+                    dlqTopicName))
+            .map(message -> {
+                incomingMessage.setMessageType(MPFErrorHandlingUtil
+                        .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
+                return message;
+            });
+    }
+
+    /**
+     * Construct and return the Legacy DLQ message
+     *
+     * @param incomingMessage Message body
+     * @param error The error that occurred
+     *
+     * @return DLQ Message
+     */
+    private Single<Message> createLegacyDlqMessage(Message incomingMessage, Throwable error) {
+        return MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(messageLogger, incomingMessage, error,
+                        mpfS3Helper, this.moduleContext)
+                .map(message -> {
+                    incomingMessage.setMessageType(MPFErrorHandlingUtil
+                            .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
+                    return message;
+                });
     }
 
     /**

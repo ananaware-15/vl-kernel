@@ -721,11 +721,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 .orElse(false)) {
             return injectApplicationMembership(schemaId, propertiesNode);
         } else {
-            StringBuilder combinedQuery = new StringBuilder();
-            combinedQuery.append(injectPartnerNetworkNodeIdFromHeaders(schemaId, propertiesNode))
-                    .append(injectSubTypeAccessControl(schemaId))
-                    .append(injectOwnerAccessControl());
-            return combinedQuery.toString();
+            return injectSubTypeAccessControl(schemaId) + injectOwnerAccessControl();
         }
     }
 

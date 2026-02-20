@@ -17,7 +17,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
 import org.elasticsearch.action.search.SearchResponse;
-import org.elasticsearch.common.unit.TimeValue;
+import org.elasticsearch.core.TimeValue;
 import org.elasticsearch.rest.RestStatus;
 import org.elasticsearch.search.SearchHits;
 import org.elasticsearch.search.aggregations.Aggregations;

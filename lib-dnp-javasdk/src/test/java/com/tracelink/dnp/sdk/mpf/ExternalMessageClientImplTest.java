@@ -21,6 +21,7 @@ import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
+import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -353,20 +354,21 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
     }
 
     @Test
-    public void testSendMessagePresignedS3MessageFile_requestExpired() {
+    public void testSendMessagePresignedS3MessageFile_unexpiredUrl_expiredUrlContentsPresent() {
         String newAuthzToken = "testSendMessagePresignedS3MessageFile_requestExpired-authzToken";
         String presignedUrl = "testSendMessagePresignedS3MessageFile_requestExpired-presignedUrl";
         ForwardingOutboundMpfMessageV1 outboundMpfMessage = new ForwardingOutboundMpfMessageV1()
                 .withData(new Data().withPresignedS3MessageFile(presignedUrl));
         when(s3ClientRx.getPresignedObjectBytes(eq(presignedUrl)))
-                .thenReturn(Single.just(ExternalMessageClientImpl.EXPIRED_URL_CONTENTS.getBytes()));
+                .thenReturn(Single.just(Json.encode(message.withMessageError(
+                        new MessageError().withErrorMessage(ExternalMessageClientImpl.EXPIRED_URL_CONTENTS))).getBytes()));
 
         createClient()
                 .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage, dnpContextRx,
                         headerV2 -> Single.just(newAuthzToken)))
                 .test()
-                .assertError(RetryableException.class);
-        Mockito.verify(messageClientRx, times(0))
+                .assertNoErrors();
+        Mockito.verify(messageClientRx, times(1))
                 .sendMessageUnsafe(any(Message.class), any(EventClientRx.class));
         Mockito.verify(messageClientRx, times(0)).sendMessageUnsafe(any(Message.class));
         verify(s3ClientRx, times(1)).getPresignedObjectBytes(eq(presignedUrl));

@@ -731,7 +731,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
         Completable uploadStep = doesMessageFileExistInS3(incomingMessage)
                 ? Completable.complete()
-                : uploadMessageToS3(incomingMessage)
+                : mpfS3Helper.saveMPFMessageToS3(incomingMessage,
+                        MessageKeyUtils.determineS3MessageKey(incomingMessage))
                 .ignoreElement();
 
         return uploadStep.andThen(

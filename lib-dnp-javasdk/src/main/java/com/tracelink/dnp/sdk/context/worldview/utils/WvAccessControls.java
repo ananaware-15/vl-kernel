@@ -240,7 +240,7 @@ public class WvAccessControls {
                     tokenClient.getMembershipNetworkNodeId(
                             dnpHeaderData.getOwnerId(), dnpHeaderData.getAppName()));
 
-            if (dnpHeaderData.getProcessNetworkId() != null) {
+            if (dnpHeaderData.getProcessNetworkId() != null && !dnpHeaderData.getProcessNetworkId().isEmpty()) {
                 requestAccessControlBuilder.withProcessNetworkInfo(dnpHeaderData.getProcessNetworkId(),
                         tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
                 Set<String> processTeamMemberships = WvUtils

@@ -185,6 +185,7 @@ public class WvAccessControlsTest {
         Mockito.when(eventHeaders.appName()).thenReturn(appName);
         Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
         Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
+        Mockito.when(eventHeaders.processNetworkId()).thenReturn("");
 
         var accessControlField = new HashMap<String, Object>();
         accessControlField.put(OWNER_ID, ownerId);

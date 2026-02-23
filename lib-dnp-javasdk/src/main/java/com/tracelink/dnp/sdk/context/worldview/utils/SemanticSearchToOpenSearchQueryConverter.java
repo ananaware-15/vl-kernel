@@ -97,7 +97,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
                     throw new BadRequestException("RerankK can't be negative");
                 }
 
-                if (rerank.getRerankK() > query.getRetrieval().getRetrievalK()){
+                if (rerank.getRerankK() > query.getRetrieval().getRetrievalK()) {
                     throw new BadRequestException("RerankK must be less than or equal to retrieval K");
                 }
 

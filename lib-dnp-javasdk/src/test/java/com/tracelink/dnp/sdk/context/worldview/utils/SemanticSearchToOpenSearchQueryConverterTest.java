@@ -361,7 +361,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
     }
 
     @Test
-    public void testConvertToQueryObject_MaximumResultsZero() {
+    public void testConvertToQueryObject_RetrievalKZero() {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
@@ -376,7 +376,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
     }
 
     @Test
-    public void testConvertToQueryObject_MaximumResultsNegative() {
+    public void testConvertToQueryObject_RetrievalKNegative() {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
@@ -391,7 +391,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
     }
 
     @Test
-    public void testConvertToQueryObject_MaximumResultsValid() {
+    public void testConvertToQueryObject_RetrievalKValid() {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();

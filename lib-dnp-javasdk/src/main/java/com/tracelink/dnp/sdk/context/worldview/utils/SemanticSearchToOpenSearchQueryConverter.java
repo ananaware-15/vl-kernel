@@ -91,14 +91,20 @@ public class SemanticSearchToOpenSearchQueryConverter {
 
             SemanticSearchQuery.Rerank rerank = query.getRerank();
 
-            if (rerank != null && rerank.getQuery() != null
-                    && rerank.getRerankK() < 0) {
-                throw new BadRequestException("RerankK can't be negative");
-            }
+            if (rerank != null && rerank.getQuery() != null && !rerank.getQuery().isEmpty()) {
 
-            if (rerank != null && rerank.getQuery() != null
-                    && rerank.getRerankK() > query.getRetrieval().getRetrievalK()) {
-                throw new BadRequestException("RerankK must be less than or equal to retrieval K");
+                if (rerank.getRerankK() < 0) {
+                    throw new BadRequestException("RerankK can't be negative");
+                }
+
+                if (rerank.getRerankK() > query.getRetrieval().getRetrievalK()){
+                    throw new BadRequestException("RerankK must be less than or equal to retrieval K");
+                }
+
+                if (rerank.getRerankK() == 0) {
+                    throw new BadRequestException("RerankK is mandatory when a rerank query is present.");
+                }
+
             }
 
             String[] includeFields =

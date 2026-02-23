@@ -575,6 +575,7 @@ public class MPFBaseUtil {
                 .withPayload(getPayload(contextLogger, "Decider createStartMessageInternal"));
         message.withS3MessageFile(message.getMessageProcessingId())
                 .withS3Details(s3Detail)
+                .withS3VersionId(VERSION_ID)
                 .withMessageClass(MPFMessageClass.DECIDER_REQUEST)
                 .withMessageService(DECIDER_MESSAGE_SERVICE)
                 .withMessageType(DECIDER_MESSAGE_TYPE)
@@ -605,6 +606,7 @@ public class MPFBaseUtil {
                 .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME))
                 .withHistory(new ArrayList<>());
         message.withS3MessageFile(Guid.type1())
+                .withS3VersionId(VERSION_ID)
                 .withMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE)
                 .withMessageService(DECIDER_MESSAGE_SERVICE)
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.ERROR_RESPONSE)
@@ -843,7 +845,8 @@ public class MPFBaseUtil {
                                 DATASPACE), null, new MessageRetrialConfiguration(),
                         stack.get(stack.size() - 1).getMessageProcessingId())
                 .map(message -> message.withDestinationTLRegion(CURRENT_TL_REGION)
-                        .withOriginatingTLRegion(CURRENT_TL_REGION))
+                            .withOriginatingTLRegion(CURRENT_TL_REGION)
+                            .withS3VersionId(VERSION_ID))
                 .blockingGet();
     }
 
@@ -886,7 +889,9 @@ public class MPFBaseUtil {
         return RequestMessageUtils.createRequestMessage(logger, ACTIVITY_MESSAGE_TYPE, ACTIVITY_MESSAGE_SERVICE,
                 messagePayload, headers, Optional.empty(), stack,
                 new MessageOptions(), null, false,
-                stack.get(0).getMessageProcessingId()).blockingGet();
+                stack.get(0).getMessageProcessingId())
+                .map(message -> message.withS3VersionId(VERSION_ID))
+                .blockingGet();
     }
 
     public static Message createMockActivityMultiRegionMessage(ContextLogger logger) {
@@ -911,7 +916,8 @@ public class MPFBaseUtil {
                                                             ContextLogger logger) {
         return RequestMessageUtils.createOutboundMpfRequestMessage(
                 requestMessage, outboundMessagePayload, logger, Optional.empty()
-        ).blockingGet();
+        ).map(message -> message.withS3VersionId(VERSION_ID))
+                .blockingGet();
     }
 
     public static Message createMockActivityResponseMessage(ContextLogger logger, String messageProcessingId) {
@@ -947,7 +953,8 @@ public class MPFBaseUtil {
                         messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(),
                         new MessageOptions().withRetrialConfiguration(new MessageRetrialConfiguration()
                                 .withMaxRetryCount(2).withParkBackOffInSeconds(11))).blockingGet()
-                .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT);
+                .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT)
+                .withS3VersionId(VERSION_ID);
     }
 
     public static Message createMockNotificationMultiRegionMessage(

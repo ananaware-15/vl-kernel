@@ -64,24 +64,16 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
                 fullKey, headers.getOwnerId(), isLinkingOn, linkingOffObjectTypes, isUpdate)
                 .withAppMembershipNetworkNodeIds(appMembershipIds);
 
-        if (processNetworkId != null) {
-            var processNetworkMembershipIds = authzTokenClient
-                    .getProcessNetworkMembershipNetworkNodeIds(processNetworkId);
-            requestAccessControlBuilder.withProcessNetworkInfo(processNetworkId, processNetworkMembershipIds);
-            Set<String> processTeamMemberships = WvUtils.getProcessTeamMembershipsForPN(processNetworkId,
-                    authzTokenClient);
-            logger.debug("getWithLoader: getProcessTeamMembershipsForPN : {}", processTeamMemberships);
-            if (!processTeamMemberships.isEmpty()) {
-                requestAccessControlBuilder.withProcessTeamMemberships(processTeamMemberships);
-            }
-        } else {
-            Set<String> processTeamMemberships = WvUtils
-                    .getProcessTeamMembershipsForApp(ownerId, appName, authzTokenClient);
-            logger.debug("getWithLoader: getProcessTeamMembershipsForApp : {}", processTeamMemberships);
-            if (!processTeamMemberships.isEmpty()) {
-                requestAccessControlBuilder.withAppMembershipNetworkNodeIds(processTeamMemberships);
-            }
-        }
+        var processNetworkMembershipIds = authzTokenClient
+                .getProcessNetworkMembershipNetworkNodeIds(processNetworkId);
+        requestAccessControlBuilder.withProcessNetworkInfo(processNetworkId, processNetworkMembershipIds);
+
+        logger.debug("getWithLoader: Setting processTeam for ProcessNetwork Membership");
+        WvUtils.setProcessTeamMembershipsForPN(processNetworkId, authzTokenClient, logger, requestAccessControlBuilder);
+        logger.debug("getWithLoader: Setting processTeam for Application Membership");
+        WvUtils.setProcessTeamMembershipsForApp(ownerId, appName, authzTokenClient,
+                logger, requestAccessControlBuilder);
+
         requestAccessControlBuilder.withBaseObjectType(headers.getBaseObjectType());
         requestAccessControlBuilder.withBusinessObject(headers.getBusinessObject());
 

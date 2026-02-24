@@ -240,25 +240,16 @@ public class WvAccessControls {
                     tokenClient.getMembershipNetworkNodeId(
                             dnpHeaderData.getOwnerId(), dnpHeaderData.getAppName()));
 
-            if (dnpHeaderData.getProcessNetworkId() != null && !dnpHeaderData.getProcessNetworkId().isEmpty()) {
-                requestAccessControlBuilder.withProcessNetworkInfo(dnpHeaderData.getProcessNetworkId(),
-                        tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
-                Set<String> processTeamMemberships = WvUtils
-                        .getProcessTeamMembershipsForPN(dnpHeaderData.getProcessNetworkId(),
-                                tokenClient);
-                contextLogger.debug("hasAccessInternal: getProcessTeamMembershipsForPN : {}", processTeamMemberships);
-                if (!processTeamMemberships.isEmpty()) {
-                    requestAccessControlBuilder.withProcessTeamMemberships(processTeamMemberships);
-                }
-            } else {
-                Set<String> processTeamMemberships = WvUtils
-                        .getProcessTeamMembershipsForApp(dnpHeaderData.getOwnerId(),
-                                dnpHeaderData.getAppName(), tokenClient);
-                contextLogger.debug("hasAccessInternal: getProcessTeamMembershipsForApp : {}", processTeamMemberships);
-                if (!processTeamMemberships.isEmpty()) {
-                    requestAccessControlBuilder.withPartnersByAppMemberships(processTeamMemberships);
-                }
-            }
+            requestAccessControlBuilder.withProcessNetworkInfo(dnpHeaderData.getProcessNetworkId(),
+                    tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
+
+            contextLogger.debug("hasAccessInternal: Setting processTeam for ProcessNetwork Membership");
+            WvUtils.setProcessTeamMembershipsForPN(dnpHeaderData.getProcessNetworkId(), tokenClient,
+                    contextLogger, requestAccessControlBuilder);
+            contextLogger.debug("hasAccessInternal: Setting processTeam for Application Membership");
+            WvUtils.setProcessTeamMembershipsForApp(dnpHeaderData.getOwnerId(), dnpHeaderData.getAppName(),
+                    tokenClient, contextLogger, requestAccessControlBuilder);
+
         }
         if (isObjectModeled) {
             requestAccessControlBuilder.withBaseObjectType(dnpHeaderData.getBaseObjectType());

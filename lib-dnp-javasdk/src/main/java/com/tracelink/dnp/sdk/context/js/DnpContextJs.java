@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.diag.DiagnosticClient;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.observe.ObserveClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
@@ -26,6 +27,7 @@ import com.tracelink.dnp.sdk.context.diag.DiagnosticClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.context.metric.js.MetricClientJs;
+import com.tracelink.dnp.sdk.context.observe.ObserveClientImpl;
 import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
 import com.tracelink.dnp.sdk.context.secret.js.SecretClientJs;
 import com.tracelink.dnp.sdk.context.synchronize.js.SynchronizationClientJs;
@@ -60,6 +62,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
     private final Headers headers;
     private final InstanceCacheClientJS instanceCacheClient;
     private final ContextLogger logger;
+    private final ObserveClient observeClient;
     private final MetricClientJs metricClient;
     private final PolicyClientJs policyClient;
     private final SecretClientJs secretClient;
@@ -93,6 +96,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
         this.timerClient = new TimerClientJs(delegate.timer());
         this.transportClient = new TransportClientJs(moduleContext, delegate.transport(), jsInteropDelegate);
         this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsInteropDelegate);
+        this.observeClient = delegate.observe();
         this.solutionClient = delegate.solution();
         this.translateClient = delegate.translate();
         this.moduleContext = moduleContext;
@@ -129,6 +133,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
         this.headers = new HeadersImpl(contextJs.headers, logger);
         this.instanceCacheClient = contextJs.instanceCacheClient;
         this.logger = logger;
+        this.observeClient = contextJs.observeClient;
         this.metricClient = contextJs.metricClient;
         this.policyClient = contextJs.policyClient;
         this.secretClient = contextJs.secretClient;
@@ -249,11 +254,21 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
     @JsFunction(description = "Returns the Context logger instance.",
             parameters = {},
             returnType = @JsReturnType(
-                    type = ContextLogger.class,
+                    type = ContextLoggerJs.class,
                     description = "The Context logger instance."))
     @HostAccess.Export
     public ContextLogger log() {
         return logger;
+    }
+
+    @JsFunction(description = "Returns the Observation client instance.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = ObserveClientImpl.class,
+                    description = "The Observation client instance."))
+    @HostAccess.Export
+    public ObserveClient observe() {
+        return observeClient;
     }
 
     @JsFunction(description = "Returns the Metric client.",

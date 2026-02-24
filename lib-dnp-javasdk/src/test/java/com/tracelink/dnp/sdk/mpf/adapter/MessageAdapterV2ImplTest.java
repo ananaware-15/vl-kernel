@@ -23,6 +23,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
+import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
@@ -1002,6 +1003,35 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         verify(spiedMessageAdapter).setErrorMessageState();
         verify(spiedMessageAdapter, never()).determineCallerProcessingId();
+        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(eq(incomingMessage), eq(incomingMessage.getS3MessageKey()));
+    }
+
+    @Test
+    public void testUpdateAndReturnMessageForError_uploadMessageFileSinceNotPresentInS3() {
+        Message message = MPFBaseUtil.createMockV2Message(contextLogger);
+        mockStatic(MPFErrorHandlingUtil.class);
+        when(MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(any(ContextLogger.class), any(Message.class),
+                any(RetryableException.class), any(MPFS3Helper.class), any(ModuleContext.class), eq(DEAD_LETTER_QUEUE)))
+                .thenReturn(Single.just(message));
+
+        MessageAdapterV2Impl mockSpiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl
+                .createAdapter(incomingMessage.withS3VersionId(null), pipelineManager, "consumerClientId", "consumerBatchId",
+                        maxMessageProcessingTimeInMins).blockingGet());
+
+        mockSpiedMessageAdapter
+                .updateAndReturnMessageForError(new RetryableException(EXPECTED_ERROR_MESSAGE), new MPFKafkaConfig())
+                .doOnError(err -> contextLogger.error("Error", err))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verifyStatic(MPFErrorHandlingUtil.class);
+        MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(any(ContextLogger.class), any(Message.class),
+                any(RetryableException.class), any(MPFS3Helper.class), any(ModuleContext.class), eq(DEAD_LETTER_QUEUE));
+
+        verify(mockSpiedMessageAdapter).setErrorMessageState();
+        verify(mockSpiedMessageAdapter, never()).determineCallerProcessingId();
+        verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(eq(incomingMessage), eq(incomingMessage.getS3MessageKey()));
     }
 
     @Test

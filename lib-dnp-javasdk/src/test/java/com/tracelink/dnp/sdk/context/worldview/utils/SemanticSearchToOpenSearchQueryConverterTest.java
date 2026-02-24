@@ -518,7 +518,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
                 mockRedisClient, dnpContextRx, contextLogger).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
-        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: RerankK is mandatory when a rerank query is present.");
+        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: RerankK is mandatory and must be a non-zero positive integer");
     }
 
 

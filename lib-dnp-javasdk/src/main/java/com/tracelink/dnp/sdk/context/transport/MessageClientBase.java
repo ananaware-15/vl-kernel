@@ -779,14 +779,14 @@ public class MessageClientBase {
     }
 
     /**
-     * Function to set a provided message state in redis by message processing ID
+     * Function to set a provided message state in memcached by message processing ID
      *
      * @param messageProcessingId the full S3 message key.
-     * @param messageState the enum MPFMessageState to be set in redis
+     * @param messageState the enum MPFMessageState to be set in memcached
      * @return Completable
      */
-    public Completable setMessageStateInRedisByMessageProcessingId(String messageProcessingId,
-                                                                   MPFMessageState messageState) {
+    public Completable setMessageStateInMemcachedByMessageProcessingId(String messageProcessingId,
+                                                                       MPFMessageState messageState) {
         MPFMessageStateHolder messageStateToUpdate = new MPFMessageStateHolder();
         messageStateToUpdate.setMessageProcessingIdKey(messageProcessingId);
         messageStateToUpdate.setMessageState(messageState);

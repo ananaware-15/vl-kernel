@@ -53,7 +53,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
-import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -1777,7 +1776,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testSetMessageStateInRedisByMessageProcessingId() {
+    public void testSetMessageStateInMemcachedByMessageProcessingId() {
         String mockProcessingId = "msg-processing-id";
         MPFMessageStateHolder messageStateToUpdate = new MPFMessageStateHolder();
         messageStateToUpdate.setMessageProcessingIdKey(mockProcessingId);
@@ -1785,7 +1784,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         when(memcachedClient.set(anyString(), anyString(), anyInt())).thenReturn(Single.just(true));
 
-        spiedMessageClientBase.setMessageStateInRedisByMessageProcessingId(mockProcessingId, MPFMessageState.POISON)
+        spiedMessageClientBase.setMessageStateInMemcachedByMessageProcessingId(mockProcessingId, MPFMessageState.POISON)
                 .test()
                 .assertComplete()
                 .assertNoErrors();
@@ -1798,7 +1797,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testSetMessageStateInRedisByMessageProcessingId_error() {
+    public void testSetMessageStateInMemcachedByMessageProcessingId_error() {
         String mockProcessingId = "msg-processing-id";
         MPFMessageStateHolder messageStateToUpdate = new MPFMessageStateHolder();
         messageStateToUpdate.setMessageProcessingIdKey(mockProcessingId);
@@ -1809,7 +1808,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         when(memcachedClient.set(anyString(), anyString(), anyInt())).thenReturn(Single.error(mockException));
 
-        spiedMessageClientBase.setMessageStateInRedisByMessageProcessingId(mockProcessingId, MPFMessageState.POISON)
+        spiedMessageClientBase.setMessageStateInMemcachedByMessageProcessingId(mockProcessingId, MPFMessageState.POISON)
                 .test()
                 .assertError(mockException)
                 .assertErrorMessage(mockErrorMessage);

@@ -636,7 +636,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 new MessageProcessingIdOwnerIdTypeDefinition().withMessageProcessingId("msg2").withOwnerId("owner2")
         );
 
-        when(messageClientRx.setMessageStateInRedisByMessageProcessingId(anyString(), eq(MPFMessageState.POISON)))
+        when(messageClientRx.setMessageStateInMemcachedByMessageProcessingId(anyString(), eq(MPFMessageState.POISON)))
                 .thenReturn(Completable.complete());
 
         List<Pair<String, String>> expected = input.stream()
@@ -657,7 +657,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 new MessageProcessingIdOwnerIdTypeDefinition().withMessageProcessingId("msg2").withOwnerId("owner2")
         );
 
-        when(messageClientRx.setMessageStateInRedisByMessageProcessingId(anyString(), eq(MPFMessageState.POISON)))
+        when(messageClientRx.setMessageStateInMemcachedByMessageProcessingId(anyString(), eq(MPFMessageState.POISON)))
                 .thenReturn(Completable.complete());
 
         List<Pair<String, String>> expected = input.stream()
@@ -695,7 +695,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         when(messageClientRx.getDecodedMessageFile(anyString()))
                 .thenReturn(Single.just(mockDecodedMessage));
 
-        when(messageClientRx.setMessageStateInRedisByMessageProcessingId(anyString(), eq(MPFMessageState.POISON)))
+        when(messageClientRx.setMessageStateInMemcachedByMessageProcessingId(anyString(), eq(MPFMessageState.POISON)))
                 .thenReturn(Completable.complete());
 
         List<Pair<String, String>> expected = input.stream()
@@ -758,7 +758,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
 
         createClient()
                 .flatMap(client -> {
-                    when(messageClientRx.setMessageStateInRedisByMessageProcessingId(eq(parentId), eq(MPFMessageState.POISON)))
+                    when(messageClientRx.setMessageStateInMemcachedByMessageProcessingId(eq(parentId), eq(MPFMessageState.POISON)))
                             .thenReturn(Completable.complete());
 
                     return client.markMessagesAsPoison(dnpContextRx, input, false);
@@ -831,7 +831,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
 
         createClient()
                 .flatMap(client -> {
-                    when(messageClientRx.setMessageStateInRedisByMessageProcessingId(eq("msg1"), eq(MPFMessageState.POISON)))
+                    when(messageClientRx.setMessageStateInMemcachedByMessageProcessingId(eq("msg1"), eq(MPFMessageState.POISON)))
                             .thenReturn(Completable.error(exception));
 
                     return client.markMessagesAsPoison(dnpContextRx, input, false);

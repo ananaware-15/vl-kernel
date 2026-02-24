@@ -136,8 +136,11 @@ public class ElasticsearchClientRxImplUnitTest {
         Set<Pair<String, Boolean>> mockMappingFieldsSet = new HashSet<>();
         mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeESSubject", true));
         mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails", true));
-        mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeESAddress", true));
-        mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.vectorEmbeddingTopLevelField", true));
+        mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeESAddress.tlqeESCity", true));
+        mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeESAddress.tlqeESZipCode_vectors.tlqeESZipCode_vector", true));
+        mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeESAddress.tlqeESZipCode_vectors_array.tlqeESZipCode_vectors.tlqeESZipCode_vector", true));
+        mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.vectorEmbeddingTopLevelField_vectors.vectorEmbeddingTopLevelField_vector", true));
+        mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.vectorEmbeddingTopLevelField_vectors_array.vectorEmbeddingTopLevelField_vectors.vectorEmbeddingTopLevelField_vector", true));
         mockMappingFieldsSet.add(Pair.of("id", true));
         mockMappingFieldsSet.add(Pair.of("schemaId", true));
         mockMappingFieldsSet.add(Pair.of("schemaVersion", true));
@@ -278,7 +281,7 @@ public class ElasticsearchClientRxImplUnitTest {
         JsonNode transformedPayload = mapper.readTree(sourceAsString);
         JsonNode dataSection = transformedPayload.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
 
-        assertNotNull("VDB Embedding field should be stay with raw value", dataSection.get("vectorEmbeddingTopLevelField"));
+        assertNull("VDB Embedding field should not be stay with raw value", dataSection.get("vectorEmbeddingTopLevelField"));
         JsonNode vectorsField = dataSection.get("vectorEmbeddingTopLevelField_vectors");
         assertNotNull(vectorsField);
         assertTrue(vectorsField.isArray());
@@ -451,7 +454,7 @@ public class ElasticsearchClientRxImplUnitTest {
         JsonNode payload = mapper.readTree(indexRequest.source().utf8ToString());
         JsonNode dataSection = payload.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
 
-        assertNotNull("VDB Embedding field should be stay with raw value", dataSection.get("vectorEmbeddingTopLevelField"));
+        assertNull("VDB Embedding field should not be stay with raw value", dataSection.get("vectorEmbeddingTopLevelField"));
 
         JsonNode outerArray = dataSection.get("vectorEmbeddingTopLevelField_vectors_array");
         assertNotNull(outerArray);

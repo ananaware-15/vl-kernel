@@ -77,6 +77,7 @@ import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_LIMIT;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.doesMessageFileExistInS3;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlateIfNeeded;
@@ -727,25 +728,62 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error, MPFKafkaConfig config) {
         this.setErrorMessageState();
-        if (isDlqManagerSupported(tlContext)) {
-            return getTopicName(config, incomingMessage, true)
-                    .flatMap(dlqTopicName -> MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger,
-                            incomingMessage, error, mpfS3Helper, this.moduleContext, dlqTopicName))
-                    .map(message -> {
-                        incomingMessage.setMessageType(MPFErrorHandlingUtil
-                                .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
-                        defaultAuthZTokenIfNeeded(message);
-                        return message;
-                    });
-        } else {
-            return MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(messageLogger, incomingMessage, error,
-                            mpfS3Helper, this.moduleContext)
-                    .map(message -> {
-                        incomingMessage.setMessageType(MPFErrorHandlingUtil
-                                .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
-                        return message;
-                    });
-        }
+
+        Completable uploadStep = doesMessageFileExistInS3(incomingMessage)
+                ? Completable.complete()
+                : mpfS3Helper.saveMPFMessageToS3(incomingMessage,
+                        MessageKeyUtils.determineS3MessageKey(incomingMessage))
+                .ignoreElement();
+
+        return uploadStep.andThen(
+                Single.defer(() -> isDlqManagerSupported(tlContext)
+                        ? createDlqMessage(config, incomingMessage, error)
+                        : createLegacyDlqMessage(incomingMessage, error)));
+    }
+
+    /**
+     * Construct and return the DLQ message
+     *
+     * @param config Kafka configuration
+     * @param incomingMessage Message body
+     * @param error The error that occurred
+     *
+     * @return DLQ Message
+     */
+    private Single<Message> createDlqMessage(MPFKafkaConfig config, Message incomingMessage, Throwable error) {
+        return getTopicName(config, incomingMessage, true)
+            .flatMap(dlqTopicName ->
+                MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(
+                    messageLogger,
+                    incomingMessage,
+                    error,
+                    mpfS3Helper,
+                    this.moduleContext,
+                    dlqTopicName))
+            .map(message -> {
+                incomingMessage.setMessageType(MPFErrorHandlingUtil
+                        .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
+                defaultAuthZTokenIfNeeded(message);
+                return message;
+            });
+    }
+
+    /**
+     * Construct and return the Legacy DLQ message
+     *
+     * @param incomingMessage Message body
+     * @param error The error that occurred
+     *
+     * @return DLQ Message
+     */
+    private Single<Message> createLegacyDlqMessage(Message incomingMessage, Throwable error) {
+        return MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(messageLogger, incomingMessage, error,
+                        mpfS3Helper, this.moduleContext)
+                .map(message -> {
+                    incomingMessage.setMessageType(MPFErrorHandlingUtil
+                            .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
+                    return message;
+                });
     }
 
     /**

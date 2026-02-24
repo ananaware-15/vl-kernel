@@ -2018,12 +2018,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     private Completable prepareFinalPayload(String schemaId, int schemaVersion, ESIndexTypeEnum indexType,
                                             JsonNode payloadBeingModified) {
-        return Completable.fromAction(() -> {
-            if (indexType != ESIndexTypeEnum.VECTOR) {
-                return;
-            }
-            contextLogger.debug("prepareFinalPayload called with schemaId: {}, schemaVersion: {}, indexType: {}",
-                    schemaId, schemaVersion, indexType);
+        if (indexType != ESIndexTypeEnum.VECTOR) {
+            return Completable.complete();
+        }
+
+        // Step 1: Schema lookup
+        return Single.fromCallable(() -> {
+            contextLogger.debug("prepareFinalPayload called with schemaId: {}, schemaVersion: {}, "
+                    + "indexType: {}", schemaId, schemaVersion, indexType);
             contextLogger.debug("vdbClientSchemaManager instance: {}", vdbClientSchemaManager);
             Optional<Schema> schemaOptional = vdbClientSchemaManager.getSchema(schemaId, schemaVersion);
             if (schemaOptional.isEmpty()) {
@@ -2044,21 +2046,27 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
             if (vectorEmbeddingFields.isEmpty()) {
                 contextLogger.debug("No vector embedding fields found for schema: {}", schemaId);
-                return;
             }
-
-            // Process all vector embedding fields
-            for (String fieldPath : vectorEmbeddingFields) {
-                try {
-                    transformVectorEmbeddedField(payloadBeingModified, fieldPath);
-                } catch (BadRequestException e) {
-                    throw new BadRequestException("Failed to transform vector field: " + fieldPath, e);
-                }
-            }
-
-            contextLogger.debug("Applied vector transformations to {} fields for schema: {}",
-                    vectorEmbeddingFields.size(), schemaId);
-        });
+            return vectorEmbeddingFields;
+        })
+        // Step 2: for each vector embedding field, call getEmbeddings then apply transformation
+        .flatMapCompletable(vectorEmbeddingFields ->
+                Observable.fromIterable(vectorEmbeddingFields)
+                        .flatMapCompletable(fieldPath ->
+                                transformVectorEmbeddedField(payloadBeingModified, fieldPath)
+                                        .onErrorResumeNext(e -> {
+                                            if (e instanceof BadRequestException) {
+                                                return Completable.error(
+                                                        new BadRequestException("Failed to transform "
+                                                                + "vector field: " + fieldPath, e));
+                                            }
+                                            return Completable.error(e);
+                                        })
+                        )
+                        .doOnComplete(() -> contextLogger.debug(
+                                "Applied vector transformations to {} fields for schema: {}",
+                                vectorEmbeddingFields.size(), schemaId))
+        );
     }
 
     /**
@@ -2080,11 +2088,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param fieldPath the path to the field that needs vector transformation
      * @throws BadRequestException if the vector data format is invalid
      */
-    private void transformVectorEmbeddedField(JsonNode payloadBeingModified, String fieldPath)
+    private Completable transformVectorEmbeddedField(JsonNode payloadBeingModified, String fieldPath)
             throws BadRequestException {
         if (!(payloadBeingModified instanceof ObjectNode)) {
             contextLogger.debug("Payload is not an ObjectNode, skipping transformation for path: {}", fieldPath);
-            return;
+            return Completable.complete();
         }
 
         ObjectNode rootNode = (ObjectNode) payloadBeingModified;
@@ -2092,7 +2100,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
         if (pathParts.length < 2) {
             contextLogger.debug("Invalid field path format: {}", fieldPath);
-            return;
+            return Completable.complete();
         }
 
         // Navigate to the parent node of the target field
@@ -2101,35 +2109,62 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             JsonNode nextNode = currentNode.get(pathParts[i]);
             if (!(nextNode instanceof ObjectNode)) {
                 contextLogger.debug("Cannot navigate to field path: {} at segment: {}", fieldPath, pathParts[i]);
-                return;
+                return Completable.complete();
             }
             currentNode = (ObjectNode) nextNode;
         }
 
         String fieldName = pathParts[pathParts.length - 1];
-        JsonNode originalValue = currentNode.get(fieldName);
+        JsonNode rawValue = currentNode.get(fieldName);
 
-        if (originalValue == null) {
+        if (rawValue == null) {
             contextLogger.debug("Field not found for transformation: {}", fieldPath);
-            return;
+            return Completable.complete();
         }
 
-        if (!originalValue.isArray() || originalValue.isEmpty()) {
-            contextLogger.debug("Field is not an array, skipping transformation: {}", fieldPath);
-            return;
+        if (rawValue.isNull()) {
+            contextLogger.debug("Field is null, skipping transformation: {}", fieldPath);
+            return Completable.complete();
         }
 
-        JsonNode firstElement = originalValue.get(0);
-
-        if (firstElement.isArray() && !firstElement.isEmpty()
-                && firstElement.get(0).isArray()) {
-            // Nest vector field
-            transformNestedVectorArray(currentNode, fieldName, originalValue, fieldPath);
+        final String textValueForEmbedding;
+        if (rawValue.isTextual()) {
+            textValueForEmbedding = rawValue.textValue();
         } else {
-            // flat vector field
-            transformFlatVectorArray(currentNode, fieldName, originalValue, fieldPath);
+            contextLogger.debug("Field is not textual, converting to string for embedding: {}", fieldPath);
+            textValueForEmbedding = rawValue.isValueNode()
+                    ? rawValue.asText()        // primitives: numbers, booleans → clean value e.g. "42", "true"
+                    : rawValue.toString();     // objects/arrays → JSON string representation
         }
 
+        final ObjectNode parentNode = currentNode;
+
+        return SemanticSearchToOpenSearchQueryConverter
+                .getEmbeddings(dnpContextRx, textValueForEmbedding)
+                .flatMapCompletable(embeddingResult -> {
+                    if (embeddingResult == null || !embeddingResult.isArray() || embeddingResult.isEmpty()) {
+                        contextLogger.debug("Embedding result is empty, skipping transformation: {}", fieldPath);
+                        return Completable.complete();
+                    }
+                    contextLogger.debug("Embedding result : {}", embeddingResult);
+
+                    JsonNode firstElement = embeddingResult.get(0);
+
+                    try {
+                        if (firstElement.isArray() && !firstElement.isEmpty()
+                                && firstElement.get(0).isArray()) {
+                            // Nested vector field
+                            transformNestedVectorArray(parentNode, fieldName, embeddingResult, fieldPath);
+                        } else {
+                            // Flat vector field
+                            transformFlatVectorArray(parentNode, fieldName, embeddingResult, fieldPath);
+                        }
+                    } catch (BadRequestException e) {
+                        return Completable.error(e);
+                    }
+
+                    return Completable.complete();
+                });
     }
 
     /**
@@ -2171,9 +2206,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             vectorsArray.add(vectorObject);
         }
 
-        // Replace the original field with the new structure
         parentNode.set(vectorsFieldName, vectorsArray);
-        parentNode.remove(fieldName);
 
         contextLogger.debug(
                 "Completed flat vector transformation: {} -> {}, vectors={}",
@@ -2251,7 +2284,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         }
 
         parentNode.set(outerFieldName, outerArray);
-        parentNode.remove(fieldName);
 
         contextLogger.debug(
                 "Completed nested vector transformation: {} -> {}, groups={}",

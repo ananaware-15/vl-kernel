@@ -208,9 +208,9 @@ public class SemanticSearchToOpenSearchQueryConverter {
     }
 
 
-    private static Single<ArrayNode> getEmbeddings(DnpContextRx dnpContextRx, String vectorQuery)
+    public static Single<ArrayNode> getEmbeddings(DnpContextRx dnpContextRx, String rawText)
             throws BadRequestException {
-        return EmbeddingUtils.getEmbeddings(dnpContextRx, vectorQuery, null,
+        return EmbeddingUtils.getEmbeddings(dnpContextRx, rawText, null,
                 "",
                 dnpContextRx.configuration().getValue(REGION, "us-east-1", String.class));
     }

@@ -356,8 +356,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
                         checkImmutableStringField(schema, PARTNER_NETWORK_NODE_ID, indexedDocMap, payloadDocMap)
                                 .ifPresent(errorMessages::add);
-                        checkImmutabilityPartnerNodeIdsField(schema, indexedDocMap, payloadDocMap, contextLogger)
-                                .ifPresent(errorMessages::add);
                         checkImmutableStringField(schema, PROCESS_NETWORK_ID, indexedDocMap,
                                 dnpHeaderData.getProcessNetworkId()).ifPresent(errorMessages::add);
 
@@ -469,35 +467,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     && !indexedFieldValue.equals(payloadFieldValue))) {
                 return Optional.of(String.format("%s is immutable field and the value of this field has been set"
                         + " and cannot be updated", fieldName));
-            }
-        }
-        return Optional.empty();
-    }
-
-    private Optional<String> checkImmutabilityPartnerNodeIdsField(Schema schema,
-                                                                  Map<String, Object> indexedDocMap,
-                                                                  Map<String, Object> payloadDocMap,
-                                                                  ContextLogger contextLogger) {
-        if (schema.getDataNode().findValue(PARTNER_NETWORK_NODE_IDS) != null) {
-            JsonArray fkPartnerNodeIdsFromRequestPayload = (JsonArray)((Map<String, Object>) payloadDocMap
-                    .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS);
-            List<String> fkPartnerNodeIdsFromStoredPayload =
-                    ((List<String>) ((Map<String, Object>) indexedDocMap
-                            .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS));
-            contextLogger.debug("Access Control: fkPartnerNodeIdsFromRequestPayload: {}",
-                    fkPartnerNodeIdsFromRequestPayload);
-            contextLogger.debug("Access Control: fkPartnerNodeIdsFromStoredPayload: {}",
-                    fkPartnerNodeIdsFromStoredPayload);
-
-            if ((fkPartnerNodeIdsFromRequestPayload == null
-                    && fkPartnerNodeIdsFromStoredPayload != null)
-                    || (fkPartnerNodeIdsFromRequestPayload != null
-                    && fkPartnerNodeIdsFromStoredPayload != null
-                    && !fkPartnerNodeIdsFromRequestPayload.getList()
-                    .containsAll(fkPartnerNodeIdsFromStoredPayload))) {
-                return Optional.of("Values in the field "
-                        + PARTNER_NETWORK_NODE_IDS
-                        + " once set cannot be removed in a subsequent request");
             }
         }
         return Optional.empty();

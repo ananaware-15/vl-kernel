@@ -102,7 +102,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
                 }
 
                 if (rerank.getRerankK() == 0) {
-                    throw new BadRequestException("RerankK is mandatory when a rerank query is present.");
+                    throw new BadRequestException("RerankK is mandatory and must be a non-zero positive integer");
                 }
 
             }

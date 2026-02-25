@@ -3101,6 +3101,30 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         assertEquals(originalAuthzToken, outgoingMsg.getContext().getHeaders().getContext().getAuthzToken());
     }
 
+    @Test
+    public void testSanitizeMessage() {
+        String mockPresignedUrl = "https://www.tracelink.com?key=usgeufoed&expires=10";
+        String mockErrMsg = "Error fetching URL: ";
+        String sanitizedErrMsg = MPFErrorHandlingUtil.sanitizeMessage(mockErrMsg + mockPresignedUrl, mockPresignedUrl);
+        assertEquals(mockErrMsg + "[REDACTED]", sanitizedErrMsg);
+    }
+
+    @Test
+    public void testSanitizeMessage_nullErrMsg() {
+        String mockPresignedUrl = "https://www.tracelink.com?key=usgeufoed&expires=10";
+        String sanitizedErrMsg = MPFErrorHandlingUtil.sanitizeMessage(null, mockPresignedUrl);
+        assertNull(sanitizedErrMsg);
+    }
+
+    @Test
+    public void testRecreateWithSanitizedMessage() {
+        RuntimeException mockThrowable = new RuntimeException("mock err message");
+        String mockSanitizedErrMsg = "mock sanitized err message";
+        Throwable sanitizedThrowable = MPFErrorHandlingUtil.recreateWithSanitizedMessage(mockThrowable, mockSanitizedErrMsg);
+        assertTrue(sanitizedThrowable instanceof RuntimeException);
+        assertEquals(mockSanitizedErrMsg, sanitizedThrowable.getMessage());
+    }
+
     private void setupContextJs() {
         PolyglotInterop interop = PolyglotInterop.builder()
                 .withLanguage(Language.JavaScript)

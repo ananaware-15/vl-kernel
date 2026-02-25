@@ -86,6 +86,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
@@ -1426,9 +1427,11 @@ public class MPFErrorHandlingUtil {
      * @return Sanitized error message
      */
     public static String sanitizeMessage(String errMessage, String url) {
-        if (errMessage == null) return null;
-        if (url != null) {
-            errMessage = errMessage.replaceAll(url, "[REDACTED]");
+        if (Objects.isNull(errMessage)) {
+            return null;
+        }
+        if (Objects.nonNull(url)) {
+            errMessage = errMessage.replaceAll(Pattern.quote(url), "[REDACTED]");
         }
         return errMessage;
     }
@@ -1442,9 +1445,7 @@ public class MPFErrorHandlingUtil {
      */
     public static Throwable recreateWithSanitizedMessage(Throwable original, String sanitizedMessage) {
         try {
-            Constructor<? extends Throwable> ctor =
-                    original.getClass().getConstructor(String.class);
-
+            Constructor<? extends Throwable> ctor = original.getClass().getConstructor(String.class);
             Throwable recreated = ctor.newInstance(sanitizedMessage);
             recreated.setStackTrace(original.getStackTrace());
             return recreated;

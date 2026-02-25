@@ -452,7 +452,7 @@ public class TLDBClientRxCacheAdapterTest {
         memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(logger,moduleContext, delegate,dnpHeaderData,clientSchemaManager,
                 wvAccessControls, null);
 
-        when(wvAccessControls.hasAccess(any(),any(RequestAccessControl.class),any())).thenCallRealMethod();
+        when(wvAccessControls.hasAccess(any(),any(RequestAccessControl.class),any(), false)).thenCallRealMethod();
         TLDBClientRxCacheAdapterImpl.Builder builder = TLDBClientRxCacheAdapter.builder();
         PowerMockito.mockStatic(WorldviewDatabaseUtils.class);
         PowerMockito.when(WorldviewDatabaseUtils.isEnableAccessControl()).thenReturn(true);

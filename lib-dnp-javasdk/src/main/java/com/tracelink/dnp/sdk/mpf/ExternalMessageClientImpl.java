@@ -393,8 +393,12 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                         return dnpContextRx.worldview().s3().getPresignedObjectBytes(
                                 outboundMpfMessage.getData().getPresignedS3MessageFile())
                                 .doOnEvent((ign, ex) -> sample.stop(presignedS3MessageTimer))
-                                .map(bytes -> new String(bytes, StandardCharsets.UTF_8)).onErrorResumeNext(err ->
-                                Single.error(new RetryableException("Failed to access presignedS3MessageFile", err)));
+                                .map(bytes -> new String(bytes, StandardCharsets.UTF_8)).onErrorResumeNext(err -> {
+                                    RetryableException exception = new RetryableException(
+                                            "Failed to access presignedS3MessageFile");
+                                    exception.setStackTrace(err.getStackTrace());
+                                    return Single.error(exception);
+                                });
                     }
                 });
     }

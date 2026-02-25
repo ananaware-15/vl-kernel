@@ -575,7 +575,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                         return Single.just(Pair.of(resolvedMessageProcessingId, errorMessage));
                     }
 
-                    return client.setMessageStateInRedisByMessageProcessingId(
+                    return client.setMessageStateInMemcachedByMessageProcessingId(
                                     resolvedMessageProcessingId, MPFMessageState.POISON)
                             .andThen(Single.just(Pair.of(resolvedMessageProcessingId, "")))
                             .onErrorResumeNext(throwable -> {

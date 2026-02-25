@@ -381,13 +381,16 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         ForwardingOutboundMpfMessageV1 outboundMpfMessage = new ForwardingOutboundMpfMessageV1()
                 .withData(new Data().withPresignedS3MessageFile(presignedUrl));
         when(s3ClientRx.getPresignedObjectBytes(eq(presignedUrl)))
-                .thenReturn(Single.error(new RuntimeException("Failed to get pre-signed object bytes")));
+                .thenReturn(Single.error(new RuntimeException("Failed to get pre-signed object bytes for URL: " + presignedUrl)));
 
         createClient()
                 .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage, dnpContextRx,
                         headerV2 -> Single.just(newAuthzToken)))
                 .test()
-                .assertError(RetryableException.class);
+                .assertError(RetryableException.class)
+                .assertError(err -> err.getCause() instanceof RuntimeException &&
+                        !err.getCause().getMessage().contains(presignedUrl) &&
+                        err.getCause().getMessage().contains("[REDACTED]"));
         Mockito.verify(messageClientRx, times(0))
                 .sendMessageUnsafe(any(Message.class), any(EventClientRx.class));
         Mockito.verify(messageClientRx, times(0)).sendMessageUnsafe(any(Message.class));

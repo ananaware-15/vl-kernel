@@ -59,6 +59,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.recreateWithSanitizedMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.sanitizeMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MULTIREGION_GET_PRESIGNED_MESSAGE_TIMER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAME;
@@ -393,11 +395,13 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                         return dnpContextRx.worldview().s3().getPresignedObjectBytes(
                                 outboundMpfMessage.getData().getPresignedS3MessageFile())
                                 .doOnEvent((ign, ex) -> sample.stop(presignedS3MessageTimer))
-                                .map(bytes -> new String(bytes, StandardCharsets.UTF_8)).onErrorResumeNext(err -> {
-                                    RetryableException exception = new RetryableException(
-                                            "Failed to access presignedS3MessageFile");
-                                    exception.setStackTrace(err.getStackTrace());
-                                    return Single.error(exception);
+                                .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
+                                .onErrorResumeNext(err -> {
+                                    String sanitizedMessage = sanitizeMessage(err.getMessage(),
+                                            outboundMpfMessage.getData().getPresignedS3MessageFile());
+                                    Throwable sanitized = recreateWithSanitizedMessage(err, sanitizedMessage);
+                                    return Single.error(new RetryableException(
+                                            "Failed to access presignedS3MessageFile", sanitized));
                                 });
                     }
                 });

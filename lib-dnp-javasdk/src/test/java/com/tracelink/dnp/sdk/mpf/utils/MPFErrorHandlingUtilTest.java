@@ -140,6 +140,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PAYLOAD_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TRANSACTION_SCHEMA;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityOutboundMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
@@ -189,6 +190,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -279,6 +281,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         kafkaIntermediateMessage = new MPFIntermediateMessageV2(kafkaMessage, contextReqs)
                 .withContextLogger(contextLogger);
         responseMessage = createMockDeciderResponseMessage(contextLogger);
+        responseMessage.setS3VersionId(VERSION_ID);
         responseIntermediateMessageV2 = new MPFIntermediateMessageV2(responseMessage, contextReqs)
                 .withContextLogger(contextLogger)
                 .withUpdatedHeader(responseMessage.getContext().getHeaders());
@@ -1811,6 +1814,46 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         moduleContext, true, new NonRetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .assertError(NonRetryableException.class);
+    }
+
+    @Test
+    public void testHandleFactRetry_uploadMessageFileSinceNotPresentInS3() {
+        Message failedMessage = createMockNotificationMessage(context.log(), new MPFBaseUtil.MessagePayload()
+                .withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
+                .withS3VersionId(null);
+
+        responseIntermediateMessageV2.setMessage(failedMessage);
+        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
+                        moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
+                .test()
+                .assertNoErrors();
+
+        verify(mpfS3Helper, times(1)).saveMPFMessageToS3(eq(failedMessage), eq(failedMessage.getS3MessageKey()));
+    }
+
+    @Test
+    public void testHandleFactRetry_uploadMessageFileSinceNotPresentInS3_errorInUploadingFile() {
+        Message failedMessage = createMockNotificationMessage(context.log(), new MPFBaseUtil.MessagePayload()
+                .withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
+                .withS3VersionId(null);
+
+        RuntimeException mockErr = new RuntimeException("mock exception");
+        when(mpfS3Helper.saveMPFMessageToS3(eq(failedMessage), eq(failedMessage.getS3MessageKey())))
+                .thenReturn(Single.error(mockErr));
+
+        ContextLogger spiedLogger = spy(contextLogger);
+        responseIntermediateMessageV2.setMessage(failedMessage);
+        responseIntermediateMessageV2.setContextLogger(spiedLogger);
+
+        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
+                        moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
+                .test()
+                .assertNoErrors();
+
+        verify(mpfS3Helper, times(1)).saveMPFMessageToS3(eq(failedMessage), eq(failedMessage.getS3MessageKey()));
+        verify(spiedLogger, times(1)).error(eq("Failed to upload message file to S3 with message key: " + failedMessage.getS3MessageKey()), eq(mockErr));
     }
 
     @Test

@@ -95,6 +95,8 @@ import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMess
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.MAX_BACKOFF_IN_SECONDS;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.USE_LINEAR_BACKOFF;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.doesMessageFileExistInS3;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlateIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOriginatingTLRegionFromStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
@@ -446,8 +448,8 @@ public class MPFErrorHandlingUtil {
                     wasHandlerInvoked);
         } else if (!shouldFailImmediately(err, moduleContext)
                 && CollectionUtils.isEmpty(messageInError.getStack())) {
-            return handleRetryForError(messageV2, messageInError, err, disableTranslate, mpfS3Helper,
-                    moduleContext.getApplicationName(), originalCallStack);
+            return handleRetryForError(messageV2, messageInError, err, disableTranslate,
+                    mpfS3Helper, moduleContext, originalCallStack);
         } else if (RequestMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {
             return handleResponseError(messageV2, messageInError, err, disableTranslate, mpfS3Helper,
                     moduleContext, originalCallStack, wasHandlerInvoked);
@@ -770,8 +772,8 @@ public class MPFErrorHandlingUtil {
                                 messageV2.getMessage().getS3MessageKey());
                 return Single.error(err);
             } else if (isForwardingOutboundMessage(messageV2.getMessage())) {
-                return handleRetryForError(messageV2, message, err, disableTranslate, mpfS3Helper,
-                        moduleContext.getApplicationName(), originalCallStack);
+                return handleRetryForError(messageV2, message, err, disableTranslate,
+                        mpfS3Helper, moduleContext, originalCallStack);
             } else {
                 return getAndUpdateParentMessage(messageV2, err, disableTranslate, mpfS3Helper, moduleContext,
                         originalCallStack, wasHandlerInvoked);
@@ -787,14 +789,15 @@ public class MPFErrorHandlingUtil {
      * @param err               Encountered error
      * @param disableTranslate  Disable translate for handler
      * @param mpfS3Helper       MPF s3 helper
-     * @param currentAppName    Name of current app
+     * @param moduleContext     Module Context
      * @param originalCallStack Original call stack
      * @return Single timer message for retry or single error if retries exhausted.
      */
     private static Single<Message> handleRetryForError(MPFIntermediateMessageV2 messageV2, Message message,
                                                        Throwable err, boolean disableTranslate,
-                                                       MPFS3Helper mpfS3Helper, String currentAppName,
+                                                       MPFS3Helper mpfS3Helper, ModuleContext moduleContext,
                                                        Map<String, Object> originalCallStack) {
+        String currentAppName = moduleContext.getApplicationName();
         return Single.fromCallable(() -> messageV2.getMessage().getCurrentRetryCount() + 1)
                 .flatMap(currentRetryCount -> {
                     messageV2.getMessage().setRetrialConfiguration(MessageUtils
@@ -820,17 +823,21 @@ public class MPFErrorHandlingUtil {
                                 currentRetryCount,
                                 messageV2.getMessage().getRetrialConfiguration().getParkBackOffInSeconds(),
                                 singleMessage);
-                        messageV2.getContextLogger().error("Encountered error while processing"
-                                + " message with key: " + message.getS3MessageKey()
-                                + ". Will submit an MPF timer to replay the message for retry number "
-                                + currentRetryCount + " with wait interval "
-                                + waitIntervalSecs + " seconds.");
-                        return isForwardingOutboundMessage(messageV2.getMessage())
-                                ? updateMessagePayloadForOutboundRequestRetry(messageV2,
-                                message, mpfS3Helper).flatMap(updatedMessage ->
-                                createTimerMessageForOutboundRequestReplay(messageV2, waitIntervalSecs,
-                                        disableTranslate, currentAppName)) : createTimerMessageForOutboundRequestReplay(
-                                messageV2, waitIntervalSecs, disableTranslate, currentAppName);
+
+                        return uploadMessageToS3(messageV2, mpfS3Helper)
+                                .doOnComplete(() -> messageV2.getContextLogger().error(
+                                        "Encountered error while processing"
+                                        + " message with key: " + message.getS3MessageKey()
+                                        + ". Will submit an MPF timer to replay the message for retry number "
+                                        + currentRetryCount + " with wait interval "
+                                        + waitIntervalSecs + " seconds."))
+                                .andThen(Single.defer(() -> isForwardingOutboundMessage(messageV2.getMessage())
+                                        ? updateMessagePayloadForOutboundRequestRetry(messageV2, message, mpfS3Helper)
+                                        .flatMap(updatedMessage ->
+                                                createTimerMessageForOutboundRequestReplay(messageV2,
+                                                        waitIntervalSecs, disableTranslate, currentAppName))
+                                        : createTimerMessageForOutboundRequestReplay(
+                                        messageV2, waitIntervalSecs, disableTranslate, currentAppName)));
                     }
                 });
     }
@@ -966,8 +973,8 @@ public class MPFErrorHandlingUtil {
                     .debug("Message with s3MessageKey: {} has no stack. No parent to notify. Will attempt retry",
                             originalRequestMessage.getS3MessageFile());
             return  !shouldFailImmediately(err, moduleContext)
-                    ? handleRetryForError(messageV2, messageV2.getMessage(), err, disableTranslate, mpfS3Helper,
-                    moduleContext.getApplicationName(), originalCallStack)
+                    ? handleRetryForError(messageV2, messageV2.getMessage(), err, disableTranslate,
+                    mpfS3Helper, moduleContext, originalCallStack)
                     : Single.error(err);
         }
     }
@@ -1417,6 +1424,33 @@ public class MPFErrorHandlingUtil {
             waitInterval = maxBackoffInSeconds;
         }
         return waitInterval;
+    }
+
+    /**
+     * Uploads a single message to S3.
+     *
+     * @param messageV2 MPF Intermediate Message
+     * @param mpfS3Helper utility for S3 operations
+     *
+     * @return Completable
+     */
+    private static Completable uploadMessageToS3(MPFIntermediateMessageV2 messageV2,
+                                                MPFS3Helper mpfS3Helper) {
+        Message message = messageV2.getMessage();
+        if (!doesMessageFileExistInS3(message)) {
+            return Json.encode(message).toSingle()
+                    .flatMap(encodedMsg -> mpfS3Helper.saveMPFMessageToS3(
+                            message,
+                            MessageKeyUtils.determineS3MessageKey(message)
+                    ))
+                    .ignoreElement()
+                    .doOnError(error -> messageV2.getContextLogger().error(
+                            String.format("Failed to upload message file to S3 with message key: %s",
+                                    message.getS3MessageKey()),
+                            error))
+                    .onErrorComplete();
+        }
+        return Completable.complete();
     }
 
     /**

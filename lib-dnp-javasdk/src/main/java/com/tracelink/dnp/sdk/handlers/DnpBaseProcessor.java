@@ -40,8 +40,8 @@ public class DnpBaseProcessor {
 
     static {
         Configuration jpConfig = Configuration.builder()
-                .jsonProvider(new JacksonJsonProvider())
-                .mappingProvider(new JacksonMappingProvider())
+                .jsonProvider(new JacksonJsonProvider(Json.IMPL.getMapper()))
+                .mappingProvider(new JacksonMappingProvider(Json.IMPL.getMapper()))
                 .build();
 
         PARSE_CONTEXT = JsonPath.using(jpConfig);

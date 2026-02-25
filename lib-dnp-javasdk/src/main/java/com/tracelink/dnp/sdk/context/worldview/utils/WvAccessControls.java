@@ -111,12 +111,14 @@ public class WvAccessControls {
      * @param accessControlFields   record or document accessControlFields
      * @param requestAccessControl  access control fields from requester
      * @param clientSchemaManager       clientSchemaManager
+     * @param isUpdate            true if the operation modifies the object (update/delete); false for read-only
      * @return true if has access, else false
      * @throws Exception Exception
      */
     public boolean hasAccess(Map<String, Object> accessControlFields,
                              RequestAccessControl requestAccessControl,
-                             ClientSchemaManager clientSchemaManager) throws Exception {
+                             ClientSchemaManager clientSchemaManager,
+                             Boolean isUpdate) throws Exception {
 
         if (isAccessControlsDisabled || PropertiesUtils.isLocal()) {
             contextLogger.info("Access controls are disabled. Either the 'isAccessControlsDisabled' flag in the "
@@ -133,7 +135,7 @@ public class WvAccessControls {
         contextLogger.debug(() -> logObjectContent(ow, dataAccessControl));
 
         return AccessControlHelper.hasAccess(requestAccessControl, dataAccessControl,
-                schema, contextLogger);
+                schema, contextLogger, isUpdate);
     }
 
     /**
@@ -256,7 +258,7 @@ public class WvAccessControls {
             requestAccessControlBuilder.withBusinessObject(dnpHeaderData.getBusinessObject());
         }
         var requestAccessControl = requestAccessControlBuilder.build();
-        return hasAccess(accessControlFields, requestAccessControl, clientSchemaManager);
+        return hasAccess(accessControlFields, requestAccessControl, clientSchemaManager, isUpdate);
     }
 
     private Pair<DataAccessControl, Schema> prepareDataAccessControl(Map<String, Object> accessControlFields,

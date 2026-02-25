@@ -77,6 +77,7 @@ import org.reactivestreams.Publisher;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import javax.annotation.Nonnull;
+import java.lang.reflect.Constructor;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
@@ -85,6 +86,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
@@ -1449,5 +1451,43 @@ public class MPFErrorHandlingUtil {
                     .onErrorComplete();
         }
         return Completable.complete();
+    }
+
+    /**
+     * Parses the given error message and returns a sanitized one without the URL present
+     *
+     * @param errMessage  Error message
+     * @param url         URL to be removed from error message
+     * @return Sanitized error message
+     */
+    public static String sanitizeMessage(String errMessage, String url) {
+        if (Objects.isNull(errMessage)) {
+            return null;
+        }
+        if (Objects.nonNull(url)) {
+            errMessage = errMessage.replaceAll(Pattern.quote(url), "[REDACTED]");
+        }
+        return errMessage;
+    }
+
+    /**
+     * Recreates the original throwable with the given sanitized message
+     *
+     * @param original          The original error that was thrown
+     * @param sanitizedMessage  URL to be removed from error message
+     * @return Sanitized throwable
+     */
+    public static Throwable recreateWithSanitizedMessage(Throwable original, String sanitizedMessage) {
+        try {
+            Constructor<? extends Throwable> ctor = original.getClass().getConstructor(String.class);
+            Throwable recreated = ctor.newInstance(sanitizedMessage);
+            recreated.setStackTrace(original.getStackTrace());
+            return recreated;
+        } catch (Exception e) {
+            // Fallback safely
+            Throwable fallback = new RuntimeException(sanitizedMessage);
+            fallback.setStackTrace(original.getStackTrace());
+            return fallback;
+        }
     }
 }

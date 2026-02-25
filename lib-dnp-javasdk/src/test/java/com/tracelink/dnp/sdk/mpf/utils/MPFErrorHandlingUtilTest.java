@@ -174,6 +174,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.ERROR_RETRY_PARTITION_
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
@@ -3142,6 +3143,43 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         assertFalse(values.isEmpty());
         Message outgoingMsg = (Message) values.get(0);
         assertEquals(originalAuthzToken, outgoingMsg.getContext().getHeaders().getContext().getAuthzToken());
+    }
+
+    @Test
+    public void testSanitizeMessage() {
+        String mockPresignedUrl = "https://www.tracelink.com?key=usgeufoed&expires=10";
+        String mockErrMsg = "Error fetching URL: ";
+        String sanitizedErrMsg = MPFErrorHandlingUtil.sanitizeMessage(mockErrMsg + mockPresignedUrl, mockPresignedUrl);
+        assertEquals(mockErrMsg + "[REDACTED]", sanitizedErrMsg);
+    }
+
+    @Test
+    public void testSanitizeMessage_nullErrMsg() {
+        String mockPresignedUrl = "https://www.tracelink.com?key=usgeufoed&expires=10";
+        String sanitizedErrMsg = MPFErrorHandlingUtil.sanitizeMessage(null, mockPresignedUrl);
+        assertNull(sanitizedErrMsg);
+    }
+
+    @Test
+    public void testRecreateWithSanitizedMessage() {
+        RuntimeException mockThrowable = new RuntimeException("mock err message");
+        String mockSanitizedErrMsg = "mock sanitized err message";
+        Throwable sanitizedThrowable = MPFErrorHandlingUtil.recreateWithSanitizedMessage(mockThrowable, mockSanitizedErrMsg);
+        assertTrue(sanitizedThrowable instanceof RuntimeException);
+        assertEquals(mockSanitizedErrMsg, sanitizedThrowable.getMessage());
+        assertArrayEquals(sanitizedThrowable.getStackTrace(), mockThrowable.getStackTrace());
+    }
+
+    @Test
+    public void testRecreateWithSanitizedMessage_whenNoStringCtor_thenFallback() {
+        Throwable original = new java.util.concurrent.CompletionException(new RuntimeException("mock err message"));
+        String sanitizedMessage = "sanitized message";
+        Throwable sanitized = MPFErrorHandlingUtil.recreateWithSanitizedMessage(original, sanitizedMessage);
+
+        assertTrue(sanitized instanceof RuntimeException);
+        assertFalse(sanitized instanceof java.util.concurrent.CompletionException);
+        assertEquals(sanitizedMessage, sanitized.getMessage());
+        assertArrayEquals(original.getStackTrace(), sanitized.getStackTrace());
     }
 
     private void setupContextJs() {

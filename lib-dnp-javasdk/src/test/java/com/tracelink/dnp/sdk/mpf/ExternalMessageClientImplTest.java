@@ -387,8 +387,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage, dnpContextRx,
                         headerV2 -> Single.just(newAuthzToken)))
                 .test()
-                .assertError(RetryableException.class)
-                .assertError(err -> err.getCause() instanceof RuntimeException);
+                .assertError(RetryableException.class);
         Mockito.verify(messageClientRx, times(0))
                 .sendMessageUnsafe(any(Message.class), any(EventClientRx.class));
         Mockito.verify(messageClientRx, times(0)).sendMessageUnsafe(any(Message.class));

@@ -968,6 +968,26 @@ public class TLDBClientRxNegativeTest {
     }
 
     @Test
+    public void queryAllPagesNegativeTest() {
+        try {
+            clientRx.queryAllPages(query, mockReadContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.QUERY_ERROR_MSG));
+        }
+    }
+
+    @Test
+    public void queryAllPagesLatestNegativeTest() {
+        try {
+            clientRx.queryAllPagesLatest(query, mockReadContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.QUERY_ERROR_MSG));
+        }
+    }
+
+    @Test
     public void batchWriteNegativeTest() {
         mockTldbGetMany();
         try {

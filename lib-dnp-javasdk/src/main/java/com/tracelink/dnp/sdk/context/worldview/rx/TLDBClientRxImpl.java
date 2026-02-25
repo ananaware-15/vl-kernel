@@ -36,6 +36,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBOperations;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
@@ -61,8 +62,10 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
+import org.elasticsearch.common.Strings;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -954,8 +957,62 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         var contextPack = packContext(readContext);
         return getCustomizationSchemasForQuery(dbRx, query,contextPack)
                 .flatMap(db -> dbRx.query(query, contextPack));
-
     }
+
+    @Override
+    public Single<ReadResult> queryAllPages(Query query, ReadContext readContext) {
+        return query(query, readContext)
+                .flatMap(readResult -> {
+                    getContextLogger().debug("queryAllPages: returned result with pagingInfo: "
+                            + readResult.pagingInfo() +  " number of docs: " + readResult.documents().size());
+                    if (!StringUtils.isEmpty(readResult.pagingInfo())
+                            && readResult.documents().size() == query.getMaximumResults()) {
+                        query.setPagingInfo(readResult.pagingInfo());
+                        return queryRemainingPages(query, readResult, readContext, false);
+                    }
+                    return Single.just(readResult);
+                });
+    }
+
+    private Single<ReadResult> queryRemainingPages(Query query, ReadResult readResult, ReadContext readContext,
+                                                   boolean isLatest) {
+        AtomicReference<Boolean> stop = new AtomicReference<>(false);
+        return Single.defer(() -> {
+            Single<ReadResult> result = isLatest ? queryLatest(query, readContext) : query(query, readContext);
+            return result.doOnSuccess(newResult -> {
+                getContextLogger().debug("queryRemainingPages: returned result with pagingInfo: "
+                        + readResult.pagingInfo() + " number of docs: " + readResult.documents().size());
+                if (StringUtils.isEmpty(newResult.pagingInfo())
+                        || newResult.documents().size() < query.getMaximumResults()) {
+                    stop.set(true);
+                }
+                readResult.documents().addAll(newResult.documents());
+                query.setPagingInfo(newResult.pagingInfo());
+            });
+        }).repeatUntil(stop::get).ignoreElements()
+                .andThen(Single.fromCallable(() -> {
+                    if (readResult instanceof WorldviewReadResultImpl) {
+                        ((WorldviewReadResultImpl) readResult).setPagingInfo("");
+                    }
+                    return readResult;
+                }));
+    }
+
+    @Override
+    public Single<ReadResult> queryAllPagesLatest(Query query, ReadContext readContext) {
+        return queryLatest(query, readContext)
+                .flatMap(readResult -> {
+                    getContextLogger().debug("queryAllPagesLatest: returned result with pagingInfo: "
+                                    + readResult.pagingInfo() +  " number of docs: " + readResult.documents().size());
+                    if (!StringUtils.isEmpty(readResult.pagingInfo())
+                            && readResult.documents().size() == query.getMaximumResults()) {
+                        query.setPagingInfo(readResult.pagingInfo());
+                        return queryRemainingPages(query, readResult, readContext, true);
+                    }
+                    return Single.just(readResult);
+                });
+    }
+
 
     /**
      * sets partners for given owner

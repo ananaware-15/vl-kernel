@@ -38,18 +38,7 @@ public class BusinessMetricClientImpl implements BusinessMetricClient {
      * @param metricName - Metric name
      * @param count      - Amount to add
      */
-    @JsFunction(description = "Add an amount to a counter metric.",
-            parameters = {
-                    @JsParameter(type = String.class,
-                            name = "metricName",
-                            description = "Metric name"),
-                    @JsParameter(type = Long.class,
-                            name = "count",
-                            description = "Amount to add")
-            },
-            returnType = @JsReturnType(type = Void.class))
     @Override
-    @HostAccess.Export
     public void counter(String metricName, long count) {
         counter(metricName, count, Maps.newHashMap());
     }
@@ -90,18 +79,7 @@ public class BusinessMetricClientImpl implements BusinessMetricClient {
      * @param metricName   - Metric name
      * @param milliseconds - Number of milliseconds to add
      */
-    @JsFunction(description = "Add a number of milliseconds to a timer metric.",
-            parameters = {
-                    @JsParameter(type = String.class,
-                            name = "metricName",
-                            description = "Metric name"),
-                    @JsParameter(type = Long.class,
-                            name = "milliseconds",
-                            description = "Number of milliseconds to add")
-            },
-            returnType = @JsReturnType(type = Void.class))
     @Override
-    @HostAccess.Export
     public void timer(String metricName, long milliseconds) {
         timer(metricName, milliseconds, Maps.newHashMap());
     }
@@ -153,24 +131,6 @@ public class BusinessMetricClientImpl implements BusinessMetricClient {
     @Override
     public void timer(String metricName, long amount, TimeUnit unit) {
         timer(metricName, unit.toMillis(amount));
-    }
-
-    @JsFunction(description = "Add a duration to a timer metric.",
-            parameters = {
-                    @JsParameter(type = String.class,
-                            name = "metricName",
-                            description = "Metric name"),
-                    @JsParameter(type = Long.class,
-                            name = "amount",
-                            description = "Amount to add"),
-                    @JsParameter(type = JsTimeUnit.class,
-                            name = "unit",
-                            description = "Time unit of amount")
-            },
-            returnType = @JsReturnType(type = Void.class))
-    @HostAccess.Export
-    public void timer(String metricName, long amount, String unit) {
-        timer(metricName, amount, JsTimeUnit.convert(unit));
     }
 
     /**

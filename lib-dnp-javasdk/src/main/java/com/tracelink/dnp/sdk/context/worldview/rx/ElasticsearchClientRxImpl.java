@@ -148,9 +148,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private static final ScheduledExecutorService SCHEDULER = Executors.newScheduledThreadPool(1);
     private static final Map<ESIndexTypeEnum, ClientSchemaManager> SCHEMA_MANAGERS = new HashMap<>();
 
-    private static final Set<String> VECTOR_WRITE_WHITELIST_APPS  = Set.of("datamesh-pipeline-manager", "tlqe-jswvtestapp");
-    private static final Set<String> VECTOR_DELETE_WHITELIST_APPS = Set.of("datamesh-pipeline-manager", "tlqe-jswvtestapp");
-    private static final Set<String> VECTOR_SEARCH_WHITELIST_APPS = Set.of("semantic-search-manager", "tlqe-jswvtestapp");
+    private static final Set<String> VECTOR_WRITE_WHITELIST_APPS  = Set.of("datamesh-pipeline-manager",
+            "tlqe-jswvtestapp");
+    private static final Set<String> VECTOR_DELETE_WHITELIST_APPS = Set.of("datamesh-pipeline-manager",
+            "tlqe-jswvtestapp");
+    private static final Set<String> VECTOR_SEARCH_WHITELIST_APPS = Set.of("semantic-search-manager",
+            "tlqe-jswvtestapp");
     private static final Set<String> VECTOR_GET_WHITELIST_APPS = Set.of("datamesh-pipeline-manager",
             "semantic-search-manager", "tlqe-jswvtestapp");
 

@@ -5,8 +5,14 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.HttpResponse;
 import com.tracelink.dnp.api.context.transport.rx.HttpsClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.query.ComparisonOperator;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.companyobjectmanager.queryhttpwhitelistresponsev1.CompanyObjectManagerQueryHttpWhitelistResponseV1;
+import com.tracelink.dnp.pojos.companyobjectmanager.queryhttpwhitelistv1.CompanyObjectManagerQueryHttpWhitelistV1;
+import com.tracelink.dnp.pojos.companyobjectmanager.queryhttpwhitelistv1.Predicate;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.HttpResponseEntityImpl;
 import com.tracelink.dnp.sdk.context.transport.HttpResponseImpl;
@@ -28,7 +34,6 @@ import io.vertx.reactivex.core.http.HttpClient;
 import io.vertx.reactivex.core.http.HttpClientResponse;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
-import org.apache.commons.lang3.NotImplementedException;
 
 import java.util.HashMap;
 import java.util.List;
@@ -52,6 +57,10 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     private static final String HTTPS_FAILURE_COUNTER = "httpsFailureCount";
     private static final String CONTENT_LENGTH_KEY = "Content-Length";
     private static final String CONTENT_TYPE_KEY = "Content-Type";
+    private static final String WHITELIST_APP = "company-object-manager";
+    private static final String WHITELIST_QUERY_SCHEMA = WHITELIST_APP + ":httpWhitelist";
+    private static final String WHITELIST_QUERY_FIELD = "indexContextualOwnerId";
+    private static final String WHITELIST_QUERY_EVT = WHITELIST_APP + ":query-httpWhitelist:v1";
 
     /**
      * Construct a HttpsClientRxImpl.
@@ -169,8 +178,39 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     }
 
     private Maybe<List<String>> getWhitelistFromCOM() {
-        // TODO: Reach out to COM for the whitelist
-        return Maybe.error(new NotImplementedException("Not yet implemented"));
+        String contextualOwner = context.headers().event().contextualOwner();
+        var clause = Term.builder()
+                .setComparisonOperator(ComparisonOperator.EQ)
+                .setSchemaId(WHITELIST_QUERY_SCHEMA)
+                .setAttributeName(WHITELIST_QUERY_FIELD)
+                .setConstants(new Object[]{contextualOwner})
+                .build();
+
+        var predicate = new Predicate()
+                .withLogicalOperator(Predicate.LogicalOperator.TRUE)
+                .withClauses(List.of(clause));
+
+        var query = new CompanyObjectManagerQueryHttpWhitelistV1()
+                .withKeyFormat(CompanyObjectManagerQueryHttpWhitelistV1.KeyFormat.OBJECT_ID)
+                .withMaximumResults(2)
+                .withPredicates(List.of(predicate));
+
+        return context.transport().events()
+                .send(WHITELIST_QUERY_EVT, WHITELIST_APP, query, CompanyObjectManagerQueryHttpWhitelistResponseV1.class)
+                .map(CompanyObjectManagerQueryHttpWhitelistResponseV1::getDocuments)
+                .filter(docs -> !docs.isEmpty())
+                .map(docs -> {
+                    if (docs.size() > 1) {
+                        String msg = String.format(
+                                "Received multiple HTTP whitelists from %s for [%s]", WHITELIST_APP, contextualOwner);
+                        throw new BadRequestException(msg);
+                    }
+                    var whitelist = docs.get(0).getPayload().getData().getHttpWhitelist();
+                    context.log().info("Retrieved whitelist for [{}]: {}", contextualOwner, whitelist);
+                    return whitelist;
+                })
+                .doOnError(ex -> context.log().error("Failed to retrieve whitelist for [" + contextualOwner + "]", ex))
+                .switchIfEmpty(Maybe.<List<String>>error(new BadRequestException("No custom whitelist")));
     }
 
     private Maybe<List<String>> cacheWhitelist(List<String> whitelist) {

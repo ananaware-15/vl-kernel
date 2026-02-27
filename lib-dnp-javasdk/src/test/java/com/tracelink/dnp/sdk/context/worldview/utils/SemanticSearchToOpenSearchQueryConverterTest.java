@@ -20,6 +20,7 @@ import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
 import io.vertx.core.json.Json;
+import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import org.junit.Assert;
 import org.junit.Before;
@@ -165,10 +166,66 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
 
     private static Single<SemanticSearchQuery> toVQuery(io.vertx.core.json.JsonObject query) {
         return Try.ofNullable(query)
-                .mapException(ex -> new BadRequestException("Query cannot be null or undefined"))
-                .map(io.vertx.core.json.JsonObject::encode)
-                .map(json -> Json.decodeValue(json, SemanticSearchQuery.class))
+                .filter(q -> !q.isEmpty())
+                .mapException(ex -> new BadRequestException("Query cannot be null or empty or undefined"))
+                .map(obj -> resolve(obj))
                 .toSingle();
+    }
+
+
+    public static SemanticSearchQuery resolve(io.vertx.core.json.JsonObject query) {
+        SemanticSearchQuery.Retrieval retrieval;
+        SemanticSearchQuery.Rerank rerank = null;
+
+        if (query.getJsonObject("retrieval") != null) {
+            JsonObject retrievalJson = query.getJsonObject("retrieval");
+            retrieval = new SemanticSearchQuery.Retrieval();
+
+            retrieval.setVectorQuery(retrievalJson.getString("vectorQuery"));
+
+            if (retrievalJson.getString("filter") != null && !retrievalJson.getString("filter").isEmpty()) {
+                retrieval.setFilter(retrievalJson.getString("filter"));
+            }
+
+            if (retrievalJson.getInteger("k") != null) {
+                retrieval.setRetrievalK(retrievalJson.getInteger("k"));
+            }
+
+            if (query.getJsonObject("rerank") != null) {
+                JsonObject rerankJson = query.getJsonObject("rerank");
+                rerank = new SemanticSearchQuery.Rerank();
+                rerank.setQuery(rerankJson.getString("query"));
+                rerank.setRerankK(rerankJson.getInteger("k"));
+            }
+
+        } else {
+            retrieval = new SemanticSearchQuery.Retrieval();
+
+            JsonObject ftsInfo = query.getJsonObject("ftsInfo");
+            if (ftsInfo != null) {
+                retrieval.setVectorQuery(ftsInfo.getString("vectorQuery"));
+
+                if (ftsInfo.getString("value") != null && !ftsInfo.getString("value").isEmpty()) {
+                    retrieval.setFilter(ftsInfo.getString("value"));
+                }
+            }
+
+            if (query.getInteger("maximumResults") != null && query.getInteger("maximumResults") != 0) {
+                retrieval.setRetrievalK(query.getInteger("maximumResults"));
+            }
+        }
+
+        JsonArray fieldsArr = query.getJsonArray("includeFields");
+        String[] fields = (fieldsArr != null)
+                ? (String[]) fieldsArr.getList().stream().map(Object::toString).toArray(String[]::new)
+                : new String[0];
+
+        return SemanticSearchQuery.builder()
+                .setSchemaId(query.getString("schemaId"))
+                .setRetrieval(retrieval)
+                .setRerank(rerank)
+                .setIncludeFields(fields)
+                .build();
     }
 
     @Test

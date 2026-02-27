@@ -21,12 +21,7 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.api.exceptions.DnpException;
-import com.tracelink.dnp.api.exceptions.MPFException;
-import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
-import com.tracelink.dnp.api.exceptions.MPFRetryableException;
-import com.tracelink.dnp.api.exceptions.NonRetryableException;
-import com.tracelink.dnp.api.exceptions.RetryableException;
+import com.tracelink.dnp.api.exceptions.*;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -43,11 +38,7 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
-import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
-import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
-import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
-import com.tracelink.dnp.sdk.exceptions.MPFSubmitTimerException;
-import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
+import com.tracelink.dnp.sdk.exceptions.*;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeMainHandlerV1;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
@@ -79,28 +70,15 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 import javax.annotation.Nonnull;
 import java.lang.reflect.Constructor;
 import java.time.Instant;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_MAX_BACKOFF_IN_SECONDS;
-import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_USE_LINEAR_BACKOFF;
-import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.MAX_BACKOFF_IN_SECONDS;
-import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.USE_LINEAR_BACKOFF;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.*;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.doesMessageFileExistInS3;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlateIfNeeded;
-import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
-import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOriginatingTLRegionFromStack;
-import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
-import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.unwrapMessageIfOutbound;
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.*;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.WAS_TRANSACTION_IN_ERROR_STATE;
 import static org.apache.commons.lang3.StringUtils.split;
@@ -1282,7 +1260,7 @@ public class MPFErrorHandlingUtil {
             String messageProcessingId = String.format("%s-%s-%s", message.getMessageType(), DLQ_FACT, Guid.type1());
             return message.clone()
                     .withS3MessageFile(messageProcessingId)
-                    .withBypassS3(redisMsgType.getBypassS3())
+                    .withBypassS3(Boolean.TRUE.equals(redisMsgType.getBypassS3()))
                     .withMessageProcessingId(messageProcessingId)
                     .withMessageType(INDEX_DLQ_MESSAGE_TYPE_V_1)
                     .withMessageService(null)

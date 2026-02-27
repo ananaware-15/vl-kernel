@@ -164,20 +164,21 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
     @Override
     public Maybe<String> get(String key) {
         Maybe<String> action = memcachedClientDelegate.get(key, contextLogger);
-        return wrapInMetricsMaybe(action, ExplicitCacheMetricsEnum.EXPLICIT_GET);
+        return wrapInMetricsMaybeWithSize(action, ExplicitCacheMetricsEnum.EXPLICIT_GET);
     }
 
     @Override
     public Single<Map<String, String>> get(Set<String> keys) {
         Single<Map<String, String>> action = memcachedClientDelegate.get(keys, contextLogger);
-        return wrapInMetricsSingle(action, ExplicitCacheMetricsEnum.EXPLICIT_GET_MANY);
+        return wrapInMetricsSingleWithSize(action, ExplicitCacheMetricsEnum.EXPLICIT_GET_MANY);
     }
 
     @Override
     public Single<Boolean> set(String key, int expirationInSeconds, String val) {
         var bytes = val.getBytes().length;
         Single<Boolean> action = setInternal(key, expirationInSeconds, val, bytes);
-        return wrapInMetricsSingle(action, ExplicitCacheMetricsEnum.EXPLICIT_SET);
+        return wrapInMetricsSingleWithSizeAndExpiration(action, ExplicitCacheMetricsEnum.EXPLICIT_SET,
+                expirationInSeconds, bytes);
     }
 
     private Single<Boolean> setInternal(String key, int expirationInSeconds, String val, int bytes) {

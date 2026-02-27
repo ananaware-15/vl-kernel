@@ -186,7 +186,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
                 .flatMap(query -> context.transport().events().send(
                         WL_QUERY, WL_APP, query, CompanyObjectManagerQueryHttpWhitelistResponseV1.class))
                 // TODO Lower to debug
-                .doOnSuccess(resp -> context.log().info(() -> "Received response: " + resp))
+                .doOnSuccess(resp -> context.log().info(() -> "COM whitelist response: " + resp))
                 .map(CompanyObjectManagerQueryHttpWhitelistResponseV1::getDocuments)
                 .filter(CollectionUtils::isNotEmpty)
                 .map(docs -> {

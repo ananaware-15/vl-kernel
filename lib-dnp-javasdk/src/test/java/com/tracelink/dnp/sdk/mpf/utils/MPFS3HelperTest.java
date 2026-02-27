@@ -323,6 +323,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     @Test
     public void testRetrieveAndDecodeMessageWithAdditionalFieldsFromS3_messageKey() {
         Message message = MPFBaseUtil.createMockErrorMessage(contextLogger);
+        message.setS3VersionId(null);
         String messageAsStringWithAdditionalFields =
                 MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
         when(mpfs3Client.readV2MessageFromS3(anyString(), isNull(), any(ContextLogger.class)))

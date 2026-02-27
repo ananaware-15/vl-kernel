@@ -234,9 +234,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 TransactionProcessStatus.ACTIVE.value());
         transformablePayload.put(JsonAttributes.DATA, new TLJsonObject());
 
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId:" + DEFAULT_OBJECT_TYPE, "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
                 anyList())).thenReturn(Single.just(Map.of("mockWorkflowVersionId", TLDBTestUtils.workflowBlob(),
                 WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));

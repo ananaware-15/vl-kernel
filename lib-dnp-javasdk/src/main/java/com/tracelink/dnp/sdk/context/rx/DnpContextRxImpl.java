@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.metric.MetricClient;
+import com.tracelink.dnp.api.context.observe.ObserveClient;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
@@ -35,6 +36,7 @@ import com.tracelink.dnp.sdk.context.diag.DiagnosticClientImpl;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientRxImpl;
+import com.tracelink.dnp.sdk.context.observe.ObserveClientImpl;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
@@ -105,6 +107,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private final DiagnosticClient diagnosticClient;
     private Headers headers;
     private final ContextLogger logger;
+    private final ObserveClient observeClient;
     private PolicyClientRx policyClient;
     private TLAuthzTokenClient tokenClient;
     private TimerClientRx timerClient;
@@ -136,6 +139,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.metricClient = DefaultMetricRegistry.instance(builder.getModuleContext());
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         this.synchronizationClient = new SynchronizationClientRxImpl(builder.getModuleContext());
+        this.observeClient = new ObserveClientImpl(builder.getHeader(), transportClient.messages());
         this.redisClient = builder.getRedisClient();
         this.isLinking = !builder.isHandlerDisableLinking() && moduleContext.isLinking();
     }
@@ -166,6 +170,8 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.translateClient = context.translateClient;
         this.synchronizationClient = context.synchronizationClient;
         this.isLinking = context.isLinking;
+        this.observeClient =
+                new ObserveClientImpl(((HeadersImpl) headers).getRequestHeader(), transportClient.messages());
 
         // Create new WV client last as it depends on the other clients
         this.worldviewClient = ((WorldviewClientRxImpl) context.worldviewClient).clone(this, this.headers, logger);
@@ -665,6 +671,11 @@ public class DnpContextRxImpl implements DnpContextRx {
     @Override
     public ContextLogger log() {
         return logger;
+    }
+
+    @Override
+    public ObserveClient observe() {
+        return observeClient;
     }
 
     @Override

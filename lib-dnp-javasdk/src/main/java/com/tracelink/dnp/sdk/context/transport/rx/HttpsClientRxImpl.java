@@ -159,6 +159,8 @@ public class HttpsClientRxImpl implements HttpsClientRx {
 
     private Single<List<String>> getWhitelist() {
         return context.worldview().memcached().get(WHITELIST_KEY)
+                // TODO Lower to debug
+                .doOnSuccess(resp -> context.log().info(() -> "Retrieved whitelist from MemCached: " + resp))
                 .flatMap(listJson -> Json.decodeValue(listJson, TypeReferences.LIST_STRING).toMaybe())
                 .filter(CollectionUtils::isNotEmpty)
                 .onErrorResumeNext(Maybe.empty())
@@ -177,13 +179,15 @@ public class HttpsClientRxImpl implements HttpsClientRx {
         String queryJson = String.format(WHITELIST_QUERY_FORMAT, contextualOwner);
 
         // TODO Lower to debug
-        context.log().info(() -> String.format("Retrieving whitelist for [%s] : %s", contextualOwner, queryJson));
+        context.log().info(() -> String.format("Query COM for whitelist [%s] : %s", contextualOwner, queryJson));
         return Json.decodeValue(queryJson, CompanyObjectManagerQueryHttpWhitelistV1.class)
                 .toSingle()
                 .flatMap(query -> context.transport().events().send(
                         WL_QUERY, WL_APP, query, CompanyObjectManagerQueryHttpWhitelistResponseV1.class))
+                // TODO Lower to debug
+                .doOnSuccess(resp -> context.log().info(() -> "Received response: " + resp))
                 .map(CompanyObjectManagerQueryHttpWhitelistResponseV1::getDocuments)
-                .filter(docs -> !docs.isEmpty())
+                .filter(CollectionUtils::isNotEmpty)
                 .map(docs -> {
                     if (docs.size() > 1) {
                         String msg = String.format(
@@ -194,6 +198,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
                     context.log().info("Retrieved whitelist for [{}]: {}", contextualOwner, whitelist);
                     return whitelist;
                 })
+                .filter(CollectionUtils::isNotEmpty)
                 .doOnError(ex -> context.log().error("Failed to retrieve whitelist for [" + contextualOwner + "]", ex))
                 .switchIfEmpty(Maybe.<List<String>>error(new BadRequestException("No custom whitelist")));
     }

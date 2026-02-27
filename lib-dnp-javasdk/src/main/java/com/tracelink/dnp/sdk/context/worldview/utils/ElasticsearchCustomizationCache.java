@@ -95,7 +95,7 @@ public class ElasticsearchCustomizationCache {
      */
     private ElasticsearchCustomizationCache() {
         this.esMappingAndMappingFieldsMap = CacheBuilder.newBuilder()
-                .expireAfterWrite(1, TimeUnit.MINUTES) // Expire after 5 minutes
+                .expireAfterWrite(5, TimeUnit.MINUTES) // Expire after 5 minutes
                 .build();
         this.esBaseMappingMap = new ConcurrentHashMap<>();
         this.mapOfSubTypePrimaryKeyBasedOnProviderName = new ConcurrentHashMap<>();

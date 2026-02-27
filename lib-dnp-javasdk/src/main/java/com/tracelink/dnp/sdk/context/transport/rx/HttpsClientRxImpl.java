@@ -207,6 +207,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
         var memcached = context.worldview().memcached();
         return Json.encode(whitelist).toMaybe()
                 .flatMap(listJson -> memcached.set(WHITELIST_KEY, WHITELIST_EXPIRY, listJson)
+                        .doOnError(ex -> context.log().warn("Failed to cache whitelist: " + listJson, ex))
                         .onErrorResumeNext(ex -> Single.just(false))
                         .toMaybe())
                 .map(ign -> whitelist);
@@ -216,9 +217,9 @@ public class HttpsClientRxImpl implements HttpsClientRx {
         return Maybe.fromCallable(() -> {
             KernelConfigurationSettingsTypeDefinition kernelConfig = moduleContext.getKernelConfiguration();
             return kernelConfig == null || kernelConfig.getHttpWhitelist() == null
-                    ? Lists.newArrayList()
+                    ? Lists.<String>newArrayList()
                     : kernelConfig.getHttpWhitelist();
-        });
+        }).doOnSuccess(list -> context.log().info(() -> "Using whitelist from Kernel config: " + list));
     }
 
     /**

@@ -204,9 +204,11 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     }
 
     private Maybe<List<String>> cacheWhitelist(List<String> whitelist) {
+        int expiry = context.configuration().getValue("httpWhitelistExpiry", WHITELIST_EXPIRY, Integer.class);
+        context.log().info(() -> String.format("Caching whitelist for %d seconds %s", expiry, whitelist));
         var memcached = context.worldview().memcached();
         return Json.encode(whitelist).toMaybe()
-                .flatMap(listJson -> memcached.set(WHITELIST_KEY, WHITELIST_EXPIRY, listJson)
+                .flatMap(listJson -> memcached.set(WHITELIST_KEY, expiry, listJson)
                         .doOnError(ex -> context.log().warn("Failed to cache whitelist: " + listJson, ex))
                         .onErrorResumeNext(ex -> Single.just(false))
                         .toMaybe())

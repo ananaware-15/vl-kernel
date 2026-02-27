@@ -83,6 +83,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecords;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getPayload;
@@ -1108,6 +1109,15 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
         assertNotNull(intermediateMsg.getUpdatedHeader());
         assertEquals(originalAuthzToken, intermediateMsg.getUpdatedHeader().getContext().getAuthzToken());
         assertEquals(intermediateMsg.getUpdatedHeader(), mockMsgHeaders.withContext(new HeaderContextV2().withAuthzToken(originalAuthzToken)));
+    }
+
+    @Test
+    public void testDoesMessageFileExistInS3() {
+        Message mockMessageWithS3VersionId = MPFBaseUtil.createMockNotificationMessage(contextLogger).withS3VersionId(VERSION_ID);
+        assertTrue(MessageUtils.doesMessageFileExistInS3(mockMessageWithS3VersionId));
+
+        Message mockMessageWithoutS3VersionId = MPFBaseUtil.createMockNotificationMessage(contextLogger).withS3VersionId(null);
+        assertFalse(MessageUtils.doesMessageFileExistInS3(mockMessageWithoutS3VersionId));
     }
 
     /**

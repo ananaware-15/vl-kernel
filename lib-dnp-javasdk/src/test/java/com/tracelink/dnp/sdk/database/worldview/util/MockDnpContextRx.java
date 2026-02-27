@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.metric.MetricClient;
+import com.tracelink.dnp.api.context.observe.ObserveClient;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
@@ -91,6 +92,11 @@ public class MockDnpContextRx implements DnpContextRx {
 
     @Override
     public SynchronizationClientRx synchronization() {
+        return null;
+    }
+
+    @Override
+    public ObserveClient observe() {
         return null;
     }
 

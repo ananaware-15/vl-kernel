@@ -201,7 +201,7 @@ public class OS2ESResponseConverterTest {
 
         Terms esTerms = (Terms) esAggs.get("status");
         assertNotNull(esTerms);
-        assertEquals(0L, esTerms.getDocCountError());
+        assertEquals((Long) 0L, esTerms.getDocCountError());
 
         Terms.Bucket esBucket = esTerms.getBuckets().get(0);
         assertEquals("SUCCESS", esBucket.getKeyAsString());

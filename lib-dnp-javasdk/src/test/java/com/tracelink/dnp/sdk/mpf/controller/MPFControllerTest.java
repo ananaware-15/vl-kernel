@@ -6,6 +6,10 @@
 
 package com.tracelink.dnp.sdk.mpf.controller;
 
+import com.tracelink.dnp.adminutils.memcached.TLMemcachedClient;
+import com.tracelink.dnp.adminutils.memcached.TLMemcachedClientConfig;
+import com.tracelink.dnp.adminutils.memcached.TLMemcachedClientProvider;
+import com.tracelink.dnp.adminutils.memcached.TLMemcachedClientRegistry;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
@@ -15,12 +19,12 @@ import com.tracelink.dnp.adminutils.redis.exception.TLRedisClientException;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
-import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.MPFPoisonMessageException;
@@ -235,7 +239,7 @@ import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({MPFKafkaProducer.class, MessageAdapterV2Impl.class, JsonSchemaManager.class,
-        DefaultMetricRegistry.class})
+        DefaultMetricRegistry.class, TLMemcachedClientRegistry.class})
 public class MPFControllerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
@@ -446,13 +450,20 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         init();
         Vertx vertx = VERTX;
 
-        MemcachedClientRx memcachedClientRx = mock(MemcachedClientRx.class);
-        when(memcachedClientRx.set(anyString(), anyInt(), anyString())).thenReturn(Single.just(true));
-        when(memcachedClientRx.get(anyString())).thenReturn(Maybe.empty());
-        WorldviewClientRx worldviewClientRx = mock(WorldviewClientRx.class);
-        when(worldviewClientRx.memcached()).thenReturn(memcachedClientRx);
+        TLMemcachedClient memcachedClient = mock(TLMemcachedClient.class);
+        when(memcachedClient.get(anyString())).thenReturn(Maybe.empty());
+        when(memcachedClient.set(anyString(), anyString(), anyInt())).thenReturn(Single.just(true));
+        TLMemcachedClientProvider provider = mock(TLMemcachedClientProvider.class);
+        when(provider.getClient(any(TLMemcachedClientConfig.class))).thenReturn(Single.just(memcachedClient));
+        mockStatic(TLMemcachedClientRegistry.class);
+        when(TLMemcachedClientRegistry.getProvider()).thenReturn(provider);
+
         DnpContextRx context = mock(DnpContextRx.class);
-        when(context.worldview()).thenReturn(worldviewClientRx);
+        EventHeaders eventHeaders = mock(EventHeaders.class);
+        when(eventHeaders.dataSpace()).thenReturn("default");
+        Headers headers = mock(Headers.class);
+        when(headers.event()).thenReturn(eventHeaders);
+        when(context.headers()).thenReturn(headers);
 
         s3UploadCaptor = ArgumentCaptor.forClass(List.class);
 

@@ -1847,7 +1847,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .map(this::convertMetadataForAccessControl)
                 .map(accessControlFields -> {
                     return wvAccessControls.hasAccess(keyRelative, accessControlFields, dnpHeaderData,
-                            isUpdate, clientSchemaManager);
+                            isUpdate, clientSchemaManager, getSolutionId());
                 });
     }
 
@@ -1873,13 +1873,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             throws Exception {
         metadata = removeSchemaPrefixFromMetadata(metadata);
         return wvAccessControls.hasAccess(keyRelative, convertMetadataForAccessControl(metadata),
-                dnpHeaderData, isUpdate, clientSchemaManager, isObjectModeled);
+                dnpHeaderData, isUpdate, clientSchemaManager, isObjectModeled, getSolutionId());
     }
 
     protected boolean hasAccess(String keyRelative, Map<String, String> metadata, boolean isUpdate) throws Exception {
         metadata = removeSchemaPrefixFromMetadata(metadata);
         return wvAccessControls.hasAccess(keyRelative, convertMetadataForAccessControl(metadata),
-                dnpHeaderData, isUpdate, clientSchemaManager);
+                dnpHeaderData, isUpdate, clientSchemaManager, getSolutionId());
     }
 
     /**
@@ -2310,7 +2310,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .map(accessControlFields -> {
                     // if user does not have access, return false
                     if (!wvAccessControls.hasAccess(s3Object.key(), accessControlFields,
-                            dnpHeaderData, false, clientSchemaManager)) {
+                            dnpHeaderData, false, clientSchemaManager, getSolutionId())) {
                         return false;
                     } else {
                         return true;

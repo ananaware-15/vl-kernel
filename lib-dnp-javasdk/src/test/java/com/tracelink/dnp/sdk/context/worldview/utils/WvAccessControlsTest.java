@@ -103,7 +103,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 false,
-                clientSchemaManager);
+                clientSchemaManager, "solutionId");
     }
 
     @Test
@@ -133,7 +133,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 false,
-                clientSchemaManager));
+                clientSchemaManager, "solutionId"));
 
     }
 
@@ -166,7 +166,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 false,
-                clientSchemaManager));
+                clientSchemaManager, "solutionId"));
 
     }
 
@@ -199,7 +199,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 false,
-                clientSchemaManager));
+                clientSchemaManager, "solutionId"));
 
     }
 
@@ -233,7 +233,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 false,
-                clientSchemaManager));
+                clientSchemaManager, "solutionId"));
     }
 
 
@@ -265,7 +265,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 false,
-                clientSchemaManager));
+                clientSchemaManager, "solutionId"));
 
     }
 
@@ -308,7 +308,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 true,
-                clientSchemaManager);
+                clientSchemaManager, "solutionId");
     }
 
     @Test
@@ -346,7 +346,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 true,
-                clientSchemaManager);
+                clientSchemaManager, "solutionId");
     }
 
     @Test
@@ -504,7 +504,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 false,
-                clientSchemaManager);
+                clientSchemaManager, "solutionId");
     }
 
     @Test
@@ -546,7 +546,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 false,
-                clientSchemaManager);
+                clientSchemaManager, "solutionId");
     }
 
     @Test
@@ -574,7 +574,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 false,
-                clientSchemaManager, false));
+                clientSchemaManager, false, "solutionId"));
     }
 
     @Test
@@ -602,7 +602,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 false,
-                clientSchemaManager, true));
+                clientSchemaManager, true, "solutionId"));
     }
 
     @Test
@@ -628,7 +628,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 false,
-                clientSchemaManager, true));
+                clientSchemaManager, true, "solutionId"));
     }
 
     @Test
@@ -654,7 +654,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 false,
-                clientSchemaManager, true));
+                clientSchemaManager, true, "solutionId"));
     }
 
 }

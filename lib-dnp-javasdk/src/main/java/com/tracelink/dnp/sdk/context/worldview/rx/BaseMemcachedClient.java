@@ -69,7 +69,8 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
                                         .flatMap(payloadAsMap -> Try.run(() -> {
                                             var accessControlFields =
                                                     getAccessControlFields(payloadAsMap);
-                                            requestACBuilder.withDataIdentifier(doc.getKey());
+                                            requestACBuilder.withDataIdentifier(doc.getKey())
+                                                    .withSolutionId(getSolutionId());
                                             validateAccessControl(doc.getKey(), requestACBuilder.build(),
                                                     accessControlFields, isWrite);
                                         })).orElseThrow(ex -> ex);

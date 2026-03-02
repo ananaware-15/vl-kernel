@@ -657,7 +657,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                         translateVectorQuery(query, schemaManager)
                                                 .flatMap(queryObject -> {
                                                     SemanticSearchQuery.Rerank rerank = queryObject.getRerank();
-                                                    return search(ESIndexTypeEnum.MUTABLE, queryObject)
+                                                    return search(indexType, queryObject)
                                                             .flatMap(response -> {
 
                                                                 if (rerank != null

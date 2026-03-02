@@ -2,8 +2,10 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.tracelink.bedrock.utils.RerankingUtils;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -14,7 +16,6 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.SemanticSearchQuery
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.SemanticSearchQuery;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
@@ -64,7 +65,9 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
+import org.apache.lucene.search.TotalHits;
 import org.apache.lucene.search.join.ScoreMode;
+import org.elasticsearch.action.search.SearchResponseSections;
 import org.opensearch.OpenSearchException;
 import org.opensearch.action.DocWriteRequest;
 import org.opensearch.action.admin.indices.alias.get.GetAliasesRequest;
@@ -133,6 +136,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_73449_WV_ES_ENABLE_
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING;
 import static io.reactivex.Single.defer;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
+import static software.amazon.awssdk.profiles.ProfileProperty.REGION;
 
 /**
  * An Elasticsearch client reactive based api.
@@ -651,11 +655,172 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                         dnpContextRx, schemaManager)
                                 .flatMapSingle(cacheEntry ->
                                         translateVectorQuery(query, schemaManager)
-                                                .flatMap(queryObject ->
-                                                        search(ESIndexTypeEnum.VECTOR, queryObject)
-                                                )
+                                                .flatMap(queryObject -> {
+                                                    SemanticSearchQuery.Rerank rerank = queryObject.getRerank();
+                                                    return search(ESIndexTypeEnum.MUTABLE, queryObject)
+                                                            .flatMap(response -> {
+
+                                                                if (rerank != null
+                                                                        && !isEmpty(rerank.getQuery())) {
+
+                                                                    contextLogger.info("Applying rerank");
+
+                                                                    return callRerank(
+                                                                            dnpContextRx,
+                                                                            getDocuments(
+                                                                                    response,
+                                                                                    rerank.getQuery()
+                                                                                            .split(":")[0]
+                                                                            ),
+                                                                            rerank.getRerankK(),
+                                                                            rerank.getQuery().split(":")[1]
+                                                                    )
+                                                                            .flatMap(rerankResult ->
+                                                                                    applyRerankAndUpdateResponse(
+                                                                                            response, rerankResult)
+                                                                            );
+                                                                }
+                                                                return Single.just(response);
+                                                            });
+                                                })
                                 )
                 );
+    }
+
+    public Single<org.elasticsearch.action.search.SearchResponse> applyRerankAndUpdateResponse(
+            org.elasticsearch.action.search.SearchResponse searchResponse,
+            JsonNode rerankResponse
+    ) throws Exception {
+
+        ObjectMapper objectMapper = Json.IMPL.getMapper();
+        if (searchResponse == null || rerankResponse == null) {
+            return Single.just(searchResponse);
+        }
+
+        org.elasticsearch.search.SearchHit[] originalHits = searchResponse.getHits().getHits();
+        JsonNode resultsNode = rerankResponse.path("results");
+
+        if (!resultsNode.isArray() || resultsNode.isEmpty()) {
+            return Single.just(searchResponse);
+        }
+
+        org.elasticsearch.search.SearchHit[] reorderedSearchHits =
+                new org.elasticsearch.search.SearchHit[resultsNode.size()];
+        int position = 0;
+        for (JsonNode resultNode : resultsNode) {
+
+            int index = resultNode.path("index").asInt(-1);
+            double rerankScore = resultNode.path("relevance_score").asDouble(0);
+
+            org.elasticsearch.search.SearchHit hit = originalHits[index];
+
+            hit.score((float) rerankScore);
+
+            Map<String, Object> sourceMap = hit.getSourceAsMap();
+            sourceMap.put("score", rerankScore);
+
+            String updatedSource = objectMapper.writeValueAsString(sourceMap);
+
+            org.elasticsearch.common.xcontent.XContentBuilder builder = stringToXContentBuilderES(updatedSource);
+
+            hit.sourceRef(
+                    org.elasticsearch.common.bytes.BytesReference.bytes(builder));
+
+            reorderedSearchHits[position++] = hit;
+        }
+
+        final TotalHits totalHits = new TotalHits(
+                resultsNode.size(),
+                TotalHits.Relation.EQUAL_TO
+        );
+
+        final org.elasticsearch.search.SearchHits searchHits = new org.elasticsearch.search.SearchHits(
+                reorderedSearchHits,
+                totalHits,
+                searchResponse.getHits().getMaxScore()
+        );
+
+        final SearchResponseSections sections = new SearchResponseSections(
+                searchHits,
+                searchResponse.getAggregations(),
+                searchResponse.getSuggest(),
+                searchResponse.isTimedOut(),
+                searchResponse.isTerminatedEarly(),
+                null,
+                searchResponse.getNumReducePhases()
+        );
+
+        return Single.just(new org.elasticsearch.action.search.SearchResponse(
+                sections,
+                searchResponse.getScrollId(),
+                searchResponse.getTotalShards(),
+                searchResponse.getSuccessfulShards(),
+                searchResponse.getSkippedShards(),
+                searchResponse.getTook().millis(),
+                searchResponse.getShardFailures(),
+                searchResponse.getClusters()
+        ));
+    }
+
+    public List<String> getDocuments(org.elasticsearch.action.search.SearchResponse searchResponse,
+                                     String fieldPath) {
+
+        List<String> documents = new ArrayList<>();
+        org.elasticsearch.search.SearchHits hits = searchResponse.getHits();
+
+        for (org.elasticsearch.search.SearchHit hit : hits.getHits()) {
+            Map<String, Object> source = hit.getSourceAsMap();
+
+            Object value = getNestedFieldValue(source, fieldPath);
+            documents.add(value.toString());
+        }
+        return documents;
+    }
+
+    public static List<Object> getNestedFieldValue(Object current, String fieldPath) {
+
+        String[] fields = fieldPath.split("\\.");
+        List<Object> results = new ArrayList<>();
+
+        traverse(current, fields, 0, results);
+
+        return results;
+    }
+
+    private static void traverse(Object current, String[] fields, int index, List<Object> results) {
+
+        if (current == null) {
+            return;
+        }
+
+        // If we reached end of path, collect value
+        if (index == fields.length) {
+            results.add(current);
+            return;
+        }
+
+        String field = fields[index];
+
+        if (current instanceof Map) {
+            Object next = ((Map<?, ?>) current).get(field);
+            traverse(next, fields, index + 1, results);
+
+        } else if (current instanceof List) {
+            for (Object item : (List<?>) current) {
+                traverse(item, fields, index, results);
+            }
+        }
+    }
+
+    public Single<JsonNode> callRerank(DnpContextRx dnpContextRx,
+                                       List<String> documents,
+                                       Integer rerank,
+                                       String rerankQuery) {
+
+        return RerankingUtils.getRerankResult(dnpContextRx, rerankQuery, documents,
+                        dnpContextRx.configuration().getValue(REGION, "us-east-1", String.class), rerank)
+                .doOnError(err -> dnpContextRx.log().error("Error calling rerank model: {}",
+                        err.getCause()));
     }
 
     /**
@@ -1424,6 +1589,26 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     private XContentBuilder stringToXContentBuilder(String sourceString) {
         try (XContentBuilder builder = XContentFactory.jsonBuilder()) {
+            JsonObject jsonObject = JsonObject.fromJson(sourceString).get();
+
+            builder.map(jsonObject.getMap());
+            return builder;
+        } catch (IOException e) {
+            contextLogger.error("OS_SubType: Error while parsing source returned from opensearch response,",
+                    e.getMessage());
+            throw new OpenSearchException(e);
+        }
+    }
+
+    /**
+     * This converts a stringified json  to an org.elasticsearch.common.xcontent.XContentBuilder
+     *
+     * @param sourceString stringified json to be converted
+     * @return org.elasticsearch.common.xcontent.XContentBuilder
+     */
+    private org.elasticsearch.common.xcontent.XContentBuilder stringToXContentBuilderES(String sourceString) {
+        try (org.elasticsearch.common.xcontent.XContentBuilder builder = org.elasticsearch.common.xcontent
+                .XContentFactory.jsonBuilder()) {
             JsonObject jsonObject = JsonObject.fromJson(sourceString).get();
 
             builder.map(jsonObject.getMap());

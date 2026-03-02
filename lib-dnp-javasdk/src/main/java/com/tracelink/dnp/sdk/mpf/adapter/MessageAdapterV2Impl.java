@@ -981,7 +981,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 .doOnError(err -> messageLogger.error("Failed to update message state in Memcached with key '"
                         + messageStateToUpdate.getMessageStateKeyForMemcached() + "' and value '"
                         + messageStateToUpdate.getMessageStateValueForMemcached() + "'", err))
-                .ignoreElement();
+                .ignoreElement()
+                .onErrorComplete();
     }
 
     private Single<TLMemcachedClient> getMemcachedClient() {

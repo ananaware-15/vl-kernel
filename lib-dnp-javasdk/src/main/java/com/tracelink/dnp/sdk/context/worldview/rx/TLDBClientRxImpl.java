@@ -36,6 +36,8 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBOperations;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
+import com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -60,8 +62,10 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
+import org.elasticsearch.common.Strings;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -208,7 +212,13 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
         String jsonBeforeStatusUpdate = modifiedJson.get();
         return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJson, tlrotSchemaInfoCache, getContextLogger(),
-                tlCustomizationCache).flatMap(attachmentsListWithId -> {
+                tlCustomizationCache)
+                .flatMap(pair ->
+                        Gen2WVFileOperationsUtils.validateAttachments(
+                                        pair.getRight(), s3ClientRx, getContextLogger())
+                                .map(valid -> pair)
+                )
+                .flatMap(attachmentsListWithId -> {
                     getContextLogger().debug(() -> "attachmentsListWithId: " + attachmentsListWithId);
                     JsonObject jsonObjectBeforeUpdate = JsonObject.fromJson(jsonBeforeStatusUpdate).get();
                     getContextLogger().debug(() -> "insertOne: attachmentsListWithId: "
@@ -354,6 +364,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     getContextLogger().debug(() -> "saveOne:modified json: " + jsonBeforeStatusUpdate);
                     return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJson, tlrotSchemaInfoCache,
                                     getContextLogger(), tlCustomizationCache)
+                            .flatMap(pair ->
+                                    Gen2WVFileOperationsUtils.validateAttachments(
+                                            pair.getRight(), s3ClientRx, getContextLogger())
+                                            .map(valid -> pair)
+                            )
                             .flatMap(attachmentsListWithId -> {
                                 getContextLogger().debug(() -> "saveOne:attachmentsListWithId: "
                                         + attachmentsListWithId);
@@ -491,8 +506,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 new ConcurrentHashMap<>();
         return Observable.fromIterable(modifiedJsons).flatMapSingle(modifiedJson -> {
             AtomicReference<String> modifiedJsonAtomic = new AtomicReference<>(modifiedJson);
+            S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
             return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJsonAtomic, tlrotSchemaInfoCache,
-                    getContextLogger(), tlCustomizationCache).map(fileAttachmentsPair -> {
+                    getContextLogger(), tlCustomizationCache)
+                    .flatMap(pair ->
+                            Gen2WVFileOperationsUtils.validateAttachments(
+                                    pair.getRight(), s3ClientRx, getContextLogger())
+                                    .map(valid -> pair)
+                    )
+                    .map(fileAttachmentsPair -> {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                         return modifiedJsonAtomic.get();
                     });
@@ -549,8 +571,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 new ConcurrentHashMap<>();
         return Observable.fromIterable(modifiedJsons).flatMapSingle(modifiedJson -> {
             AtomicReference<String> modifiedJsonAtomic = new AtomicReference<>(modifiedJson);
+            S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
             return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJsonAtomic, tlrotSchemaInfoCache,
-                    getContextLogger(), tlCustomizationCache).map(fileAttachmentsPair -> {
+                    getContextLogger(), tlCustomizationCache)
+                    .flatMap(pair ->
+                            Gen2WVFileOperationsUtils.validateAttachments(
+                                            pair.getRight(), s3ClientRx, getContextLogger())
+                                    .map(valid -> pair)
+                    )
+                    .map(fileAttachmentsPair -> {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                         return modifiedJsonAtomic.get();
                     });
@@ -723,10 +752,16 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 new ConcurrentHashMap<>();
         Single<List<String>> updatedCreateJsonsListSingle = Observable.fromIterable(createJsonsList)
                 .flatMapSingle(createJson -> {
+                    S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview())
+                            .getRawS3Client();
                     AtomicReference<String> createJsonAtomic = new AtomicReference<>(createJson);
                     return SchemaUtils.getAttachmentsMap(
                             getSolutionId(), createJsonAtomic, tlrotSchemaInfoCache,
                             getContextLogger(), tlCustomizationCache
+                    ).flatMap(pair ->
+                            Gen2WVFileOperationsUtils.validateAttachments(
+                                            pair.getRight(), s3ClientRx, getContextLogger())
+                                    .map(valid -> pair)
                     ).doOnSuccess(fileAttachmentsPair -> {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                     }).map(fileAttachmentsPair -> createJsonAtomic.get());
@@ -735,9 +770,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         Single<List<String>> updatedUpdateJsonsListSingle = Observable.fromIterable(updateJsonsList)
                 .flatMapSingle(updateJson -> {
                     AtomicReference<String> updateJsonAtomic = new AtomicReference<>(updateJson);
+                    S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview())
+                            .getRawS3Client();
                     return SchemaUtils.getAttachmentsMap(
                             getSolutionId(), updateJsonAtomic, tlrotSchemaInfoCache,
                             getContextLogger(), tlCustomizationCache
+                    ).flatMap(pair ->
+                            Gen2WVFileOperationsUtils.validateAttachments(
+                                            pair.getRight(), s3ClientRx, getContextLogger())
+                                    .map(valid -> pair)
                     ).doOnSuccess(fileAttachmentsPair -> {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                     }).map(fileAttachmentsPair -> updateJsonAtomic.get());
@@ -746,9 +787,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         Single<List<String>> updatedSaveJsonsListSingle = Observable.fromIterable(saveJsonsList)
                 .flatMapSingle(saveJson -> {
                     AtomicReference<String> saveJsonAtomic = new AtomicReference<>(saveJson);
+                    S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview())
+                            .getRawS3Client();
                     return SchemaUtils.getAttachmentsMap(
                             getSolutionId(), saveJsonAtomic, tlrotSchemaInfoCache,
                             getContextLogger(), tlCustomizationCache
+                    ).flatMap(pair ->
+                            Gen2WVFileOperationsUtils.validateAttachments(
+                                            pair.getRight(), s3ClientRx, getContextLogger())
+                                    .map(valid -> pair)
                     ).doOnSuccess(fileAttachmentsPair -> {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                     }).map(fileAttachmentsPair -> saveJsonAtomic.get());
@@ -910,8 +957,62 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         var contextPack = packContext(readContext);
         return getCustomizationSchemasForQuery(dbRx, query,contextPack)
                 .flatMap(db -> dbRx.query(query, contextPack));
-
     }
+
+    @Override
+    public Single<ReadResult> queryAllPages(Query query, ReadContext readContext) {
+        return query(query, readContext)
+                .flatMap(readResult -> {
+                    getContextLogger().debug("queryAllPages: returned result with pagingInfo: "
+                            + readResult.pagingInfo() +  " number of docs: " + readResult.documents().size());
+                    if (!StringUtils.isEmpty(readResult.pagingInfo())
+                            && readResult.documents().size() == query.getMaximumResults()) {
+                        query.setPagingInfo(readResult.pagingInfo());
+                        return queryRemainingPages(query, readResult, readContext, false);
+                    }
+                    return Single.just(readResult);
+                });
+    }
+
+    private Single<ReadResult> queryRemainingPages(Query query, ReadResult readResult, ReadContext readContext,
+                                                   boolean isLatest) {
+        AtomicReference<Boolean> stop = new AtomicReference<>(false);
+        return Single.defer(() -> {
+            Single<ReadResult> result = isLatest ? queryLatest(query, readContext) : query(query, readContext);
+            return result.doOnSuccess(newResult -> {
+                getContextLogger().debug("queryRemainingPages: returned result with pagingInfo: "
+                        + readResult.pagingInfo() + " number of docs: " + readResult.documents().size());
+                if (StringUtils.isEmpty(newResult.pagingInfo())
+                        || newResult.documents().size() < query.getMaximumResults()) {
+                    stop.set(true);
+                }
+                readResult.documents().addAll(newResult.documents());
+                query.setPagingInfo(newResult.pagingInfo());
+            });
+        }).repeatUntil(stop::get).ignoreElements()
+                .andThen(Single.fromCallable(() -> {
+                    if (readResult instanceof WorldviewReadResultImpl) {
+                        ((WorldviewReadResultImpl) readResult).setPagingInfo("");
+                    }
+                    return readResult;
+                }));
+    }
+
+    @Override
+    public Single<ReadResult> queryAllPagesLatest(Query query, ReadContext readContext) {
+        return queryLatest(query, readContext)
+                .flatMap(readResult -> {
+                    getContextLogger().debug("queryAllPagesLatest: returned result with pagingInfo: "
+                                    + readResult.pagingInfo() +  " number of docs: " + readResult.documents().size());
+                    if (!StringUtils.isEmpty(readResult.pagingInfo())
+                            && readResult.documents().size() == query.getMaximumResults()) {
+                        query.setPagingInfo(readResult.pagingInfo());
+                        return queryRemainingPages(query, readResult, readContext, true);
+                    }
+                    return Single.just(readResult);
+                });
+    }
+
 
     /**
      * sets partners for given owner

@@ -240,16 +240,14 @@ public class WvAccessControls {
                     tokenClient.getMembershipNetworkNodeId(
                             dnpHeaderData.getOwnerId(), dnpHeaderData.getAppName()));
 
-            if (dnpHeaderData.getProcessNetworkId() != null) {
-                requestAccessControlBuilder.withProcessNetworkInfo(dnpHeaderData.getProcessNetworkId(),
-                        tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
-                Set<String> processTeamMemberships = WvUtils
-                        .getProcessTeamMembershipsForPN(dnpHeaderData.getProcessNetworkId(),
-                                tokenClient);
-                if (!processTeamMemberships.isEmpty()) {
-                    requestAccessControlBuilder.withProcessTeamMemberships(processTeamMemberships);
-                }
-            }
+            requestAccessControlBuilder.withProcessNetworkInfo(dnpHeaderData.getProcessNetworkId(),
+                    tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
+
+            WvUtils.setProcessTeamMembershipsForPN(dnpHeaderData.getProcessNetworkId(), tokenClient,
+                    contextLogger, requestAccessControlBuilder);
+            WvUtils.setProcessTeamMembershipsForApp(dnpHeaderData.getOwnerId(), dnpHeaderData.getAppName(),
+                    tokenClient, contextLogger, requestAccessControlBuilder);
+
         }
         if (isObjectModeled) {
             requestAccessControlBuilder.withBaseObjectType(dnpHeaderData.getBaseObjectType());

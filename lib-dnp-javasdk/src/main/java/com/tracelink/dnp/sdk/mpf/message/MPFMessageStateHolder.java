@@ -86,7 +86,7 @@ public class MPFMessageStateHolder {
      *
      * @return messageStateKey
      */
-    public String getMessageStateKeyForRedis() {
+    public String getMessageStateKeyForMemcached() {
         return MESSAGE_STATE_PREFIX + messageProcessingIdKey;
     }
 
@@ -95,7 +95,7 @@ public class MPFMessageStateHolder {
      *
      * @return message state value
      */
-    public String getMessageStateValueForRedis() {
+    public String getMessageStateValueForMemcached() {
         if (messageState.equals(MPFMessageState.AWAITING_RESPONSE)) {
             return String.join(COLON_DELIMITER,this.messageState.toString(),
                     childProcessingId, String.valueOf(childProcessingStartedTime));

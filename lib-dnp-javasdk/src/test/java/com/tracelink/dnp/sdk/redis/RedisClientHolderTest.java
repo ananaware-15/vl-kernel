@@ -41,10 +41,10 @@ public class RedisClientHolderTest {
     @SuppressWarnings("InstantiationOfUtilityClass")
     @Test
     public void testGetInstance() {
-        RedisClient client0 = RedisClientHolder.getInstance(vertx);
+        RedisClient client0 = RedisClientHolder.getInstance();
         assertThat(client0, is(notNullValue()));
 
-        RedisClient client1 = RedisClientHolder.getInstance(vertx);
+        RedisClient client1 = RedisClientHolder.getInstance();
         assertThat(client1, is(notNullValue()));
 
         assertThat(client0, is(client1));

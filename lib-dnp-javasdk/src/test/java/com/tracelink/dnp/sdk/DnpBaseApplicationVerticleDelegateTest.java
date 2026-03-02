@@ -42,8 +42,6 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -54,7 +52,6 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 
 @RunWith(PowerMockRunner.class)
@@ -70,8 +67,6 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
     public void beforeEach() throws Exception {
         super.beforeEach();
         mockFeatureToggleClient();
-        mockStatic(RedisClientHolder.class);
-        when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
                 .thenReturn(Single.just("[mockedMessageServiceFQN]"));
         when(FeatureToggleClient.initialize(any(DnpContextRx.class))).thenReturn(Completable.complete());
@@ -184,6 +179,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
                 verticle.getCircuitBreakerRegistry());
 
         DnpApplicationVerticleDelegateJs delegateJs = new DnpApplicationVerticleDelegateJs(verticle);
+        delegateJs.setScannerResults(new TLAppScannerResults());
         delegateJs.initialize(moduleContext)
                 .test()
                 .assertNoErrors();

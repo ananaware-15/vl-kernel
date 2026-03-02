@@ -85,8 +85,10 @@ import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.util.Guid;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import com.tracelink.wvcache.CacheException;
+import com.tracelink.wvcache.LockAcquisitionException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import com.tracelink.wvcache.rx.impl.MemCacheKey;
+import com.tracelink.wvcache.utils.CacheExceptionUtils;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -96,6 +98,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import org.opensearch.action.DocWriteRequest;
@@ -251,15 +254,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     public static final String SCHEMA_PREFIX = "schema-";
     protected static final String HTTP_HEADER_CONTENT_TYPE = "Content-Type";
     protected static final String HTTP_HEADER_CONTENT_DISPOSITION = "Content-Disposition";
-    // Set of blacklisted MIME types (executable files and others you want to block)
-    public static final Set<String> BLACKLISTED_FILE_TYPES = Set.of(
-            "application/x-msdownload", "application/x-msdos-program", "application/octet-stream",
-            "application/x-msi", "application/x-windows-installer",
-            "application/x-ms-installer", "application/x-ole-storage", "application/x-sh",
-            "application/x-shar", "text/x-shellscript", "application/bat",
-            "application/x-bat", "application/textedit", "zz-application/zz-winassoc-ini",
-            "application/x-shellscript", "application/vnd.microsoft.portable-executable"
-    );
 
 
     protected BaseS3Client(Vertx vertx,
@@ -838,7 +832,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             PresignedGetObjectRequest presignedRequest =
                                     presigner.presignGetObject(getObjectPresignRequest);
 
-                            return presignedRequest.url().toURI().toString();
+                            return S3Utils.getURIString(presignedRequest);
                         });
                     } else {
                         return Single.error(keyRelativeNotFoundException(keyRelative));
@@ -901,7 +895,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             PresignedPutObjectRequest presignedRequest =
                                     presigner.presignPutObject(putObjectPresignRequest);
 
-                            return presignedRequest.url().toURI().toString();
+                            return S3Utils.getURIString(presignedRequest);
                         });
                     } else {
                         return Single.error(new NotFoundException(
@@ -2657,10 +2651,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             .doOnSuccess(result -> {
                                 Throwable throwable = result.getThrowable();
                                 if (Objects.nonNull(throwable)) {
-                                    //This conditioning needs to be enhanced to not throw OLE
-                                    //in case granting of lock fails due to memcache instability.
-                                    throwOLEOnFailToAcquireMemcacheLock(keyRelative,
-                                            optimisticLockKey, throwable);
+                                    if (throwable instanceof CacheException
+                                            && throwable.getCause() instanceof LockAcquisitionException) {
+                                        throwOLEOnFailToAcquireMemcacheLock(keyRelative, optimisticLockKey, throwable);
+                                    } else {
+                                        throw CacheExceptionUtils.toDnpException(throwable);
+                                    }
                                 }
                                 cacheKeyForOptimisticLocking.set(optimisticLockKey);
                             })).ignoreElement();
@@ -3498,56 +3494,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .flatMap(collectedAttachments -> {
                     // Validate attachments
                     return Observable.fromIterable(collectedAttachments)
-                            .flatMapSingle(attachment -> {
-                                // Check filename validation
-                                String filename = attachment.getRight().getFileName();
-                                contextLogger.debug("Filename: {}",filename);
-                                if (filename != null && (filename.contains("/") || filename.contains(";"))) {
-                                    return Single.error(new BadRequestException(
-                                            "Invalid characters in filename. '/' and ';' are not allowed: "
-                                                    + filename));
-                                }
-
-                                // Check MIME type validation
-                                return getMimeTypeAndCheckBlacklist(attachment.getRight(), s3TypeEnum)
-                                        .flatMap(isMimeBlacklisted -> {
-                                            if (isMimeBlacklisted) {
-                                                contextLogger.debug("S3FileReference: {}, isMimeBlacklisted:{}",
-                                                        attachment.getRight().getS3FileReference(),isMimeBlacklisted);
-                                                return Single.error(new BadRequestException(
-                                                        "The file attachment referenced has blacklisted MIME Type :"
-                                                                + attachment.getRight().getS3FileReference()));
-                                            }
-                                            return Single.just(attachment);
-                                        });
-                            })
+                            .flatMapSingle(attachment -> Gen2WVFileOperationsUtils
+                                    .validateAttachment(attachment, s3ClientRx, contextLogger))
                             .ignoreElements()
                             .andThen(Single.just(collectedAttachments));
                 })
                 .flatMap(validatedAttachments ->
                         proceedWithTaggingAndPutObject(jsonObject, validatedAttachments, s3TypeEnum,
                                 keyRelative, contentEncoding, metadata, update, s3ETag));
-    }
-
-    private Single<Boolean> isMimeTypeBlacklisted(String mimeType) {
-        return Single.fromCallable(() -> BLACKLISTED_FILE_TYPES.contains(mimeType));
-    }
-
-    private Single<Boolean> getMimeTypeAndCheckBlacklist(RftFileAttachment rftFileAttachment, S3TypeEnum s3TypeEnum) {
-        // Extract S3 information from the attachment
-        String s3Key = rftFileAttachment.getS3FileReference();
-        return dnpContextRx.worldview().s3()
-                .getUnmodeledObjectAsBytes(s3TypeEnum,s3Key)
-                .flatMapSingle(bytes -> TikaProcessor.getInstance().getMimeType(bytes))
-                .flatMap(mimeType -> {
-                    contextLogger.debug("Detected MIME type: {} for S3 key: {}", mimeType, s3Key);
-                    return isMimeTypeBlacklisted(mimeType);
-                })
-                .onErrorReturn(throwable -> {
-                    contextLogger.warn("Failed to get MIME type for {}: {}", s3Key, throwable.getMessage());
-                    // If we can't determine MIME type, assume it's not blacklisted to be safe
-                    return false;
-                });
     }
 
     /**

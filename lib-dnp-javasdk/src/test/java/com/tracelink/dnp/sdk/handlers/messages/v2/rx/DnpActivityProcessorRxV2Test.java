@@ -288,7 +288,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                         .withScanRecord(createScanRecord(activityMessageHandlerRx))
                         .withApplicationCoordinator(applicationCoordinator)
                         .withPipelineManager(pipelineManager);
-        redisClient = RedisClientHolder.getInstance(vertx);
+        redisClient = RedisClientHolder.getInstance();
         dnpActivityProcessorRx = new DnpActivityProcessorRxV2(messageProcessorBuilder);
         dnpActivityProcessorRx = spy(dnpActivityProcessorRx);
         disableTranslateActivityMessageHandlerRx = mock(DisableTranslateActivity.class);

@@ -1242,6 +1242,10 @@ public class DnpOpaInputTest {
         stackInfo.put("2", "plattest03|environment-manager|module-environment-manager|system-debug:configure-hot-reload:v1");
         DnpOpaInput input3 = createDnpOpaInputForIsSystemDebugInvokedByThisApp(stackInfo);
         assertTrue(input3.isSystemDebugInvokedByEnvManager("system-debug:configure-hot-reload:v1"));
+
+        stackInfo.put("2", "plattest03|environment-manager|module-environment-manager|system-debug:configure-remote-debugging:v1");
+        DnpOpaInput input4 = createDnpOpaInputForIsSystemDebugInvokedByThisApp(stackInfo);
+        assertTrue(input4.isSystemDebugInvokedByEnvManager("system-debug:configure-remote-debugging:v1"));
     }
 
     @Test

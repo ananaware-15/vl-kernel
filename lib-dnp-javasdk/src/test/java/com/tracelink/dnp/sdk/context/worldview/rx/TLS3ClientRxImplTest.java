@@ -58,6 +58,7 @@ import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
+import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.rule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
@@ -70,6 +71,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -460,6 +462,9 @@ public class TLS3ClientRxImplTest {
                 any(),
                 any()
         )).thenReturn(Single.just(List.of(putTagsResult)));
+
+        PowerMockito.when(Gen2WVFileOperationsUtils.validateAttachment(any(), any(), any()))
+                .thenReturn(Single.just(Pair.of("ignoreReturn", new RftFileAttachment())));
 
         PowerMockito.doReturn("userId").when(tls3ClientRxImpl, "getUserId");
         TLRedisClient tlRedisClient = Mockito.mock(TLRedisClient.class);

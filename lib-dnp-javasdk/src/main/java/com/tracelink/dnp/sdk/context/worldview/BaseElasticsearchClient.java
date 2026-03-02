@@ -210,7 +210,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                         deleteDocId,
                                                         docToDelete.getLeft()))
                                         .onFailure(ex ->
-                                                contextLogger.error(String.format("Failed to delete document with "
+                                                contextLogger.warn(String.format("Failed to delete document with "
                                                                 + "id %s from index %s",
                                                         deleteDocId,
                                                         docToDelete.getLeft()), ex));
@@ -721,11 +721,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 .orElse(false)) {
             return injectApplicationMembership(schemaId, propertiesNode);
         } else {
-            StringBuilder combinedQuery = new StringBuilder();
-            combinedQuery.append(injectPartnerNetworkNodeIdFromHeaders(schemaId, propertiesNode))
-                    .append(injectSubTypeAccessControl(schemaId))
-                    .append(injectOwnerAccessControl());
-            return combinedQuery.toString();
+            return injectSubTypeAccessControl(schemaId) + injectOwnerAccessControl();
         }
     }
 

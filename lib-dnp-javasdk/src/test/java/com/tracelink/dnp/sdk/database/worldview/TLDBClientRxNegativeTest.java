@@ -31,7 +31,6 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
@@ -97,7 +96,6 @@ import java.util.Map;
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.APP_OWNER_SOLUTION_ASSOCIATION;
 import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.DEFAULT_DELETE_MANY_LIMIT;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.REDIS_REBUILD_FLAG;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_ROUTING_HASH;
 import static com.tracelink.dnp.sdk.context.worldview.utils.WvUtils.DEFAULT_MAX_PAYLOAD_SIZE_KB;
 import static com.tracelink.dnp.sdk.context.worldview.utils.WvUtils.DEFAULT_WARN_PAYLOAD_SIZE_KB;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
@@ -225,13 +223,6 @@ public class TLDBClientRxNegativeTest {
         when(dnpContext.configuration()).thenReturn(configurationClient);
         tlRedisClient = mock(TLRedisClient.class);
         when(redisClient.init()).thenReturn(Single.just(tlRedisClient));
-        when(redisClient.rxGetHashFieldValue(eq("GLOBAL_WORKFLOW_VERSION"), eq("redisRebuildFlag")))
-            .thenReturn(Single.just("false"));
-        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + "mockContextualOwnerId"), eq(REDIS_REBUILD_FLAG)))
-            .thenReturn(Single.just("false"));
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId:owner:type:v1", "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         Whitebox.setInternalState(clientRx, "redisClient", redisClient);
 
         doReturn(Single.just(new PipelineRequestContextPack()))
@@ -294,6 +285,11 @@ public class TLDBClientRxNegativeTest {
         counter = mock(Counter.class);
         when(dnpContext.metric().counter(any(), any(), anyList())).thenReturn(counter);
         doReturn(mock(TLAuthzTokenClient.class)).when(clientRx).getTokenClient();
+        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, "manifestId")));
+        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just("defaultManifest"));
+        when(routeEntryManager.getRouteFQNForAppManifest(anyString(), anyString(), anyString()))
+                .thenReturn(Single.just("mockWorkflowVersionId"));
     }
 
     private Pair<String, List<Pair<String, RftFileAttachment>>> createMockAttachmentList() {
@@ -345,8 +341,6 @@ public class TLDBClientRxNegativeTest {
         when(dnpContext.transport().events().send(anyString(), anyString(),
             any(WorkflowManagerGetTransitionConditionsV2.class),
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
-                .thenReturn(Single.just(Map.of(WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
         when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
@@ -363,9 +357,6 @@ public class TLDBClientRxNegativeTest {
     @Test
     public void saveOneNegativeTest() {
         mockTldbGetMany();
-        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
         try {
             clientRx.saveOne(randomDnpUser(), mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -393,9 +384,7 @@ public class TLDBClientRxNegativeTest {
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
         mockTldbGetMany();
-        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+
         try {
             clientRx.saveOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -417,9 +406,7 @@ public class TLDBClientRxNegativeTest {
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
-        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+
         try {
             clientRx.insertOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -444,9 +431,7 @@ public class TLDBClientRxNegativeTest {
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
-        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+
         mockTldbGetMany();
         try {
             clientRx.saveOne(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"), mockContext).blockingGet();
@@ -481,9 +466,7 @@ public class TLDBClientRxNegativeTest {
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
                 anyList())).thenReturn(Single.just(Map.of("mockSubWorkflowId", TLDBTestUtils.subWorkflowBlob_withConditionSnippets(),
                 WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
-        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+
         mockTldbGetMany();
         try {
             clientRx.saveOne(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"), mockContext).blockingGet();
@@ -522,9 +505,7 @@ public class TLDBClientRxNegativeTest {
             eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
-        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+
         mockTldbGetMany();
         try {
             clientRx.saveOne(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"), mockContext).blockingGet();
@@ -604,14 +585,6 @@ public class TLDBClientRxNegativeTest {
                 TLDBTestUtils.jsonWithState("TestSecondState", "newSub"),
                 TLDBTestUtils.jsonWithState2("invalidState", "newSub")
         );
-
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":workflow:object:v1", "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
-        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + "mockContextualOwnerId"), eq(REDIS_REBUILD_FLAG)))
-                .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
-        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH), anyString()))
-                .thenReturn(Single.just("false"));
         when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
                         "basedisplayName", "subdisplayName"))));
@@ -628,9 +601,7 @@ public class TLDBClientRxNegativeTest {
                 .thenReturn(Single.just(new CommonTransitionResponseV1()
                         .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data()
                                 .withIsTransitionSuccess(true))));
-        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+
         try {
             clientRx.insertMany(docs, mockWriteContext(), false).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -651,20 +622,6 @@ public class TLDBClientRxNegativeTest {
                 TLDBTestUtils.jsonWithState("invalidState", "newSub"),
                 TLDBTestUtils.jsonWithState2("invalidState", "newSub")
         );
-
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
-                eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":owner:type:v1", "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
-                eq(List.of("mockContextualOwnerId:workflow:object:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":workflow:object:v1", "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
-        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + "mockContextualOwnerId"), eq(REDIS_REBUILD_FLAG)))
-                .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
-        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH), anyString()))
-                .thenReturn(Single.just("false"));
-
         when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
                         "basedisplayName", "subdisplayName"))));
@@ -681,9 +638,7 @@ public class TLDBClientRxNegativeTest {
                 .thenReturn(Single.just(new CommonTransitionResponseV1()
                         .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data()
                                 .withIsTransitionSuccess(true))));
-        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+
         try {
             clientRx.insertMany(docs, mockWriteContext(), false).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -700,9 +655,7 @@ public class TLDBClientRxNegativeTest {
     @Test
     public void saveManyNegativeTest() {
         mockTldbGetMany();
-        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+
         try {
             clientRx.saveMany(generateRandomDnpUsers(3), mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -726,14 +679,6 @@ public class TLDBClientRxNegativeTest {
                                 "basedisplayName", "subdisplayName"))),
                         Single.just(List.of(new WorkflowState("TestSecondState2", "newSub2",
                                 "basedisplayName2", "subdisplayName2"))));
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
-                eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":owner:type:v1", "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
-                eq(List.of("mockContextualOwnerId:workflow:object:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":workflow:object:v1", "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response2));
         when(dnpContext.transport().events().send(anyString(), anyString(),
             any(WorkflowManagerGetTransitionConditionsV2.class),
@@ -743,9 +688,7 @@ public class TLDBClientRxNegativeTest {
         jsons.add(TLDBTestUtils.jsonWithState("BadTestSecondState", "badNewSub"));
         jsons.add(TLDBTestUtils.jsonWithState2("TestSecondState2", "newSub2"));
         mockTldbGetMany();
-        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+
         try {
             clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -772,19 +715,9 @@ public class TLDBClientRxNegativeTest {
                                 "bdisplayName", "sdisplayName"))),
                         Single.just(List.of(new WorkflowState("TestSecondState2", "newSub2",
                                 "bdisplayName2", "sdisplayName2"))));
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
-                eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":owner:type:v1", "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
-                eq(List.of("mockContextualOwnerId:workflow:object:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":workflow:object:v1", "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response2));
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
-        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+
         List<String> jsons = new ArrayList<>();
         jsons.add(TLDBTestUtils.jsonWithState("BadTestSecondState", "badNewSub"));
         jsons.add(TLDBTestUtils.jsonWithState2("BadTestSecondState2", "BadNewSub2"));
@@ -818,22 +751,12 @@ public class TLDBClientRxNegativeTest {
                                 "baseDisplayName", "subDisplayName"))),
                         Single.just(List.of(new WorkflowState("TestSecondState2", "newSub2",
                                 "baseDisplayName2", "subDisplayName2"))));
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
-                eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":owner:type:v1", "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
-                eq(List.of("mockContextualOwnerId:workflow:object:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":workflow:object:v1", "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response1), Single.just(response2));
         when(dnpContext.transport().events().send(anyString(), anyString(),
             any(WorkflowManagerGetTransitionConditionsV2.class),
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
-        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+
         List<String> jsons = new ArrayList<>();
         jsons.add(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"));
         jsons.add(TLDBTestUtils.jsonWithState2("TestSecondState2", "newSub2"));
@@ -865,22 +788,12 @@ public class TLDBClientRxNegativeTest {
                                 "baseDisplayName", "subDisplayName"))),
                         Single.just(List.of(new WorkflowState("TestSecondState2", "newSub2",
                                 "baseDisplayName2", "subDisplayName2"))));
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
-                eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":owner:type:v1", "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
-                eq(List.of("mockContextualOwnerId:workflow:object:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":workflow:object:v1", "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response1));
         when(dnpContext.transport().events().send(anyString(), anyString(),
             any(WorkflowManagerGetTransitionConditionsV2.class),
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
-        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+
         List<String> jsons = new ArrayList<>();
         jsons.add(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"));
         jsons.add(TLDBTestUtils.jsonWithState2("TestSecondState2", "newSub2"));
@@ -913,14 +826,7 @@ public class TLDBClientRxNegativeTest {
                                 "baseDisplayName", "subDisplayName"))),
                         Single.just(List.of(new WorkflowState("TestSecondState2", "newSub2",
                                 "baseDisplayName2", "subDisplayName2"))));
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
-                eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":owner:type:v1", "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
-                eq(List.of("mockContextualOwnerId:workflow:object:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":workflow:object:v1", "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+
         when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response1));
         when(dnpContext.transport().events().send(anyString(), anyString(),
             any(WorkflowManagerGetTransitionConditionsV2.class),
@@ -932,9 +838,7 @@ public class TLDBClientRxNegativeTest {
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
                 anyList())).thenReturn(Single.just(Map.of("mockSubWorkflowId", TLDBTestUtils.subWorkflowBlob_withConditionSnippets(),
                 WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
-        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+
         List<String> jsons = new ArrayList<>();
         jsons.add(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"));
         jsons.add(TLDBTestUtils.jsonWithState2("TestSecondState2", "newSub2"));
@@ -966,14 +870,6 @@ public class TLDBClientRxNegativeTest {
                                 "baseDisplayName", "subDisplayName"))),
                         Single.just(List.of(new WorkflowState("TestSecondState2", "newSub2",
                                 "baseDisplayName2", "subDisplayName2"))));
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
-                eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":owner:type:v1", "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
-                eq(List.of("mockContextualOwnerId:workflow:object:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":workflow:object:v1", "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response1));
         when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
                 anyString())).thenReturn(Single.just(TLDBTestUtils.subWorkflowBlob_withConditionSnippets()));
@@ -981,9 +877,7 @@ public class TLDBClientRxNegativeTest {
                 anyList())).thenReturn(Single.just(Map.of("mockSubWorkflowId", TLDBTestUtils.subWorkflowBlob_withConditionSnippets(),
                 WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(false));
-        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+
         List<String> jsons = new ArrayList<>();
         jsons.add(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"));
         jsons.add(TLDBTestUtils.jsonWithState2("TestSecondState2", "newSub2"));
@@ -1074,6 +968,26 @@ public class TLDBClientRxNegativeTest {
     }
 
     @Test
+    public void queryAllPagesNegativeTest() {
+        try {
+            clientRx.queryAllPages(query, mockReadContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.QUERY_ERROR_MSG));
+        }
+    }
+
+    @Test
+    public void queryAllPagesLatestNegativeTest() {
+        try {
+            clientRx.queryAllPagesLatest(query, mockReadContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.QUERY_ERROR_MSG));
+        }
+    }
+
+    @Test
     public void batchWriteNegativeTest() {
         mockTldbGetMany();
         try {
@@ -1099,19 +1013,6 @@ public class TLDBClientRxNegativeTest {
         when(dnpContext.transport().events().sendTransition(any())).thenReturn(Single.just(response2));
         when(dnpContext.transport().messages().publishFact(anyString(), any()))
                 .thenReturn(Completable.complete());
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
-                eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId:owner:type:v1", "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
-                eq(List.of("mockContextualOwnerId:workflow:object:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId:workflow:object:v1", "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
-        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + "mockContextualOwnerId"), eq(REDIS_REBUILD_FLAG)))
-                .thenReturn(Single.just("false"));
-        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH), anyString()))
-                .thenReturn(Single.just("false"));
-
         when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("FirstState", "firstStateSub",
                                 "baseDisplayName", "subDisplayName"))),
@@ -1142,9 +1043,7 @@ public class TLDBClientRxNegativeTest {
         List<String> deleteJsons = new ArrayList<>();
         deleteJsons.add(TLDBTestUtils.deleteKey1());
         deleteJsons.add(TLDBTestUtils.deleteKey2());
-        when(routeEntryManager.getCurrentRoutedManifest(anyString(), anyString(), anyBoolean()))
-                .thenReturn(Single.just(Pair.of(PROMETHEUS_OWNER_ID, EMPTY)));
-        when(routeEntryManager.getDefaultManifestForApp(anyString())).thenReturn(Single.just(StringUtils.EMPTY));
+
         WriteBatch batch = clientRx.createWriteBatch();
         batch.create(createJsons);
         batch.update(updateJsons);
@@ -1164,9 +1063,6 @@ public class TLDBClientRxNegativeTest {
 
     @Test
     public void testWorkflowSuspended() {
-        String exceptionMessage = "Test exception";
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
-                .thenReturn(Single.error(new InternalServerErrorException(exceptionMessage)));
         WriteContext mockContext = mockWriteContext();
 
         try {
@@ -1178,8 +1074,6 @@ public class TLDBClientRxNegativeTest {
 
     @Test
     public void insertOneNegativeTest_workflowSuspendedDueToEventRoutes() {
-        when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
-            eq(WorldviewWorkflowHelper.REDIS_REBUILD_FLAG))).thenReturn(Single.just("true"));
         WriteContext mockContext = mockWriteContext();
 
         try {

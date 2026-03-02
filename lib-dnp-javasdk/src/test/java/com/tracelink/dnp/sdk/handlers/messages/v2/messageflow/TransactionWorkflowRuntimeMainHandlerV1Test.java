@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.headers.MessageHeaders;
 import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
@@ -23,6 +24,7 @@ import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.ConflictException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
+import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
@@ -48,11 +50,11 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
-import org.elasticsearch.action.bulk.BulkItemResponse;
-import org.elasticsearch.action.bulk.BulkResponse;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -67,24 +69,25 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import software.amazon.awssdk.services.s3.model.PutObjectResponse;
-import software.amazon.awssdk.services.s3.model.RequestCharged;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.*;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeMainHandlerV1.BTPA_REPEAT_COUNT;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeMainHandlerV1.ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeTransitionHandlerV1Test.TRANSACTION_ID;
-import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -115,6 +118,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
     private static MessageHeaders messageHeaders;
     private static TransportClientRx transportClient;
     private static MessageClientRx messageClient;
+    private static MetricClient metrics;
+    private static Timer timer = mock(Timer.class);
+    private static Counter counter = mock(Counter.class);
     //private static SolutionClient solution;
     private static InOrder inOrder;
 
@@ -168,6 +174,11 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         messageClient = mock(MessageClientRx.class);
         when(context.transport().messages()).thenReturn(messageClient);
         when(messageClient.getMpfVersion()).thenReturn(MPFVersion.V2);
+        metrics = mock(MetricClient.class);
+        when(context.metric()).thenReturn(metrics);
+        when(metrics.timer(any(), anyString(), anyList())).thenReturn(timer);
+        counter = mock(Counter.class);
+        when(context.metric().counter(any(), any(), anyList())).thenReturn(counter);
         when(headers.message()).thenReturn(messageHeaders);
         when(context.javaScript()).thenReturn(spy(JavaScriptClientRx.class));
         spyHandler = spy(handler);
@@ -231,9 +242,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 TransactionProcessStatus.ACTIVE.value());
         transformablePayload.put(JsonAttributes.DATA, new TLJsonObject());
 
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId:" + DEFAULT_OBJECT_TYPE, "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
                 anyList())).thenReturn(Single.just(Map.of("mockWorkflowVersionId", TLDBTestUtils.workflowBlob(),
                 WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
@@ -555,6 +563,43 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
     }
 
     @Test
+    @DisplayName("When Try.NonFatalException occurs during error transaction workflow, should return ValidationException")
+    public void testErrorWorkflowTriggerWithTryNonFatalException() throws ClassNotFoundException, NoSuchMethodException, InvocationTargetException, InstantiationException, IllegalAccessException {
+        TLJsonObject data = new TLJsonObject();
+        data.put("ExistingAttribute", "AnotherAttribute");
+        TLJsonObject existing = new TLJsonObject();
+        existing.put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000");
+        existing.put(JsonAttributes.DATA, data);
+        existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "approved");
+        existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
+        existing.put(JsonAttributes.SCHEMA_ID, DEFAULT_OBJECT_TYPE);
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.ERROR.value());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(ERROR_MESSAGE, "Error from errorMessageHandler.");
+        transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.ERROR.value());
+        when(WorldviewWorkflowHelper.calculateTransactionProcessingTime(any(), any()))
+                .thenReturn(transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
+        when(s3ClientRx.getModeledObject(any(), anyString(), any())).thenReturn(Maybe.just(existing));
+        Class<?> clazz = Class.forName("com.tracelink.dnp.utils.functional.Try$NonFatalException");
+        Constructor<?> constructor = clazz.getDeclaredConstructor(Throwable.class);
+        constructor.setAccessible(true);
+        Throwable nonFatalException = (Throwable) constructor.newInstance(new RuntimeException("Error BSTPA validation failed: S3 operation failed"));
+        when(tls3ClientRx.upsert(any(), any(), any(), any(), any()))
+                .thenReturn(Single.error(nonFatalException));
+        SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        handler.processMessage(context, payload)
+                .test()
+                .assertError(err -> {
+                    return err instanceof ValidationException &&
+                            err.getMessage().contains("Error BSTPA validation failed: S3 operation failed");
+                });
+        verify(context.worldview().tls3(), times(1))
+                .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("BTPA response should retry when OptimisticLockingException occurs and rewrite S3 object with updated dataVersion")
     public void testBtpaResponseFailsWithOptimisticLockAndRewrite() {
         TLJsonObject data = new TLJsonObject();
@@ -676,6 +721,40 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 .test()
                 .assertError(err -> err.getMessage().contains("Schema validation error."));
 
+        verify(context.worldview().tls3(), times(1))
+                .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
+    }
+
+    @Test
+    public void testBtpaResponseWithNonFatalException() throws ClassNotFoundException, NoSuchMethodException, InvocationTargetException, InstantiationException, IllegalAccessException {
+        TLJsonObject data = new TLJsonObject();
+        data.put("ExistingAttribute", "AnotherAttribute");
+        data.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS, TransitionPostActionStatus.PENDING.value());
+        TLJsonObject existing = new TLJsonObject();
+        existing.put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000");
+        existing.put(JsonAttributes.DATA, data);
+        existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
+        existing.put(JsonAttributes.SCHEMA_ID, "testSchema");
+        existing.put(JsonAttributes.DATA_VERSION, 1);
+        existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.ACTIVE.value());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.BASE_TRANSITION_POST_ACTION,
+                "aNewService|aNewType");
+        when(s3ClientRx.getModeledObject(any(), anyString(), any())).thenReturn(Maybe.just(existing));
+        Class<?> clazz = Class.forName("com.tracelink.dnp.utils.functional.Try$NonFatalException");
+        Constructor<?> constructor = clazz.getDeclaredConstructor(Throwable.class);
+        constructor.setAccessible(true);
+        Throwable nonFatalException = (Throwable) constructor.newInstance(new RuntimeException("Error BSTPA validation failed"));
+        when(tls3ClientRx.upsert(any(), any(), anyString(), any(), any()))
+                .thenReturn(Single.error(nonFatalException));
+        mpfIntermediateMessage.getMessage().setMessageType("fromBSTPAType");
+        transformablePayload.getJsonObject(JsonAttributes.DATA).put(
+                JsonAttributes.TRANSITION_POST_ACTION_STATUS, TransitionPostActionStatus.PENDING.value());
+        SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        handler.processMessage(context, payload)
+                .test()
+                .assertError(err -> err.getMessage().contains("Error BSTPA validation failed"));
         verify(context.worldview().tls3(), times(1))
                 .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
     }
@@ -826,6 +905,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                         MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()));
         verify(context.worldview().tls3(), times(1))
                 .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
@@ -1177,6 +1258,54 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
     }
 
     @Test
+    public void testCtpaResponsePayloadNonFatalException() throws ClassNotFoundException, NoSuchMethodException, InvocationTargetException, InstantiationException, IllegalAccessException {
+        when(WorldviewWorkflowHelper.getTransitionJavascriptSnippet(any(),any(), any(), any(), any(), any()))
+                .thenReturn(Single.just(List.of(new SubWorkflowData.CodeSnippit("I am a snippet. Please don't execute me, I have a family.", List.of()))));
+        when(context.javaScript().execute(anyString(), anyString(), any(), any()))
+                .thenReturn(mockJavascriptResponse(true));
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob(false, true, true, true, false, false));
+        TLJsonObject data = new TLJsonObject();
+        data.put("ExistingAttribute", "AnotherAttribute");
+        TLJsonObject existing = new TLJsonObject();
+        existing.put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000");
+        existing.put(JsonAttributes.DATA, data);
+        existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
+        existing.put(JsonAttributes.WORKFLOW_SUB_STATE, "subNext");
+        existing.put(JsonAttributes.SCHEMA_ID, "testSchema");
+        existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.ACTIVE.value());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.BASE_TRANSITION_POST_ACTION,
+                "aNewService|aNewType");
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION,
+                "whatever,null:whatever,subNext");
+        when(s3ClientRx.getModeledObject(any(), anyString(), any())).thenReturn(Maybe.just(existing));
+        TLJsonObject updatedFromCtpa = existing.copy();
+        updatedFromCtpa.getJsonObject(JsonAttributes.DATA).put("updatedFromCtpa", "Definitely");
+        updatedFromCtpa.getJsonObject(JsonAttributes.DATA)
+                .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS, TransitionPostActionStatus.BTPA_COMPLETED.value());
+        when(WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(), any(), any()))
+                .thenReturn(Single.just(updatedFromCtpa));
+        Class<?> clazz = Class.forName("com.tracelink.dnp.utils.functional.Try$NonFatalException");
+        Constructor<?> constructor = clazz.getDeclaredConstructor(Throwable.class);
+        constructor.setAccessible(true);
+        Throwable nonFatalException = (Throwable) constructor.newInstance(new RuntimeException("Error CTPA validation failed"));
+        when(tls3ClientRx.upsert(any(), any(), any(), any(), any()))
+                .thenReturn(Single.just(mockWriteResult()))
+                .thenReturn(Single.error(nonFatalException));
+        mpfIntermediateMessage.getMessage().setMessageType("fromBSTPAType");
+        SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        handler.processMessage(context, payload)
+                .test()
+                .assertError(err -> err.getMessage().contains("Error CTPA validation failed"));
+        verifyStatic(WorldviewWorkflowHelper.class, times(1));
+        WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(), any(), any());
+        verify(context.worldview().tls3(), times(2))
+                .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
+    }
+
+    @Test
     public void testCtpaPauseResponse() {
         when(WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(DnpContextRx.class), any(TLJsonObject.class), any(SubWorkflowData.CodeSnippit.class)))
                 .thenReturn(Single.just(transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
@@ -1377,6 +1506,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         verify(context.worldview().tls3(), times(1))
                 .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
         verify(s3ClientRx, times(1)).getModeledObject(eq(S3TypeEnum.STATIC), any(), any());
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
@@ -1409,6 +1540,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
                 .assertValue(response -> StringUtils.equals(
                         MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()));
+
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
@@ -1482,6 +1616,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                     TLJsonObject payloadJson = TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get();
                     return Boolean.TRUE.equals(payloadJson.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getBoolean(JsonAttributes.IS_RESPONSE_SENT));
                 });
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
@@ -1515,6 +1651,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
                 .assertValue(response -> StringUtils.equals(
                         "doneMessageFlowType", response.getRequestList().get(0).getMessageType()));
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
 
@@ -1823,6 +1961,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.invokeTransitionMessage(any(), any());
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
@@ -1923,6 +2063,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         existing.put(JsonAttributes.SCHEMA_ID, DEFAULT_OBJECT_TYPE);
         existing.put(JsonAttributes.SCHEMA_VERSION, 1);
         existing.put(JsonAttributes.DATA_VERSION, 5);
+        existing.put(JsonAttributes.OBJECT_TYPE, "baseObjectType");
+        existing.put(JsonAttributes.SUB_TYPE, "subType");
         existing.put(JsonAttributes.TRANSACTION_DETAILS, new JsonObject());
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ACTIVE.value());
@@ -1930,7 +2072,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
             existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli()-200)
                     .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli())
-                    .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 100L);;
+                    .put(JsonAttributes.TRANSACTION_PAUSED_DURATION, Instant.now().toEpochMilli()+100)
+                    .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 100L);
         }
         return existing;
     }

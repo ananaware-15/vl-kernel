@@ -78,6 +78,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 /**
  * Util class for message
@@ -845,8 +846,6 @@ public class MessageUtils {
                 .flatMap(timerPayload -> getMessageType(timerPayload.getData().getMessageType())
                         .flatMap(messageType -> getNestedPayloadToUpdateForMessage(timerPayload.getData().getPayload(),
                                 messageType.getPayloadSchemaName())))
-                .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
-                        + "payload and schema of timer payload to update for presigned urls.", err)))
                 : getNestedPayloadToUpdateForMessage(message.getPayload(), message.getPayloadSchemaName());
     }
 
@@ -896,8 +895,7 @@ public class MessageUtils {
                                 timerPayload.getData().setPayload(updatedPayload);
                                 return Json.encode(timerPayload).toSingle();
                             })
-                ).onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
-                        + "payload and schema of timer payload to update for presigned urls.", err)))
+                )
                 : updateNestedPayloadForMessage(message.getPayload(), message.getPayloadSchemaName(),
                 updatedInnerPayload);
     }
@@ -929,8 +927,6 @@ public class MessageUtils {
                                                 .toSingle();
                                     }
                                 }))
-                .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
-                        + "payload and schema of error payload to update for presigned urls.", err)))
                 : Json.IMPL.decodeValueRelaxed(payload, GenericTLObject.class)
                 .map(payloadObject -> Pair.of(payloadObject, payloadSchemaName)).toSingle();
     }
@@ -989,8 +985,7 @@ public class MessageUtils {
                                 .flatMap(updatedInitiatingPayload -> {
                                     errorPayload.getData().setInitiatingPayload(updatedInitiatingPayload);
                                     return Json.encode(errorPayload).toSingle();
-                                })).onErrorResumeNext(err -> Single.error(new MPFBadRequestException(
-                                "Failed to update payload of error payload for presigned urls.", err)))
+                                }))
                 : Single.just(updatedInnerPayload);
     }
 
@@ -1294,5 +1289,15 @@ public class MessageUtils {
                             currentAuthzToken, originalAuthzToken.get());
             mpfIntermediateMessage.getUpdatedHeader().getContext().setAuthzToken(originalAuthzToken.get());
         }
+    }
+
+    /**
+     * Checks whether message file is present in S3 based on s3VersionId existing on message
+     *
+     * @param message Message
+     * @return boolean indicating whether message file for given message exists in S3 or not
+     */
+    public static boolean doesMessageFileExistInS3(Message message) {
+        return StringUtils.isNotBlank(message.getS3VersionId());
     }
 }

@@ -28,6 +28,7 @@ import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
@@ -43,6 +44,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
@@ -335,6 +337,13 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, objectId, transaction,
                         S3Options.builder().withEnableOptimisticLocking(true).build())
                 .onErrorResumeNext(err -> {
+                    if (err instanceof Try.NonFatalException) {
+                        context.log().warn("Try.NonFatalException in BTPA transaction "
+                                        + "- BSTPA returned invalid data while updating transaction into S3: {}",
+                                err.getMessage());
+                        return Single.error(new ValidationException(
+                                "BSTPA validation failed: " + err.getMessage()));
+                    }
                     if (err instanceof OptimisticLockingException) {
                         context.log().warn(
                                 "Found the optimisticLockingException while updating transaction object.");
@@ -592,6 +601,13 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                             S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, objectId, transaction,
                             S3Options.builder().withEnableOptimisticLocking(true).build())
                     .onErrorResumeNext(err -> {
+                        if (err instanceof Try.NonFatalException) {
+                            context.log().warn("Try.NonFatalException in CTPA transaction "
+                                            + "- CTPA returned invalid data while updating transaction into S3: {}",
+                                    err.getMessage());
+                            return Single.error(new ValidationException(
+                                    "CTPA validation failed: " + err.getMessage()));
+                        }
                         if (err instanceof OptimisticLockingException) {
                             context.log().warn(
                                     "Found the optimisticLockingException while updating transaction object.");
@@ -697,6 +713,13 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE, keyRelative, transaction,
                         S3Options.builder().withEnableOptimisticLocking(true).build())
                 .onErrorResumeNext(err -> {
+                    if (err instanceof Try.NonFatalException) {
+                        context.log().warn("Try.NonFatalException in errorTransactionWorkflow "
+                                        + "- Error BSTPA returned invalid data while updating transaction into S3: {}",
+                                err.getMessage());
+                        return Single.error(new ValidationException(
+                                "Error BSTPA validation failed: " + err.getMessage()));
+                    }
                     if (err instanceof OptimisticLockingException) {
                         context.log().warn("Found the optimisticLockingException while updating transaction "
                                 + "object for errorTransaction.");
@@ -779,6 +802,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     .flatMap(putObjectResponse -> {
                         context.log().debug("Transaction moved to End state and object stored with ID: "
                                 + objectId);
+                        publishTWRMetrics(context, transaction);
                         return getWorkflowData(context, transaction)
                                 .map(workflowData -> {
                                     String doneMessageType = workflowData.getDoneMessageFlowTypeFqn();
@@ -868,7 +892,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(
                                                 JsonAttributes.IS_RESPONSE_SENT, Boolean.TRUE);
                                     }
-
+                                    publishTWRMetrics(context, transaction);
                                 }
                                 context.log().debug("Message Service: {}", messageService);
                                 context.log().debug("Message Type: {}", messageType);
@@ -1061,6 +1085,98 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         return Single.just(pauseMessage);
     }
 
+    /**
+     * Publishes TWR Transaction processing times metrics to Prometheus
+     *
+     * @param context        the {@link DnpContextRx} instance containing the context information for the operation
+     * @param workflowObject the {@link JsonObject} representing the transaction workflow details it may complete
+     *                       normally or with an error
+     */
+    public static void publishTWRMetrics(DnpContextRx context, JsonObject workflowObject) {
+        try {
+            TLJsonObject transaction = TLJsonObject.of(workflowObject.getMap());
+            Map<String, Object> map = transaction.getMap();
+            Object dataObject = map.get(JsonAttributes.DATA);
+            Object transactionDetailsObj = map.get(JsonAttributes.TRANSACTION_DETAILS);
+
+            if (dataObject instanceof JsonObject) {
+                TLJsonObject data = TLJsonObject.tlMapFrom(workflowObject.getMap().get(JsonAttributes.DATA)).get();
+                transaction.put(JsonAttributes.DATA, data);
+            }
+            if (transactionDetailsObj instanceof JsonObject) {
+                TLJsonObject transactionDetails = TLJsonObject.tlMapFrom(
+                        workflowObject.getMap().get(JsonAttributes.TRANSACTION_DETAILS)).get();
+                transaction.put(JsonAttributes.TRANSACTION_DETAILS, transactionDetails);
+            }
+
+            String applicationName = transaction.containsKey(JsonAttributes.SCHEMA_ID)
+                    ? transaction.getString(JsonAttributes.SCHEMA_ID).split(":")[0] : "applicationName";
+            String twrTransactionId = transaction.containsKey(JsonAttributes.ID)
+                    ? transaction.getString(JsonAttributes.ID) : "twrTransactionId";
+            String baseObjectType = transaction.containsKey(JsonAttributes.OBJECT_TYPE)
+                    ? transaction.getString(JsonAttributes.OBJECT_TYPE) : "baseObjectType";
+            String subType = transaction.containsKey(JsonAttributes.SUB_TYPE)
+                    ? transaction.getString(JsonAttributes.SUB_TYPE) : "subType";
+
+            TLJsonObject transactionDetails = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
+            String processStatus =
+                    transactionDetails.containsKey(JsonAttributes.PROCESS_STATUS)
+                            ? transactionDetails.getString(JsonAttributes.PROCESS_STATUS) : "processStatus";
+            long transactionProcessingStartTime =
+                    transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)
+                            ? transactionDetails.getLong(JsonAttributes.TRANSACTION_PROCESSING_START_TIME) : 0L;
+            long transactionPausedStartTime =
+                    transactionDetails.containsKey(JsonAttributes.TRANSACTION_PAUSED_START_TIME)
+                            ? transactionDetails.getLong(JsonAttributes.TRANSACTION_PAUSED_START_TIME) : 0L;
+            long transactionPausedDuration =
+                    transactionDetails.containsKey(JsonAttributes.TRANSACTION_PAUSED_DURATION)
+                            ? transactionDetails.getLong(JsonAttributes.TRANSACTION_PAUSED_DURATION) : 0L;
+            long transactionProcessingDuration =
+                    transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_DURATION)
+                            ? transactionDetails.getLong(JsonAttributes.TRANSACTION_PROCESSING_DURATION) : 0L;
+
+            context.metric().counter(TransactionWorkflowRuntimeMainHandlerV1.class, "TWRTransactionsMetrics",
+                            List.of(Pair.of("applicationName", applicationName),
+                                    Pair.of("baseObjectType", baseObjectType),
+                                    Pair.of("subType", subType),
+                                    Pair.of("processStatus", processStatus)))
+                    .increment();
+
+            context.metric().timer(TransactionWorkflowRuntimeMainHandlerV1.class, "transactionPausedDuration",
+                            List.of(Pair.of("applicationName", applicationName),
+                                    Pair.of("baseObjectType", baseObjectType),
+                                    Pair.of("subType", subType),
+                                    Pair.of("processStatus", processStatus)))
+                    .record(transactionPausedDuration, TimeUnit.MILLISECONDS);
+
+            context.metric().timer(TransactionWorkflowRuntimeMainHandlerV1.class, "transactionProcessingDuration",
+                            List.of(Pair.of("applicationName", applicationName),
+                                    Pair.of("baseObjectType", baseObjectType),
+                                    Pair.of("subType", subType),
+                                    Pair.of("processStatus", processStatus)))
+                    .record(transactionProcessingDuration, TimeUnit.MILLISECONDS);
+
+            context.metric().timer(TransactionWorkflowRuntimeMainHandlerV1.class, "transactionPausedStartTime",
+                            List.of(Pair.of("applicationName", applicationName),
+                                    Pair.of("baseObjectType", baseObjectType),
+                                    Pair.of("subType", subType),
+                                    Pair.of("processStatus", processStatus)))
+                    .record(transactionPausedStartTime, TimeUnit.MILLISECONDS);
+
+            context.metric().timer(TransactionWorkflowRuntimeMainHandlerV1.class, "transactionProcessingStartTime",
+                            List.of(Pair.of("applicationName", applicationName),
+                                    Pair.of("baseObjectType", baseObjectType),
+                                    Pair.of("subType", subType),
+                                    Pair.of("processStatus", processStatus)))
+                    .record(transactionProcessingStartTime, TimeUnit.MILLISECONDS);
+
+            context.log().debug("TWR transaction metrics published for the Transaction ID: " + twrTransactionId + " "
+                    + "transactionProcessingStartTime: " + transactionProcessingStartTime + " & "
+                    + "transactionPausedStartTime: " + transactionPausedStartTime);
+        } catch (Exception exception) {
+            context.log().error("Failed to publish TWR transaction metrics. Ignoring.", exception);
+        }
+    }
 
     /**
      * Sends a fact message on pauseMessageType and decider request on errorMessageType based on

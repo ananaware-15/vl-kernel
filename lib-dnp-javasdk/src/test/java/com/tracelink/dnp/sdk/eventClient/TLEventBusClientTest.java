@@ -185,7 +185,7 @@ public class TLEventBusClientTest extends RedisServerForTest {
         TLDBDelegatorsCache.getInstance().init(vertx);
 
         redisClient = mock(RedisClient.class);
-        RedisClientHolder.setInstance(RedisEnvironment.getRedisAddr(), RedisEnvironment.getRedisPort(), vertx, redisClient);
+        RedisClientHolder.setInstance(RedisEnvironment.getRedisAddr(), RedisEnvironment.getRedisPort(), redisClient);
     }
 
     @AfterClass

@@ -6,6 +6,9 @@
 
 package com.tracelink.dnp.sdk.mpf.adapter;
 
+import com.tracelink.dnp.adminutils.memcached.TLMemcachedClient;
+import com.tracelink.dnp.adminutils.memcached.TLMemcachedClientConfig;
+import com.tracelink.dnp.adminutils.memcached.TLMemcachedClientRegistry;
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
@@ -33,7 +36,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.mpf.client.MemcachedClientHolder;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
@@ -77,6 +79,7 @@ import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_LIMIT;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.doesMessageFileExistInS3;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlateIfNeeded;
@@ -727,25 +730,62 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error, MPFKafkaConfig config) {
         this.setErrorMessageState();
-        if (isDlqManagerSupported(tlContext)) {
-            return getTopicName(config, incomingMessage, true)
-                    .flatMap(dlqTopicName -> MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger,
-                            incomingMessage, error, mpfS3Helper, this.moduleContext, dlqTopicName))
-                    .map(message -> {
-                        incomingMessage.setMessageType(MPFErrorHandlingUtil
-                                .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
-                        defaultAuthZTokenIfNeeded(message);
-                        return message;
-                    });
-        } else {
-            return MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(messageLogger, incomingMessage, error,
-                            mpfS3Helper, this.moduleContext)
-                    .map(message -> {
-                        incomingMessage.setMessageType(MPFErrorHandlingUtil
-                                .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
-                        return message;
-                    });
-        }
+
+        Completable uploadStep = doesMessageFileExistInS3(incomingMessage)
+                ? Completable.complete()
+                : mpfS3Helper.saveMPFMessageToS3(incomingMessage,
+                        MessageKeyUtils.determineS3MessageKey(incomingMessage))
+                .ignoreElement();
+
+        return uploadStep.andThen(
+                Single.defer(() -> isDlqManagerSupported(tlContext)
+                        ? createDlqMessage(config, incomingMessage, error)
+                        : createLegacyDlqMessage(incomingMessage, error)));
+    }
+
+    /**
+     * Construct and return the DLQ message
+     *
+     * @param config Kafka configuration
+     * @param incomingMessage Message body
+     * @param error The error that occurred
+     *
+     * @return DLQ Message
+     */
+    private Single<Message> createDlqMessage(MPFKafkaConfig config, Message incomingMessage, Throwable error) {
+        return getTopicName(config, incomingMessage, true)
+            .flatMap(dlqTopicName ->
+                MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(
+                    messageLogger,
+                    incomingMessage,
+                    error,
+                    mpfS3Helper,
+                    this.moduleContext,
+                    dlqTopicName))
+            .map(message -> {
+                incomingMessage.setMessageType(MPFErrorHandlingUtil
+                        .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
+                defaultAuthZTokenIfNeeded(message);
+                return message;
+            });
+    }
+
+    /**
+     * Construct and return the Legacy DLQ message
+     *
+     * @param incomingMessage Message body
+     * @param error The error that occurred
+     *
+     * @return DLQ Message
+     */
+    private Single<Message> createLegacyDlqMessage(Message incomingMessage, Throwable error) {
+        return MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(messageLogger, incomingMessage, error,
+                        mpfS3Helper, this.moduleContext)
+                .map(message -> {
+                    incomingMessage.setMessageType(MPFErrorHandlingUtil
+                            .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
+                    return message;
+                });
     }
 
     /**
@@ -886,7 +926,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     private Maybe<String> getMessageStateFromMemcached(String messageProcessingId) {
         String key = MESSAGE_STATE_PREFIX + messageProcessingId;
-        return new MemcachedClientHolder(tlContext).get(key)
+        return getMemcachedClient()
+                .flatMapMaybe(client -> client.get(key))
                 .onErrorResumeNext(err -> {
                     messageLogger.error("Failed to get message state from Memcached with key '" + key, err);
                     return Maybe.empty();
@@ -902,11 +943,20 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         }
         int messageStateExpiryInSec = EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60;
         messageStateToUpdate.setMessageProcessingIdKey(determineMessageProcessingIdToUpdate());
-        return new MemcachedClientHolder(tlContext).set(messageStateToUpdate.getMessageStateKeyForRedis(),
-                        messageStateExpiryInSec, messageStateToUpdate.getMessageStateValueForRedis())
+        return getMemcachedClient()
+                .flatMap(client -> client.set(messageStateToUpdate.getMessageStateKeyForMemcached(),
+                        messageStateToUpdate.getMessageStateValueForMemcached(), messageStateExpiryInSec))
                 .doOnError(err -> messageLogger.error("Failed to update message state in Memcached with key '"
-                        + messageStateToUpdate.getMessageStateKeyForRedis() + "' and value '"
-                        + messageStateToUpdate.getMessageStateValueForRedis() + "'", err))
-                .ignoreElement();
+                        + messageStateToUpdate.getMessageStateKeyForMemcached() + "' and value '"
+                        + messageStateToUpdate.getMessageStateValueForMemcached() + "'", err))
+                .ignoreElement()
+                .onErrorComplete();
+    }
+
+    private Single<TLMemcachedClient> getMemcachedClient() {
+        return TLMemcachedClientRegistry.getProvider().getClient(new TLMemcachedClientConfig()
+                .withAppName(moduleContext.getApplicationName())
+                .withDataspace(tlContext.headers().event().dataSpace())
+                .withEnvironment(EnvironmentUtils.getNamespace()));
     }
 }

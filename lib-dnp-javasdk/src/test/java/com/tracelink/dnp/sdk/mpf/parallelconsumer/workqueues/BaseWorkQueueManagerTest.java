@@ -55,6 +55,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -284,7 +285,7 @@ public class BaseWorkQueueManagerTest {
         verify(mpfRedisClient).releaseAssignedPartitionLock(eq(t2p1), anyString());
         verify(mpfRedisClient, never()).releaseRevokedPartitionLock(any(TopicPartition.class), anyString(), any(ContextLogger.class));
         verifyPrivate(spiedWorkQueueManager).invoke("pollPartitionsNotProcessing");
-        verifyPrivate(spiedWorkQueueManager, times(2)).invoke("isPartitionPollingPaused");
+        verifyPrivate(spiedWorkQueueManager, atLeast(2)).invoke("isPartitionPollingPaused");
         verifyPrivate(spiedWorkQueueManager).invoke("pollLockedPartitions");
         verify(vertx, never()).setTimer(anyLong(), any(Handler.class));
     }

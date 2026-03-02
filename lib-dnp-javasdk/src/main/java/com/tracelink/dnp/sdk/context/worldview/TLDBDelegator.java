@@ -2134,21 +2134,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private static boolean isFieldRequired(String fieldPath, Set<String> requiredFields) {
-        return requiredFields.stream().anyMatch(key -> {
-            if (key.contains(fieldPath)) {
-                return true;
-            } else if (fieldPath.contains(key)) {
-                return true;
-            } else {
-                int index = fieldPath.lastIndexOf("/");
-                if (index > 0) {
-                    if (fieldPath.substring(0, fieldPath.lastIndexOf("/")).equals(key)) {
-                        return true;
-                    }
-                }
-            }
-            return false;
-        });
+        return requiredFields.stream().anyMatch(required ->
+                required.equals(fieldPath)
+                        || required.startsWith(fieldPath + "/")
+                        || fieldPath.startsWith(required + "/")
+        );
     }
 
     /**
@@ -2181,6 +2171,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         writeContext.setBusinessObject(contextPack.getBusinessObject());
         writeContext.setBaseObjectType(contextPack.getBaseObjectType());
         writeContext.setAgentId(contextPack.getAgentId());
+        writeContext.setPartnersByAppMemberships(contextPack.getWriteContext().getPartnersByAppMemberships());
         return writeContext;
     }
 
@@ -2199,10 +2190,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
         readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
         readContext.setLuceneFieldsOnly(contextPack.getReadContext().isLuceneFieldsOnly());
         readContext.setSolutionId(contextPack.getSolutionId());
-        readContext.setPartnerNodeIdsForOwner(contextPack.readContext.getPartnerNodesForOwner());
+        readContext.setPartnerNodeIdsForOwner(contextPack.getReadContext().getPartnerNodesForOwner());
         readContext.setBusinessObject(contextPack.getBusinessObject());
         readContext.setBaseObjectType(contextPack.getBaseObjectType());
         readContext.setPartnerNetworkNodeId(contextPack.getPartnerNetworkNodeId());
+        readContext.setPartnersByAppMemberships(contextPack.getReadContext().getPartnersByAppMemberships());
         return readContext;
     }
 
@@ -2222,6 +2214,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
         if (writeContext.getProcessNetworkId().isPresent()) {
             readContext.setProcessNetworkId(writeContext.getProcessNetworkId().get());
         }
+        if (writeContext.getPartnersByAppMemberships() != null
+                && !writeContext.getPartnersByAppMemberships().isEmpty()) {
+            readContext.setPartnersByAppMemberships(writeContext.getPartnersByAppMemberships());
+        }
 
         readContext.setProcessNetworkMemberships(writeContext.getProcessNetworkMemberships());
         readContext.setRequesterMemberships(writeContext.getRequesterMemberships());
@@ -2231,6 +2227,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
         readContext.setLuceneFieldsOnly(false);
         writeContext.getBusinessObject().ifPresent(readContext::setBusinessObject);
         writeContext.getBaseObjectType().ifPresent(readContext::setBaseObjectType);
+        if (writeContext.getPartnersByAppMemberships() != null
+                && !writeContext.getPartnersByAppMemberships().isEmpty()) {
+            readContext.setPartnersByAppMemberships(writeContext.getPartnersByAppMemberships());
+        }
         return readContext;
     }
 

@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
@@ -35,6 +36,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -44,9 +46,12 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.reactivex.observers.TestObserver;
+import io.reactivex.rxjava3.plugins.RxJavaPlugins;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -70,6 +75,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVI
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME2;
@@ -77,9 +83,11 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecords;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getPayload;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.getMPFDeciderErrorMessageTypeFQN;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.API_TOKEN_KEY_CENSOR;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.API_TOKEN_SECRET_CENSOR;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.AUTHZ_TOKEN_CENSOR;
@@ -791,6 +799,76 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testGetPayloadToUpdateForOutgoingTimerMessageError_errorFromRedisOperation() {
+        String initiatingPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
+        int numNestedErrorPayloads = 1;
+        String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
+                DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
+        Message message = MPFBaseUtil.createMockTimerMessageError(contextLogger, payload, mock(TranslateClient.class));
+
+        String mockErrorMsg = "mock error msg";
+        when(mpfConfigRetriever.getConfigForMessageType(getMPFDeciderErrorMessageTypeFQN()))
+                .thenReturn(Single.error(new ServiceTemporaryUnavailableException(mockErrorMsg)));
+
+        MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
+                .test()
+                .assertError(ServiceTemporaryUnavailableException.class)
+                .assertErrorMessage(mockErrorMsg);
+    }
+
+    @Test
+    public void testGetNestedPayloadToUpdateForErrorMessage_errorFromRedisOperation() {
+        String initiatingPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
+        int numNestedErrorPayloads = 1;
+        String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
+                DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
+
+        String mockErrorMsg = "mock error msg";
+        when(mpfConfigRetriever.getConfigForMessageType(getMPFDeciderErrorMessageTypeFQN()))
+                .thenReturn(Single.error(new ServiceTemporaryUnavailableException(mockErrorMsg)));
+
+        MessageUtils.getNestedPayloadToUpdateForMessage(payload, ERROR_MESSAGE_PAYLOAD_SCHEMA)
+                .test()
+                .assertError(ServiceTemporaryUnavailableException.class)
+                .assertErrorMessage(mockErrorMsg);
+    }
+
+    @Test
+    public void testUpdateNestedPayloadForErrorMessage_errorFromRedisOperation() {
+        String initiatingPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
+        int numNestedErrorPayloads = 0;
+        String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
+                DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
+        String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
+
+        String mockErrorMsg = "mock error msg";
+        when(mpfConfigRetriever.getConfigForMessageType(DECIDER_MESSAGE_TYPE_PRESIGNED_URL))
+                .thenReturn(Single.error(new ServiceTemporaryUnavailableException(mockErrorMsg)));
+
+        MessageUtils.updateNestedPayloadForMessage(payload, ERROR_MESSAGE_PAYLOAD_SCHEMA,
+                        updatedPayload)
+                .test()
+                .assertError(ServiceTemporaryUnavailableException.class)
+                .assertErrorMessage(mockErrorMsg);
+    }
+
+    @Test
+    public void testGetUpdatedPayloadForOutgoingMessage_errorFromRedisOperation() {
+        Message message = MPFBaseUtil.createMockTimerMessage(contextLogger, MPFBaseUtil
+                .createMockTlObjectWithPresignedUrls("pre-signed url"));
+        String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
+
+        String mockErrorMsg = "mock error msg";
+        when(mpfConfigRetriever.getConfigForMessageType(FACT_MESSAGE_TYPE))
+                .thenReturn(Single.error(new ServiceTemporaryUnavailableException(mockErrorMsg)));
+
+        MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload)
+                .test()
+                .assertError(ServiceTemporaryUnavailableException.class)
+                .assertErrorMessage(mockErrorMsg);
+    }
+
+    @Test
     public void testGetParentProcessingId() {
         assertEquals(Optional.empty(), getParentProcessingId(null));
         assertEquals(Optional.empty(), getParentProcessingId(List.of()));
@@ -1031,6 +1109,15 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
         assertNotNull(intermediateMsg.getUpdatedHeader());
         assertEquals(originalAuthzToken, intermediateMsg.getUpdatedHeader().getContext().getAuthzToken());
         assertEquals(intermediateMsg.getUpdatedHeader(), mockMsgHeaders.withContext(new HeaderContextV2().withAuthzToken(originalAuthzToken)));
+    }
+
+    @Test
+    public void testDoesMessageFileExistInS3() {
+        Message mockMessageWithS3VersionId = MPFBaseUtil.createMockNotificationMessage(contextLogger).withS3VersionId(VERSION_ID);
+        assertTrue(MessageUtils.doesMessageFileExistInS3(mockMessageWithS3VersionId));
+
+        Message mockMessageWithoutS3VersionId = MPFBaseUtil.createMockNotificationMessage(contextLogger).withS3VersionId(null);
+        assertFalse(MessageUtils.doesMessageFileExistInS3(mockMessageWithoutS3VersionId));
     }
 
     /**

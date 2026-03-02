@@ -1234,6 +1234,29 @@ public class TLDBClientRxPositiveTest {
     }
 
     @Test
+    public void queryAllPagesPositiveTest() {
+        when(tlCustomizationCache.getCustomizationFromRedisWithSubType(
+                anyString(),anyList(),any(TLRedisClient.class),any(ContextLogger.class),anyBoolean()))
+                .thenReturn(Single.just(new HashMap<>()));
+        Query query = buildSimpleDnpUserNameEQQuery("testUser", "", 10);
+        when(SchemaUtils.extractSchemaId(query)).thenReturn(Try.failure(new Throwable()));
+        ReadResult queryResult = clientRx.queryAllPages(query, mockReadContext()).blockingGet();
+        assertTargetReadResult(queryResult, TLDatabaseRxPositiveTestImp.MOCKING_QUERY_RESULT);
+    }
+
+    @Test
+    public void queryAllPagesLatestPositiveTest() {
+        Query query = buildSimpleDnpUserNameEQQuery("test", "", 10);
+        when(SchemaUtils.extractSchemaId(query)).thenReturn(Try.failure(new Throwable()));
+
+        when(tlCustomizationCache.getCustomizationFromRedisWithSubType(
+                anyString(), anyList(), any(TLRedisClient.class), any(ContextLogger.class), anyBoolean()))
+                .thenReturn(Single.just(new HashMap<>()));
+        ReadResult queryResult = clientRx.queryAllPagesLatest(query, mockReadContext()).blockingGet();
+        assertTargetReadResult(queryResult, TLDatabaseRxPositiveTestImp.MOCKING_QUERY_RESULT);
+    }
+
+    @Test
     public void createWriteBatchPositiveTest() throws DnpException {
         assertTrue(clientRx.createWriteBatch() instanceof WriteBatch);
     }

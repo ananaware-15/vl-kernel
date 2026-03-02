@@ -713,14 +713,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         if (propertiesNode.map(node -> node.get(PROCESS_NETWORK_ID))
                 .map(node -> isLinkingEnabled)
                 .orElse(false)) {
-            contextLogger.debug("injectAccessControl: injectProcessNetworkMembership");
             return injectProcessNetworkMembership(schemaId, propertiesNode);
         } else if (propertiesNode.map(node ->
                         Optional.ofNullable(node.get(PARTNER_NETWORK_NODE_ID))
                                 .orElse(node.get(PARTNER_NETWORK_NODE_IDS)))
                 .map(node -> isLinkingEnabled)
                 .orElse(false)) {
-            contextLogger.debug("injectAccessControl: injectApplicationMembership");
             return injectApplicationMembership(schemaId, propertiesNode);
         } else {
             return injectSubTypeAccessControl(schemaId) + injectOwnerAccessControl();
@@ -786,7 +784,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         if (AccessControlHelper.isOwner(ownerId, appMembershipNetworkNodeIds)) {
             Set<String> processTeamMemberships =
                     WvUtils.getProcessTeamMembershipsForApp(ownerId, application, wvAccessControls.getTokenClient());
-            contextLogger.debug("injectApplicationMembership: processTeamAppMemberships : {}", processTeamMemberships);
             queryStringSB.append(injectOwnerAccessControl())
                     .append(injectProcessTeamAccessControl(schemaId, processTeamMemberships));
         } else {

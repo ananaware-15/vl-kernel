@@ -243,10 +243,8 @@ public class WvAccessControls {
             requestAccessControlBuilder.withProcessNetworkInfo(dnpHeaderData.getProcessNetworkId(),
                     tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
 
-            contextLogger.debug("hasAccessInternal: Setting processTeam for ProcessNetwork Membership");
             WvUtils.setProcessTeamMembershipsForPN(dnpHeaderData.getProcessNetworkId(), tokenClient,
                     contextLogger, requestAccessControlBuilder);
-            contextLogger.debug("hasAccessInternal: Setting processTeam for Application Membership");
             WvUtils.setProcessTeamMembershipsForApp(dnpHeaderData.getOwnerId(), dnpHeaderData.getAppName(),
                     tokenClient, contextLogger, requestAccessControlBuilder);
 

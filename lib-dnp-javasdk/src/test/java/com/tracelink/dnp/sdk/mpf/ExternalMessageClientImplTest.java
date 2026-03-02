@@ -21,6 +21,7 @@ import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
+import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -353,20 +354,21 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
     }
 
     @Test
-    public void testSendMessagePresignedS3MessageFile_requestExpired() {
+    public void testSendMessagePresignedS3MessageFile_unexpiredUrl_expiredUrlContentsPresent() {
         String newAuthzToken = "testSendMessagePresignedS3MessageFile_requestExpired-authzToken";
         String presignedUrl = "testSendMessagePresignedS3MessageFile_requestExpired-presignedUrl";
         ForwardingOutboundMpfMessageV1 outboundMpfMessage = new ForwardingOutboundMpfMessageV1()
                 .withData(new Data().withPresignedS3MessageFile(presignedUrl));
         when(s3ClientRx.getPresignedObjectBytes(eq(presignedUrl)))
-                .thenReturn(Single.just(ExternalMessageClientImpl.EXPIRED_URL_CONTENTS.getBytes()));
+                .thenReturn(Single.just(Json.encode(message.withMessageError(
+                        new MessageError().withErrorMessage(ExternalMessageClientImpl.EXPIRED_URL_CONTENTS))).getBytes()));
 
         createClient()
                 .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage, dnpContextRx,
                         headerV2 -> Single.just(newAuthzToken)))
                 .test()
-                .assertError(RetryableException.class);
-        Mockito.verify(messageClientRx, times(0))
+                .assertNoErrors();
+        Mockito.verify(messageClientRx, times(1))
                 .sendMessageUnsafe(any(Message.class), any(EventClientRx.class));
         Mockito.verify(messageClientRx, times(0)).sendMessageUnsafe(any(Message.class));
         verify(s3ClientRx, times(1)).getPresignedObjectBytes(eq(presignedUrl));
@@ -379,14 +381,16 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         ForwardingOutboundMpfMessageV1 outboundMpfMessage = new ForwardingOutboundMpfMessageV1()
                 .withData(new Data().withPresignedS3MessageFile(presignedUrl));
         when(s3ClientRx.getPresignedObjectBytes(eq(presignedUrl)))
-                .thenReturn(Single.error(new RuntimeException("Failed to get pre-signed object bytes")));
+                .thenReturn(Single.error(new RuntimeException("Failed to get pre-signed object bytes for URL: " + presignedUrl)));
 
         createClient()
                 .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage, dnpContextRx,
                         headerV2 -> Single.just(newAuthzToken)))
                 .test()
                 .assertError(RetryableException.class)
-                .assertError(err -> err.getCause() instanceof RuntimeException);
+                .assertError(err -> err.getCause() instanceof RuntimeException &&
+                        !err.getCause().getMessage().contains(presignedUrl) &&
+                        err.getCause().getMessage().contains("[REDACTED]"));
         Mockito.verify(messageClientRx, times(0))
                 .sendMessageUnsafe(any(Message.class), any(EventClientRx.class));
         Mockito.verify(messageClientRx, times(0)).sendMessageUnsafe(any(Message.class));
@@ -636,7 +640,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 new MessageProcessingIdOwnerIdTypeDefinition().withMessageProcessingId("msg2").withOwnerId("owner2")
         );
 
-        when(messageClientRx.setMessageStateInRedisByMessageProcessingId(anyString(), eq(MPFMessageState.POISON)))
+        when(messageClientRx.setMessageStateInMemcachedByMessageProcessingId(anyString(), eq(MPFMessageState.POISON)))
                 .thenReturn(Completable.complete());
 
         List<Pair<String, String>> expected = input.stream()
@@ -657,7 +661,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 new MessageProcessingIdOwnerIdTypeDefinition().withMessageProcessingId("msg2").withOwnerId("owner2")
         );
 
-        when(messageClientRx.setMessageStateInRedisByMessageProcessingId(anyString(), eq(MPFMessageState.POISON)))
+        when(messageClientRx.setMessageStateInMemcachedByMessageProcessingId(anyString(), eq(MPFMessageState.POISON)))
                 .thenReturn(Completable.complete());
 
         List<Pair<String, String>> expected = input.stream()
@@ -695,7 +699,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         when(messageClientRx.getDecodedMessageFile(anyString()))
                 .thenReturn(Single.just(mockDecodedMessage));
 
-        when(messageClientRx.setMessageStateInRedisByMessageProcessingId(anyString(), eq(MPFMessageState.POISON)))
+        when(messageClientRx.setMessageStateInMemcachedByMessageProcessingId(anyString(), eq(MPFMessageState.POISON)))
                 .thenReturn(Completable.complete());
 
         List<Pair<String, String>> expected = input.stream()
@@ -758,7 +762,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
 
         createClient()
                 .flatMap(client -> {
-                    when(messageClientRx.setMessageStateInRedisByMessageProcessingId(eq(parentId), eq(MPFMessageState.POISON)))
+                    when(messageClientRx.setMessageStateInMemcachedByMessageProcessingId(eq(parentId), eq(MPFMessageState.POISON)))
                             .thenReturn(Completable.complete());
 
                     return client.markMessagesAsPoison(dnpContextRx, input, false);
@@ -831,7 +835,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
 
         createClient()
                 .flatMap(client -> {
-                    when(messageClientRx.setMessageStateInRedisByMessageProcessingId(eq("msg1"), eq(MPFMessageState.POISON)))
+                    when(messageClientRx.setMessageStateInMemcachedByMessageProcessingId(eq("msg1"), eq(MPFMessageState.POISON)))
                             .thenReturn(Completable.error(exception));
 
                     return client.markMessagesAsPoison(dnpContextRx, input, false);

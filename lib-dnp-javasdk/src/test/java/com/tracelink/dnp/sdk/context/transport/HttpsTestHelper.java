@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.transport;
 
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -77,6 +78,10 @@ public class HttpsTestHelper {
      * @return An object containing the mocked HttpClient, HttpClientRequest, and Vert.x HttpClient
      */
     public MockClients mockHttpsClientForPost(boolean success, String whitelistHost) {
+        ConfigurationClient configurationClient = Mockito.mock(ConfigurationClient.class);
+        Mockito.when(configurationClient.getValue(anyString(), any(), any()))
+                .thenAnswer(inv -> inv.getArgument(1));
+
         EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeaders.contextualOwner()).thenReturn("test-owner");
         Headers contextHeaders = Mockito.mock(Headers.class);
@@ -95,6 +100,7 @@ public class HttpsTestHelper {
         Mockito.when(worldviewClientRx.memcached()).thenReturn(memcachedClientRx);
 
         DnpContextRx contextRx = Mockito.mock(DnpContextRx.class);
+        Mockito.when(contextRx.configuration()).thenReturn(configurationClient);
         Mockito.when(contextRx.headers()).thenReturn(contextHeaders);
         Mockito.when(contextRx.log()).thenReturn(logger);
         Mockito.when(contextRx.transport()).thenReturn(transportClientRx);

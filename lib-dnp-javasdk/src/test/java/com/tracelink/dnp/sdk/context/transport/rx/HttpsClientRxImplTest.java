@@ -166,8 +166,9 @@ public class HttpsClientRxImplTest extends ContextTestHelper {
                 .assertNoErrors()
                 .await(5000, TimeUnit.MILLISECONDS);
 
+        String expectedKey = WHITELIST_KEY + mockClients.getContextRx().headers().event().contextualOwner();
         ArgumentCaptor<String> valueCaptor = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(mockClients.getMemcachedClientRx()).set(eq(WHITELIST_KEY), eq(WHITELIST_EXPIRY), valueCaptor.capture());
+        Mockito.verify(mockClients.getMemcachedClientRx()).set(eq(expectedKey), eq(WHITELIST_EXPIRY), valueCaptor.capture());
         assertThat(valueCaptor.getValue(), is(Json.encode(whitelist).get()));
     }
 

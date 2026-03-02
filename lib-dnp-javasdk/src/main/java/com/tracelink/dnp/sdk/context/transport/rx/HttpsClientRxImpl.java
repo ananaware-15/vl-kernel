@@ -48,7 +48,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
 
     protected static final int HTTPS_STANDARD_PORT = 443;
     static final int WHITELIST_EXPIRY = (int) TimeUnit.HOURS.toSeconds(1);
-    static final String WHITELIST_KEY = "__internal/__http_whitelist";
+    static final String WHITELIST_KEY = "__internal/__http_whitelist-";
     private static final String HTTPS_TIMER = "https";
     private static final String HTTPS_SUCCESS_COUNTER = "httpsSuccessCount";
     private static final String HTTPS_FAILURE_COUNTER = "httpsFailureCount";
@@ -159,7 +159,8 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     }
 
     private Single<List<String>> getWhitelist() {
-        return context.worldview().memcached().get(WHITELIST_KEY)
+        String key = WHITELIST_KEY + context.headers().event().contextualOwner();
+        return context.worldview().memcached().get(key)
                 // TODO Lower to debug
                 .doOnSuccess(resp -> context.log().info(() -> "Retrieved whitelist from MemCached: " + resp))
                 .flatMap(listJson -> Json.decodeValue(listJson, TypeReferences.LIST_STRING).toMaybe())
@@ -207,9 +208,10 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     private Maybe<List<String>> cacheWhitelist(List<String> whitelist) {
         int expiry = context.configuration().getValue(WHITELIST_CONFIG_EXPIRY, WHITELIST_EXPIRY, Integer.class);
         context.log().info(() -> String.format("Caching whitelist for %d seconds %s", expiry, whitelist));
+        String key = WHITELIST_KEY + context.headers().event().contextualOwner();
         var memcached = context.worldview().memcached();
         return Json.encode(whitelist).toMaybe()
-                .flatMap(listJson -> memcached.set(WHITELIST_KEY, expiry, listJson)
+                .flatMap(listJson -> memcached.set(key, expiry, listJson)
                         .doOnError(ex -> context.log().warn("Failed to cache whitelist: " + listJson, ex))
                         .onErrorResumeNext(ex -> Single.just(false))
                         .toMaybe())

@@ -242,7 +242,7 @@ public class ElasticsearchClientRxImplUnitTest {
         // This matches what transformFlatVectorArray expects: [[v1..v8], [v1..v8], [v1..v8]]
         PowerMockito.mockStatic(SemanticSearchToOpenSearchQueryConverter.class);
         PowerMockito.when(SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), anyString()))
-                .thenReturn(Single.just(buildFlatMockEmbedding(3, 8)));
+                .thenReturn(Single.just(buildMockEmbedding(3, 8)));
     }
 
     /**
@@ -253,7 +253,7 @@ public class ElasticsearchClientRxImplUnitTest {
     @Test
     public void testIndex_WithVectorEmbedded() throws Exception {
         // Arrange
-        String testPayload = createVectorDbTestingPayload();
+        String testPayload = createVectorDbTestingPayload(false);
         List<String> payloads = Arrays.asList(testPayload);
 
         ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
@@ -316,7 +316,7 @@ public class ElasticsearchClientRxImplUnitTest {
      */
     @Test
     public void testIndexForICS_WithTokenExpiry() throws Exception {
-        String testPayload = createVectorDbTestingPayload();
+        String testPayload = createVectorDbTestingPayload(false);
         List<String> payloads = Arrays.asList(testPayload);
 
         // First call fails due to token expiry, second succeeds
@@ -359,7 +359,7 @@ public class ElasticsearchClientRxImplUnitTest {
     @Test
     public void testIndex_WithVectorNonEmbedded() throws Exception {
         // Arrange
-        String testPayload = createVectorDbTestingPayload();
+        String testPayload = createVectorDbTestingPayload(false);
         List<String> payloads = Arrays.asList(testPayload);
 
         ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
@@ -396,9 +396,9 @@ public class ElasticsearchClientRxImplUnitTest {
     public void testIndex_WithVectorEmbedded_WithIncorrectValueType() throws IOException, BadRequestException {
         // Override default mock to return an invalid embedding
         PowerMockito.when(SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), anyString()))
-                .thenReturn(Single.just(buildInvalidFlatMockEmbedding()));
+                .thenReturn(Single.just(buildInvalidMockEmbedding()));
 
-        String testPayload = createVectorDbTestingPayload();
+        String testPayload = createVectorDbTestingPayload(false);
         List<String> payloads = Arrays.asList(testPayload);
 
         ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
@@ -427,9 +427,9 @@ public class ElasticsearchClientRxImplUnitTest {
     public void testIndex_WithNestedVectorEmbedded() throws Exception {
         // Override default mock to return nested embedding: 2 groups (2 vectors, 1 vector)
         PowerMockito.when(SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), anyString()))
-                .thenReturn(Single.just(buildNestedMockEmbedding(8, 2, 1)));
+                .thenReturn(Single.just(buildMockEmbedding(3, 8)));
 
-        String testPayload = createVectorDbTestingPayload();
+        String testPayload = createVectorDbTestingPayload(true);
 
         ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
         when(restHighLevelClient.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
@@ -459,15 +459,11 @@ public class ElasticsearchClientRxImplUnitTest {
         JsonNode outerArray = dataSection.get("vectorEmbeddingTopLevelField_vectors_array");
         assertNotNull(outerArray);
         assertTrue(outerArray.isArray());
-        assertEquals(2, outerArray.size());
+        assertEquals(3, outerArray.size());
 
         // First group: 2 vectors
         JsonNode firstGroup = outerArray.get(0).get("vectorEmbeddingTopLevelField_vectors");
-        assertEquals(2, firstGroup.size());
-
-        // Second group: 1 vector
-        JsonNode secondGroup = outerArray.get(1).get("vectorEmbeddingTopLevelField_vectors");
-        assertEquals(1, secondGroup.size());
+        assertEquals(3, firstGroup.size());
 
         // Validate vector structure
         JsonNode vector =
@@ -485,9 +481,9 @@ public class ElasticsearchClientRxImplUnitTest {
     public void testIndex_WithNestedVectorEmbedded_InvalidStructure() throws Exception {
         // Override default mock to return an invalid nested embedding
         PowerMockito.when(SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), anyString()))
-                .thenReturn(Single.just(buildInvalidNestedMockEmbedding()));
+                .thenReturn(Single.just(buildInvalidMockEmbedding()));
 
-        String testPayload = createVectorDbTestingPayload();
+        String testPayload = createVectorDbTestingPayload(false);
 
         when(restHighLevelClient.bulk(any(), eq(RequestOptions.DEFAULT)))
                 .thenReturn(mockBulkResponse);
@@ -511,7 +507,7 @@ public class ElasticsearchClientRxImplUnitTest {
      * The actual nested/flat structure is driven entirely by the getEmbeddings mock return value.
      *
      */
-    private String createVectorDbTestingPayload() {
+    private String createVectorDbTestingPayload(boolean isNested) {
         Map<String, Object> dataSection = new HashMap<>();
 
         Map<String, Object> marks1 = new HashMap<>();
@@ -558,8 +554,11 @@ public class ElasticsearchClientRxImplUnitTest {
         dataSection.put("tlqeESSubject", subjectsList);
         dataSection.put("tlqeGuardianDetails", guardiansList);
         dataSection.put("tlqeESAddress", address);
-        // Always a text string — the nested vs flat behaviour comes from what getEmbeddings returns
-        dataSection.put("vectorEmbeddingTopLevelField", "sample text for nested embedding");
+        if (isNested) {
+            dataSection.put("vectorEmbeddingTopLevelField", Arrays.asList("test1", "test2", "test3"));
+        } else {
+            dataSection.put("vectorEmbeddingTopLevelField", "test");
+        }
 
         Map<String, Object> payload = new HashMap<>();
         payload.put("id", "nested-vector-" + System.currentTimeMillis());
@@ -633,7 +632,7 @@ public class ElasticsearchClientRxImplUnitTest {
                         factory
                 );
 
-        String testPayload = createVectorDbTestingPayload();
+        String testPayload = createVectorDbTestingPayload(false);
         List<String> payloads = Collections.singletonList(testPayload);
 
         // Act + Assert
@@ -907,7 +906,7 @@ public class ElasticsearchClientRxImplUnitTest {
      * Structure: [[v0_0..v0_d], [v1_0..v1_d], ...]
      * This is what transformFlatVectorArray expects.
      */
-    private ArrayNode buildFlatMockEmbedding(int numVectors, int dimension) {
+    private ArrayNode buildMockEmbedding(int numVectors, int dimension) {
         ObjectMapper mapper = Json.IMPL.getMapper();
         ArrayNode embedding = mapper.createArrayNode();
         for (int i = 0; i < numVectors; i++) {
@@ -921,33 +920,10 @@ public class ElasticsearchClientRxImplUnitTest {
     }
 
     /**
-     * Builds a nested ArrayNode (array-of-arrays-of-arrays).
-     * Structure: [[[v..], [v..]], [[v..]]]
-     * This is what transformNestedVectorArray expects.
-     * groupSizes defines how many vectors are in each group.
-     */
-    private ArrayNode buildNestedMockEmbedding(int dimension, int... groupSizes) {
-        ObjectMapper mapper = Json.IMPL.getMapper();
-        ArrayNode outerArray = mapper.createArrayNode();
-        for (int groupSize : groupSizes) {
-            ArrayNode group = mapper.createArrayNode();
-            for (int i = 0; i < groupSize; i++) {
-                ArrayNode vector = mapper.createArrayNode();
-                for (int j = 0; j < dimension; j++) {
-                    vector.add(0.1 * (j + 1));
-                }
-                group.add(vector);
-            }
-            outerArray.add(group);
-        }
-        return outerArray;
-    }
-
-    /**
      * Builds an invalid flat ArrayNode where one element is a non-array (string).
      * This triggers BadRequestException in transformFlatVectorArray.
      */
-    private ArrayNode buildInvalidFlatMockEmbedding() {
+    private ArrayNode buildInvalidMockEmbedding() {
         ObjectMapper mapper = Json.IMPL.getMapper();
         ArrayNode embedding = mapper.createArrayNode();
         ArrayNode validVector = mapper.createArrayNode();
@@ -958,22 +934,6 @@ public class ElasticsearchClientRxImplUnitTest {
         for (int j = 0; j < 8; j++) validVector2.add(0.1 * (j + 1));
         embedding.add(validVector2);
         return embedding;
-    }
-
-    /**
-     * Builds an invalid nested ArrayNode where one inner element is a non-array (string).
-     * This triggers BadRequestException in transformNestedVectorArray.
-     */
-    private ArrayNode buildInvalidNestedMockEmbedding() {
-        ObjectMapper mapper = Json.IMPL.getMapper();
-        ArrayNode outerArray = mapper.createArrayNode();
-        ArrayNode group = mapper.createArrayNode();
-        ArrayNode validVector = mapper.createArrayNode();
-        for (int j = 0; j < 8; j++) validVector.add(0.1 * (j + 1));
-        group.add(validVector);
-        group.add("invalid-value"); // triggers BadRequestException
-        outerArray.add(group);
-        return outerArray;
     }
 
 }

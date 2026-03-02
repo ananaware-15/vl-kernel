@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.headers.Headers;
@@ -147,6 +148,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private static final ConcurrentHashMap<String, String> INDEX_CACHE = new ConcurrentHashMap<>();
     private static final ScheduledExecutorService SCHEDULER = Executors.newScheduledThreadPool(1);
     private static final Map<ESIndexTypeEnum, ClientSchemaManager> SCHEMA_MANAGERS = new HashMap<>();
+    private static final ObjectMapper OBJECT_MAPPER = Json.IMPL.getMapper();
 
     private static final Set<String> VECTOR_WRITE_WHITELIST_APPS  = Set.of("datamesh-pipeline-manager",
             "tlqe-jswvtestapp");
@@ -2120,27 +2122,45 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         String fieldName = pathParts[pathParts.length - 1];
         JsonNode rawValue = currentNode.get(fieldName);
 
-        if (rawValue == null) {
-            contextLogger.debug("Field not found for transformation: {}", fieldPath);
+        if (rawValue == null || rawValue.isNull()) {
+            contextLogger.debug("Field missing or null, skipping transformation: {}", fieldPath);
             return Completable.complete();
-        }
-
-        if (rawValue.isNull()) {
-            contextLogger.debug("Field is null, skipping transformation: {}", fieldPath);
-            return Completable.complete();
-        }
-
-        final String textValueForEmbedding;
-        if (rawValue.isTextual()) {
-            textValueForEmbedding = rawValue.textValue();
-        } else {
-            contextLogger.debug("Field is not textual, converting to string for embedding: {}", fieldPath);
-            textValueForEmbedding = rawValue.isValueNode()
-                    ? rawValue.asText()        // primitives: numbers, booleans → clean value e.g. "42", "true"
-                    : rawValue.toString();     // objects/arrays → JSON string representation
         }
 
         final ObjectNode parentNode = currentNode;
+
+        // Handle array rawValue - call getEmbeddings for each element and combine
+        if (rawValue.isArray()) {
+            List<Single<ArrayNode>> embeddingCalls = new ArrayList<>();
+            for (JsonNode element : rawValue) {
+                String textValue = element.isTextual() ? element.textValue()
+                        : element.isValueNode() ? element.asText() : element.toString();
+                embeddingCalls.add(SemanticSearchToOpenSearchQueryConverter.getEmbeddings(dnpContextRx, textValue));
+            }
+            return Single.zip(embeddingCalls, results -> {
+                ArrayNode combinedEmbeddings = OBJECT_MAPPER.createArrayNode();
+                for (Object result : results) {
+                    ArrayNode embeddingResult = (ArrayNode) result;
+                    if (embeddingResult != null && !embeddingResult.isEmpty()) {
+                        combinedEmbeddings.add(embeddingResult);
+                    }
+                }
+                return combinedEmbeddings;
+            })
+            .flatMapCompletable(combinedEmbeddings -> {
+                if (combinedEmbeddings.isEmpty()) {
+                    contextLogger.debug("All embedding results are empty, skipping transformation: {}",
+                            fieldPath);
+                    return Completable.complete();
+                }
+                contextLogger.debug("Combined embedding result : {}", combinedEmbeddings);
+                transformNestedVectorArray(parentNode, fieldName, combinedEmbeddings, fieldPath);
+                return Completable.complete();
+            });
+        }
+
+        final String textValueForEmbedding = rawValue.isTextual() ? rawValue.textValue()
+                : rawValue.isValueNode() ? rawValue.asText() : rawValue.toString();
 
         return SemanticSearchToOpenSearchQueryConverter
                 .getEmbeddings(dnpContextRx, textValueForEmbedding)
@@ -2150,22 +2170,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         return Completable.complete();
                     }
                     contextLogger.debug("Embedding result : {}", embeddingResult);
-
-                    JsonNode firstElement = embeddingResult.get(0);
-
-                    try {
-                        if (firstElement.isArray() && !firstElement.isEmpty()
-                                && firstElement.get(0).isArray()) {
-                            // Nested vector field
-                            transformNestedVectorArray(parentNode, fieldName, embeddingResult, fieldPath);
-                        } else {
-                            // Flat vector field
-                            transformFlatVectorArray(parentNode, fieldName, embeddingResult, fieldPath);
-                        }
-                    } catch (BadRequestException e) {
-                        return Completable.error(e);
-                    }
-
+                    transformFlatVectorArray(parentNode, fieldName, embeddingResult, fieldPath);
                     return Completable.complete();
                 });
     }

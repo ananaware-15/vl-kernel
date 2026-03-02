@@ -26,6 +26,9 @@ public class WorldviewMetricRegistry {
     private static final String ERROR_CODE = "errorCode";
     private static final String ERROR_CLASS = "errorClass";
 
+    private static final String BYTE_COUNTER = "_BYTE_COUNTER";
+    private static final String EXPIRATION_SECONDS_COUNTER = "_EXPIRATION_SECONDS_COUNTER";
+
     /**
      * Constructor
      *
@@ -62,6 +65,31 @@ public class WorldviewMetricRegistry {
         }
         return metricRegistry.counter(cls, metricEnum + SUCCESS_COUNTER);
     }
+
+    /**
+     * @param metricEnum metric enum for which byte counter is needed
+     * @return an instance of {@link Counter}
+     * @throws WvClientException in case of metricEnum is null
+     */
+    public Counter getByteCounter(WorldviewMetricsEnum metricEnum) throws WvClientException {
+        if (metricEnum == null) {
+            throw new WvClientException("WorldviewMetricRegistry: metricEnum passed to getByteCounter() is null");
+        }
+        return metricRegistry.counter(cls, metricEnum + BYTE_COUNTER);
+    }
+
+    /**
+     * @param metricEnum metric enum for which expiration seconds counter is needed
+     * @return an instance of {@link Counter}
+     * @throws WvClientException in case of metricEnum is null
+     */
+    public Counter getExpirationSecondsCounter(WorldviewMetricsEnum metricEnum) throws WvClientException {
+        if (metricEnum == null) {
+            throw new WvClientException("WorldviewMetricRegistry: metricEnum passed to getByteCounter() is null");
+        }
+        return metricRegistry.counter(cls, metricEnum + EXPIRATION_SECONDS_COUNTER);
+    }
+
 
     /**
      * @param metricEnum metric enum for which failure counter is needed

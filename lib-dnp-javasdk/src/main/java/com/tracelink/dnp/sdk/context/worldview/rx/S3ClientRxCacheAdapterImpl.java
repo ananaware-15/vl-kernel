@@ -64,16 +64,14 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
                 fullKey, headers.getOwnerId(), isLinkingOn, linkingOffObjectTypes, isUpdate)
                 .withAppMembershipNetworkNodeIds(appMembershipIds);
 
-        if (processNetworkId != null) {
-            var processNetworkMembershipIds = authzTokenClient
-                    .getProcessNetworkMembershipNetworkNodeIds(processNetworkId);
-            requestAccessControlBuilder.withProcessNetworkInfo(processNetworkId, processNetworkMembershipIds);
-            Set<String> processTeamMemberships = WvUtils.getProcessTeamMembershipsForPN(processNetworkId,
-                    authzTokenClient);
-            if (!processTeamMemberships.isEmpty()) {
-                requestAccessControlBuilder.withProcessTeamMemberships(processTeamMemberships);
-            }
-        }
+        var processNetworkMembershipIds = authzTokenClient
+                .getProcessNetworkMembershipNetworkNodeIds(processNetworkId);
+        requestAccessControlBuilder.withProcessNetworkInfo(processNetworkId, processNetworkMembershipIds);
+
+        WvUtils.setProcessTeamMembershipsForPN(processNetworkId, authzTokenClient, logger, requestAccessControlBuilder);
+        WvUtils.setProcessTeamMembershipsForApp(ownerId, appName, authzTokenClient,
+                logger, requestAccessControlBuilder);
+
         requestAccessControlBuilder.withBaseObjectType(headers.getBaseObjectType());
         requestAccessControlBuilder.withBusinessObject(headers.getBusinessObject());
 

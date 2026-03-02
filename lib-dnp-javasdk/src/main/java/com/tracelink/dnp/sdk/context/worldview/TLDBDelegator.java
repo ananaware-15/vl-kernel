@@ -2134,21 +2134,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private static boolean isFieldRequired(String fieldPath, Set<String> requiredFields) {
-        return requiredFields.stream().anyMatch(key -> {
-            if (key.contains(fieldPath)) {
-                return true;
-            } else if (fieldPath.contains(key)) {
-                return true;
-            } else {
-                int index = fieldPath.lastIndexOf("/");
-                if (index > 0) {
-                    if (fieldPath.substring(0, fieldPath.lastIndexOf("/")).equals(key)) {
-                        return true;
-                    }
-                }
-            }
-            return false;
-        });
+        return requiredFields.stream().anyMatch(required ->
+                required.equals(fieldPath)
+                        || required.startsWith(fieldPath + "/")
+                        || fieldPath.startsWith(required + "/")
+        );
     }
 
     /**

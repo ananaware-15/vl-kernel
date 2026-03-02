@@ -281,7 +281,7 @@ public class ElasticsearchClientRxImplUnitTest {
         JsonNode transformedPayload = mapper.readTree(sourceAsString);
         JsonNode dataSection = transformedPayload.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
 
-        assertNull("VDB Embedding field should not be stay with raw value", dataSection.get("vectorEmbeddingTopLevelField"));
+        assertNotNull("VDB Embedding field should be stay with raw value", dataSection.get("vectorEmbeddingTopLevelField"));
         JsonNode vectorsField = dataSection.get("vectorEmbeddingTopLevelField_vectors");
         assertNotNull(vectorsField);
         assertTrue(vectorsField.isArray());
@@ -454,7 +454,7 @@ public class ElasticsearchClientRxImplUnitTest {
         JsonNode payload = mapper.readTree(indexRequest.source().utf8ToString());
         JsonNode dataSection = payload.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
 
-        assertNull("VDB Embedding field should not be stay with raw value", dataSection.get("vectorEmbeddingTopLevelField"));
+        assertNotNull("VDB Embedding field should be stay with raw value", dataSection.get("vectorEmbeddingTopLevelField"));
 
         JsonNode outerArray = dataSection.get("vectorEmbeddingTopLevelField_vectors_array");
         assertNotNull(outerArray);

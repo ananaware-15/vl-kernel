@@ -721,7 +721,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
             String updatedSource = objectMapper.writeValueAsString(sourceMap);
 
-            org.elasticsearch.common.xcontent.XContentBuilder builder = stringToXContentBuilderES(updatedSource);
+            org.elasticsearch.xcontent.XContentBuilder builder = stringToXContentBuilderES(updatedSource);
 
             hit.sourceRef(
                     org.elasticsearch.common.bytes.BytesReference.bytes(builder));
@@ -1606,9 +1606,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param sourceString stringified json to be converted
      * @return org.elasticsearch.common.xcontent.XContentBuilder
      */
-    private org.elasticsearch.common.xcontent.XContentBuilder stringToXContentBuilderES(String sourceString) {
-        try (org.elasticsearch.common.xcontent.XContentBuilder builder = org.elasticsearch.common.xcontent
-                .XContentFactory.jsonBuilder()) {
+    private org.elasticsearch.xcontent.XContentBuilder stringToXContentBuilderES(String sourceString) {
+        try (org.elasticsearch.xcontent.XContentBuilder builder = org.elasticsearch.xcontent.XContentFactory
+                .jsonBuilder()) {
             JsonObject jsonObject = JsonObject.fromJson(sourceString).get();
 
             builder.map(jsonObject.getMap());

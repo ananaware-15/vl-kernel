@@ -430,10 +430,10 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                         .toSingleDefault(requestMessage))
                                 .map(message -> {
                                     if (!message.isSendNoResponse()) {
+                                        mpfIntermediateMessage.getContextLogger().info("setMessageStateToAwaitResponse"
+                                                + " msgService: " + message.getMessageService());
                                         mpfIntermediateMessage.setMessageStateToAwaitResponse(
-                                                message.getMessageProcessingId(),
-                                                message.getMessageProcessingStartedTime()
-                                        );
+                                                message.getMessageService());
                                     }
                                     return message;
                                 });

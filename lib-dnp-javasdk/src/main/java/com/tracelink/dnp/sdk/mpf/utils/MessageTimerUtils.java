@@ -286,7 +286,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                               long messageProcessingStartedTime) {
         if (includeMessageKey) {
             mpfIntermediateMessage.setMessageStateToAwaitResponse(mpfIntermediateMessage.getMessage()
-                    .getMessageProcessingId(), messageProcessingStartedTime);
+                    .getMessageService());
             return mpfIntermediateMessage.getMessage().getS3MessageKey();
         } else {
             if (Objects.isNull(mpfIntermediateMessage.getMessageStateHolder().getMessageState())
@@ -294,8 +294,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                     && Objects.nonNull(timerMessage.getMessageService())) {
                 String messageProcessingId = String.format("%s-%s-%s", timerMessage.getMessageService(), "PROCESS",
                         Guid.type1());
-                mpfIntermediateMessage
-                        .setMessageStateToAwaitResponse(messageProcessingId, messageProcessingStartedTime);
+                mpfIntermediateMessage.setMessageStateToAwaitResponse(
+                        mpfIntermediateMessage.getMessage().getMessageService());
                 return MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId,
                         mpfIntermediateMessage.getMessage().getContext().getHeaders().getContext().getOwnerId(),
                         messageProcessingStartedTime,

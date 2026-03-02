@@ -267,6 +267,15 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     }
 
     /**
+     * Set message state to AWAITING_RESPONSE with target message service
+     *
+     * @param targetMessageService       target message service to set for AWAITING_RESPONSE state
+     */
+    public void setMessageStateToAwaitResponse(String targetMessageService) {
+        this.messageStateHolder.setMessageState(targetMessageService);
+    }
+
+    /**
      * Update the messageStateHolder to have error state
      */
     public void setErrorMessageState() {

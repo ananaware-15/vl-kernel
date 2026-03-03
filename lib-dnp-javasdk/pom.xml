@@ -897,7 +897,6 @@
                         <param>schemas/types/health-monitor:moduleHealthData:v1</param>
                         <param>schemas/types/mpf-dlq-manager:indexDlqMessageTypeDef:v1</param>
                         <param>schemas/events/mpf-dlq-manager:mark-message-as-poison:v1</param>
-                        <param>schemas/types/company-object-manager:httpWhitelist:v1</param>
                         <param>schemas/events/company-object-manager:query-httpWhitelist:v1</param>
                         <param>schemas/events/company-object-manager:query-httpWhitelist-response:v1</param>
                     </schemas>

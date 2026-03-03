@@ -161,8 +161,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     private Single<List<String>> getWhitelist() {
         String key = WHITELIST_KEY + context.headers().event().contextualOwner();
         return context.worldview().memcached().get(key)
-                // TODO Lower to debug
-                .doOnSuccess(resp -> context.log().info(() -> "Retrieved whitelist from MemCached: " + resp))
+                .doOnSuccess(resp -> logger.debug(() -> "Retrieved whitelist from memcached: " + resp))
                 .flatMap(listJson -> Json.decodeValue(listJson, TypeReferences.LIST_STRING).toMaybe())
                 .filter(CollectionUtils::isNotEmpty)
                 .onErrorResumeNext(Maybe.empty())
@@ -180,14 +179,13 @@ public class HttpsClientRxImpl implements HttpsClientRx {
         String contextualOwner = context.headers().event().contextualOwner();
         String queryJson = String.format(WHITELIST_QUERY_FORMAT, contextualOwner);
 
-        // TODO Lower to debug
-        context.log().info(() -> String.format("Query COM for whitelist [%s] : %s", contextualOwner, queryJson));
+        logger.debug(() -> String.format("Query COM for whitelist [%s] : %s", contextualOwner, queryJson));
         return Json.decodeValue(queryJson, CompanyObjectManagerQueryHttpWhitelistV1.class)
                 .toSingle()
                 .flatMap(query -> context.transport().events().send(
                         WL_QUERY, WL_APP, query, CompanyObjectManagerQueryHttpWhitelistResponseV1.class))
-                // TODO Lower to debug
-                .doOnSuccess(resp -> context.log().info(() -> "COM whitelist response: " + resp))
+                .doOnSuccess(resp -> logger.debug(() -> "COM whitelist response: "
+                        + Json.encode(resp).getOrElseGet(ex -> "??")))
                 .map(CompanyObjectManagerQueryHttpWhitelistResponseV1::getDocuments)
                 .filter(CollectionUtils::isNotEmpty)
                 .map(docs -> {
@@ -197,22 +195,22 @@ public class HttpsClientRxImpl implements HttpsClientRx {
                         throw new BadRequestException(msg);
                     }
                     var whitelist = docs.get(0).getPayload().getData().getHttpWhitelist();
-                    context.log().info("Retrieved whitelist for [{}]: {}", contextualOwner, whitelist);
+                    logger.debug("Retrieved whitelist for [{}]: {}", contextualOwner, whitelist);
                     return whitelist;
                 })
                 .filter(CollectionUtils::isNotEmpty)
-                .doOnError(ex -> context.log().error("Failed to retrieve whitelist for [" + contextualOwner + "]", ex))
+                .doOnError(ex -> logger.error("Failed to retrieve whitelist for [" + contextualOwner + "]", ex))
                 .switchIfEmpty(Maybe.<List<String>>error(new BadRequestException("No custom whitelist")));
     }
 
     private Maybe<List<String>> cacheWhitelist(List<String> whitelist) {
         int expiry = context.configuration().getValue(WHITELIST_CONFIG_EXPIRY, WHITELIST_EXPIRY, Integer.class);
-        context.log().info(() -> String.format("Caching whitelist for %d seconds %s", expiry, whitelist));
         String key = WHITELIST_KEY + context.headers().event().contextualOwner();
         var memcached = context.worldview().memcached();
         return Json.encode(whitelist).toMaybe()
                 .flatMap(listJson -> memcached.set(key, expiry, listJson)
-                        .doOnError(ex -> context.log().warn("Failed to cache whitelist: " + listJson, ex))
+                        .doOnSuccess(ign -> logger.info("Cached whitelist for {} seconds {}", expiry, whitelist))
+                        .doOnError(ex -> logger.warn("Failed to cache whitelist: " + listJson, ex))
                         .onErrorResumeNext(ex -> Single.just(false))
                         .toMaybe())
                 .map(ign -> whitelist);
@@ -224,7 +222,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
             return kernelConfig == null || kernelConfig.getHttpWhitelist() == null
                     ? Lists.<String>newArrayList()
                     : kernelConfig.getHttpWhitelist();
-        }).doOnSuccess(list -> context.log().info(() -> "Using whitelist from Kernel config: " + list));
+        }).doOnSuccess(list -> logger.debug(() -> "Using whitelist from Kernel config: " + list));
     }
 
     /**

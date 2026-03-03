@@ -597,6 +597,12 @@ public class MPFErrorHandlingUtil {
                                                                                             .getRedisClient()
                                                                             )
                                                                             .sendErrorFact(contextRx, workflowObject)
+                                                                            .doFinally(() ->
+                                                                                 TransactionWorkflowRuntimeMainHandlerV1
+                                                                                         .publishTWRMetrics(
+                                                                                                 contextRx,
+                                                                                                 workflowObject)
+                                                                            )
                                                                             .onErrorComplete()
                                                             )
                                             )

@@ -62,6 +62,15 @@ public class MPFMessageStateHolder {
     }
 
     /**
+     * Gets target message service
+     *
+     * @return the target message service
+     */
+    public String getTargetMessageService() {
+        return targetMessageService;
+    }
+
+    /**
      * Creating message state holder for all states besides AWAITING_RESPONSE
      *
      * @param messageState              message state to set update to

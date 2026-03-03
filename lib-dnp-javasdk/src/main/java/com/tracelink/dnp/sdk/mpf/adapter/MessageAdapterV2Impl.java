@@ -587,12 +587,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                         } else if (messageState.contains(MPFMessageState.AWAITING_RESPONSE.toString())) {
                             if (shouldSkipAwaitingResponse(messageState)) {
                                 messageLogger.info("Message with id {} has {} message state, while incoming"
-                                                + " message has id {}, class {}, and messageProcessingStartedTime {},"
+                                                + " message has id {}, class {}, message service {},"
                                                 + " skipping message.",
                                         messageProcessingIdToCheck, messageState,
                                         incomingMessage.getMessageProcessingId(),
                                         incomingMessage.getMessageClass(),
-                                        incomingMessage.getMessageProcessingStartedTime());
+                                        incomingMessage.getMessageService());
                                 setSkipMessage(true);
                             }
                         }
@@ -984,4 +984,13 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 .withDataspace(tlContext.headers().event().dataSpace())
                 .withEnvironment(EnvironmentUtils.getNamespace()));
     }
+//
+//    private boolean isNumber(String s) {
+//        try {
+//            Double.parseDouble(s);
+//            return true;
+//        } catch (NumberFormatException e) {
+//            return false;
+//        }
+//    }
 }

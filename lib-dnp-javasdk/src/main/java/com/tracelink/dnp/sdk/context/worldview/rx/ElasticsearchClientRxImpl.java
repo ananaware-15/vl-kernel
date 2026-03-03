@@ -2133,10 +2133,30 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         if (rawValue.isArray()) {
             List<Single<ArrayNode>> embeddingCalls = new ArrayList<>();
             for (JsonNode element : rawValue) {
+                // Json Null check
+                if (element.isNull()) {
+                    contextLogger.warn("Skipping blank value for array embedding at path: {}", fieldPath);
+                    continue;
+                }
+
                 String textValue = element.isTextual() ? element.textValue()
                         : element.isValueNode() ? element.asText() : element.toString();
+
+                // String null and empty check
+                if (textValue == null || textValue.trim().isEmpty()) {
+                    contextLogger.warn("Skipping blank value for array embedding at path: {}", fieldPath);
+                    continue;
+                }
+
                 embeddingCalls.add(SemanticSearchToOpenSearchQueryConverter.getEmbeddings(dnpContextRx, textValue));
             }
+
+            // Single.zip requires non-null and non-empty value for embeddingCalls, execution otherwise
+            if (embeddingCalls.isEmpty()) {
+                contextLogger.debug("No valid values found for array embedding at path: {}", fieldPath);
+                return Completable.complete();
+            }
+
             return Single.zip(embeddingCalls, results -> {
                 ArrayNode combinedEmbeddings = OBJECT_MAPPER.createArrayNode();
                 for (Object result : results) {
@@ -2161,6 +2181,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
         final String textValueForEmbedding = rawValue.isTextual() ? rawValue.textValue()
                 : rawValue.isValueNode() ? rawValue.asText() : rawValue.toString();
+
+        if (textValueForEmbedding == null || textValueForEmbedding.trim().isEmpty()) {
+            contextLogger.warn("Text value is blank, skipping non-array embedding transformation: {}", fieldPath);
+            return Completable.complete();
+        }
 
         return SemanticSearchToOpenSearchQueryConverter
                 .getEmbeddings(dnpContextRx, textValueForEmbedding)

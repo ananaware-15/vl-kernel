@@ -936,4 +936,195 @@ public class ElasticsearchClientRxImplUnitTest {
         return embedding;
     }
 
+    /**
+     * Verifies that when the vector embedding field is null (non-array case),
+     * no embedding call is made and no vector fields are generated.
+     * Non-array: null value
+     */
+    @Test
+    public void testIndex_VectorEmbedding_NonArray_NullValue_ShouldSkipEmbedding() throws Exception {
+        String testPayload = createPayloadWithVectorEmbeddingField(null);
+
+        ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
+        when(restHighLevelClient.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
+                .thenReturn(mockBulkResponse);
+
+        elasticsearchClient.index(ESIndexTypeEnum.VECTOR, List.of(testPayload), ESApiVersionEnum.V1).blockingGet();
+
+        // No embedding call expected at all for this minimal payload
+        PowerMockito.verifyStatic(SemanticSearchToOpenSearchQueryConverter.class, never());
+        SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), anyString());
+
+        BulkRequest captured = bulkRequestCaptor.getValue();
+        IndexRequest indexRequest = (IndexRequest) captured.requests().get(0);
+
+        JsonNode transformed = Json.IMPL.getMapper().readTree(indexRequest.source().utf8ToString());
+        JsonNode dataSection = transformed.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors"));
+        assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors_array"));
+    }
+
+    /**
+     * Verifies that when the vector embedding field is an empty string (non-array case),
+     * embedding generation is skipped and no vector fields are created.
+     * Non-array: empty string
+     */
+    @Test
+    public void testIndex_VectorEmbedding_NonArray_EmptyString_ShouldSkipEmbedding() throws Exception {
+        String testPayload = createPayloadWithVectorEmbeddingField("");
+
+        ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
+        when(restHighLevelClient.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
+                .thenReturn(mockBulkResponse);
+
+        elasticsearchClient.index(ESIndexTypeEnum.VECTOR, List.of(testPayload), ESApiVersionEnum.V1).blockingGet();
+
+        // Must not call embeddings for empty string
+        PowerMockito.verifyStatic(SemanticSearchToOpenSearchQueryConverter.class, never());
+        SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), eq(""));
+
+        BulkRequest captured = bulkRequestCaptor.getValue();
+        IndexRequest indexRequest = (IndexRequest) captured.requests().get(0);
+
+        JsonNode transformed = Json.IMPL.getMapper().readTree(indexRequest.source().utf8ToString());
+        JsonNode dataSection = transformed.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors"));
+        assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors_array"));
+    }
+
+    /**
+     * Verifies that when the vector embedding field contains only whitespace (non-array case),
+     * embedding generation is skipped and no vector fields are created.
+     * Non-array: blank string
+     */
+    @Test
+    public void testIndex_VectorEmbedding_NonArray_BlankString_ShouldSkipEmbedding() throws Exception {
+        String testPayload = createPayloadWithVectorEmbeddingField("   ");
+
+        ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
+        when(restHighLevelClient.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
+                .thenReturn(mockBulkResponse);
+
+        elasticsearchClient.index(ESIndexTypeEnum.VECTOR, List.of(testPayload), ESApiVersionEnum.V1).blockingGet();
+
+        // Must not call embeddings for blank string
+        PowerMockito.verifyStatic(SemanticSearchToOpenSearchQueryConverter.class, never());
+        SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), eq("   "));
+
+        BulkRequest captured = bulkRequestCaptor.getValue();
+        IndexRequest indexRequest = (IndexRequest) captured.requests().get(0);
+
+        JsonNode transformed = Json.IMPL.getMapper().readTree(indexRequest.source().utf8ToString());
+        JsonNode dataSection = transformed.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors"));
+        assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors_array"));
+    }
+
+    /**
+     * Verifies that when the vector embedding field is an empty array (array case),
+     * no embedding calls are made and no vector fields are generated.
+     * Array: empty array []
+     */
+    @Test
+    public void testIndex_VectorEmbedding_Array_EmptyArray_ShouldSkipEmbedding() throws Exception {
+        String testPayload = createPayloadWithVectorEmbeddingField(Collections.emptyList());
+
+        ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
+        when(restHighLevelClient.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
+                .thenReturn(mockBulkResponse);
+
+        elasticsearchClient.index(ESIndexTypeEnum.VECTOR, List.of(testPayload), ESApiVersionEnum.V1).blockingGet();
+
+        // Empty array => no embedding calls
+        PowerMockito.verifyStatic(SemanticSearchToOpenSearchQueryConverter.class, never());
+        SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), anyString());
+
+        BulkRequest captured = bulkRequestCaptor.getValue();
+        IndexRequest indexRequest = (IndexRequest) captured.requests().get(0);
+
+        JsonNode transformed = Json.IMPL.getMapper().readTree(indexRequest.source().utf8ToString());
+        JsonNode dataSection = transformed.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors"));
+        assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors_array"));
+    }
+
+    /**
+     * Verifies that null and blank elements inside an array are skipped,
+     * and embeddings are generated only for valid non-blank values.
+     * Array: [null, "", " ", "test"] → call embeddings only for "test"
+     */
+    @Test
+    public void testIndex_VectorEmbedding_Array_WithNullAndEmptyElements_ShouldSkipThoseEmbeddingCalls() throws Exception {
+        List<Object> arr = Arrays.asList(null, "", "  ", "test");
+        String testPayload = createPayloadWithVectorEmbeddingField(arr);
+
+        ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
+        when(restHighLevelClient.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
+                .thenReturn(mockBulkResponse);
+
+        elasticsearchClient.index(ESIndexTypeEnum.VECTOR, List.of(testPayload), ESApiVersionEnum.V1).blockingGet();
+
+        // Must not call for empty/blank
+        PowerMockito.verifyStatic(SemanticSearchToOpenSearchQueryConverter.class, never());
+        SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), eq(""));
+
+        PowerMockito.verifyStatic(SemanticSearchToOpenSearchQueryConverter.class, never());
+        SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), eq("  "));
+
+        // Must call once for "test"
+        PowerMockito.verifyStatic(SemanticSearchToOpenSearchQueryConverter.class, times(1));
+        SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), eq("test"));
+
+        BulkRequest captured = bulkRequestCaptor.getValue();
+        IndexRequest indexRequest = (IndexRequest) captured.requests().get(0);
+
+        JsonNode transformed = Json.IMPL.getMapper().readTree(indexRequest.source().utf8ToString());
+        JsonNode dataSection = transformed.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        // Ensure vectors created only if at least one valid embedding call happened.
+        JsonNode outer = dataSection.get("vectorEmbeddingTopLevelField_vectors_array");
+        // Depending on your transformer, you may create vectors_array or vectors; assert what your path expects.
+        assertNotNull(outer);
+        assertTrue(outer.isArray());
+        assertEquals(1, outer.size());
+    }
+
+    /**
+     * Test payload creation
+     * @param vectorFieldValue: Value for vector embedding field
+     * @return return the test payload with supplied vector embedding field value
+     */
+    private String createPayloadWithVectorEmbeddingField(Object vectorFieldValue) {
+        Map<String, Object> dataSection = new HashMap<>();
+        dataSection.put("vectorEmbeddingTopLevelField", vectorFieldValue);
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("id", "vector-blank-" + System.currentTimeMillis());
+        payload.put("schemaId", TEST_SCHEMA_ID);
+        payload.put("schemaVersion", 1);
+        payload.put("dataVersion", 1);
+        payload.put("objectType", "tlqe-jswvtestapp:TlqeVectorDbTesting1");
+        payload.put("contextualOwnerId", TEST_OWNER_ID);
+        payload.put("appName", TEST_APP_NAME);
+        payload.put("dataspace", TEST_DATASPACE);
+        payload.put("createdByUserId", "test-user");
+        payload.put("creationDateTime", System.currentTimeMillis());
+        payload.put("lastUpdatedByUserId", "test-user");
+        payload.put("lastUpdatedDateTime", System.currentTimeMillis());
+        payload.put("currentBaseState", "ACTIVE");
+        payload.put("currentSubState", "PROCESSING");
+        payload.put("ownerId", TEST_OWNER_ID);
+        payload.put("tlqe-jswvtestapp:TlqeVectorDbTesting1", dataSection);
+
+        try {
+            return Json.IMPL.getMapper().writeValueAsString(payload);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
 }

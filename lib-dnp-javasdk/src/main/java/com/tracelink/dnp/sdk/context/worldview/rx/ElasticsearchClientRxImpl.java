@@ -659,7 +659,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                     SemanticSearchQuery.Rerank rerank = queryObject.getRerank();
                                                     return search(indexType, queryObject)
                                                             .flatMap(response -> {
-
+                                                                contextLogger.info("Search response: {}", response);
                                                                 if (rerank != null
                                                                         && !isEmpty(rerank.getQuery())) {
 
@@ -814,11 +814,16 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
     public Single<JsonNode> callRerank(DnpContextRx dnpContextRx,
                                        List<String> documents,
-                                       Integer rerank,
+                                       Integer rerankK,
                                        String rerankQuery) {
 
+        dnpContextRx.log().info("Calling rerank api with input: documents: {}, rerankK: {}, rerankOuery: {}",
+                documents, rerankK, rerankQuery);
+
         return RerankingUtils.getRerankResult(dnpContextRx, rerankQuery, documents,
-                        dnpContextRx.configuration().getValue(REGION, "us-east-1", String.class), rerank)
+                        dnpContextRx.configuration().getValue(REGION, "us-east-1", String.class), rerankK)
+                .doOnSuccess(rerankResponse -> dnpContextRx.log().info("Reranking response: {}",
+                        rerankResponse))
                 .doOnError(err -> dnpContextRx.log().error("Error calling rerank model: {}",
                         err.getCause()));
     }

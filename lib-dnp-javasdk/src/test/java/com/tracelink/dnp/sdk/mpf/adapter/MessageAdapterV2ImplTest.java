@@ -87,6 +87,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -100,6 +101,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONTEXTUAL_OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE_ONE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
@@ -1150,6 +1152,10 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     private void assertMessageStateResponse() {
         spiedMessageAdapter.setSkipMessage(false);
         String parentId = incomingMessage.getStack().get(0).getMessageProcessingId();
+        Map<String, Object> callStack = incomingMessage.getContext().getHeaders().getStack();
+        callStack.put(String.valueOf(callStack.size()),
+                String.join("|", Arrays.asList("env", "app-name", "module",
+                        "app-name:messageType:v1", "app-name:messageService")));
         when(memcachedClient.get(eq(MESSAGE_STATE_PREFIX + parentId)))
                 .thenReturn(Maybe.just(MPFMessageState.COMPLETED.toString()));
         assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
@@ -1158,27 +1164,23 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         spiedMessageAdapter.setSkipMessage(false);
 
         when(memcachedClient.get(eq(MESSAGE_STATE_PREFIX + parentId)))
-                .thenReturn(Maybe.just(MPFMessageState.AWAITING_RESPONSE + ":app:veryDifferentMessage:invalidStartedTime"));
+                .thenReturn(Maybe.just(MPFMessageState.AWAITING_RESPONSE + ":app-name:messageService"));
         assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
+
         when(memcachedClient.get(eq(MESSAGE_STATE_PREFIX + parentId)))
-                .thenReturn(Maybe.just(MPFMessageState.AWAITING_RESPONSE + ":app:veryDifferentMessageNoStartedTime"));
-//        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+                .thenReturn(Maybe.just(MPFMessageState.AWAITING_RESPONSE + ":app-name:incorrect-messageService"));
+        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
-        when(memcachedClient.get(eq(MESSAGE_STATE_PREFIX + parentId)))
-                .thenReturn(Maybe.just(MPFMessageState.AWAITING_RESPONSE + ":app:oldStartedTime:" + (incomingMessage.getMessageProcessingStartedTime() - 1)));
-//        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
-        spiedMessageAdapter.setSkipMessage(false);
-        when(memcachedClient.get(eq(MESSAGE_STATE_PREFIX + parentId)))
-                .thenReturn(Maybe.just(MPFMessageState.AWAITING_RESPONSE + ":app:diffMessageSameStartedTime:" + (incomingMessage.getMessageProcessingStartedTime())));
-//        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
-        spiedMessageAdapter.setSkipMessage(false);
-        when(memcachedClient.get(eq(MESSAGE_STATE_PREFIX + parentId)))
-                .thenReturn(Maybe.just(MPFMessageState.AWAITING_RESPONSE + ":app:newerStartedTime:" + (incomingMessage.getMessageProcessingStartedTime() + 1)));
-//        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
-        spiedMessageAdapter.setSkipMessage(false);
+
+        // old message state syntax which contains message processing id and message processing started time
         when(memcachedClient.get(eq(MESSAGE_STATE_PREFIX + parentId)))
                 .thenReturn(Maybe.just(String.join(":", MPFMessageState.AWAITING_RESPONSE.toString(), incomingMessage.getMessageProcessingId(), String.valueOf(incomingMessage.getMessageProcessingStartedTime()))));
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+
+        when(memcachedClient.get(eq(MESSAGE_STATE_PREFIX + parentId)))
+                .thenReturn(Maybe.just(MPFMessageState.AWAITING_RESPONSE + ":random-invalid-value"));
         assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
 

@@ -43,6 +43,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -361,11 +362,16 @@ public class RequestMessageUtils {
     }
 
     public static String getSourceMessageService(Message incomingMessage) {
-        List<MessageStackEntry> messageStack = incomingMessage.getStack();
-        if (messageStack.isEmpty()) {
+        Map<String, Object> callStack = incomingMessage.getContext().getHeaders().getStack();
+        if (Objects.isNull(callStack) || callStack.isEmpty()) {
             return null;
         }
-        return messageStack.get(messageStack.size() - 1).getMessageService();
+        String callStackLatestEntry = (String) callStack.get(String.valueOf(callStack.size() - 1));
+        String[] callStackEntryParts = callStackLatestEntry.split("\\|");
+        if (callStackEntryParts.length == 0) {
+            return null;
+        }
+        return callStackEntryParts[callStackEntryParts.length - 1];
     }
 
     /**

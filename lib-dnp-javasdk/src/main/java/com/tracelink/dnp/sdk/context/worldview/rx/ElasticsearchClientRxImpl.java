@@ -779,6 +779,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     public List<String> getDocuments(org.elasticsearch.action.search.SearchResponse searchResponse,
                                      String fieldPath) {
 
+        fieldPath = fieldPath.replace("/", "");
         List<String> documents = new ArrayList<>();
         org.elasticsearch.search.SearchHits hits = searchResponse.getHits();
 

@@ -1122,6 +1122,25 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testErrorOnSettingMessageStateInMemcached_errorAbsorbed() {
+        RuntimeException mockError = new RuntimeException("mock err msg");
+        when(memcachedClient.set(anyString(), anyString(), anyInt())).thenReturn(
+                Single.error(mockError));
+        spiedMessageAdapter.setErrorMessageState();
+        spiedMessageAdapter.setMessageStateInMemcached()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(memcachedClient).set(anyString(), anyString(), eq(DEFAULT_MPF_MESSAGE_STATE_EXPIRY * 60));
+        verify(contextLogger, times(1)).error(eq(
+                "Failed to update message state in Memcached with key '"
+                + MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId() + "' and value '"
+                + "ERROR" + "'"),
+                eq(mockError));
+    }
+
+    @Test
     public void testErrorOnPoisonMessageState_skipMessageStateCheck_False() {
         when(memcachedClient.get(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId())))
                 .thenReturn(Maybe.just(MPFMessageState.POISON.toString()));

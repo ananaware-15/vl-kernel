@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.headers.membership.ApplicationMembershipImpl;
 import com.tracelink.dnp.sdk.context.headers.membership.ProcessNetworkMembershipImpl;
 
 import java.util.List;
@@ -25,6 +26,14 @@ public final class WorldviewClientTestUtil {
             if (processTeamMemberships != null) {
                 when(tokenClient.getProcessNetworkMemberships()).thenReturn(List.of(new ProcessNetworkMembershipImpl()
                         .withProcessNetworkId(processNetworkId).withPartnerNetworkNodeIds(processTeamMemberships)));
+            }
+        } else {
+            when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName))
+                    .thenReturn(Sets.newHashSet(appOwnerId));
+            if (processTeamMemberships != null) {
+                when(tokenClient.getApplicationMemberships()).thenReturn(List.of(new ApplicationMembershipImpl()
+                        .withApplicationOwnerNetworkNodeId(appOwnerId).withApplicationName(appName)
+                        .withPartnerNetworkNodeIds(processTeamMemberships)));
             }
         }
         when(tokenClient.getNetworkNodeId()).thenReturn(appOwnerId);

@@ -1,12 +1,15 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.DbUtils;
 
+import com.tracelink.wv.utils.security.RequestAccessControl;
 import io.reactivex.Completable;
 
 import org.apache.commons.lang3.StringUtils;
@@ -112,6 +115,62 @@ public class WvUtils {
                 .map(ProcessNetworkMembership::partnerNetworkNodeIds)
                 .map(processTeamMemberships ->
                         processTeamMemberships.stream().collect(Collectors.toSet())).orElse(new HashSet<>());
+    }
+
+    /***
+     * Fetches the process team memberships (if available) for the given ownerId-Application.
+     * @param ownerId application ownerId.
+     * @param application application name
+     * @param tokenClient token client used to fetch.
+     * @return Set of process team memberships for that Application-ownerId.
+     */
+    public static Set<String> getProcessTeamMembershipsForApp(String ownerId, String application,
+                                                              TLAuthzTokenClient tokenClient) {
+        return tokenClient.getApplicationMemberships()
+                .stream()
+                .filter(app -> app.applicationOwnerNetworkNodeId().equals(ownerId)
+                        && app.applicationName().equals(application))
+                .findFirst()
+                .map(ApplicationMembership::partnerNetworkNodeIds)
+                .map(processTeamMemberships ->
+                        processTeamMemberships.stream().collect(Collectors.toSet())).orElse(new HashSet<>());
+    }
+
+    /***
+     *
+     * @param processNetworkId process network id
+     * @param authzTokenClient authz token client
+     * @param logger logger
+     * @param requestAccessControlBuilder builder to populate the requestAccessControl field
+     */
+    public static void setProcessTeamMembershipsForPN(
+            String processNetworkId, TLAuthzTokenClient authzTokenClient,
+            ContextLogger logger, RequestAccessControl.Builder requestAccessControlBuilder) {
+        Set<String> processTeamMemberships = WvUtils.getProcessTeamMembershipsForPN(processNetworkId,
+                authzTokenClient);
+        logger.debug("getProcessTeamMembershipsForPN : {}", processTeamMemberships);
+        if (!processTeamMemberships.isEmpty()) {
+            requestAccessControlBuilder.withProcessTeamMemberships(processTeamMemberships);
+        }
+    }
+
+    /***
+     *
+     * @param ownerId application owner id
+     * @param appName application name
+     * @param authzTokenClient authz token client
+     * @param logger logger
+     * @param requestAccessControlBuilder builder to populate the requestAccessControl field
+     */
+    public static void setProcessTeamMembershipsForApp(
+            String ownerId, String appName, TLAuthzTokenClient authzTokenClient,
+            ContextLogger logger, RequestAccessControl.Builder requestAccessControlBuilder) {
+        Set<String> processTeamMemberships = WvUtils.getProcessTeamMembershipsForApp(ownerId, appName,
+                authzTokenClient);
+        logger.debug("getProcessTeamMembershipsForApp : {}", processTeamMemberships);
+        if (!processTeamMemberships.isEmpty()) {
+            requestAccessControlBuilder.withPartnersByAppMemberships(processTeamMemberships);
+        }
     }
 
 }

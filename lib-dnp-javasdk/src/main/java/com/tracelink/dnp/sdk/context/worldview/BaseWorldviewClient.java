@@ -165,7 +165,7 @@ public abstract class BaseWorldviewClient {
                         action.doOnEvent((val, ex) -> {
                             recordCounterMetricData(metric, ex);
                             recordTimerMetricData(metric, sample, ex);
-                            if (ex == null && val instanceof String) {
+                            if (ex != null && val instanceof String) {
                                 long bytes = ((String) val).getBytes().length;
                                 recordBytesMetricData(metric, bytes, ex);
                             }

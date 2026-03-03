@@ -659,7 +659,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                     SemanticSearchQuery.Rerank rerank = queryObject.getRerank();
                                                     return search(indexType, queryObject)
                                                             .flatMap(response -> {
-                                                                contextLogger.info("Search response: {}", response);
+                                                                contextLogger.info("Search response: {}",
+                                                                        Arrays.toString(response.getHits().getHits()));
                                                                 if (rerank != null
                                                                         && !isEmpty(rerank.getQuery())) {
 
@@ -771,45 +772,46 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         for (org.elasticsearch.search.SearchHit hit : hits.getHits()) {
             Map<String, Object> source = hit.getSourceAsMap();
 
-            Object value = getNestedFieldValue(source, fieldPath);
-            documents.add(value.toString());
+            String value = getNestedFieldValue(source, fieldPath);
+            documents.add(value);
         }
         return documents;
     }
 
-    public static List<Object> getNestedFieldValue(Object current, String fieldPath) {
+    public static String getNestedFieldValue(Object current, String fieldPath) {
 
         String[] fields = fieldPath.split("\\.");
-        List<Object> results = new ArrayList<>();
 
-        traverse(current, fields, 0, results);
-
-        return results;
+        return traverse(current, fields, 0);
     }
 
-    private static void traverse(Object current, String[] fields, int index, List<Object> results) {
+    private static String traverse(Object current, String[] fields, int index) {
 
         if (current == null) {
-            return;
+            return null;
         }
 
-        // If we reached end of path, collect value
+        // If we reached end of path, return value as String
         if (index == fields.length) {
-            results.add(current);
-            return;
+            return current.toString();
         }
 
         String field = fields[index];
 
         if (current instanceof Map) {
             Object next = ((Map<?, ?>) current).get(field);
-            traverse(next, fields, index + 1, results);
+            return traverse(next, fields, index + 1);
 
         } else if (current instanceof List) {
             for (Object item : (List<?>) current) {
-                traverse(item, fields, index, results);
+                String result = traverse(item, fields, index);
+                if (result != null) {
+                    return result; // stop at first match
+                }
             }
         }
+
+        return null;
     }
 
     public Single<JsonNode> callRerank(DnpContextRx dnpContextRx,

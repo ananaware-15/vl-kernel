@@ -783,7 +783,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         org.elasticsearch.search.SearchHits hits = searchResponse.getHits();
 
         for (org.elasticsearch.search.SearchHit hit : hits.getHits()) {
+            contextLogger.info("SearchHit getSourceAsString(): {}", hit.getSourceAsString());
+            contextLogger.info("SearchHit getSourceAsMap().isEmpty(): {}", hit.getSourceAsMap().isEmpty());
             Map<String, Object> source = hit.getSourceAsMap();
+            contextLogger.info("SourceAsMap: {}", source.toString());
 
             String value = getNestedFieldValue(source, fieldPath);
             documents.add(value);

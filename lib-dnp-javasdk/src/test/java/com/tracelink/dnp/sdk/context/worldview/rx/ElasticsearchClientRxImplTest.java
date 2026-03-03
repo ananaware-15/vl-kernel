@@ -2979,6 +2979,32 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     }
 
     @Test
+    public void testUpdateChangeMutablePartnerNetworkNodeIds() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
+
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpPlayer1_withMultiplePartners.data.json"));
+
+        String updateFile = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer1_withMultiplePartners3.data.json");
+        List<String> updatePayload = List.of(updateFile);
+
+        defaultElasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, updatePayload)
+                .test()
+                .awaitCount(1)
+                .assertValueCount(1)
+                .assertNoErrors();
+
+        deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpPlayer_withMultiplePartners_00001"));
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.UPDATE, previousCounterValues, previousTimerValues, 1, 0);
+    }
+
+    @Test
     public void testUpdateChangeImmutableProcessNetworkId() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
 

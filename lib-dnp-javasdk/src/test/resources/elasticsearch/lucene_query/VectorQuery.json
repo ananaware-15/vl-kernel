@@ -1,9 +1,13 @@
 {
   "schemaId": "demo-motd:testPersisterEngine20",
-  "ftsInfo": {
-    "value": "(index-subType:\"\")",
-    "vectorQuery": "index-extractedTerms:\"sdagale@tracelink.com\""
+  "retrieval": {
+    "vectorQuery": "index-extractedTerms:\"sdagale@tracelink.com\"",
+    "filter": "(index-subType:\"\")",
+    "k": 5
   },
-  "includeFields": ["subType"],
-  "maximumResults": 5
+  "rerank": {
+    "query": "index-extractedTerms:\"sdagale@tracelink.com\"",
+    "k": 4
+},
+  "includeFields": ["subType"]
 }

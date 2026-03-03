@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.headers.MessageHeaders;
 import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
@@ -49,11 +50,11 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
-import org.elasticsearch.action.bulk.BulkItemResponse;
-import org.elasticsearch.action.bulk.BulkResponse;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -76,18 +77,17 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import software.amazon.awssdk.services.s3.model.PutObjectResponse;
-import software.amazon.awssdk.services.s3.model.RequestCharged;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.*;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeMainHandlerV1.BTPA_REPEAT_COUNT;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeMainHandlerV1.ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeTransitionHandlerV1Test.TRANSACTION_ID;
-import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -118,6 +118,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
     private static MessageHeaders messageHeaders;
     private static TransportClientRx transportClient;
     private static MessageClientRx messageClient;
+    private static MetricClient metrics;
+    private static Timer timer = mock(Timer.class);
+    private static Counter counter = mock(Counter.class);
     //private static SolutionClient solution;
     private static InOrder inOrder;
 
@@ -171,6 +174,11 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         messageClient = mock(MessageClientRx.class);
         when(context.transport().messages()).thenReturn(messageClient);
         when(messageClient.getMpfVersion()).thenReturn(MPFVersion.V2);
+        metrics = mock(MetricClient.class);
+        when(context.metric()).thenReturn(metrics);
+        when(metrics.timer(any(), anyString(), anyList())).thenReturn(timer);
+        counter = mock(Counter.class);
+        when(context.metric().counter(any(), any(), anyList())).thenReturn(counter);
         when(headers.message()).thenReturn(messageHeaders);
         when(context.javaScript()).thenReturn(spy(JavaScriptClientRx.class));
         spyHandler = spy(handler);
@@ -897,6 +905,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                         MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()));
         verify(context.worldview().tls3(), times(1))
                 .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
@@ -1496,6 +1506,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         verify(context.worldview().tls3(), times(1))
                 .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
         verify(s3ClientRx, times(1)).getModeledObject(eq(S3TypeEnum.STATIC), any(), any());
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
@@ -1528,6 +1540,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
                 .assertValue(response -> StringUtils.equals(
                         MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()));
+
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
@@ -1601,6 +1616,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                     TLJsonObject payloadJson = TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get();
                     return Boolean.TRUE.equals(payloadJson.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getBoolean(JsonAttributes.IS_RESPONSE_SENT));
                 });
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
@@ -1634,6 +1651,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
                 .assertValue(response -> StringUtils.equals(
                         "doneMessageFlowType", response.getRequestList().get(0).getMessageType()));
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
 
@@ -1942,6 +1961,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.invokeTransitionMessage(any(), any());
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
@@ -2042,6 +2063,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         existing.put(JsonAttributes.SCHEMA_ID, DEFAULT_OBJECT_TYPE);
         existing.put(JsonAttributes.SCHEMA_VERSION, 1);
         existing.put(JsonAttributes.DATA_VERSION, 5);
+        existing.put(JsonAttributes.OBJECT_TYPE, "baseObjectType");
+        existing.put(JsonAttributes.SUB_TYPE, "subType");
         existing.put(JsonAttributes.TRANSACTION_DETAILS, new JsonObject());
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ACTIVE.value());
@@ -2049,7 +2072,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
             existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME, Instant.now().toEpochMilli()-200)
                     .put(JsonAttributes.TRANSACTION_PAUSED_START_TIME, Instant.now().toEpochMilli())
-                    .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 100L);;
+                    .put(JsonAttributes.TRANSACTION_PAUSED_DURATION, Instant.now().toEpochMilli()+100)
+                    .put(JsonAttributes.TRANSACTION_PROCESSING_DURATION, 100L);
         }
         return existing;
     }

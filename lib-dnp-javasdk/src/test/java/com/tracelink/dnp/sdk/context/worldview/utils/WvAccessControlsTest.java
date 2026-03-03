@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -137,6 +138,112 @@ public class WvAccessControlsTest {
 
     }
 
+    /**
+     * Tests the access Control for application owner trying to access document of
+     * partner who is in processTeam or fkPartnerNetworkNodeId/fkPartnerNetworkNodeIds
+     * @throws Exception if an error occurs during the access control validation process
+     */
+    @Test
+    public void testAppMembershipForAppOwnerWithProcessTeamsHasAccess() throws Exception {
+        String authorizedPartnerNodeId = "authorizedPartnerNodeId";
+        //String unauthorizedPartnerNodeId = "unauthorizedPartnerNodeId";
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeaders.appName()).thenReturn(appName);
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+        Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
+
+        var accessControlField = new HashMap<String, Object>();
+        accessControlField.put(OWNER_ID, ownerId);
+        accessControlField.put(OBJECT_TYPE, objectType);
+        accessControlField.put(SCHEMA_ID, "dnpPlayer");
+        accessControlField.put(SCHEMA_VERSION, 1);
+        accessControlField.put(PARTNER_NETWORK_NODE_ID, authorizedPartnerNodeId);
+
+        WvAccessControls wvAccessControls = WvAccessControls
+                .create(WorldviewClientTestUtil.mockOwnerMemberships(ownerId,
+                                appName, null, List.of(authorizedPartnerNodeId)),
+                        true,
+                        Sets.newHashSet(),
+                        contextLogger);
+        assertTrue(wvAccessControls.hasAccess("targetObject",
+                accessControlField,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                false,
+                clientSchemaManager));
+
+    }
+
+    /**
+     * Tests the access Control for application owner trying to access document of
+     * partner when processTeam for its Application Membership is empty
+     * @throws Exception if an error occurs during the access control validation process
+     */
+    @Test
+    public void testAppOwnerWithProcessTeamsNoAccessToDocWithNoPartners() throws Exception {
+        String authorizedPartnerNodeId = "authorizedPartnerNodeId";
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeaders.appName()).thenReturn(appName);
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+        Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
+        Mockito.when(eventHeaders.processNetworkId()).thenReturn("");
+
+        var accessControlField = new HashMap<String, Object>();
+        accessControlField.put(OWNER_ID, ownerId);
+        accessControlField.put(OBJECT_TYPE, objectType);
+        accessControlField.put(SCHEMA_ID, "dnpPlayer");
+        accessControlField.put(SCHEMA_VERSION, 1);
+
+        WvAccessControls wvAccessControls = WvAccessControls
+                .create(WorldviewClientTestUtil.mockOwnerMemberships(ownerId,
+                                appName, null, List.of(authorizedPartnerNodeId)),
+                        true,
+                        Sets.newHashSet(),
+                        contextLogger);
+
+        assertFalse(wvAccessControls.hasAccess("targetObject",
+                accessControlField,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                true,
+                clientSchemaManager));
+
+    }
+
+    /**
+     * Tests the access Control for application owner trying to access document of
+     * partner who is not in processTeam or fkPartnerNetworkNodeId/fkPartnerNetworkNodeIds
+     * @throws Exception if an error occurs during the access control validation process
+     */
+    @Test
+    public void testAppOwnerNONMatchingProcessTeamsHasNoAccess() throws Exception {
+        String authorizedPartnerNodeId = "authorizedPartnerNodeId";
+        String unauthorizedPartnerNodeId = "unauthorizedPartnerNodeId";
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+        Mockito.when(eventHeaders.appName()).thenReturn(appName);
+
+        var accessControlField = new HashMap<String, Object>();
+        accessControlField.put(OWNER_ID, ownerId);
+        accessControlField.put(OBJECT_TYPE, objectType);
+        accessControlField.put(SCHEMA_ID, "dnpPlayer");
+        accessControlField.put(SCHEMA_VERSION, 1);
+        accessControlField.put(PARTNER_NETWORK_NODE_ID, unauthorizedPartnerNodeId);
+
+        WvAccessControls wvAccessControls = WvAccessControls
+                .create(WorldviewClientTestUtil.mockOwnerMemberships(ownerId,
+                        appName, null, List.of(authorizedPartnerNodeId)),
+                        true,
+                        Sets.newHashSet(),
+                        contextLogger);
+
+        assertFalse(wvAccessControls.hasAccess("targetObject",
+                accessControlField,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                true,
+                clientSchemaManager));
+
+    }
+
     @Test
     public void testAppOwnerWithValidProcessNetworkIdMatchingProcessTeamsHasAccess() throws Exception {
         String authorizedProcessNetworkId = "authorizedProcessNetworkId";
@@ -161,7 +268,6 @@ public class WvAccessControlsTest {
                         true,
                         Sets.newHashSet(),
                         contextLogger);
-
         assertTrue(wvAccessControls.hasAccess("targetObject",
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),

@@ -788,27 +788,29 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             Map<String, Object> source = hit.getSourceAsMap();
             contextLogger.info("SourceAsMap: {}", source.toString());
 
-            String value = getNestedFieldValue(source, fieldPath);
+            String value = getNestedFieldValue(source, fieldPath, contextLogger);
             documents.add(value);
         }
         return documents;
     }
 
-    public static String getNestedFieldValue(Object current, String fieldPath) {
+    public static String getNestedFieldValue(Object current, String fieldPath, ContextLogger contextLogger) {
 
         String[] fields = fieldPath.split("\\.");
 
-        return traverse(current, fields, 0);
+        return traverse(current, fields, 0, contextLogger);
     }
 
-    private static String traverse(Object current, String[] fields, int index) {
+    private static String traverse(Object current, String[] fields, int index, ContextLogger contextLogger) {
 
+        contextLogger.info("Calling traverse for index: {} and fields: {}", index, fields);
         if (current == null) {
             return null;
         }
 
         // If we reached end of path, return value as String
         if (index == fields.length) {
+            contextLogger.info("returning response: {}", current.toString());
             return current.toString();
         }
 
@@ -816,12 +818,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
         if (current instanceof Map) {
             Object next = ((Map<?, ?>) current).get(field);
-            return traverse(next, fields, index + 1);
+            return traverse(next, fields, index + 1, contextLogger);
 
         } else if (current instanceof List) {
             for (Object item : (List<?>) current) {
-                String result = traverse(item, fields, index);
+                String result = traverse(item, fields, index, contextLogger);
                 if (result != null) {
+                    contextLogger.info("returning result inside list: {}", result);
                     return result; // stop at first match
                 }
             }

@@ -784,54 +784,50 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         org.elasticsearch.search.SearchHits hits = searchResponse.getHits();
 
         for (org.elasticsearch.search.SearchHit hit : hits.getHits()) {
-            contextLogger.info("SearchHit getSourceAsString(): {}", hit.getSourceAsString());
-            contextLogger.info("SearchHit getSourceAsMap().isEmpty(): {}", hit.getSourceAsMap().isEmpty());
             Map<String, Object> source = hit.getSourceAsMap();
-            contextLogger.info("SourceAsMap: {}", source.toString());
-
-            String value = getNestedFieldValue(source, fieldPath, contextLogger);
+            String value = getNestedFieldValue(source, fieldPath);
             documents.add(value);
         }
         return documents;
     }
 
-    public static String getNestedFieldValue(Object current, String fieldPath, ContextLogger contextLogger) {
-
+    public static String getNestedFieldValue(Object current, String fieldPath) {
         String[] fields = fieldPath.split("\\.");
+        List<String> results = new ArrayList<>();
 
-        return traverse(current, fields, 0, contextLogger);
-    }
+        traverse(current, fields, 0, results);
 
-    private static String traverse(Object current, String[] fields, int index, ContextLogger contextLogger) {
-
-        contextLogger.info("Calling traverse for index: {} and fields: {}", index, fields);
-        if (current == null) {
+        if (results.isEmpty()) {
             return null;
         }
 
-        // If we reached end of path, return value as String
+        // Concatenate with comma (you can change delimiter)
+        return String.join(", ", results);
+    }
+
+    private static void traverse(Object current, String[] fields, int index, List<String> results) {
+
+        if (current == null) {
+            return;
+        }
+
+        // If we reached end of path, collect value
         if (index == fields.length) {
-            contextLogger.info("returning response: {}", current.toString());
-            return current.toString();
+            results.add(current.toString());
+            return;
         }
 
         String field = fields[index];
 
         if (current instanceof Map) {
             Object next = ((Map<?, ?>) current).get(field);
-            return traverse(next, fields, index + 1, contextLogger);
+            traverse(next, fields, index + 1, results);
 
         } else if (current instanceof List) {
             for (Object item : (List<?>) current) {
-                String result = traverse(item, fields, index, contextLogger);
-                if (result != null) {
-                    contextLogger.info("returning result inside list: {}", result);
-                    return result; // stop at first match
-                }
+                traverse(item, fields, index, results);
             }
         }
-
-        return null;
     }
 
     public Single<JsonNode> callRerank(DnpContextRx dnpContextRx,

@@ -660,7 +660,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                     return search(indexType, queryObject)
                                                             .flatMap(response -> {
                                                                 contextLogger.info("Search response: {}",
-                                                                        Arrays.toString(response.getHits().getHits()));
+                                                                        response.getHits().getHits().length);
                                                                 if (rerank != null
                                                                         && !isEmpty(rerank.getQuery())) {
 

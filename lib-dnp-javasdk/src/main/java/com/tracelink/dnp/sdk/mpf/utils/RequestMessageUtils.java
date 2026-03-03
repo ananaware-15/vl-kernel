@@ -360,6 +360,14 @@ public class RequestMessageUtils {
                 });
     }
 
+    public static String getSourceMessageService(Message incomingMessage) {
+        List<MessageStackEntry> messageStack = incomingMessage.getStack();
+        if (messageStack.isEmpty()) {
+            return null;
+        }
+        return messageStack.get(messageStack.size() - 1).getMessageService();
+    }
+
     /**
      * Add entry to stack based on the processed message.
      *

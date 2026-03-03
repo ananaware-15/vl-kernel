@@ -666,15 +666,28 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
                                                                     contextLogger.info("Applying rerank");
 
+                                                                    String rerankQuery = rerank.getQuery();
+                                                                    int lastColonIndex = rerankQuery
+                                                                            .lastIndexOf(":");
+
+                                                                    String fieldName = (lastColonIndex != -1)
+                                                                            ? rerankQuery.substring(0, lastColonIndex)
+                                                                            : rerankQuery;
+
+                                                                    String prompt = (lastColonIndex != -1
+                                                                            && lastColonIndex < rerankQuery
+                                                                            .length() - 1)
+                                                                            ? rerankQuery
+                                                                            .substring(lastColonIndex + 1)
+                                                                            : "";
                                                                     return callRerank(
                                                                             dnpContextRx,
                                                                             getDocuments(
                                                                                     response,
-                                                                                    rerank.getQuery()
-                                                                                            .split(":")[0]
+                                                                                    fieldName
                                                                             ),
                                                                             rerank.getRerankK(),
-                                                                            rerank.getQuery().split(":")[1]
+                                                                            prompt
                                                                     )
                                                                             .flatMap(rerankResult ->
                                                                                     applyRerankAndUpdateResponse(

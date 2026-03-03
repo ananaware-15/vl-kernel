@@ -261,7 +261,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 })
                 .flatMap(shouldSaveToS3 -> {
                     if (!shouldSaveToS3 || (!isDlqManagerSupported(tlContext) && isErrorMessageForDLQ(uploadMessage))) {
-                        return Single.fromCallable(() -> MessageKeyUtils.determineS3MessageKey(uploadMessage));
+                        return Single.fromCallable(() -> {
+                            uploadMessage.setS3VersionId(null);
+                            return MessageKeyUtils.determineS3MessageKey(uploadMessage);
+                        });
                     } else {
                         return mpfS3Helper.saveMPFMessageToS3(uploadMessage,
                                 MessageKeyUtils.determineS3MessageKey(uploadMessage));

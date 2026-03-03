@@ -391,7 +391,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertValue(Map.of(getS3IdForMessage(), outgoingMessage))
-                .assertValue(val -> ((Message) val.get(getS3IdForMessage())).getS3VersionId().equals(VERSION_ID));
+                .assertValue(val -> Objects.isNull(((Message) val.get(getS3IdForMessage())).getS3VersionId()));
 
         verify(mpfs3HelperImpl, never()).getAndDecodeS3File(anyString(), any(ContextLogger.class));
         verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(Message.class), anyString());

@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
+import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MPFKafkaClient;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
@@ -339,12 +340,24 @@ public class BatchOffsetManager extends OffsetManager {
     private Completable publishCoupledRequestMessages(List<MessageHolder> messageHolders) {
         return Observable.fromIterable(messageHolders)
                 .filter(holder -> CollectionUtils.isNotEmpty(holder.getOutgoingMessages()))
-                .flatMapCompletable(holder -> Completable.defer(() -> MPFKafkaProducer.getInstance()
-                                .publishKafkaMessages(holder.getOutgoingMessages(), holder.getConsumerRecord(), logger)
+                .flatMapCompletable(holder -> Completable.defer(() ->
+                                publishKafkaMessages(holder.getOutgoingMessages())
                                 .doOnError(err -> logger.error("Failed to publish messages to Kafka after "
                                         + "preCommitHook for message with id " + holder.getMessageProcessingId()
                                         + ", retrying.", err)))
                         .retryWhen(buildInfiniteRetry("publishCoupledRequestMessages")));
+    }
+
+    /**
+     * Publish a list of messages.
+     *
+     * @param messages Messages to publish
+     * @return Completable
+     */
+    private Completable publishKafkaMessages(List<KafkaOutboundMessageWrapper> messages) {
+        return Observable.fromIterable(messages)
+                .flatMapCompletable(message ->
+                        MPFKafkaProducer.getInstance().publishKafkaMessage(message));
     }
 
     /**

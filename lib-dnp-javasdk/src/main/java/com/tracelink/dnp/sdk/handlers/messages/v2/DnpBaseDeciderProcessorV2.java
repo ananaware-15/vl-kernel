@@ -318,7 +318,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     messageList.addAll(requests);
                     messageList.addAll(timers);
                     return messageList;
-                }).flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(
+                })
+                .doOnSuccess(this::validateTagFiles)
+                .flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(
                         outgoingMessages, mpfIntermediateMessage.getContext(), mpfs3Helper))
                 .map(outgoingMessages -> setMessagesTLRegionsIfNeeded(outgoingMessages,
                         mpfIntermediateMessage.getMessage().getDestinationTLRegion()))

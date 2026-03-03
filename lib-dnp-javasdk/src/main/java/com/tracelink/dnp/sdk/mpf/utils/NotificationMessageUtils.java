@@ -202,7 +202,7 @@ public class NotificationMessageUtils {
                                             redisMessageType, messageProcessingId,
                                             MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
                                                     .orElse(currentRegion), currentRegion,
-                                            messageOptions.getPartitionGroupConfiguration(), translateClient,
+                                            messageOptions, translateClient,
                                             new ArrayList<>(), null, parentProcessingId)
                                     .withRetrialConfiguration(
                                             messageOptions.getRetrialConfiguration());

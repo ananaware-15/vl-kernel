@@ -513,7 +513,7 @@ public class RequestMessageUtils {
                                     header, redisMessageType, messageProcessingId,
                                     MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
                                             .orElse(currentRegion), currentRegion,
-                                    messageOptions.getPartitionGroupConfiguration(), translateClient, stack,
+                                    messageOptions, translateClient, stack,
                                     transactionObjectId, parentProcessingId)
                             .withRetrialConfiguration(messageOptions.getRetrialConfiguration())
                             .withSendNoResponse(isSendNoResponse);

@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
+import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
@@ -962,8 +963,61 @@ public class MPFController {
                 return Completable.complete();
             }
         }
-        return MPFKafkaProducer.getInstance()
-                .publishKafkaMessages(outputMessages, consumerRecord, messageAdapter.getMessageLogger());
+
+        return Observable.fromIterable(outputMessages)
+                .flatMapCompletable(message -> MPFKafkaProducer.getInstance()
+                        .publishKafkaMessage(message)
+                        .andThen(Completable.defer(() -> tagFileIfNeeded(messageAdapter, message)
+                                .onErrorResumeNext(err -> {
+                                    messageAdapter.getMessageLogger().error("Error getting or setting tags "
+                                            + "associated with outgoing message file: "
+                                            + message.getMpfS3TagFile().getS3Key()
+                                            + " published from message with key: "
+                                            + messageAdapter.getS3ObjectId(), err);
+                                    return Completable.error(new RetryableException("Error tagging file: "
+                                            + message.getMpfS3TagFile().getS3Key(), err));
+                                }))));
+    }
+
+    /**
+     * If a MPFS3TagFile was provided with the outgoing message, tag the file with the MPF_MESSAGE_SENT tag.
+     *
+     * @param adapter   Message Adapter
+     * @param message   Outgoing message
+     * @return Completable
+     */
+    private Completable tagFileIfNeeded(MessageAdapter adapter, KafkaOutboundMessageWrapper message) {
+        // TODO: change to debug
+        if (Objects.isNull(message.getMpfS3TagFile())) {
+            adapter.getMessageLogger().info("No MPFS3TagFile found. No tags will be added");
+            return Completable.complete();
+        }
+        MPFS3TagFile tagFile = message.getMpfS3TagFile();
+        String key = generateS3Prefix(adapter, message.getMpfS3TagFile());
+        if (tagFile.shouldAppendTag()) {
+            adapter.getMessageLogger().info("Appending MPF_MESSAGE_SENT tag to: " + key);
+            return adapter.getMpfS3Helper().getObjectTags(key, tagFile.getS3TypeEnum())
+                    .flatMapCompletable(tags -> adapter.getMpfS3Helper()
+                            .addMessageSentTag(key, tagFile.getS3TypeEnum(), message.getS3MessageKey(), tags));
+        }
+        adapter.getMessageLogger().info("Overwriting tags with MPF_MESSAGE_SENT for file: " + key);
+        return adapter.getMpfS3Helper().addMessageSentTag(key, tagFile.getS3TypeEnum(), message.getS3MessageKey());
+    }
+
+    /**
+     * Generate the prefix used by the WV S3 Client and append the relative key.
+     *
+     * @param adapter   Message Adapter
+     * @param tagFile   Tag File
+     * @return  String key
+     */
+    private String generateS3Prefix(MessageAdapter adapter, MPFS3TagFile tagFile) {
+        return String.format("%s/%s/%s/ownerid=%s/%s",
+                tagFile.getS3TypeEnum().toString().toLowerCase(),
+                adapter.getContext().headers().event().dataSpace(),
+                adapter.getModuleContext().getApplicationName(),
+                adapter.getContext().headers().event().ownerId(),
+                tagFile.getS3Key());
     }
 
     /**

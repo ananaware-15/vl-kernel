@@ -25,6 +25,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -78,7 +79,6 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
-import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 /**
  * Util class for message
@@ -357,7 +357,7 @@ public class MessageUtils {
      * @param messageProcessingId         - Message ID based off the GUID and type/service
      * @param destinationTLRegion         - Destination region for message
      * @param originatingTLRegion         - Region where message was created
-     * @param partitionGroupConfiguration - configuration for partition group to use for message.
+     * @param messageOptions              -
      * @param translateClient             - translateClient
      * @param stack                       - message stack to persist
      * @param transactionObjectId         - transactionObjectId information
@@ -370,7 +370,7 @@ public class MessageUtils {
                                         ActionFetchMessageTypeMessageTypeTypeDef redisMessageType,
                                         String messageProcessingId,
                                         String destinationTLRegion, String originatingTLRegion,
-                                        PartitionGroupConfiguration partitionGroupConfiguration,
+                                        MessageOptions messageOptions,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack,
                                         String transactionObjectId,
                                         String parentProcessingID) throws MPFIllegalArgumentException {
@@ -380,7 +380,8 @@ public class MessageUtils {
         }
         Message message = MessageUtils.createNewMessage(stack, header, logger, parentProcessingID)
                 .withS3MessageFile(messageProcessingId)
-                .withPartitionGroupConfiguration(partitionGroupConfiguration)
+                .withPartitionGroupConfiguration(messageOptions.getPartitionGroupConfiguration())
+                .withMpfS3TagFile(messageOptions.getMpfs3TagFile())
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)

@@ -18,10 +18,12 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.CompositeMessage;
+import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
@@ -38,6 +40,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
+import com.tracelink.dnp.sdk.exceptions.MPFIllegalArgumentException;
 import com.tracelink.dnp.sdk.handlers.DnpBaseProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -71,6 +74,7 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.FilenameUtils;
@@ -88,6 +92,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -116,6 +121,10 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
  * Created by itopping 17Dec2021
  */
 public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor implements TLMessageProcessor {
+    public static final String TAG_FILE_S3_KEY_IS_BLANK = "Tag file s3Key is blank";
+    public static final String TAG_FILE_S3_TYPE_ENUM_IS_NULL = "Tag file s3TypeEnum is null";
+    public static final String DUPLICATE_TAG_FILE_S3_KEYS = "Two or more outgoing message tag files are referencing the"
+            + " same file: ";
     protected String messageService;
     protected String messageType;
     protected boolean disableTranslate = false;
@@ -1032,5 +1041,28 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         return Objects.nonNull(existingStack)
                 ? new HashMap<>(existingStack)
                 : new HashMap<>();
+    }
+
+    /**
+     * Validate the MPFS3TagFiles on outgoing messages.
+     *
+     * @param outgoingMessages List of outgoing messages
+     * @return Single list of outgoing messages
+     */
+    protected void validateTagFiles(List<Message> outgoingMessages) throws MPFIllegalArgumentException {
+        Set<Pair<String, S3TypeEnum>> tagFileKeys = new ConcurrentHashSet<>();
+        for (Message message : outgoingMessages) {
+            if (Objects.nonNull(message.getMpfS3TagFile())) {
+                MPFS3TagFile tagFile = message.getMpfS3TagFile();
+                if (StringUtils.isBlank(tagFile.getS3Key())) {
+                    throw new MPFIllegalArgumentException(TAG_FILE_S3_KEY_IS_BLANK);
+                } else if (Objects.isNull(tagFile.getS3TypeEnum())) {
+                    throw new MPFIllegalArgumentException(TAG_FILE_S3_TYPE_ENUM_IS_NULL);
+                } else if (tagFileKeys.contains(Pair.of(tagFile.getS3Key(), tagFile.getS3TypeEnum()))) {
+                    throw new MPFIllegalArgumentException(DUPLICATE_TAG_FILE_S3_KEYS + tagFile.getS3Key());
+                }
+                tagFileKeys.add(Pair.of(tagFile.getS3Key(), tagFile.getS3TypeEnum()));
+            }
+        }
     }
 }

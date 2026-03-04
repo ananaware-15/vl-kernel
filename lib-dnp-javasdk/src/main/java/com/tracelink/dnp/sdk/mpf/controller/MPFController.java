@@ -994,7 +994,7 @@ public class MPFController {
         }
         MPFS3TagFile tagFile = message.getMpfS3TagFile();
         String key = generateS3Prefix(adapter, message.getMpfS3TagFile());
-        if (tagFile.shouldAppendTag()) {
+        if (tagFile.isShouldAppendTag()) {
             adapter.getMessageLogger().info("Appending MPF_MESSAGE_SENT tag to: " + key);
             return adapter.getMpfS3Helper().getObjectTags(key, tagFile.getS3TypeEnum())
                     .flatMapCompletable(tags -> adapter.getMpfS3Helper()

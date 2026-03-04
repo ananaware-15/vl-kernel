@@ -213,7 +213,7 @@ public class ElasticsearchClientRxImplUnitTest {
         clientSchemaManager.loadSchema(clientSchemaManager.toRegistryInfoList(schemas).get());
 
         // Setup access controls
-        when(wvAccessControls.hasAccess(anyString(), anyMap(), any(DnpHeaderDataAdapter.class), anyBoolean(), any(ClientSchemaManager.class)))
+        when(wvAccessControls.hasAccess(anyString(), anyMap(), any(DnpHeaderDataAdapter.class), anyBoolean(), any(ClientSchemaManager.class), anyString()))
                 .thenReturn(true);
         when(wvAccessControls.getTokenClient()).thenReturn(tokenClient);
         when(tokenClient.getUserId()).thenReturn("user-1");

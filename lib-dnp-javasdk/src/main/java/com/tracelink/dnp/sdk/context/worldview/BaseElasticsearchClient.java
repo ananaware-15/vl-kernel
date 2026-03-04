@@ -406,7 +406,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      */
     protected boolean validateAccessControl(String docId, Map<String, Object> accessControlFields, boolean isUpdate)
             throws Exception {
-        if (wvAccessControls.hasAccess(docId, accessControlFields, dnpHeaderData, isUpdate, clientSchemaManager)) {
+        if (wvAccessControls.hasAccess(docId, accessControlFields, dnpHeaderData, isUpdate, clientSchemaManager,
+                getSolutionId())) {
             return true;
         } else {
             throw new AccessDeniedException("User doesn't have permission for doc:" + docId);

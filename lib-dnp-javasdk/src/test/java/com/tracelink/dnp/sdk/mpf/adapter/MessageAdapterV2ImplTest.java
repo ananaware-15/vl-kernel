@@ -130,6 +130,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
@@ -416,6 +417,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         assertEquals(1, DefaultMetricRegistry.instance(moduleContext)
                 .counter(MPFKafkaProducer.class, MetricUtils.MESSAGE_TOO_LARGE_TO_BYPASS_S3_COUNTER,
                         Pair.of(MetricUtils.MESSAGE_TYPE_NAME_TAG, outgoingMessage.getMessageType())).count(), 0.0);
+        verify(contextLogger).warn(contains("message will be stored in both Kafka and S3."), eq(outgoingMessage.getMessageType()),
+                anyInt(), eq(MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT), eq(outgoingMessage.getS3MessageKey()));
     }
 
     @Test

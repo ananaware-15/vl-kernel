@@ -253,6 +253,11 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                     + "kafka and not S3. Object Id [" + uploadMessage.getS3MessageKey() + "]");
                             shouldSaveToS3 = false;
                         } else {
+                            messageLogger.warn("Message type {} has bypassS3 as true, however, message file size {} "
+                                            + " >= kafkaStoragePayloadSize {} for message with key {}, so the message "
+                                            + "will be stored in both Kafka and S3.",
+                                    uploadMessage.getMessageType(), messageSize, kafkaStoragePayloadSize,
+                                    uploadMessage.getS3MessageKey());
                             metricRegistry.counter(MPFKafkaProducer.class, MESSAGE_TOO_LARGE_TO_BYPASS_S3_COUNTER,
                                     Pair.of(MESSAGE_TYPE_NAME_TAG, uploadMessage.getMessageType())).increment();
                         }

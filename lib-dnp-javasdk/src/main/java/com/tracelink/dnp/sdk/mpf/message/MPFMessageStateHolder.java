@@ -20,6 +20,7 @@ public class MPFMessageStateHolder {
     private String messageProcessingIdKey;
     private MPFMessageState messageState;
     private String targetMessageService;
+    private long childProcessingStartedTime;
 
     public MPFMessageStateHolder() {}
 
@@ -64,9 +65,10 @@ public class MPFMessageStateHolder {
      *
      * @param targetMessageService      target message service to set for AWAITING_RESPONSE state
      */
-    public void setMessageState(String targetMessageService) {
+    public void setMessageState(String targetMessageService, long childProcessingStartedTime) {
         this.messageState = MPFMessageState.AWAITING_RESPONSE;
         this.targetMessageService = targetMessageService;
+        this.childProcessingStartedTime = childProcessingStartedTime;
     }
 
     /**

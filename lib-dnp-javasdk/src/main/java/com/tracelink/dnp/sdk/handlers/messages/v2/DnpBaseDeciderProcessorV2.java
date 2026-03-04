@@ -431,7 +431,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 .map(message -> {
                                     if (!message.isSendNoResponse()) {
                                         mpfIntermediateMessage.setMessageStateToAwaitResponse(
-                                                message.getMessageService());
+                                                message.getMessageService(),
+                                                message.getMessageProcessingStartedTime());
                                     }
                                     return message;
                                 });

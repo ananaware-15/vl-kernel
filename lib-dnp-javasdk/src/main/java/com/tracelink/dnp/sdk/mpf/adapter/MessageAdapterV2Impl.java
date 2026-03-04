@@ -591,11 +591,13 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                     messageProcessingIdToCheck)) {
                                 messageLogger.info("Message with id {} has {} message state, while incoming"
                                                 + " message has id {}, class {}, message service {},"
+                                                + " and messageProcessingStartedTime {},"
                                                 + " skipping message.",
                                         messageProcessingIdToCheck, messageState,
                                         incomingMessage.getMessageProcessingId(),
                                         incomingMessage.getMessageClass(),
-                                        callerMessageService);
+                                        callerMessageService,
+                                        incomingMessage.getMessageProcessingStartedTime());
                                 setSkipMessage(true);
                             }
                         }

@@ -96,7 +96,6 @@ import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMess
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.USE_LINEAR_BACKOFF;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.doesMessageFileExistInS3;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlateIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOriginatingTLRegionFromStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
@@ -1225,7 +1224,8 @@ public class MPFErrorHandlingUtil {
                                             originalRequestMessage.createMessageRequestDetailForSelf(),
                                             originalRequestMessage.getTransactionObjectId(),
                                             originalRequestMessage.getRetrialConfiguration(),
-                                            originalRequestMessage.getParentProcessingId())
+                                            originalRequestMessage.getParentProcessingId(),
+                                            null)
                                     .withRetrialConfiguration(originalRequestMessage.getRetrialConfiguration())
                                     .withCurrentRetryCount(currentRetryCount)
                                     .withMessageError(messageError)

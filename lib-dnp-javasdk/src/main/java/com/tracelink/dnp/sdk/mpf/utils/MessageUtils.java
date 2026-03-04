@@ -25,6 +25,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -484,6 +485,7 @@ public class MessageUtils {
      * @param transactionObjectId          - Workflow object id
      * @param retryConfig                  - retry config on message
      * @param parentProcessingId           - parent processing ID
+     * @param mpfs3TagFile                 - File to tag for response message
      * @return Message object for sending an MPF response
      * @throws MPFIllegalArgumentException Exception thrown if there is an issue retrieving the payload
      */
@@ -498,7 +500,8 @@ public class MessageUtils {
                                                 List<MessageStackEntry> stack,
                                                 MessageRequestDetail messageRequestDetail,
                                                 String transactionObjectId,
-                                                MessageRetrialConfiguration retryConfig, String parentProcessingId)
+                                                MessageRetrialConfiguration retryConfig, String parentProcessingId,
+                                                MPFS3TagFile mpfs3TagFile)
             throws MPFIllegalArgumentException {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
@@ -510,6 +513,7 @@ public class MessageUtils {
                 .withS3MessageFile(messageProcessingId)
                 .withPartitionGroupConfiguration(createPartitionGroupConfigurationForResponse(messageRequestDetail,
                         partitionGroupConfiguration, s3MessageKey, logger))
+                .withMpfS3TagFile(mpfs3TagFile)
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)

@@ -406,12 +406,12 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                     Message request = (Message) messages.get(1);
                     assertEquals(requestTagFile, request.getMpfS3TagFile().getS3Key());
                     assertEquals(S3TypeEnum.DYNAMIC, request.getMpfS3TagFile().getS3TypeEnum());
-                    assertTrue(request.getMpfS3TagFile().shouldAppendTag());
+                    assertTrue(request.getMpfS3TagFile().isShouldAppendTag());
 
                     Message fact = (Message) messages.get(0);
                     assertEquals(factTagFile, fact.getMpfS3TagFile().getS3Key());
                     assertEquals(S3TypeEnum.STATIC, fact.getMpfS3TagFile().getS3TypeEnum());
-                    assertFalse(fact.getMpfS3TagFile().shouldAppendTag());
+                    assertFalse(fact.getMpfS3TagFile().isShouldAppendTag());
                 })
                 .test()
                 .awaitCount(1)

@@ -1139,7 +1139,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
                 baseResponseMessage.getS3MessageKey(), baseResponseMessage.getDestinationTLRegion(),
                 baseResponseMessage.getOriginatingTLRegion(), handlerPartitionGroupConfiguration, Optional.empty(),
                 baseResponseMessage.getStack(), messageRequestDetail, baseResponseMessage.getTransactionObjectId(),
-                baseResponseMessage.getRetrialConfiguration(), baseResponseMessage.getParentProcessingId()))
+                baseResponseMessage.getRetrialConfiguration(), baseResponseMessage.getParentProcessingId(), null))
                 .orElseThrow(err -> new RuntimeException("Error creating response message", err));
     }
 }

@@ -843,7 +843,7 @@ public class MPFBaseUtil {
                         stack, createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
                         MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId, OWNER_ID, messageProcessingStartedTime,
                                 DATASPACE), null, new MessageRetrialConfiguration(),
-                        stack.get(stack.size() - 1).getMessageProcessingId())
+                        stack.get(stack.size() - 1).getMessageProcessingId(), null)
                 .map(message -> message.withDestinationTLRegion(CURRENT_TL_REGION)
                             .withOriginatingTLRegion(CURRENT_TL_REGION)
                             .withS3VersionId(VERSION_ID))
@@ -867,7 +867,7 @@ public class MPFBaseUtil {
                         new PartitionGroupConfiguration(), Optional.empty(), stack,
                         requestMessage.createMessageRequestDetailForSelf(),
                         requestMessage.getS3MessageKey(), null, new MessageRetrialConfiguration(),
-                        stack.get(stack.size() - 1).getMessageProcessingId())
+                        stack.get(stack.size() - 1).getMessageProcessingId(), null)
                 .blockingGet();
     }
 

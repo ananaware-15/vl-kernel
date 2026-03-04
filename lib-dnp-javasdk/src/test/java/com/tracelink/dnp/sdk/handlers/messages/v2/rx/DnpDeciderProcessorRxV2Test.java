@@ -413,17 +413,17 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                     Message fact = (Message) messages.get(0);
                     assertEquals(factTagFile, fact.getMpfS3TagFile().getS3Key());
                     assertEquals(S3TypeEnum.STATIC, fact.getMpfS3TagFile().getS3TypeEnum());
-                    assertFalse(fact.getMpfS3TagFile().shouldAppendTag());
+                    assertFalse(fact.getMpfS3TagFile().isShouldAppendTag());
 
                     Message request = (Message) messages.get(1);
                     assertEquals(requestTagFile, request.getMpfS3TagFile().getS3Key());
                     assertEquals(S3TypeEnum.DYNAMIC, request.getMpfS3TagFile().getS3TypeEnum());
-                    assertFalse(request.getMpfS3TagFile().shouldAppendTag());
+                    assertFalse(request.getMpfS3TagFile().isShouldAppendTag());
 
                     Message timer = (Message) messages.get(2);
                     assertEquals(timerTagFile, timer.getMpfS3TagFile().getS3Key());
                     assertEquals(S3TypeEnum.ARCHIVE, timer.getMpfS3TagFile().getS3TypeEnum());
-                    assertTrue(timer.getMpfS3TagFile().shouldAppendTag());
+                    assertTrue(timer.getMpfS3TagFile().isShouldAppendTag());
                 })
                 .test()
                 .awaitCount(1)
@@ -1374,6 +1374,96 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> null == ((Message) value.get(0)).getPartitionGroupConfiguration().getResponsePartitionGroupName())
                 .assertValue(value -> null == ((Message) value.get(0)).getPartitionGroupConfiguration().getResponsePartitionKey())
                 .assertValue(value -> ((Message) value.get(0)).getPartitionGroupConfiguration().getPartitionKey().equals(PARENT_PARTITION_KEY));
+    }
+
+    @Test
+    public void deciderRequestSendResponseMPFS3TagFileTest() {
+        String responseMessageTagFile = "responseMessageTagFile";
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(DECIDER_RESPONSE_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
+                        .withPayload(new MessagePayload())
+                        .withMessageOptions(new MessageOptions()
+                                .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                        .withPartitionGroupName(PARTITION_GROUP_NAME2)
+                                        .withPartitionKey(PARTITION_KEY2))
+                                .withMpfS3TagFile(new MPFS3TagFile().withS3Key("responseMessageTagFile")
+                                        .withS3TypeEnum(S3TypeEnum.STATIC))))
+                .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+
+        when(deciderMessageHandlerRx.processMessage(any(DnpContextRx.class), any()))
+                .thenAnswer(inv -> {
+                    SingleMessage<TLObject> message = inv.getArgument(1);
+                    message.getPayloadWrapper().getPartitionGroupConfiguration()
+                            .withResponsePartitionGroupName("something")
+                            .withResponsePartitionKey("different");
+                    return Single.just(returnSuccess);
+                });
+
+        mpfIntermediateMessage.getMessage().getStack().clear();
+        mpfIntermediateMessage.getMessage().getStack().add(new MessageStackEntry()
+                .withMessageProcessingId(STACK_ENTRY_MP_ID)
+                .withMessageType(DECIDER_MESSAGE_TYPE)
+                .withMessageService(DECIDER_MESSAGE_SERVICE)
+                .withS3VersionId("parentVersionId"));
+        message.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME)
+                .withResponsePartitionKey(PARENT_PARTITION_KEY));
+        message.setParentProcessingId(STACK_ENTRY_MP_ID);
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .doOnSuccess(messages -> {
+                    assertEquals(1, messages.size());
+                    Message responseMessage = (Message) messages.get(0);
+                    assertEquals(responseMessageTagFile, responseMessage.getMpfS3TagFile().getS3Key());
+                    assertEquals(S3TypeEnum.STATIC, responseMessage.getMpfS3TagFile().getS3TypeEnum());
+                    assertFalse(responseMessage.getMpfS3TagFile().isShouldAppendTag());
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    @Test
+    public void deciderRequestSendResponseMPFS3TagFileNoS3TypeTest() {
+        String responseMessageTagFile = "responseMessageTagFile";
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(DECIDER_RESPONSE_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
+                        .withPayload(new MessagePayload())
+                        .withMessageOptions(new MessageOptions()
+                                .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                        .withPartitionGroupName(PARTITION_GROUP_NAME2)
+                                        .withPartitionKey(PARTITION_KEY2))
+                                .withMpfS3TagFile(new MPFS3TagFile().withS3Key("responseMessageTagFile"))))
+                .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+
+        when(deciderMessageHandlerRx.processMessage(any(DnpContextRx.class), any()))
+                .thenAnswer(inv -> {
+                    SingleMessage<TLObject> message = inv.getArgument(1);
+                    message.getPayloadWrapper().getPartitionGroupConfiguration()
+                            .withResponsePartitionGroupName("something")
+                            .withResponsePartitionKey("different");
+                    return Single.just(returnSuccess);
+                });
+
+        mpfIntermediateMessage.getMessage().getStack().clear();
+        mpfIntermediateMessage.getMessage().getStack().add(new MessageStackEntry()
+                .withMessageProcessingId(STACK_ENTRY_MP_ID)
+                .withMessageType(DECIDER_MESSAGE_TYPE)
+                .withMessageService(DECIDER_MESSAGE_SERVICE)
+                .withS3VersionId("parentVersionId"));
+        message.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME)
+                .withResponsePartitionKey(PARENT_PARTITION_KEY));
+        message.setParentProcessingId(STACK_ENTRY_MP_ID);
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(MPFIllegalArgumentException.class, TAG_FILE_S3_TYPE_ENUM_IS_NULL);
     }
 
     @Test

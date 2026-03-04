@@ -1,5 +1,8 @@
 package com.tracelink.dnp.sdk.context.transport;
 
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -7,6 +10,7 @@ import com.tracelink.dnp.api.context.transport.rx.HttpsClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -36,6 +40,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 
@@ -73,13 +78,31 @@ public class HttpsTestHelper {
      * @return An object containing the mocked HttpClient, HttpClientRequest, and Vert.x HttpClient
      */
     public MockClients mockHttpsClientForPost(boolean success, String whitelistHost) {
+        ConfigurationClient configurationClient = Mockito.mock(ConfigurationClient.class);
+        Mockito.when(configurationClient.getValue(anyString(), any(), any()))
+                .thenAnswer(inv -> inv.getArgument(1));
+
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeaders.contextualOwner()).thenReturn("test-owner");
+        Headers contextHeaders = Mockito.mock(Headers.class);
+        Mockito.when(contextHeaders.event()).thenReturn(eventHeaders);
+
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
+
         EventClientRx eventClientRx = Mockito.mock(EventClientRx.class);
+        Mockito.when(eventClientRx.send(anyString(), anyString(), any(), any(Class.class)))
+                .thenReturn(Single.error(new NotFoundException("Route not found")));
         TransportClientRx transportClientRx = Mockito.mock(TransportClientRx.class);
         Mockito.when(transportClientRx.events()).thenReturn(eventClientRx);
+
         MemcachedClientRx memcachedClientRx = Mockito.mock(MemcachedClientRx.class);
         WorldviewClientRx worldviewClientRx = Mockito.mock(WorldviewClientRx.class);
         Mockito.when(worldviewClientRx.memcached()).thenReturn(memcachedClientRx);
+
         DnpContextRx contextRx = Mockito.mock(DnpContextRx.class);
+        Mockito.when(contextRx.configuration()).thenReturn(configurationClient);
+        Mockito.when(contextRx.headers()).thenReturn(contextHeaders);
+        Mockito.when(contextRx.log()).thenReturn(logger);
         Mockito.when(contextRx.transport()).thenReturn(transportClientRx);
         Mockito.when(contextRx.worldview()).thenReturn(worldviewClientRx);
         return mockHttpsClientForPost(success, whitelistHost, contextRx);
@@ -164,7 +187,8 @@ public class HttpsTestHelper {
                 .withHttpClient(mockedVertxHttpClient)
                 .withHttpClientRequest(mockedVertxHttpClientRequest)
                 .withMemcachedClientRx(memcached)
-                .withModuleContext(mockedModuleContext);
+                .withModuleContext(mockedModuleContext)
+                .withContextRx(contextRx);
     }
 
     public static class MockClients {
@@ -173,6 +197,7 @@ public class HttpsTestHelper {
         private HttpClientRequest httpClientRequest;
         private MemcachedClientRx memcachedClientRx;
         private ModuleContext moduleContext;
+        private DnpContextRx contextRx;
 
         public HttpsClientRx getHttpsClientRx() {
             return httpsClientRx;
@@ -216,6 +241,15 @@ public class HttpsTestHelper {
 
         public MockClients withModuleContext(ModuleContext moduleContext) {
             this.moduleContext = moduleContext;
+            return this;
+        }
+
+        public DnpContextRx getContextRx() {
+            return contextRx;
+        }
+
+        public MockClients withContextRx(DnpContextRx contextRx) {
+            this.contextRx = contextRx;
             return this;
         }
     }

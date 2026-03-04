@@ -169,7 +169,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 false,
-                clientSchemaManager));
+                clientSchemaManager, "solutionId"));
 
     }
 
@@ -204,7 +204,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 true,
-                clientSchemaManager));
+                clientSchemaManager, "solutionId"));
 
     }
 
@@ -240,7 +240,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 true,
-                clientSchemaManager));
+                clientSchemaManager, "solutionId"));
 
     }
 

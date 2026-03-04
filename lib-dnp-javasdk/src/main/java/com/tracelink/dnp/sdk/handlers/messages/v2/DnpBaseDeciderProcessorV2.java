@@ -578,7 +578,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         populateRetrialDefaultsIfNeeded(tlRequestMessage.getMessageOptions()).getRetrialConfiguration(),
                         getParentProcessingId(stack)
                                 .orElse(mpfIntermediateMessage.getMessage().getParentProcessingId()),
-                        tlRequestMessage.getMessageOptions().getMpfs3TagFile())
+                        Optional.ofNullable(tlRequestMessage.getMessageOptions())
+                                .map(MessageOptions::getMpfs3TagFile).orElse(null))
                 .doOnSuccess(responseMessage -> {
                     String givenDestinationRegion = getDestinationTLRegion(tlRequestMessage.getMessageOptions())
                             .orElse(null);

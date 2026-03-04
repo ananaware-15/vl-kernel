@@ -111,12 +111,14 @@ public class WvAccessControls {
      * @param accessControlFields   record or document accessControlFields
      * @param requestAccessControl  access control fields from requester
      * @param clientSchemaManager       clientSchemaManager
+     * @param isUpdate            true if the operation modifies the object (update/delete); false for read-only
      * @return true if has access, else false
      * @throws Exception Exception
      */
     public boolean hasAccess(Map<String, Object> accessControlFields,
                              RequestAccessControl requestAccessControl,
-                             ClientSchemaManager clientSchemaManager) throws Exception {
+                             ClientSchemaManager clientSchemaManager,
+                             Boolean isUpdate) throws Exception {
 
         if (isAccessControlsDisabled || PropertiesUtils.isLocal()) {
             contextLogger.info("Access controls are disabled. Either the 'isAccessControlsDisabled' flag in the "
@@ -133,7 +135,7 @@ public class WvAccessControls {
         contextLogger.debug(() -> logObjectContent(ow, dataAccessControl));
 
         return AccessControlHelper.hasAccess(requestAccessControl, dataAccessControl,
-                schema, contextLogger);
+                schema, contextLogger, isUpdate);
     }
 
     /**
@@ -152,6 +154,7 @@ public class WvAccessControls {
      * @param isUpdate            true if the operation modifies the object (update/delete); false for read-only
      * @param clientSchemaManager the schema manager used to resolve schemas when evaluating access for modeled objects
      *                            (if SCHEMA_ID is present in the access control fields)
+     * @param solutionId          Solution id from the solutionClient
      * @return true if the caller is authorized to access the target object; false otherwise
      * @throws Exception if an error occurs while preparing or evaluating access control
      */
@@ -159,9 +162,9 @@ public class WvAccessControls {
                              Map<String, Object> accessControlFields,
                              DnpHeaderData dnpHeaderData,
                              boolean isUpdate,
-                             ClientSchemaManager clientSchemaManager) throws Exception {
+                             ClientSchemaManager clientSchemaManager,  String solutionId) throws Exception {
         return hasAccessInternal(targetObjectId, accessControlFields, dnpHeaderData, isUpdate,
-                clientSchemaManager, false);
+                clientSchemaManager, false, solutionId);
     }
 
     /**
@@ -181,6 +184,7 @@ public class WvAccessControls {
      * @param isObjectModeled      true if the object is modeled (schema-based)
      *                             and the evaluation should include base object type
      *                             and business object context; false for unmodeled objects
+     * @param solutionId           solution id from the current solutionClient
      * @return true if the caller is authorized to access the target object; false otherwise
      * @throws Exception if an error occurs while preparing or evaluating access control
      */
@@ -189,9 +193,9 @@ public class WvAccessControls {
                              DnpHeaderData dnpHeaderData,
                              boolean isUpdate,
                              ClientSchemaManager clientSchemaManager,
-                             boolean isObjectModeled) throws Exception {
+                             boolean isObjectModeled, String solutionId) throws Exception {
         return hasAccessInternal(targetObjectId, accessControlFields, dnpHeaderData, isUpdate,
-                clientSchemaManager, isObjectModeled);
+                clientSchemaManager, isObjectModeled, solutionId);
     }
 
     /**
@@ -211,7 +215,7 @@ public class WvAccessControls {
                              DnpHeaderData dnpHeaderData,
                              boolean isUpdate,
                              ClientSchemaManager clientSchemaManager,
-                             boolean isObjectModeled) throws Exception {
+                             boolean isObjectModeled, String solutionId) throws Exception {
 
         if (isAccessControlsDisabled || PropertiesUtils.isLocal()) {
             contextLogger.info("Access controls are disabled. Either the 'isAccessControlsDisabled' flag in the "
@@ -253,8 +257,9 @@ public class WvAccessControls {
             requestAccessControlBuilder.withBaseObjectType(dnpHeaderData.getBaseObjectType());
             requestAccessControlBuilder.withBusinessObject(dnpHeaderData.getBusinessObject());
         }
+        requestAccessControlBuilder.withSolutionId(solutionId);
         var requestAccessControl = requestAccessControlBuilder.build();
-        return hasAccess(accessControlFields, requestAccessControl, clientSchemaManager);
+        return hasAccess(accessControlFields, requestAccessControl, clientSchemaManager, isUpdate);
     }
 
     private Pair<DataAccessControl, Schema> prepareDataAccessControl(Map<String, Object> accessControlFields,

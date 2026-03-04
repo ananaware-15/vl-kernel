@@ -621,7 +621,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * If the message state is of an older style value (AWAITING_RESPONSE:app:messageId:startedTime), don't skip.
      * If message service of caller could not be determined, don't skip
      *
-     * @param messageState      Awaiting response message state of AWAITING_RESPONSE:app:messageService:startedTime
+     * @param messageState          Awaiting response message state of AWAITING_RESPONSE:app:messageService:startedTime
+     * @param messageServiceToCheck         Message Service of child
+     * @param messageProcessingIdToCheck    Message Processing ID of child
      * @return True if message should be skipped based on message state. False if message shouldn't be skipped.
      */
     private boolean shouldSkipAwaitingResponse(String messageState, String messageServiceToCheck,

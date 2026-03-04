@@ -61,6 +61,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MetricUtils;
+import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -122,6 +123,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROU
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -1005,6 +1007,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         verify(spiedMessageAdapter).setErrorMessageState();
         verify(spiedMessageAdapter, never()).determineCallerProcessingId();
+        verify(spiedMessageAdapter, never()).determineCallerMessageService();
         verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(eq(incomingMessage), eq(incomingMessage.getS3MessageKey()));
     }
 
@@ -1033,6 +1036,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         verify(mockSpiedMessageAdapter).setErrorMessageState();
         verify(mockSpiedMessageAdapter, never()).determineCallerProcessingId();
+        verify(mockSpiedMessageAdapter, never()).determineCallerMessageService();
         verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(eq(incomingMessage), eq(incomingMessage.getS3MessageKey()));
     }
 
@@ -1063,6 +1067,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         verify(spiedMessageAdapter).setErrorMessageState();
         verify(spiedMessageAdapter, never()).determineCallerProcessingId();
+        verify(spiedMessageAdapter, never()).determineCallerMessageService();
     }
 
     @Test
@@ -1126,6 +1131,28 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         testObserver.assertError(MPFPoisonMessageException.class);
         testObserver.assertNotComplete();
         testObserver.assertNoValues();
+    }
+
+    @Test
+    public void testDetermineCallerMessageService() {
+        Message mockMessage = createMockDeciderMessage(contextLogger)
+                .withMessageService("app-name:caller-message-service");
+        CallStackUtils.pushMessageToCallStack(moduleContext, contextLogger,
+                mockMessage, incomingMessage.getContext().getHeaders());
+        assertEquals("app-name:caller-message-service", spiedMessageAdapter.determineCallerMessageService());
+    }
+
+    @Test
+    public void testDetermineCallerMessageService_emptyCallStack() {
+        incomingMessage.getContext().getHeaders().setStack(new HashMap<>());
+        assertNull(spiedMessageAdapter.determineCallerMessageService());
+    }
+
+    @Test
+    public void testDetermineCallerMessageService_invalidCallStackEntry() {
+        Map<String, Object> callStack = incomingMessage.getContext().getHeaders().getStack();
+        callStack.put(String.valueOf(callStack.size() - 1), "invalid-stack-entry");
+        assertNull(spiedMessageAdapter.determineCallerMessageService());
     }
 
     private void assertMessageStateRequest() {

@@ -896,7 +896,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         }
         String callStackLatestEntry = (String) callStack.get(String.valueOf(callStack.size() - 1));
         String[] callStackEntryParts = callStackLatestEntry.split("\\|");
-        if (callStackEntryParts.length == 0) {
+        if (callStackEntryParts.length != 5) {
             return null;
         }
         return callStackEntryParts[callStackEntryParts.length - 1];

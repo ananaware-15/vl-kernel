@@ -5,8 +5,11 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.HttpResponse;
 import com.tracelink.dnp.api.context.transport.rx.HttpsClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.companyobjectmanager.queryhttpwhitelistresponsev1.CompanyObjectManagerQueryHttpWhitelistResponseV1;
+import com.tracelink.dnp.pojos.companyobjectmanager.queryhttpwhitelistv1.CompanyObjectManagerQueryHttpWhitelistV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.HttpResponseEntityImpl;
 import com.tracelink.dnp.sdk.context.transport.HttpResponseImpl;
@@ -28,7 +31,6 @@ import io.vertx.reactivex.core.http.HttpClient;
 import io.vertx.reactivex.core.http.HttpClientResponse;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
-import org.apache.commons.lang3.NotImplementedException;
 
 import java.util.HashMap;
 import java.util.List;
@@ -46,12 +48,15 @@ public class HttpsClientRxImpl implements HttpsClientRx {
 
     protected static final int HTTPS_STANDARD_PORT = 443;
     static final int WHITELIST_EXPIRY = (int) TimeUnit.HOURS.toSeconds(1);
-    static final String WHITELIST_KEY = "__internal/__http_whitelist";
+    static final String WHITELIST_KEY = "__internal/__http_whitelist-";
     private static final String HTTPS_TIMER = "https";
     private static final String HTTPS_SUCCESS_COUNTER = "httpsSuccessCount";
     private static final String HTTPS_FAILURE_COUNTER = "httpsFailureCount";
     private static final String CONTENT_LENGTH_KEY = "Content-Length";
     private static final String CONTENT_TYPE_KEY = "Content-Type";
+    private static final String WHITELIST_CONFIG_EXPIRY = "httpWhitelistExpiry";
+    private static final String WL_APP = "company-object-manager";
+    private static final String WL_QUERY = WL_APP + ":query-httpWhitelist:v1";
 
     /**
      * Construct a HttpsClientRxImpl.
@@ -154,7 +159,9 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     }
 
     private Single<List<String>> getWhitelist() {
-        return context.worldview().memcached().get(WHITELIST_KEY)
+        String key = WHITELIST_KEY + context.headers().event().contextualOwner();
+        return context.worldview().memcached().get(key)
+                .doOnSuccess(resp -> logger.debug(() -> "Retrieved whitelist from memcached: " + resp))
                 .flatMap(listJson -> Json.decodeValue(listJson, TypeReferences.LIST_STRING).toMaybe())
                 .filter(CollectionUtils::isNotEmpty)
                 .onErrorResumeNext(Maybe.empty())
@@ -169,14 +176,41 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     }
 
     private Maybe<List<String>> getWhitelistFromCOM() {
-        // TODO: Reach out to COM for the whitelist
-        return Maybe.error(new NotImplementedException("Not yet implemented"));
+        String contextualOwner = context.headers().event().contextualOwner();
+        String queryJson = String.format(WHITELIST_QUERY_FORMAT, contextualOwner);
+
+        logger.debug(() -> String.format("Query COM for whitelist [%s] : %s", contextualOwner, queryJson));
+        return Json.decodeValue(queryJson, CompanyObjectManagerQueryHttpWhitelistV1.class)
+                .toSingle()
+                .flatMap(query -> context.transport().events().send(
+                        WL_QUERY, WL_APP, query, CompanyObjectManagerQueryHttpWhitelistResponseV1.class))
+                .doOnSuccess(resp -> logger.debug(() -> "COM whitelist response: "
+                        + Json.encode(resp).getOrElseGet(ex -> "??")))
+                .map(CompanyObjectManagerQueryHttpWhitelistResponseV1::getDocuments)
+                .filter(CollectionUtils::isNotEmpty)
+                .map(docs -> {
+                    if (docs.size() > 1) {
+                        String msg = String.format(
+                                "Received multiple HTTP whitelists from %s for [%s]", WL_APP, contextualOwner);
+                        throw new BadRequestException(msg);
+                    }
+                    var whitelist = docs.get(0).getPayload().getData().getHttpWhitelist();
+                    logger.debug("Retrieved whitelist for [{}]: {}", contextualOwner, whitelist);
+                    return whitelist;
+                })
+                .filter(CollectionUtils::isNotEmpty)
+                .doOnError(ex -> logger.error("Failed to retrieve whitelist for [" + contextualOwner + "]", ex))
+                .switchIfEmpty(Maybe.<List<String>>error(new BadRequestException("No custom whitelist")));
     }
 
     private Maybe<List<String>> cacheWhitelist(List<String> whitelist) {
+        int expiry = context.configuration().getValue(WHITELIST_CONFIG_EXPIRY, WHITELIST_EXPIRY, Integer.class);
+        String key = WHITELIST_KEY + context.headers().event().contextualOwner();
         var memcached = context.worldview().memcached();
         return Json.encode(whitelist).toMaybe()
-                .flatMap(listJson -> memcached.set(WHITELIST_KEY, WHITELIST_EXPIRY, listJson)
+                .flatMap(listJson -> memcached.set(key, expiry, listJson)
+                        .doOnSuccess(ign -> logger.info("Cached whitelist for {} seconds {}", expiry, whitelist))
+                        .doOnError(ex -> logger.warn("Failed to cache whitelist: " + listJson, ex))
                         .onErrorResumeNext(ex -> Single.just(false))
                         .toMaybe())
                 .map(ign -> whitelist);
@@ -186,9 +220,9 @@ public class HttpsClientRxImpl implements HttpsClientRx {
         return Maybe.fromCallable(() -> {
             KernelConfigurationSettingsTypeDefinition kernelConfig = moduleContext.getKernelConfiguration();
             return kernelConfig == null || kernelConfig.getHttpWhitelist() == null
-                    ? Lists.newArrayList()
+                    ? Lists.<String>newArrayList()
                     : kernelConfig.getHttpWhitelist();
-        });
+        }).doOnSuccess(list -> logger.debug(() -> "Using whitelist from Kernel config: " + list));
     }
 
     /**
@@ -275,4 +309,27 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     private void logError(String host, String path, Throwable ex) {
         logger.error(String.format("Failed to send HTTPS request @ %s%s", host, path), ex);
     }
+
+    private static final String WHITELIST_QUERY_FORMAT = ("{"
+            + "  \"predicates\": ["
+            + "    {"
+            + "      \"type\": \"PREDICATE\","
+            + "      \"logicalOperator\": \"TRUE\","
+            + "      \"clauses\": ["
+            + "        {"
+            + "          \"type\": \"TERM\","
+            + "          \"comparisonOperator\": \"EQ\","
+            + "          \"schemaId\": \"company-object-manager:httpWhitelist\","
+            + "          \"attributeName\": \"indexContextualOwnerId\","
+            + "          \"constants\": ["
+            + "            \"%s\""
+            + "          ]"
+            + "        }"
+            + "      ]"
+            + "    }"
+            + "  ],"
+            + "  \"maximumResults\": 2,"
+            + "  \"pagingInfo\": \"\","
+            + "  \"keyFormat\": \"PRIMARY_KEY\""
+            + "}").replaceAll("\\s", "");
 }

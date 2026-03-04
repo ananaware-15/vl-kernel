@@ -150,14 +150,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private static final Map<ESIndexTypeEnum, ClientSchemaManager> SCHEMA_MANAGERS = new HashMap<>();
     private static final ObjectMapper OBJECT_MAPPER = Json.IMPL.getMapper();
 
-    private static final Set<String> VECTOR_WRITE_WHITELIST_APPS  = Set.of("datamesh-pipeline-manager",
-            "tlqe-jswvtestapp");
-    private static final Set<String> VECTOR_DELETE_WHITELIST_APPS = Set.of("datamesh-pipeline-manager",
-            "tlqe-jswvtestapp");
-    private static final Set<String> VECTOR_SEARCH_WHITELIST_APPS = Set.of("semantic-search-manager",
-            "tlqe-jswvtestapp");
+    private static final Set<String> VECTOR_WRITE_WHITELIST_APPS  = Set.of("datamesh-pipeline-manager");
+    private static final Set<String> VECTOR_DELETE_WHITELIST_APPS = Set.of("datamesh-pipeline-manager");
+    private static final Set<String> VECTOR_SEARCH_WHITELIST_APPS = Set.of("semantic-search-manager");
     private static final Set<String> VECTOR_GET_WHITELIST_APPS = Set.of("datamesh-pipeline-manager",
-            "semantic-search-manager", "tlqe-jswvtestapp");
+            "semantic-search-manager");
 
     /**
      * Constructor
@@ -2151,7 +2148,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 embeddingCalls.add(SemanticSearchToOpenSearchQueryConverter.getEmbeddings(dnpContextRx, textValue));
             }
 
-            // Single.zip requires non-null and non-empty value for embeddingCalls, execution otherwise
+            // Single.zip requires non-null and non-empty value for embeddingCalls, exception otherwise
             if (embeddingCalls.isEmpty()) {
                 contextLogger.debug("No valid values found for array embedding at path: {}", fieldPath);
                 return Completable.complete();

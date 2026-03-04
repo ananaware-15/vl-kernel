@@ -25,7 +25,7 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
-        <lib.dnp.polyglot.version>1.27.0</lib.dnp.polyglot.version>
+        <lib.dnp.polyglot.version>1.28.0</lib.dnp.polyglot.version>
     </properties>
 
     <reporting>
@@ -185,7 +185,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.111.0</version>
+            <version>4.112.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>org.elasticsearch</groupId>
@@ -897,6 +897,8 @@
                         <param>schemas/types/health-monitor:moduleHealthData:v1</param>
                         <param>schemas/types/mpf-dlq-manager:indexDlqMessageTypeDef:v1</param>
                         <param>schemas/events/mpf-dlq-manager:mark-message-as-poison:v1</param>
+                        <param>schemas/events/company-object-manager:query-httpWhitelist:v1</param>
+                        <param>schemas/events/company-object-manager:query-httpWhitelist-response:v1</param>
                     </schemas>
                 </configuration>
                 <executions>
@@ -1008,7 +1010,6 @@
                         </execution>
                     </executions>
                     <configuration>
-                        <skipTests>true</skipTests>
                         <systemPropertyVariables>
                             <jacoco-agent.destfile>${jacoco.unit.exec.file}</jacoco-agent.destfile>
                         </systemPropertyVariables>

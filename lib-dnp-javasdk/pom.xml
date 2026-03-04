@@ -261,7 +261,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.163.0-integration-TL-96075-bypass-s3-SNAPSHOT</version>
+            <version>1.164.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

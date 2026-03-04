@@ -18,6 +18,7 @@ public class MPFMessageStateHolderTest {
     public void messageStateHolderTests() {
         String messageProcessingId = "msgProcessingId";
         String targetMessageService = "app-name:mock-messageService";
+        long childMessageProcessingStartedTime = 1764786873041L;
 
         MPFMessageStateHolder stateHolder = new MPFMessageStateHolder();
         stateHolder.setMessageProcessingIdKey(messageProcessingId);
@@ -30,9 +31,9 @@ public class MPFMessageStateHolderTest {
         assertEquals(stateHolder.getMessageStateKeyForMemcached(), MESSAGE_STATE_PREFIX + messageProcessingId);
         assertEquals(stateHolder.getMessageStateValueForMemcached(), MPFMessageState.ERROR.toString());
 
-        stateHolder.setMessageState(targetMessageService);
+        stateHolder.setMessageState(targetMessageService, childMessageProcessingStartedTime);
         assertEquals(stateHolder.getMessageStateKeyForMemcached(), MESSAGE_STATE_PREFIX + messageProcessingId);
         assertEquals(stateHolder.getMessageStateValueForMemcached(), MPFMessageState.AWAITING_RESPONSE + ":"
-                + targetMessageService);
+                + targetMessageService + ":" + childMessageProcessingStartedTime);
     }
 }

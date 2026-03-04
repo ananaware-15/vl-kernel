@@ -52,6 +52,15 @@ public class MPFMessageStateHolder {
     }
 
     /**
+     * Gets awaiting response message processing started time.
+     *
+     * @return the awaiting response message processing started time
+     */
+    public long getChildProcessingStartedTime() {
+        return childProcessingStartedTime;
+    }
+
+    /**
      * Creating message state holder for all states besides AWAITING_RESPONSE
      *
      * @param messageState              message state to set update to
@@ -87,7 +96,8 @@ public class MPFMessageStateHolder {
      */
     public String getMessageStateValueForMemcached() {
         if (messageState.equals(MPFMessageState.AWAITING_RESPONSE)) {
-            return String.join(COLON_DELIMITER, this.messageState.toString(), targetMessageService);
+            return String.join(COLON_DELIMITER, this.messageState.toString(),
+                    targetMessageService, String.valueOf(childProcessingStartedTime));
         } else {
             return messageState.name();
         }

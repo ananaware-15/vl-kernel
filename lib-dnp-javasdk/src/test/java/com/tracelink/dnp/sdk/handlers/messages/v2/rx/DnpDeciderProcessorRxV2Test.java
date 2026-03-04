@@ -337,11 +337,17 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         when(deciderMessageHandlerRx.processMessage(any(), singleMsgCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
 
+        AtomicReference<Long> childProcessingStartedTime = new AtomicReference<>();
+
         TestObserver<List<MPFPayloadBase>> outgoingMessages = dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
                 .test()
                 .awaitCount(1)
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(value -> {
+                    childProcessingStartedTime.set(((Message) value.get(0)).getMessageProcessingStartedTime());
+                    return true;
+                });
 
         DnpActivityProcessorRxV2Test.assertMessageHandlerTimerCounter(deciderMessageHandlerRx.getClass(),
                 DnpActivityProcessorRxV2Test.SMALL_SIZE_BUCKET, false, 1, moduleContext);
@@ -352,6 +358,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         assertEquals(((Message) outgoingMessages.values().get(0).get(0)).getParentProcessingId(), mpfIntermediateMessage.getMessage().getMessageProcessingId());
         assertEquals(2, ((Message) outgoingMessages.values().get(0).get(0)).getStack().size());
         assertEquals(MPFMessageState.AWAITING_RESPONSE, mpfIntermediateMessage.getMessageStateHolder().getMessageState());
+        assertEquals(childProcessingStartedTime.get(),
+                Long.valueOf(mpfIntermediateMessage.getMessageStateHolder().getChildProcessingStartedTime()));
         assertEquals(ACTIVITY_MESSAGE_SERVICE, mpfIntermediateMessage.getMessageStateHolder().getTargetMessageService());
         assertEquals(((Message) outgoingMessages.values().get(0).get(0)).getMessageService(), mpfIntermediateMessage.getMessageStateHolder().getTargetMessageService());
     }
@@ -426,11 +434,17 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         message.setPartitionGroupConfiguration(null);
 
+        AtomicReference<Long> childProcessingStartedTime = new AtomicReference<>();
+
         TestObserver<List<MPFPayloadBase>> outgoingMessages = dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
                 .test()
                 .awaitCount(1)
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(value -> {
+                    childProcessingStartedTime.set(((Message) value.get(0)).getMessageProcessingStartedTime());
+                    return true;
+                });
 
         assertEquals("app-name:activity-service:v1", ((Message) outgoingMessages.values().get(0).get(0)).getMessageService());
         assertEquals("app-name:decider-service-one:v1", ((Message) outgoingMessages.values().get(0).get(0)).getStack().get(0).getMessageService());
@@ -443,6 +457,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         assertEquals(PARTITION_KEY, ((Message) outgoingMessages.values().get(0).get(0)).getPartitionGroupConfiguration().getPartitionKey());
         assertEquals(2, ((Message) outgoingMessages.values().get(0).get(0)).getStack().size());
         assertEquals(MPFMessageState.AWAITING_RESPONSE, mpfIntermediateMessage.getMessageStateHolder().getMessageState());
+        assertEquals(childProcessingStartedTime.get(),
+                Long.valueOf(mpfIntermediateMessage.getMessageStateHolder().getChildProcessingStartedTime()));
         assertEquals(ACTIVITY_MESSAGE_SERVICE, mpfIntermediateMessage.getMessageStateHolder().getTargetMessageService());
         assertEquals(((Message) outgoingMessages.values().get(0).get(0)).getMessageService(), mpfIntermediateMessage.getMessageStateHolder().getTargetMessageService());
         DnpActivityProcessorRxV2Test.assertMessageHandlerTimerCounter(deciderMessageHandlerRx.getClass(),
@@ -1333,11 +1349,17 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .withParentProcessingId(PARENT_PROCESSING_ID)
                         .withPartitionGroupConfiguration(new PartitionGroupConfiguration())));
 
+        AtomicReference<Long> childProcessingStartedTime = new AtomicReference<>();
+
         TestObserver<List<MPFPayloadBase>> outgoingMessages = dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(value -> {
+                    childProcessingStartedTime.set(((Message) value.get(0)).getMessageProcessingStartedTime());
+                    return true;
+                });
 
         assertEquals(ACTIVITY_MESSAGE_SERVICE, ((Message) outgoingMessages.values().get(0).get(0)).getMessageService());
         assertEquals("app-name:decider-service-one:v1", ((Message) outgoingMessages.values().get(0).get(0)).getStack().get(0).getMessageService());
@@ -1346,6 +1368,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         assertEquals(DECIDER_RESPONSE_MESSAGE_TYPE, ((Message) outgoingMessages.values().get(0).get(0)).getStack().get(1).getMessageType());
         assertEquals(MPFMessageState.AWAITING_RESPONSE, responseMpfIntermediateMessage.getMessageStateHolder().getMessageState());
         assertEquals(ACTIVITY_MESSAGE_SERVICE, responseMpfIntermediateMessage.getMessageStateHolder().getTargetMessageService());
+        assertEquals(childProcessingStartedTime.get(),
+                Long.valueOf(responseMpfIntermediateMessage.getMessageStateHolder().getChildProcessingStartedTime()));
         assertEquals(((Message) outgoingMessages.values().get(0).get(0)).getMessageService(), responseMpfIntermediateMessage.getMessageStateHolder().getTargetMessageService());
         assertNull(((Message) outgoingMessages.values().get(0).get(0)).getPartitionGroupConfiguration().getResponsePartitionGroupName());
         assertNull(((Message) outgoingMessages.values().get(0).get(0)).getPartitionGroupConfiguration().getResponsePartitionKey());

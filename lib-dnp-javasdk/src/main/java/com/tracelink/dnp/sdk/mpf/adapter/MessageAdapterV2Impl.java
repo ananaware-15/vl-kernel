@@ -959,13 +959,4 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 .withDataspace(tlContext.headers().event().dataSpace())
                 .withEnvironment(EnvironmentUtils.getNamespace()));
     }
-//
-//    private boolean isNumber(String s) {
-//        try {
-//            Double.parseDouble(s);
-//            return true;
-//        } catch (NumberFormatException e) {
-//            return false;
-//        }
-//    }
 }

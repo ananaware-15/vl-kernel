@@ -1179,10 +1179,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     private void assertMessageStateResponse() {
         spiedMessageAdapter.setSkipMessage(false);
         String parentId = incomingMessage.getStack().get(0).getMessageProcessingId();
-        Map<String, Object> callStack = incomingMessage.getContext().getHeaders().getStack();
-        callStack.put(String.valueOf(callStack.size()),
-                String.join("|", Arrays.asList("env", "app-name", "module",
-                        "app-name:messageType:v1", "app-name:messageService")));
+        CallStackUtils.pushMessageToCallStack(moduleContext, contextLogger,
+                createMockDeciderMessage(contextLogger).withMessageService("app-name:caller-message-service"),
+                incomingMessage.getContext().getHeaders());
         when(memcachedClient.get(eq(MESSAGE_STATE_PREFIX + parentId)))
                 .thenReturn(Maybe.just(MPFMessageState.COMPLETED.toString()));
         assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
@@ -1191,7 +1190,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         spiedMessageAdapter.setSkipMessage(false);
 
         when(memcachedClient.get(eq(MESSAGE_STATE_PREFIX + parentId)))
-                .thenReturn(Maybe.just(MPFMessageState.AWAITING_RESPONSE + ":app-name:messageService"));
+                .thenReturn(Maybe.just(MPFMessageState.AWAITING_RESPONSE + ":app-name:caller-message-service"));
         assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
 

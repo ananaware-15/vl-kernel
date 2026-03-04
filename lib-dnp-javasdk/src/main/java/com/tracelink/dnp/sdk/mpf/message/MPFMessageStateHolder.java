@@ -72,7 +72,8 @@ public class MPFMessageStateHolder {
     /**
      * Creating message state holder for AWAITING_RESPONSE state
      *
-     * @param targetMessageService      target message service to set for AWAITING_RESPONSE state
+     * @param targetMessageService          target message service to set for AWAITING_RESPONSE state
+     * @param childProcessingStartedTime    message processing started time of child message
      */
     public void setMessageState(String targetMessageService, long childProcessingStartedTime) {
         this.messageState = MPFMessageState.AWAITING_RESPONSE;

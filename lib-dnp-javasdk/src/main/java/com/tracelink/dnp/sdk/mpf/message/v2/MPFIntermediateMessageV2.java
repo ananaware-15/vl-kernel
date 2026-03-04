@@ -259,10 +259,11 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     /**
      * Set message state to AWAITING_RESPONSE with target message service
      *
-     * @param targetMessageService       target message service to set for AWAITING_RESPONSE state
+     * @param targetMessageService              target message service to set for AWAITING_RESPONSE state
+     * @param childProcessingStartedTime        message processing started time of child message
      */
-    public void setMessageStateToAwaitResponse(String targetMessageService, long messageProcessingStartedTime) {
-        this.messageStateHolder.setMessageState(targetMessageService, messageProcessingStartedTime);
+    public void setMessageStateToAwaitResponse(String targetMessageService, long childProcessingStartedTime) {
+        this.messageStateHolder.setMessageState(targetMessageService, childProcessingStartedTime);
     }
 
     /**

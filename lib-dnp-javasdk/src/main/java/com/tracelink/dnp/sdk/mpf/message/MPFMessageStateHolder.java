@@ -19,8 +19,6 @@ public class MPFMessageStateHolder {
     public static final String MESSAGE_STATE_PREFIX = "MPFMessageState:";
     private String messageProcessingIdKey;
     private MPFMessageState messageState;
-    private String childProcessingId;
-    private long childProcessingStartedTime;
     private String targetMessageService;
 
     public MPFMessageStateHolder() {}
@@ -44,24 +42,6 @@ public class MPFMessageStateHolder {
     }
 
     /**
-     * Gets awaiting response message processing id.
-     *
-     * @return the awaiting response message processing id
-     */
-    public String getChildProcessingId() {
-        return childProcessingId;
-    }
-
-    /**
-     * Gets awaiting response message processing started time.
-     *
-     * @return the awaiting response message processing started time
-     */
-    public long getChildProcessingStartedTime() {
-        return childProcessingStartedTime;
-    }
-
-    /**
      * Gets target message service
      *
      * @return the target message service
@@ -77,18 +57,6 @@ public class MPFMessageStateHolder {
      */
     public void setMessageState(MPFMessageState messageState) {
         this.messageState = messageState;
-    }
-
-    /**
-     * Creating message state holder for AWAITING_RESPONSE state
-     *
-     * @param childProcessingId          child processing id to set for AWAITING_RESPONSE state
-     * @param childProcessingStartedTime messageProcessingStartedTime of child message
-     */
-    public void setMessageState(String childProcessingId, long childProcessingStartedTime) {
-        this.messageState = MPFMessageState.AWAITING_RESPONSE;
-        this.childProcessingId = childProcessingId;
-        this.childProcessingStartedTime = childProcessingStartedTime;
     }
 
     /**

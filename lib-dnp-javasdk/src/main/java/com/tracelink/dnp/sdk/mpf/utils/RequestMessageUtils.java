@@ -48,6 +48,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlate;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
@@ -359,19 +360,6 @@ public class RequestMessageUtils {
                     }
                     return stack;
                 });
-    }
-
-    public static String getSourceMessageService(Message incomingMessage) {
-        Map<String, Object> callStack = incomingMessage.getContext().getHeaders().getStack();
-        if (Objects.isNull(callStack) || callStack.isEmpty()) {
-            return null;
-        }
-        String callStackLatestEntry = (String) callStack.get(String.valueOf(callStack.size() - 1));
-        String[] callStackEntryParts = callStackLatestEntry.split("\\|");
-        if (callStackEntryParts.length == 0) {
-            return null;
-        }
-        return callStackEntryParts[callStackEntryParts.length - 1];
     }
 
     /**

@@ -578,6 +578,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(ERROR_MESSAGE, "Error from errorMessageHandler.");
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ERROR.value());
+        transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(ERROR_MESSAGE,
+                "Error while storing data into S3");
         when(WorldviewWorkflowHelper.calculateTransactionProcessingTime(any(), any()))
                 .thenReturn(transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
         when(s3ClientRx.getModeledObject(any(), anyString(), any())).thenReturn(Maybe.just(existing));
@@ -722,6 +724,42 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 .assertError(err -> err.getMessage().contains("Schema validation error."));
 
         verify(context.worldview().tls3(), times(1))
+                .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
+    }
+
+    @Test
+    public void testBtpaResponseWithInvalidPayloadCallErrorBTPA() {
+        TLJsonObject data = new TLJsonObject();
+        data.put("ExistingAttribute", "AnotherAttribute");
+        data.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS, TransitionPostActionStatus.PENDING.value());
+        TLJsonObject existing = new TLJsonObject();
+        existing.put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000");
+        existing.put(JsonAttributes.DATA, data);
+        existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
+        existing.put(JsonAttributes.SCHEMA_ID, "testSchema");
+        existing.put(JsonAttributes.DATA_VERSION, 1);
+        existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.ACTIVE.value());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.BASE_TRANSITION_POST_ACTION,
+                "aNewService|aNewType");
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob(false, false, false, true, false, true));
+        when(s3ClientRx.getModeledObject(any(), anyString(), any())).thenReturn(Maybe.just(existing));
+        when(tls3ClientRx.upsert(any(), any(), anyString(), any(), any()))
+                .thenReturn(Single.error(new SchemaValidationException("Schema validation error.")))
+                .thenReturn(Single.just(mockWriteResult()));;
+        mpfIntermediateMessage.getMessage().setMessageType("fromBSTPAType");
+        transformablePayload.getJsonObject(JsonAttributes.DATA).put(
+                JsonAttributes.TRANSITION_POST_ACTION_STATUS, TransitionPostActionStatus.PENDING.value());
+        SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        handler.processMessage(context, payload)
+                .test()
+                .assertNoErrors()
+                .assertValue(resp -> resp.getRequestList().get(0).getMessageService().equals("serviceForErrorWorkflow"))
+                .assertValue(resp -> resp.getRequestList().get(0).getMessageType().equals("messageTypeForErrorWorkflow"));
+
+        verify(context.worldview().tls3(), times(2))
                 .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
     }
 
@@ -1560,6 +1598,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(ERROR_MESSAGE, "Error from errorMessageHandler.");
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ERROR.value());
+        transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(ERROR_MESSAGE,
+                "Error from errorMessageHandler.");
         when(WorldviewWorkflowHelper.calculateTransactionProcessingTime(any(), any())).thenReturn(transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
         when(s3ClientRx.getModeledObject(any(), anyString(), any())).thenReturn(Maybe.just(existing));
         SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
@@ -1977,6 +2017,26 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         handler.executeCtpaList(message, deciderMessage, transformablePayload, context, snippets, deciderResponse)
                 .test()
                 .assertError(err -> err.getMessage().contains("CTPA FAILED"));
+    }
+
+    @Test
+    public void testSuccess_CtpaFatalErrorCallErrorMessageType() {
+        when(WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(), any(), any()))
+                .thenReturn(Single.error(new RuntimeException("CTPA FAILED")));
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob(false, false, false, true, false, true));
+        SingleMessageImpl<TLJsonObject> message = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        TLRequestMessageV2 deciderMessage = new TLRequestMessageV2();
+        TLDeciderReturnV2 deciderResponse = new TLDeciderReturnV2();
+        List<SubWorkflowData.CodeSnippit> snippets = new ArrayList<>();
+        snippets.add(new SubWorkflowData.CodeSnippit("hi", new ArrayList<>()));
+        handler.executeCtpaList(message, deciderMessage, transformablePayload, context, snippets, deciderResponse)
+                .test()
+                .assertNoErrors()
+                .assertValue(resp -> resp.getMessageType().equals("messageTypeForErrorWorkflow"))
+                .assertValue(resp -> resp.getMessageService().equals("serviceForErrorWorkflow"));
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
+        WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any());
     }
 
     @Test

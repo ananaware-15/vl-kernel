@@ -238,7 +238,7 @@ public class TLS3ClientRxImplTest {
 
     private WvAccessControls setupAccessControls(TLAuthzTokenClient tokenClientMock) throws Exception {
         WvAccessControls wvAccessControls = Mockito.mock(WvAccessControls.class);
-        when(wvAccessControls.hasAccess(anyString(), anyMap(), any(), anyBoolean(), any(), anyBoolean())).thenReturn(true);
+        when(wvAccessControls.hasAccess(anyString(), anyMap(), any(), anyBoolean(), any(), anyBoolean(), anyString())).thenReturn(true);
         when(wvAccessControls.getTokenClient()).thenReturn(tokenClientMock);
         return wvAccessControls;
     }

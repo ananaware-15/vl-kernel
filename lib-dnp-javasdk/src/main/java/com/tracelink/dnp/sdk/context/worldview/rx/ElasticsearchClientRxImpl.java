@@ -2148,7 +2148,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 embeddingCalls.add(SemanticSearchToOpenSearchQueryConverter.getEmbeddings(dnpContextRx, textValue));
             }
 
-            // Single.zip requires non-null and non-empty value for embeddingCalls, execution otherwise
+            // Single.zip requires non-null and non-empty value for embeddingCalls, exception otherwise
             if (embeddingCalls.isEmpty()) {
                 contextLogger.debug("No valid values found for array embedding at path: {}", fieldPath);
                 return Completable.complete();

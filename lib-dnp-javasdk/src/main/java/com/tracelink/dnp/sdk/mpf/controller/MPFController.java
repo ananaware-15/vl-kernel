@@ -60,6 +60,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.common.header.Header;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -968,14 +969,13 @@ public class MPFController {
                 .flatMapCompletable(message -> MPFKafkaProducer.getInstance()
                         .publishKafkaMessage(message)
                         .andThen(Completable.defer(() -> tagFileIfNeeded(messageAdapter, message)
-                                .onErrorResumeNext(err -> {
+                                .onErrorComplete(err -> {
                                     messageAdapter.getMessageLogger().error("Error getting or setting tags "
                                             + "associated with outgoing message file: "
                                             + message.getMpfS3TagFile().getS3Key()
                                             + " published from message with key: "
                                             + messageAdapter.getS3ObjectId(), err);
-                                    return Completable.error(new RetryableException("Error tagging file: "
-                                            + message.getMpfS3TagFile().getS3Key(), err));
+                                    return true;
                                 }))));
     }
 
@@ -998,7 +998,10 @@ public class MPFController {
             adapter.getMessageLogger().info("Appending MPF_MESSAGE_SENT tag to: " + key);
             return adapter.getMpfS3Helper().getObjectTags(key, tagFile.getS3TypeEnum())
                     .flatMapCompletable(tags -> adapter.getMpfS3Helper()
-                            .addMessageSentTag(key, tagFile.getS3TypeEnum(), message.getS3MessageKey(), tags));
+                            .addMessageSentTag(key,
+                                    tagFile.getS3TypeEnum(),
+                                    message.getS3MessageKey(),
+                                    new ArrayList<>(tags)));
         }
         adapter.getMessageLogger().info("Overwriting tags with MPF_MESSAGE_SENT for file: " + key);
         return adapter.getMpfS3Helper().addMessageSentTag(key, tagFile.getS3TypeEnum(), message.getS3MessageKey());

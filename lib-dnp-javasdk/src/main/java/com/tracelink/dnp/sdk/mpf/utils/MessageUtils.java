@@ -25,7 +25,6 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -357,7 +356,7 @@ public class MessageUtils {
      * @param messageProcessingId         - Message ID based off the GUID and type/service
      * @param destinationTLRegion         - Destination region for message
      * @param originatingTLRegion         - Region where message was created
-     * @param messageOptions              -
+     * @param messageOptions              - Message Options for the message
      * @param translateClient             - translateClient
      * @param stack                       - message stack to persist
      * @param transactionObjectId         - transactionObjectId information

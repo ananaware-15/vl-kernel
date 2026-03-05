@@ -345,11 +345,6 @@ public class SemanticSearchToOpenSearchQueryConverter {
 
         builder.withResultSize(query.getRetrieval().getRetrievalK());
 
-        if (includeFields != null
-                && includeFields.length != 0) {
-            builder.withIncludeFields(includeFields);
-        }
-
         QueryObject queryObject = builder.build();
 
         contextLogger.debug("Final Query Object: " + JsonObject.mapFrom(queryObject).toString());

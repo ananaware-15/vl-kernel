@@ -660,49 +660,24 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                     SemanticSearchQuery.Rerank rerank = queryObject.getRerank();
                                                     return search(indexType, queryObject)
                                                             .flatMap(response -> {
-                                                                contextLogger.info("Search response: {}",
-                                                                        response.getHits().getHits().length);
-                                                                if (rerank != null
-                                                                        && !isEmpty(rerank.getQuery())) {
+                                                                int hits = response.getHits().getHits().length;
+                                                                contextLogger.info("Search response: {}", hits);
 
-                                                                    contextLogger.info("Applying rerank");
-
-                                                                    String rerankQuery = rerank.getQuery();
-                                                                    int lastColonIndex = rerankQuery
-                                                                            .lastIndexOf(":");
-
-                                                                    String fieldName = (lastColonIndex != -1)
-                                                                            ? rerankQuery.substring(0, lastColonIndex)
-                                                                            : rerankQuery;
-
-                                                                    String prompt = (lastColonIndex != -1
-                                                                            && lastColonIndex < rerankQuery
-                                                                            .length() - 1)
-                                                                            ? rerankQuery
-                                                                            .substring(lastColonIndex + 1)
-                                                                            : "";
-                                                                    return callRerank(
-                                                                            dnpContextRx,
-                                                                            getDocuments(
-                                                                                    response,
-                                                                                    fieldName
-                                                                            ),
-                                                                            rerank.getRerankK(),
-                                                                            prompt
-                                                                    )
-                                                                            .flatMap(rerankResult ->
-                                                                                    applyRerankAndUpdateResponse(
-                                                                                            response, rerankResult)
-                                                                            );
+                                                                if (hits == 0 || rerank == null || isEmpty(rerank.getQuery())) {
+                                                                    dnpContextRx.log().info("Not calling rerank api "
+                                                                            + "returning original response.");
+                                                                    return Single.just(response);
                                                                 }
-                                                                return Single.just(response);
+
+                                                                contextLogger.info("Applying rerank");
+                                                                return callRerank(dnpContextRx, queryObject, response);
                                                             });
                                                 })
                                 )
                 );
     }
 
-    public Single<org.elasticsearch.action.search.SearchResponse> applyRerankAndUpdateResponse(
+    private Single<org.elasticsearch.action.search.SearchResponse> applyRerankAndUpdateResponse(
             org.elasticsearch.action.search.SearchResponse searchResponse,
             JsonNode rerankResponse
     ) throws Exception {
@@ -777,7 +752,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         ));
     }
 
-    public List<String> getDocuments(org.elasticsearch.action.search.SearchResponse searchResponse,
+    private List<String> getDocuments(org.elasticsearch.action.search.SearchResponse searchResponse,
                                      String fieldPath) {
 
         fieldPath = fieldPath.replace("\\", "");
@@ -792,7 +767,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         return documents;
     }
 
-    public static String getNestedFieldValue(Object current, String fieldPath) {
+    private static String getNestedFieldValue(Object current, String fieldPath) {
         String[] fields = fieldPath.split("\\.");
         List<String> results = new ArrayList<>();
 
@@ -831,20 +806,70 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         }
     }
 
-    public Single<JsonNode> callRerank(DnpContextRx dnpContextRx,
-                                       List<String> documents,
-                                       Integer rerankK,
-                                       String rerankQuery) {
+    /**
+     * Call and apply the reranking model on the primary search response to improve relevance ordering.
+     *
+     * This method parses the rerank query to extract the field name and prompt, retrieves documents
+     * from the search response, calls the reranking API, and then reorders the search results based
+     * on the rerank scores.
+     *
+     * Reranking is skipped and the original search response is returned if:
+     *   The prompt is empty or null
+     *   The retrieval size (resultSize) is 1 or less
+     *   No documents are found in the search response
+     *
+     * @param dnpContextRx the DNP reactive context for logging and configuration
+     * @param query the query object containing rerank configuration including query prompt and rerank K value
+     * @param searchResponse the original search response containing documents to be reranked
+     * @return a {@link Single} emitting the search response with reranked results, or the original
+     *         response if reranking conditions are not met
+     */
+    public Single<org.elasticsearch.action.search.SearchResponse> callRerank(DnpContextRx dnpContextRx,
+                                                                             QueryObject query,
+                                                                             org.elasticsearch.action.search.SearchResponse searchResponse) {
+
+        String rerankQuery = query.getRerank().getQuery();
+        int rerankK = query.getRerank().getRerankK();
+        int retrivalK = query.getResultSize();
+
+        int firstColonIndex = rerankQuery.indexOf(':');
+        int secondColonIndex = firstColonIndex != -1
+                ? rerankQuery.indexOf(':', firstColonIndex + 1)
+                : -1;
+
+        String fieldName = (secondColonIndex != -1)
+                ? rerankQuery.substring(0, secondColonIndex)
+                : rerankQuery;
+
+        String prompt = (secondColonIndex != -1 && secondColonIndex < rerankQuery.length() - 1)
+                ? rerankQuery.substring(secondColonIndex + 1)
+                : "";
+
+        if (StringUtils.isEmpty(prompt) || retrivalK <= 1) {
+            dnpContextRx.log().info("Not calling rerank api returning original response for rerank query: {}",
+                    rerankQuery);
+            return Single.just(searchResponse);
+        }
+        List<String> documents = getDocuments(
+                searchResponse,
+                fieldName
+        );
+
+        if (documents.isEmpty()) {
+            dnpContextRx.log().info("Not calling rerank api returning original response as the document array is empty for "
+                            + "rerank query: {}", rerankQuery);
+            return Single.just(searchResponse);
+        }
 
         dnpContextRx.log().info("Calling rerank api with input: documents: {}, rerankK: {}, rerankOuery: {}",
                 documents, rerankK, rerankQuery);
 
         return RerankingUtils.getRerankResult(dnpContextRx, rerankQuery, documents,
                         dnpContextRx.configuration().getValue(REGION, "us-east-1", String.class), rerankK)
-                .doOnSuccess(rerankResponse -> dnpContextRx.log().info("Reranking response: {}",
-                        rerankResponse))
-                .doOnError(err -> dnpContextRx.log().error("Error calling rerank model: {}",
-                        err.getCause()));
+                .doOnError(err -> dnpContextRx.log().error(
+                        "Error calling rerank model: {}", err.getCause()))
+                .flatMap(rerankResponse ->
+                        applyRerankAndUpdateResponse(searchResponse, rerankResponse));
     }
 
     /**

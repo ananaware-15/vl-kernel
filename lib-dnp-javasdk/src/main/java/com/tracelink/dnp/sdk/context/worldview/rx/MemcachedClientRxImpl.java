@@ -84,7 +84,8 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
                                                     RequestAccessControl.Builder requestAccessControlBuilder) {
         return wrapInMetricsSingle(
                 memcachedClientDelegate.getWithLoad(keys, loader, logger)
-                        .flatMap(result -> wrapInMetricsSingle(applyAccessControl(result, requestAccessControlBuilder),
+                        .flatMap(result -> wrapInMetricsSingle(applyAccessControl(result, requestAccessControlBuilder,
+                                        false),
                                 ImplicitCacheMetricsEnum.GET_WITH_LOADER_ACCESS_CONTROL_CHECK)),
                 ImplicitCacheMetricsEnum.GET_WITH_LOADER_INVOKE
         );
@@ -97,8 +98,9 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
     }
 
     private Single<Map<String, String>> applyAccessControl(Map<String, String> resultSet,
-                                                           RequestAccessControl.Builder requestAccessControlBuilder) {
-        var acResult = validateAccessControls(resultSet, requestAccessControlBuilder);
+                                                           RequestAccessControl.Builder requestAccessControlBuilder,
+                                                           Boolean isWrite) {
+        var acResult = validateAccessControls(resultSet, requestAccessControlBuilder, isWrite);
         acResult.entrySet().stream().forEach(entry -> contextLogger.debug("cache:applyAccessControl acResult key :{}, "
                 + "value :{}", entry.getKey(), entry.getValue()));
         var resultAfterAc = resultSet.entrySet().stream().filter(es -> {

@@ -281,7 +281,7 @@ public class ElasticsearchClientRxImplUnitTest {
         JsonNode transformedPayload = mapper.readTree(sourceAsString);
         JsonNode dataSection = transformedPayload.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
 
-        assertNull("VDB Embedding field should not be stay with raw value", dataSection.get("vectorEmbeddingTopLevelField"));
+        assertNotNull("VDB Embedding field should be stay with raw value", dataSection.get("vectorEmbeddingTopLevelField"));
         JsonNode vectorsField = dataSection.get("vectorEmbeddingTopLevelField_vectors");
         assertNotNull(vectorsField);
         assertTrue(vectorsField.isArray());
@@ -454,7 +454,7 @@ public class ElasticsearchClientRxImplUnitTest {
         JsonNode payload = mapper.readTree(indexRequest.source().utf8ToString());
         JsonNode dataSection = payload.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
 
-        assertNull("VDB Embedding field should not be stay with raw value", dataSection.get("vectorEmbeddingTopLevelField"));
+        assertNotNull("VDB Embedding field should be stay with raw value", dataSection.get("vectorEmbeddingTopLevelField"));
 
         JsonNode outerArray = dataSection.get("vectorEmbeddingTopLevelField_vectors_array");
         assertNotNull(outerArray);
@@ -961,6 +961,9 @@ public class ElasticsearchClientRxImplUnitTest {
         JsonNode transformed = Json.IMPL.getMapper().readTree(indexRequest.source().utf8ToString());
         JsonNode dataSection = transformed.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
 
+        // OS request is always treated as update in ROT processing flow where null field is getting striped off.
+        assertFalse(dataSection.has("vectorEmbeddingTopLevelField"));
+
         assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors"));
         assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors_array"));
     }
@@ -990,6 +993,7 @@ public class ElasticsearchClientRxImplUnitTest {
         JsonNode transformed = Json.IMPL.getMapper().readTree(indexRequest.source().utf8ToString());
         JsonNode dataSection = transformed.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
 
+        assertEquals("", dataSection.get("vectorEmbeddingTopLevelField").asText());
         assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors"));
         assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors_array"));
     }
@@ -1019,6 +1023,7 @@ public class ElasticsearchClientRxImplUnitTest {
         JsonNode transformed = Json.IMPL.getMapper().readTree(indexRequest.source().utf8ToString());
         JsonNode dataSection = transformed.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
 
+        assertEquals("   ", dataSection.get("vectorEmbeddingTopLevelField").asText());
         assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors"));
         assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors_array"));
     }
@@ -1047,6 +1052,10 @@ public class ElasticsearchClientRxImplUnitTest {
 
         JsonNode transformed = Json.IMPL.getMapper().readTree(indexRequest.source().utf8ToString());
         JsonNode dataSection = transformed.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        // Actual logic in strip off field based on index fields in mapping -
+        // remove json array parent if all its children are empty
+        assertFalse(dataSection.has("vectorEmbeddingTopLevelField"));
 
         assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors"));
         assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors_array"));
@@ -1084,6 +1093,8 @@ public class ElasticsearchClientRxImplUnitTest {
 
         JsonNode transformed = Json.IMPL.getMapper().readTree(indexRequest.source().utf8ToString());
         JsonNode dataSection = transformed.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        assertTrue(dataSection.has("vectorEmbeddingTopLevelField"));
 
         // Ensure vectors created only if at least one valid embedding call happened.
         JsonNode outer = dataSection.get("vectorEmbeddingTopLevelField_vectors_array");

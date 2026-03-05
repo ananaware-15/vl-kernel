@@ -67,7 +67,7 @@ import io.reactivex.observers.TestObserver;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.junit.After;
+import org.apache.commons.lang3.Strings;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -310,11 +310,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         initTranslationMocks(message, context, logger);
     }
 
-    @After
-    public void clean() {
-
-    }
-
     @TLMessageHandler(
             messageType = "app-name:decider:v1",
             messageService = "app-name:decider-service:v1"
@@ -381,11 +376,11 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
         assertTrue(capturedMessage.getS3Details().getHistory().isEmpty());
         assertEquals(1, capturedMessage.getS3Details().getChildList().size());
-        assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageService(),
-                ACTIVITY_MESSAGE_SERVICE);
-        assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageType(),
-                ACTIVITY_MESSAGE_TYPE);
-        assertEquals(capturedMessage.getMessageState(), AWAITING_RESPONSE);
+        assertEquals(ACTIVITY_MESSAGE_SERVICE,
+                capturedMessage.getS3Details().getChildList().get(0).getMessageService());
+        assertEquals(ACTIVITY_MESSAGE_TYPE,
+                capturedMessage.getS3Details().getChildList().get(0).getMessageType());
+        assertEquals(AWAITING_RESPONSE, capturedMessage.getMessageState());
         assertEquals(capturedSingleMessage.getContextVariables(), originalContextVariables);
         assertEquals(capturedSingleMessage.getContextVariables().size(), originalContextVariables.size());
     }
@@ -439,15 +434,15 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
         assertEquals(1, capturedMessage.getS3Details().getChildList().size());
-        assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageService(),
-                ACTIVITY_MESSAGE_SERVICE);
-        assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageType(),
-                ACTIVITY_MESSAGE_TYPE);
+        assertEquals(ACTIVITY_MESSAGE_SERVICE,
+                capturedMessage.getS3Details().getChildList().get(0).getMessageService());
+        assertEquals(ACTIVITY_MESSAGE_TYPE,
+                capturedMessage.getS3Details().getChildList().get(0).getMessageType());
         assertEquals(1, capturedMessage.getS3Details().getHistory().size());
         assertNull(capturedMessage.getS3Details().getHistory().get(0).getMessageService());
-        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageType(),
-                FACT_MESSAGE_TYPE);
-        assertEquals(capturedMessage.getMessageState(), AWAITING_RESPONSE);
+        assertEquals(FACT_MESSAGE_TYPE,
+                capturedMessage.getS3Details().getHistory().get(0).getMessageType());
+        assertEquals(AWAITING_RESPONSE, capturedMessage.getMessageState());
         assertEquals(capturedSingleMessage.getContextVariables(), originalContextVariables);
         assertEquals(capturedSingleMessage.getContextVariables().size(), originalContextVariables.size());
     }
@@ -493,11 +488,11 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
         assertTrue(capturedMessage.getS3Details().getHistory().isEmpty());
         assertEquals(1, capturedMessage.getS3Details().getChildList().size());
-        assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageService(),
-                ACTIVITY_MESSAGE_SERVICE);
-        assertEquals(capturedMessage.getMessageState(), AWAITING_RESPONSE);
-        assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageType(),
-                ACTIVITY_MESSAGE_TYPE);
+        assertEquals(ACTIVITY_MESSAGE_SERVICE,
+                capturedMessage.getS3Details().getChildList().get(0).getMessageService());
+        assertEquals(AWAITING_RESPONSE, capturedMessage.getMessageState());
+        assertEquals(ACTIVITY_MESSAGE_TYPE,
+                capturedMessage.getS3Details().getChildList().get(0).getMessageType());
         assertEquals(capturedSingleMessage.getContextVariables(), originalContextVariables);
         assertEquals(capturedSingleMessage.getContextVariables().size(), originalContextVariables.size());
     }
@@ -548,7 +543,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         Message capturedMessage = updatedMessageCaptor.getValue();
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
-        assertEquals(capturedMessage.getMessageState(), AWAITING_RESPONSE);
+        assertEquals(AWAITING_RESPONSE, capturedMessage.getMessageState());
         assertEquals(1, capturedMessage.getS3Details().getChildList().size());
         assertEquals(3, capturedMessage.getS3Details().getHistory().size());
     }
@@ -594,11 +589,11 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
         assertTrue(capturedMessage.getS3Details().getHistory().isEmpty());
         assertEquals(1, capturedMessage.getS3Details().getChildList().size());
-        assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageService(),
-                ACTIVITY_MESSAGE_SERVICE);
-        assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageType(),
-                ACTIVITY_MESSAGE_TYPE);
-        assertEquals(capturedMessage.getMessageState(), AWAITING_RESPONSE);
+        assertEquals(ACTIVITY_MESSAGE_SERVICE,
+                capturedMessage.getS3Details().getChildList().get(0).getMessageService());
+        assertEquals(ACTIVITY_MESSAGE_TYPE,
+                capturedMessage.getS3Details().getChildList().get(0).getMessageType());
+        assertEquals(AWAITING_RESPONSE, capturedMessage.getMessageState());
         assertEquals(capturedSingleMessage.getContextVariables(), originalContextVariables);
         assertEquals(capturedSingleMessage.getContextVariables().size(), originalContextVariables.size());
     }
@@ -628,11 +623,11 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         Message capturedMessage = updatedMessageCaptor.getValue();
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
-        assertEquals(capturedMessage.getMessageState(), AWAITING_RESPONSE);
+        assertEquals(AWAITING_RESPONSE, capturedMessage.getMessageState());
         assertEquals(1, capturedMessage.getS3Details().getHistory().size());
         assertEquals(1, capturedMessage.getS3Details().getChildList().size());
-        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageType(),
-                MPFBaseUtil.FACT_MESSAGE_TYPE);
+        assertEquals(MPFBaseUtil.FACT_MESSAGE_TYPE,
+                capturedMessage.getS3Details().getHistory().get(0).getMessageType());
     }
 
     @Test
@@ -660,11 +655,11 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
-        assertEquals(capturedMessage.getMessageState(), AWAITING_RESPONSE);
+        assertEquals(AWAITING_RESPONSE, capturedMessage.getMessageState());
         assertEquals(1, capturedMessage.getS3Details().getHistory().size());
         assertEquals(1, capturedMessage.getS3Details().getChildList().size());
-        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageType(),
-                MPFBaseUtil.FACT_MESSAGE_TYPE);
+        assertEquals(MPFBaseUtil.FACT_MESSAGE_TYPE,
+                capturedMessage.getS3Details().getHistory().get(0).getMessageType());
     }
 
     @Test
@@ -702,8 +697,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .map(MessageHistoryEntry::getDestinationTLRegion)
                 .filter(destinationRegion -> destinationRegion.equals(CURRENT_TL_REGION)).count());
         assertEquals(1, capturedMessage.getS3Details().getChildList().size());
-        assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageType(),
-                DECIDER_MESSAGE_TYPE);
+        assertEquals(DECIDER_MESSAGE_TYPE,
+                capturedMessage.getS3Details().getChildList().get(0).getMessageType());
         assertEquals(OTHER_REGION, capturedMessage.getS3Details().getChildList().get(0).getDestinationTLRegion());
         assertEquals(CURRENT_TL_REGION, capturedMessage.getS3Details().getChildList().get(0).getOriginatingTLRegion());
         assertTrue(capturedMessage.getS3Details().getHistory().stream().map(MessageHistoryEntry::getMessageType)
@@ -711,7 +706,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                         FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE)));
         assertTrue(capturedMessage.getS3Details().getHistory().stream().map(MessageHistoryEntry::getOriginatingTLRegion)
                 .allMatch(originatingRegion -> originatingRegion.equals(CURRENT_TL_REGION)));
-        assertEquals(capturedMessage.getMessageState(), AWAITING_RESPONSE);
+        assertEquals(AWAITING_RESPONSE, capturedMessage.getMessageState());
     }
 
     @Test
@@ -761,7 +756,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                         FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE)));
         assertTrue(capturedMessage.getS3Details().getHistory().stream().map(MessageHistoryEntry::getOriginatingTLRegion)
                 .allMatch(originatingRegion -> originatingRegion.equals(CURRENT_TL_REGION)));
-        assertEquals(capturedMessage.getMessageState(), MPFMessageState.COMPLETED);
+        assertEquals(MPFMessageState.COMPLETED, capturedMessage.getMessageState());
     }
 
     @Test
@@ -792,9 +787,9 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
         assertEquals(1, capturedMessage.getS3Details().getHistory().size());
         assertEquals(1, capturedMessage.getS3Details().getChildList().size());
-        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageType(),
-                MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE);
-        assertEquals(capturedMessage.getMessageState(), AWAITING_RESPONSE);
+        assertEquals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE,
+                capturedMessage.getS3Details().getHistory().get(0).getMessageType());
+        assertEquals(AWAITING_RESPONSE, capturedMessage.getMessageState());
     }
 
     @Test
@@ -826,9 +821,9 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
         assertEquals(1, capturedMessage.getS3Details().getHistory().size());
         assertEquals(0, capturedMessage.getS3Details().getChildList().size());
-        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageType(),
-                MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE);
-        assertEquals(capturedMessage.getMessageState(), MPFMessageState.COMPLETED);
+        assertEquals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE,
+                capturedMessage.getS3Details().getHistory().get(0).getMessageType());
+        assertEquals(MPFMessageState.COMPLETED, capturedMessage.getMessageState());
     }
 
     @Test
@@ -866,8 +861,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertTrue(capturedMessage.getS3Details().getChildList().isEmpty());
         assertEquals(1, capturedMessage.getS3Details().getHistory().size());
         assertEquals(0, capturedMessage.getS3Details().getChildList().size());
-        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageType(), FACT_MESSAGE_TYPE);
-        assertEquals(capturedMessage.getMessageState(), MPFMessageState.COMPLETED);
+        assertEquals(FACT_MESSAGE_TYPE, capturedMessage.getS3Details().getHistory().get(0).getMessageType());
+        assertEquals(MPFMessageState.COMPLETED, capturedMessage.getMessageState());
     }
 
     @Test
@@ -929,7 +924,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertEquals(3, historyEntries.stream().filter(MessageHistoryEntry::isSendNoResponse).count());
         assertFalse(historyEntries.stream().filter(history -> history.getMessageType().equals(FACT_MESSAGE_TYPE))
                 .findFirst().orElseThrow().isSendNoResponse());
-        assertEquals(capturedMessage.getMessageState(), MPFMessageState.COMPLETED);
+        assertEquals(MPFMessageState.COMPLETED, capturedMessage.getMessageState());
     }
 
     @Test
@@ -1367,11 +1362,11 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
-                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE))
-                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(0).getMessageService(), DECIDER_MESSAGE_SERVICE_ONE))
-                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageService(), DECIDER_MESSAGE_SERVICE))
+                .assertValue(value -> Strings.CS.contains(((Message) value.get(0)).getMessageService(), FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE))
+                .assertValue(value -> Strings.CS.contains(((Message) value.get(0)).getStack().get(0).getMessageService(), DECIDER_MESSAGE_SERVICE_ONE))
+                .assertValue(value -> Strings.CS.contains(((Message) value.get(0)).getStack().get(1).getMessageService(), DECIDER_MESSAGE_SERVICE))
                 .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2)
-                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageType(), DECIDER_RESPONSE_MESSAGE_TYPE))
+                .assertValue(value -> Strings.CS.contains(((Message) value.get(0)).getStack().get(1).getMessageType(), DECIDER_RESPONSE_MESSAGE_TYPE))
                 .assertValue(value -> ((Message) value.get(0)).getStack().get(1).getS3VersionId().equals(latestParentVersionId));
         try {
             PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
@@ -1491,11 +1486,11 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
-                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), "app-name:activity-service:v1"))
-                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(0).getMessageService(), "app-name:decider-service-one:v1"))
-                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageService(), "app-name:decider-service:v1"))
+                .assertValue(value -> Strings.CS.contains(((Message) value.get(0)).getMessageService(), "app-name:activity-service:v1"))
+                .assertValue(value -> Strings.CS.contains(((Message) value.get(0)).getStack().get(0).getMessageService(), "app-name:decider-service-one:v1"))
+                .assertValue(value -> Strings.CS.contains(((Message) value.get(0)).getStack().get(1).getMessageService(), "app-name:decider-service:v1"))
                 .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2)
-                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageType(), DECIDER_RESPONSE_MESSAGE_TYPE))
+                .assertValue(value -> Strings.CS.contains(((Message) value.get(0)).getStack().get(1).getMessageType(), DECIDER_RESPONSE_MESSAGE_TYPE))
                 .assertValue(value -> ((Message) value.get(0)).getStack().get(1).getS3VersionId().equals(latestParentVersionId));
     }
 
@@ -1529,11 +1524,11 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
-                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), "app-name:activity-service:v1"))
-                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(0).getMessageService(), "app-name:decider-service-one:v1"))
-                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageService(), "app-name:decider-service:v1"))
+                .assertValue(value -> Strings.CS.contains(((Message) value.get(0)).getMessageService(), "app-name:activity-service:v1"))
+                .assertValue(value -> Strings.CS.contains(((Message) value.get(0)).getStack().get(0).getMessageService(), "app-name:decider-service-one:v1"))
+                .assertValue(value -> Strings.CS.contains(((Message) value.get(0)).getStack().get(1).getMessageService(), "app-name:decider-service:v1"))
                 .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2)
-                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageType(), DECIDER_RESPONSE_MESSAGE_TYPE))
+                .assertValue(value -> Strings.CS.contains(((Message) value.get(0)).getStack().get(1).getMessageType(), DECIDER_RESPONSE_MESSAGE_TYPE))
                 .assertValue(value -> ((Message) value.get(0)).getStack().get(1).getS3VersionId().equals(latestParentVersionId));
         assertEquals(1, updatedMessageCaptor.getValue().getS3Details().getChildList().size());
         assertEquals(1, updatedMessageCaptor.getValue().getS3Details().getHistory().size());
@@ -1729,11 +1724,11 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
-                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageType(), FACT_MESSAGE_TYPE))
-                .assertValue(value -> StringUtils.contains(((Message) value.get(1)).getMessageService(), DECIDER_MESSAGE_SERVICE_ONE))
-                .assertValue(value -> StringUtils.contains(((Message) value.get(1)).getStack().get(0).getMessageService(), DECIDER_MESSAGE_SERVICE_ONE))
+                .assertValue(value -> Strings.CS.contains(((Message) value.get(0)).getMessageType(), FACT_MESSAGE_TYPE))
+                .assertValue(value -> Strings.CS.contains(((Message) value.get(1)).getMessageService(), DECIDER_MESSAGE_SERVICE_ONE))
+                .assertValue(value -> Strings.CS.contains(((Message) value.get(1)).getStack().get(0).getMessageService(), DECIDER_MESSAGE_SERVICE_ONE))
                 .assertValue(value -> ((Message) value.get(1)).getStack().size() == 1)
-                .assertValue(value -> StringUtils.contains(((Message) value.get(1)).getStack().get(0).getMessageType(), DECIDER_MESSAGE_TYPE))
+                .assertValue(value -> Strings.CS.contains(((Message) value.get(1)).getStack().get(0).getMessageType(), DECIDER_MESSAGE_TYPE))
                 .assertValue(value -> ((Message) value.get(1)).getStack().get(0).getS3VersionId().equals(VERSION_ID))
                 .assertValue(value -> ((Message) value.get(1)).getS3Details().getHistory().size() == 1)
                 .assertValue(value -> Math.abs(((Message) value.get(1)).getS3Details().getRequestDetails().getRequestTotalMessageSize()
@@ -1772,11 +1767,11 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
-                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageType(), FACT_MESSAGE_TYPE))
-                .assertValue(value -> StringUtils.contains(((Message) value.get(1)).getMessageService(), DECIDER_MESSAGE_SERVICE_ONE))
-                .assertValue(value -> StringUtils.contains(((Message) value.get(1)).getStack().get(0).getMessageService(), DECIDER_MESSAGE_SERVICE_ONE))
+                .assertValue(value -> Strings.CS.contains(((Message) value.get(0)).getMessageType(), FACT_MESSAGE_TYPE))
+                .assertValue(value -> Strings.CS.contains(((Message) value.get(1)).getMessageService(), DECIDER_MESSAGE_SERVICE_ONE))
+                .assertValue(value -> Strings.CS.contains(((Message) value.get(1)).getStack().get(0).getMessageService(), DECIDER_MESSAGE_SERVICE_ONE))
                 .assertValue(value -> ((Message) value.get(1)).getStack().size() == 1)
-                .assertValue(value -> StringUtils.contains(((Message) value.get(1)).getStack().get(0).getMessageType(), DECIDER_MESSAGE_TYPE))
+                .assertValue(value -> Strings.CS.contains(((Message) value.get(1)).getStack().get(0).getMessageType(), DECIDER_MESSAGE_TYPE))
                 .assertValue(value -> ((Message) value.get(1)).getStack().get(0).getS3VersionId().equals(VERSION_ID))
                 .assertValue(value -> ((Message) value.get(1)).getS3Details().getHistory().size() == 2)
                 .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestTotalMessageSize()

@@ -6,7 +6,6 @@
 
 package com.tracelink.dnp.sdk.context;
 
-import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
@@ -382,11 +381,17 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE_NO_MESSAGE_CLASS))
                 .thenReturn(Single.just(MPFBaseUtil.getActivityMessageTypeNoMessageClass()));
 
+        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE_BYPASS_S3))
+                .thenReturn(Single.just(MPFBaseUtil.getActivityMessageType().withBypassS3(true)));
+
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderResponseMessageType()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderResponseMessageTypeNoMessageClass()));
+
+        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE_BYPASS_S3))
+                .thenReturn(Single.just(MPFBaseUtil.getDeciderResponseMessageType().withBypassS3(true)));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getActivityResponseMessageType()));
@@ -396,6 +401,9 @@ public class MPFTestBaseHelper {
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
+
+        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE_BYPASS_S3))
+                .thenReturn(Single.just(MPFBaseUtil.getFactMessageType().withBypassS3(true)));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE_NO_MESSAGE_CLASS))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageTypeNoMessageClass()));

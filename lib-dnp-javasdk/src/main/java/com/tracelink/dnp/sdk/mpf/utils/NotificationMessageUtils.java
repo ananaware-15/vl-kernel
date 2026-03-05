@@ -16,7 +16,7 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev5.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -204,9 +204,8 @@ public class NotificationMessageUtils {
                                                     .orElse(currentRegion), currentRegion,
                                             messageOptions, translateClient,
                                             new ArrayList<>(), null, parentProcessingId)
-                                    .withRetrialConfiguration(
-                                            messageOptions.getRetrialConfiguration());
-                        }
+                                    .withRetrialConfiguration(messageOptions.getRetrialConfiguration())
+                        }           .withBypassS3(Boolean.TRUE.equals(redisMessageType.getBypassS3()))
                 );
     }
 

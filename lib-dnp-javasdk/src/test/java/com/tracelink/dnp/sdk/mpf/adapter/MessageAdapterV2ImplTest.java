@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2025. TraceLink Inc.
+ *  Copyright (C) 2026. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -51,6 +51,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -118,6 +119,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockAppMessageInfo;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_AUTHZ_TOKEN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MPF_MESSAGE_STATE_EXPIRY;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
@@ -133,6 +135,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
@@ -385,6 +388,42 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testUploadToS3SuccessBypassS3() {
+        outgoingMessage.withBypassS3(true);
+        spiedMessageAdapter.uploadMessagesToS3(List.of(outgoingMessage))
+                .test()
+                .awaitCount(1)
+                .assertValue(Map.of(getS3IdForMessage(), outgoingMessage))
+                .assertValue(val -> Objects.isNull(((Message) val.get(getS3IdForMessage())).getS3VersionId()));
+
+        verify(mpfs3HelperImpl, never()).getAndDecodeS3File(anyString(), any(ContextLogger.class));
+        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                anyString(), any(Message.class), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testUploadToS3SuccessBypassS3ExceedsSize() {
+        outgoingMessage.withBypassS3(true);
+        outgoingMessage.setStepName("a".repeat(MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT));
+        spiedMessageAdapter.uploadMessagesToS3(List.of(outgoingMessage))
+                .test()
+                .awaitCount(1)
+                .assertValue(Map.of(getS3IdForMessage(), outgoingMessage))
+                .assertValue(val -> ((Message) val.get(getS3IdForMessage())).getS3VersionId().equals(VERSION_ID));
+
+        verify(mpfs3HelperImpl, never()).getAndDecodeS3File(anyString(), any(ContextLogger.class));
+        verify(mpfs3HelperImpl).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                anyString(), any(Message.class), any(ContextLogger.class));
+        assertEquals(1, DefaultMetricRegistry.instance(moduleContext)
+                .counter(MPFKafkaProducer.class, MetricUtils.MESSAGE_TOO_LARGE_TO_BYPASS_S3_COUNTER,
+                        Pair.of(MetricUtils.MESSAGE_TYPE_NAME_TAG, outgoingMessage.getMessageType())).count(), 0.0);
+        verify(contextLogger).warn(contains("message will be stored in both Kafka and S3."), eq(outgoingMessage.getMessageType()),
+                anyInt(), eq(MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT), eq(outgoingMessage.getS3MessageKey()));
     }
 
     @Test

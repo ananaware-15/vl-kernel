@@ -125,7 +125,7 @@ public class MPFErrorHandlingUtil {
     public static final String ERROR_MESSAGE = "errorMessage";
     public static final int DEFAULT_ERROR_CODE = 500;
     static final int MAX_LEGACY_DLQ_ERROR_MESSAGE_LENGTH = 10000;
-    public static boolean IS_RETRYABLE_BY_DEFAULT_VALUE_DEFAULT = true;
+    public static boolean IS_RETRYABLE_BY_DEFAULT_VALUE_DEFAULT = true; 
 
     public static String getErrorMessageTypeFQN(@Nonnull String appName) {
         return String.format("%s:%s:%s", appName, ERROR_MESSAGE_TYPE_LOGICAL_NAME, ERROR_MESSAGE_TYPE_VERSION);
@@ -1288,6 +1288,7 @@ public class MPFErrorHandlingUtil {
             String messageProcessingId = String.format("%s-%s-%s", message.getMessageType(), DLQ_FACT, Guid.type1());
             return message.clone()
                     .withS3MessageFile(messageProcessingId)
+                    .withBypassS3(Boolean.TRUE.equals(redisMsgType.getBypassS3()))
                     .withMessageProcessingId(messageProcessingId)
                     .withMessageType(INDEX_DLQ_MESSAGE_TYPE_V_1)
                     .withMessageService(null)

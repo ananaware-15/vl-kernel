@@ -155,10 +155,10 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                 timerMessages, mpfIntermediateMessage, disableTranslate, mpfIntermediateMessage.getContextLogger(),
                 mpfIntermediateMessage.getMessage().getMessageProcessingId());
 
-        return Single.zip(factsInternal, startsInternal, timersInternal,  (starts, facts, timers) -> {
+        return Single.zip(factsInternal, startsInternal, timersInternal,  (facts, starts, timers) -> {
             List<Message> messageInternals = new ArrayList<>();
-            messageInternals.addAll(starts);
             messageInternals.addAll(facts);
+            messageInternals.addAll(starts);
             messageInternals.addAll(timers);
             return messageInternals;
         })

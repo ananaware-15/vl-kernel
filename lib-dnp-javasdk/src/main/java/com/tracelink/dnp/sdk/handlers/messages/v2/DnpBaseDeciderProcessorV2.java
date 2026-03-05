@@ -23,6 +23,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MPFMessage;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -460,7 +461,12 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .collect(Collectors.toList());
 
         int requestListSize = nonDecoupledRequests.size();
-        if (requestListSize + numTimerRequests > 1) {
+        long numCoupledRequests = requestListSize + numTimerRequests;
+        if (actionType == TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE && numCoupledRequests > 0) {
+            return Completable.error(new RetryableException(String.format("Decider returned %s action type "
+                            + "but specified a coupled request/response message in the %s list",
+                    TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE, requestListSize > 1 ? "request" : "timer")));
+        } else if (numCoupledRequests > 1) {
             return Completable.error(new MPFBadRequestException("Scatter/Gather not implemented yet, number "
                     + "of requests between request and timer list on decider response cannot be more than one."));
         } else if (numTimerRequests > 0 && actionType == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE) {

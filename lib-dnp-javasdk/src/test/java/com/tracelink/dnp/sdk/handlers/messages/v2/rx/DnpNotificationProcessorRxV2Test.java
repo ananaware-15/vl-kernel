@@ -385,7 +385,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         TLFactMessageV2 tlFactMessage = new TLFactMessageV2();
         tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
         tlFactMessage.setPayload(new MessagePayload());
-        tlFactMessage.setMessageOptions(new MessageOptions().withMpfS3TagFile(new MPFS3TagFile()
+        tlFactMessage.setMessageOptions(new MessageOptions().withMpfs3TagFile(new MPFS3TagFile()
                 .withS3Key(factTagFile).withS3TypeEnum(S3TypeEnum.STATIC)));
         returnSuccess.setFactList(List.of(tlFactMessage));
 
@@ -393,7 +393,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .withMessageType(ACTIVITY_MESSAGE_TYPE)
                 .withMessageService(ACTIVITY_MESSAGE_SERVICE)
                 .withPayload(new MessagePayload())
-                .withMessageOptions(new MessageOptions().withMpfS3TagFile(new MPFS3TagFile()
+                .withMessageOptions(new MessageOptions().withMpfs3TagFile(new MPFS3TagFile()
                         .withS3Key(requestTagFile).withS3TypeEnum(S3TypeEnum.DYNAMIC).withShouldAppendTag(true))));
 
         Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))

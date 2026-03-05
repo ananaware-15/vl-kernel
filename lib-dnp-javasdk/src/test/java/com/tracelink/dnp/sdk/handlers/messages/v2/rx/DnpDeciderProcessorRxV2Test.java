@@ -380,7 +380,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
         requestMessage.setMessageOptions(new MessageOptions()
-                .withMpfS3TagFile(new MPFS3TagFile().withS3Key(requestTagFile)
+                .withMpfs3TagFile(new MPFS3TagFile().withS3Key(requestTagFile)
                         .withS3TypeEnum(S3TypeEnum.DYNAMIC)));
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
@@ -389,7 +389,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .withMessageType(FACT_MESSAGE_TYPE)
                 .withPayload(new MessagePayload())
                 .withMessageOptions(new MessageOptions()
-                    .withMpfS3TagFile(new MPFS3TagFile().withS3TypeEnum(S3TypeEnum.STATIC)
+                    .withMpfs3TagFile(new MPFS3TagFile().withS3TypeEnum(S3TypeEnum.STATIC)
                             .withS3Key(factTagFile))));
 
         returnSuccess.withTimer(new TLTimerMessageV2()
@@ -397,7 +397,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .withPayload(new MessagePayload())
                 .withMessageType(FACT_MESSAGE_TYPE)
                 .withMsUntilExecute(100000)
-                .withMessageOptions(new MessageOptions().withMpfS3TagFile(new MPFS3TagFile()
+                .withMessageOptions(new MessageOptions().withMpfs3TagFile(new MPFS3TagFile()
                         .withS3TypeEnum(S3TypeEnum.ARCHIVE)
                         .withS3Key(timerTagFile)
                         .withShouldAppendTag(true))));
@@ -438,7 +438,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
         requestMessage.setMessageOptions(new MessageOptions()
-                .withMpfS3TagFile(new MPFS3TagFile().withS3Key(requestTagFile)
+                .withMpfs3TagFile(new MPFS3TagFile().withS3Key(requestTagFile)
                         .withS3TypeEnum(S3TypeEnum.DYNAMIC)));
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
@@ -447,7 +447,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .withMessageType(FACT_MESSAGE_TYPE)
                 .withPayload(new MessagePayload())
                 .withMessageOptions(new MessageOptions()
-                        .withMpfS3TagFile(new MPFS3TagFile().withS3TypeEnum(S3TypeEnum.STATIC))));
+                        .withMpfs3TagFile(new MPFS3TagFile().withS3TypeEnum(S3TypeEnum.STATIC))));
 
         when(deciderMessageHandlerRx.processMessage(any(), any(SingleMessage.class)))
                 .thenReturn(Single.just(returnSuccess));
@@ -468,7 +468,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
         requestMessage.setMessageOptions(new MessageOptions()
-                .withMpfS3TagFile(new MPFS3TagFile().withS3Key(requestTagFile)));
+                .withMpfs3TagFile(new MPFS3TagFile().withS3Key(requestTagFile)));
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
 
@@ -491,7 +491,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
         requestMessage.setMessageOptions(new MessageOptions()
-                .withMpfS3TagFile(new MPFS3TagFile().withS3Key(tagFile)
+                .withMpfs3TagFile(new MPFS3TagFile().withS3Key(tagFile)
                         .withS3TypeEnum(S3TypeEnum.DYNAMIC)));
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
@@ -500,7 +500,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .withMessageType(FACT_MESSAGE_TYPE)
                 .withPayload(new MessagePayload())
                 .withMessageOptions(new MessageOptions()
-                        .withMpfS3TagFile(new MPFS3TagFile().withS3TypeEnum(S3TypeEnum.DYNAMIC)
+                        .withMpfs3TagFile(new MPFS3TagFile().withS3TypeEnum(S3TypeEnum.DYNAMIC)
                                 .withS3Key(tagFile))));
 
         when(deciderMessageHandlerRx.processMessage(any(), any(SingleMessage.class)))
@@ -522,7 +522,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
         requestMessage.setMessageOptions(new MessageOptions()
-                .withMpfS3TagFile(new MPFS3TagFile().withS3Key(tagFile)
+                .withMpfs3TagFile(new MPFS3TagFile().withS3Key(tagFile)
                         .withS3TypeEnum(S3TypeEnum.DYNAMIC)));
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
@@ -531,7 +531,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .withMessageType(FACT_MESSAGE_TYPE)
                 .withPayload(new MessagePayload())
                 .withMessageOptions(new MessageOptions()
-                        .withMpfS3TagFile(new MPFS3TagFile().withS3TypeEnum(S3TypeEnum.STATIC)
+                        .withMpfs3TagFile(new MPFS3TagFile().withS3TypeEnum(S3TypeEnum.STATIC)
                                 .withS3Key(tagFile))));
 
         when(deciderMessageHandlerRx.processMessage(any(), any(SingleMessage.class)))
@@ -1389,7 +1389,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                                 .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                                         .withPartitionGroupName(PARTITION_GROUP_NAME2)
                                         .withPartitionKey(PARTITION_KEY2))
-                                .withMpfS3TagFile(new MPFS3TagFile().withS3Key("responseMessageTagFile")
+                                .withMpfs3TagFile(new MPFS3TagFile().withS3Key("responseMessageTagFile")
                                         .withS3TypeEnum(S3TypeEnum.STATIC))))
                 .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
 
@@ -1438,7 +1438,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                                 .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                                         .withPartitionGroupName(PARTITION_GROUP_NAME2)
                                         .withPartitionKey(PARTITION_KEY2))
-                                .withMpfS3TagFile(new MPFS3TagFile().withS3Key("responseMessageTagFile"))))
+                                .withMpfs3TagFile(new MPFS3TagFile().withS3Key("responseMessageTagFile"))))
                 .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
 
         when(deciderMessageHandlerRx.processMessage(any(DnpContextRx.class), any()))

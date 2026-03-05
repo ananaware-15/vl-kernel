@@ -1120,6 +1120,15 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
         assertFalse(MessageUtils.doesMessageFileExistInS3(mockMessageWithoutS3VersionId));
     }
 
+    @Test
+    public void testContainsUUID() {
+        String inputWithUUID = "mpf-test:top-level-decider-messageService-PROCESS-248c7ef4-11a1-11f1-83f2-5d66d4f4be0c";
+        assertTrue(MessageUtils.containsUUID(inputWithUUID));
+
+        String inputWithoutUUID = "mpf-test:top-level-decider-messageService";
+        assertFalse(MessageUtils.containsUUID(inputWithoutUUID));
+    }
+
     /**
      * Creates an activity response message where partition group config and message request detail can be specified.
      *

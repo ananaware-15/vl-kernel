@@ -381,7 +381,7 @@ public class MessageUtils {
         Message message = MessageUtils.createNewMessage(stack, header, logger, parentProcessingID)
                 .withS3MessageFile(messageProcessingId)
                 .withPartitionGroupConfiguration(messageOptions.getPartitionGroupConfiguration())
-                .withMpfS3TagFile(messageOptions.getMpfs3TagFile())
+                .withMpfS3TagFile(messageOptions.getMpfS3TagFile())
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)

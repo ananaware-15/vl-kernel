@@ -206,7 +206,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             if (Objects.nonNull(timerMessage.getMessageOptions().getHeadersOverride())) {
                 processNetworkId = timerMessage.getMessageOptions().getHeadersOverride().getProcessNetworkId();
             }
-            tagFile = Optional.ofNullable(timerMessage.getMessageOptions().getMpfs3TagFile());
+            tagFile = Optional.ofNullable(timerMessage.getMessageOptions().getMpfS3TagFile());
         } else {
             tagFile = Optional.empty();
         }

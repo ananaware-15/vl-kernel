@@ -663,7 +663,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                                 int hits = response.getHits().getHits().length;
                                                                 contextLogger.info("Search response: {}", hits);
 
-                                                                if (hits == 0 || rerank == null || isEmpty(rerank.getQuery())) {
+                                                                if (hits == 0 || rerank == null
+                                                                        || isEmpty(rerank.getQuery())) {
                                                                     dnpContextRx.log().info("Not calling rerank api "
                                                                             + "returning original response.");
                                                                     return Single.just(response);
@@ -826,7 +827,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     public Single<org.elasticsearch.action.search.SearchResponse> callRerank(DnpContextRx dnpContextRx,
                                                                              QueryObject query,
-                                                                             org.elasticsearch.action.search.SearchResponse searchResponse) {
+                                                                             org.elasticsearch.action.search
+                                                                                     .SearchResponse searchResponse) {
 
         String rerankQuery = query.getRerank().getQuery();
         int rerankK = query.getRerank().getRerankK();
@@ -856,8 +858,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         );
 
         if (documents.isEmpty()) {
-            dnpContextRx.log().info("Not calling rerank api returning original response as the document array is empty for "
-                            + "rerank query: {}", rerankQuery);
+            dnpContextRx.log().info("Not calling rerank api returning original response as the document array "
+                    + "is empty for rerank query: {}", rerankQuery);
             return Single.just(searchResponse);
         }
 

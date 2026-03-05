@@ -48,6 +48,7 @@ public abstract class BaseWorldviewClient {
     public static final String VECTORS_ARRAY = "*_vectors_array";
     public static final String VECTORS_SUFFIX = "_vectors";
     public static final String VECTORS_ARRAY_SUFFIX = "_vectors_array";
+    public static final String VECTOR_SUFFIX = "_vector";
     public static final String COMPLEX_RFT_PROPERTIES_PATTERN = "*TracelinkComplexRFTDataProperties";
     public static final String EXTRACTED_TERMS = "*.documentDetails.extractedTerms";
     public static final String SCHEMA_VERSION = "schemaVersion";

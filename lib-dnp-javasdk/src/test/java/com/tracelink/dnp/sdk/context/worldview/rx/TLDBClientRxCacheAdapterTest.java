@@ -60,6 +60,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -373,9 +374,9 @@ public class TLDBClientRxCacheAdapterTest {
         List<Map<String,String>> cacheValues = this.getTestCacheValues(testReadResult.readResult);
 
         //succeed on the 1st and 3rd document, make fail on second 1.
-        when(memcachedClientRx.lockAndDelete(Mockito.eq(testReadResult.pkForEntry(0)))).thenReturn(Completable.complete());
-        when(memcachedClientRx.lockAndDelete(Mockito.eq(testReadResult.pkForEntry(1)))).thenReturn(Completable.error(new RuntimeException("oops")));
-        when(memcachedClientRx.lockAndDelete(Mockito.eq(testReadResult.pkForEntry(2)))).thenReturn(Completable.complete());
+        when(memcachedClientRx.lockAndDelete(eq(testReadResult.pkForEntry(0)))).thenReturn(Completable.complete());
+        when(memcachedClientRx.lockAndDelete(eq(testReadResult.pkForEntry(1)))).thenReturn(Completable.error(new RuntimeException("oops")));
+        when(memcachedClientRx.lockAndDelete(eq(testReadResult.pkForEntry(2)))).thenReturn(Completable.complete());
 
         Object out1[] = {null};
         Object err1[] = {null};
@@ -452,7 +453,7 @@ public class TLDBClientRxCacheAdapterTest {
         memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(logger,moduleContext, delegate,dnpHeaderData,clientSchemaManager,
                 wvAccessControls, null);
 
-        when(wvAccessControls.hasAccess(any(),any(RequestAccessControl.class),any())).thenCallRealMethod();
+        when(wvAccessControls.hasAccess(any(),any(RequestAccessControl.class),any(), eq(false))).thenCallRealMethod();
         TLDBClientRxCacheAdapterImpl.Builder builder = TLDBClientRxCacheAdapter.builder();
         PowerMockito.mockStatic(WorldviewDatabaseUtils.class);
         PowerMockito.when(WorldviewDatabaseUtils.isEnableAccessControl()).thenReturn(true);

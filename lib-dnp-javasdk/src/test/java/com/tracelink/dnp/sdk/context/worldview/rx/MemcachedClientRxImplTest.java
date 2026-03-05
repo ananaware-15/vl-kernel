@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
@@ -83,7 +84,6 @@ public class MemcachedClientRxImplTest {
 
         //turn on access control
         WorldviewDatabaseUtils.setEnableAccessControl(true);
-
         //create the module context
         ModuleContext moduleContext = mock(ModuleContext.class);
         contextLogger = Utils.createStartUpLogger(MemcachedClientRxImplTest.class, moduleContext);
@@ -114,7 +114,8 @@ public class MemcachedClientRxImplTest {
         TestUtils.setupMicrometerMetrics();
 
         memcachedClientDelegate = mock(MemcachedClientDelegate.class);
-
+        SolutionClientImpl solutionClient = mock(SolutionClientImpl.class);
+        when(solutionClient.id()).thenReturn("solutionId");
         memcachedClientRxBeingTested = MemcachedClientRxImpl.getMemcacheClientRx(
                 contextLogger,
                 ModuleContext.builder().build(),
@@ -122,7 +123,7 @@ public class MemcachedClientRxImplTest {
                 DnpHeaderDataAdapter.from(eventHeaders),
                 loadSchemaValidator(),
                 ownerWvAccessControlsMock,
-                null);
+                solutionClient);
 
         dataLoader = mock(DataLoader.class);
         TestUtils.setupThreading();
@@ -686,7 +687,8 @@ public class MemcachedClientRxImplTest {
         }
 
         TestUtils.setupMicrometerMetrics();
-
+        SolutionClientImpl solutionClient = mock(SolutionClientImpl.class);
+        when(solutionClient.id()).thenReturn("solutionId");
         return MemcachedClientRxImpl.getMemcacheClientRx(
                 contextLogger,
                 ModuleContext.builder().build(),
@@ -694,7 +696,7 @@ public class MemcachedClientRxImplTest {
                 DnpHeaderDataAdapter.from(eventHeaders),
                 loadSchemaValidator(),
                 wvAccessControls,
-                null);
+                solutionClient);
     }
 
     public static ClientSchemaManager loadSchemaValidator() throws Exception {

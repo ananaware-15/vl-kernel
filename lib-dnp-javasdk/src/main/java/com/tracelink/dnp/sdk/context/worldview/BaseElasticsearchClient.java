@@ -406,7 +406,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      */
     protected boolean validateAccessControl(String docId, Map<String, Object> accessControlFields, boolean isUpdate)
             throws Exception {
-        if (wvAccessControls.hasAccess(docId, accessControlFields, dnpHeaderData, isUpdate, clientSchemaManager)) {
+        if (wvAccessControls.hasAccess(docId, accessControlFields, dnpHeaderData, isUpdate, clientSchemaManager,
+                getSolutionId())) {
             return true;
         } else {
             throw new AccessDeniedException("User doesn't have permission for doc:" + docId);
@@ -1349,14 +1350,21 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                         + "you are attempting to index is incorrectly set or none of store attributes "
                         + "are set to true. No data in the payload will be stored.");
             }
-            contextLogger.debug("storedFields: " + storedFields);
+
+            contextLogger.debug("Initial storedFields count={}, storedFields={}", storedFields.size(), storedFields);
+            Set<String> finalStoredFieldSet = addOriginalVectorEmbeddingFields(storedFields, contextLogger);
+            contextLogger.debug("Final storedFields count={}, finalStoredFieldSet={}",
+                    finalStoredFieldSet.size(), finalStoredFieldSet);
+
             JsonObject payloadJson = JsonObject.fromJson(payload).get();
             String schemaId = payloadJson.getString(SCHEMA_ID);
+            contextLogger.debug(() -> "Original payloadJson (before strip Off)=" + payloadJson);
             JsonObject finalPayloadJson =  stripOffAttributesFromPayload(payloadJson,
-                    storedFields, null,
+                    finalStoredFieldSet, null,
                     schemaId,
                     payloadJson.getString(SUBTYPE),
                     elasticsearchCustomizationCacheBundledEntry.isProviderNameSetForSubtype(), contextLogger);
+            contextLogger.debug(() -> "Final payloadJson (after strip off)=" + finalPayloadJson);
 
             // If it does not contain schema node then add it.
             if (!finalPayloadJson.containsKey(schemaId)) {
@@ -1367,6 +1375,68 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
             return finalPayloadJson;
         }).map(JsonObject::toString);
+    }
+
+    /**
+     * Adds original field absolute paths for fields ending with "_vector"
+     * when they are nested under "_vectors" or "_vectors_array" segments.
+     *
+     * @param storedFields  the set of stored field paths from ES mapping
+     * @param contextLogger logger used for debug tracing
+     * @return a new Set containing original vector embedding fields along with original set of storedFields.
+     */
+    private Set<String> addOriginalVectorEmbeddingFields(
+            Set<String> storedFields,
+            ContextLogger contextLogger) {
+
+        if (storedFields == null || storedFields.isEmpty()) {
+            return storedFields;
+        }
+
+        Set<String> enhanced = new HashSet<>(storedFields.size() * 2);
+        enhanced.addAll(storedFields);
+
+        for (String fieldPath : storedFields) {
+
+            if (fieldPath == null || !fieldPath.endsWith(VECTOR_SUFFIX)) {
+                continue;
+            }
+
+            int lastDotIndex = fieldPath.lastIndexOf('.');
+            String lastPart = lastDotIndex >= 0
+                    ? fieldPath.substring(lastDotIndex + 1)
+                    : fieldPath;
+
+            String originalField =
+                    lastPart.substring(0, lastPart.length() - VECTOR_SUFFIX.length());
+
+            contextLogger.debug("Vector field detected: {}, original field: {}", fieldPath, originalField);
+
+            String[] parts = fieldPath.split("\\.");
+            StringBuilder parentBuilder = new StringBuilder();
+
+            for (int i = 0; i < parts.length; i++) {
+
+                String segment = parts[i];
+                if (segment.endsWith(VECTORS_SUFFIX) || segment.endsWith(VECTORS_ARRAY_SUFFIX)) {
+                    if (parentBuilder.length() > 0) {
+                        String finalField = parentBuilder + "." + originalField;
+                        contextLogger.debug("Adding original field: {} (from vector field: {})",
+                                finalField, fieldPath
+                        );
+                        enhanced.add(finalField);
+                    }
+                    break;
+                }
+
+                if (parentBuilder.length() > 0) {
+                    parentBuilder.append('.');
+                }
+                parentBuilder.append(segment);
+            }
+        }
+
+        return enhanced;
     }
 
 

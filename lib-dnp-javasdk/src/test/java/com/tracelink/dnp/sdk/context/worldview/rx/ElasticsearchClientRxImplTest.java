@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.google.gson.Gson;
@@ -56,6 +57,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.SemanticSearchToOpenSearchQueryConverter;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -209,7 +211,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 })
 @PrepareForTest({SchemasRepo.class, XContentFactory.class, ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
         ElasticsearchUtils.class, ElasticsearchClientRxImpl.class, FeatureToggleClient.class, TransportClientRxImpl.class, ResponseException.class, SubTypeUtils.class,
-        ClientSchemaManager.class, SubTypeUtils.class, SmdmRedisClient.class})
+        ClientSchemaManager.class, SubTypeUtils.class, SmdmRedisClient.class, SemanticSearchToOpenSearchQueryConverter.class})
 public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
     @Rule
@@ -488,6 +490,13 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         PowerMockito.mockStatic(ElasticsearchCoreClientFactory.class);
         BDDMockito.given(ElasticsearchCoreClientFactory.getElasticsearchEndpoint(Mockito.any(AwsClientConfiguration.class)))
                 .willReturn("http://" + container.getHttpHostAddress());
+
+        // Mock static SemanticSearchToOpenSearchQueryConverter.getEmbeddings
+        // Default mock to returns flat array-of-arrays (3 vectors, each with 8 floats)
+        // This matches what transformFlatVectorArray expects: [[v1..v8], [v1..v8], [v1..v8]]
+        PowerMockito.mockStatic(SemanticSearchToOpenSearchQueryConverter.class);
+        PowerMockito.when(SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), anyString()))
+                .thenReturn(Single.just(buildMockEmbedding(3, 8)));
     }
 
     @AfterClass
@@ -5868,5 +5877,23 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
     enum ActionType {
         UPDATE, DELETE, GET
+    }
+
+    /**
+     * Builds a flat ArrayNode of N vectors, each with the given dimension.
+     * Structure: [[v0_0..v0_d], [v1_0..v1_d], ...]
+     * This is what transformFlatVectorArray expects.
+     */
+    private ArrayNode buildMockEmbedding(int numVectors, int dimension) {
+        ObjectMapper mapper = Json.IMPL.getMapper();
+        ArrayNode embedding = mapper.createArrayNode();
+        for (int i = 0; i < numVectors; i++) {
+            ArrayNode vector = mapper.createArrayNode();
+            for (int j = 0; j < dimension; j++) {
+                vector.add(0.1 * (j + 1));
+            }
+            embedding.add(vector);
+        }
+        return embedding;
     }
 }

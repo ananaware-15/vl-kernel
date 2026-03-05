@@ -79,6 +79,7 @@ import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_LIMIT;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.containsUUID;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.doesMessageFileExistInS3;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
@@ -585,13 +586,17 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                     messageProcessingIdToCheck);
                             setSkipMessage(true);
                         } else if (messageState.contains(MPFMessageState.AWAITING_RESPONSE.toString())) {
-                            if (shouldSkipAwaitingResponse(messageState, messageProcessingIdToCheck)) {
+                            String callerMessageService = determineCallerMessageService();
+                            if (shouldSkipAwaitingResponse(messageState, callerMessageService,
+                                    messageProcessingIdToCheck)) {
                                 messageLogger.info("Message with id {} has {} message state, while incoming"
-                                                + " message has id {}, class {}, and messageProcessingStartedTime {},"
+                                                + " message has id {}, class {}, message service {},"
+                                                + " and messageProcessingStartedTime {},"
                                                 + " skipping message.",
                                         messageProcessingIdToCheck, messageState,
                                         incomingMessage.getMessageProcessingId(),
                                         incomingMessage.getMessageClass(),
+                                        callerMessageService,
                                         incomingMessage.getMessageProcessingStartedTime());
                                 setSkipMessage(true);
                             }
@@ -612,36 +617,52 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     /**
      * For awaiting response message state, check that incoming message is a response and has the expected message id.
-     * If messageProcessingStartedTime in the message state is older than the incoming message or cannot be determined
-     * then don't skip the message in case the message state is stale.
+     * If target message service in the message state is not equal to the message service of the caller, skip message.
+     * If the message state is of an older style value (AWAITING_RESPONSE:app:messageId:startedTime), don't skip.
+     * If message service of caller could not be determined, don't skip
      *
-     * @param messageState               Awaiting response message state of AWAITING_RESPONSE:app:messageId:startedTime
-     * @param messageProcessingIdToCheck MessageProcessingId
+     * @param messageState          Awaiting response message state of AWAITING_RESPONSE:app:messageService:startedTime
+     * @param messageServiceToCheck         Message Service of child
+     * @param messageProcessingIdToCheck    Message Processing ID of child
      * @return True if message should be skipped based on message state. False if message shouldn't be skipped.
      */
-    private boolean shouldSkipAwaitingResponse(String messageState, String messageProcessingIdToCheck) {
+    private boolean shouldSkipAwaitingResponse(String messageState, String messageServiceToCheck,
+                                               String messageProcessingIdToCheck) {
         boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
                 incomingMessage.getMessageClass());
         String[] messageStateParts = messageState.split(COLON_DELIMITER);
-
         if (!isResponse) {
             return true;
+        } else if (StringUtils.isBlank(messageServiceToCheck)) {
+            return false;
         } else if (messageStateParts.length < 4) {
-            messageLogger.debug(() -> "Message state " + messageState + " of message with id "
-                    + messageProcessingIdToCheck + " does not contain a messageProcessingStartedTime, "
+            messageLogger.debug(() -> "Message state " + messageState
+                    + " of message with id " + messageProcessingIdToCheck
+                    + " does not contain a messageProcessingStartedTime, "
                     + "will not skip incoming message with id " + incomingMessage.getMessageProcessingId()
                     + " in case the message state is stale.");
             return false;
         }
+
+        String messageService = String.join(COLON_DELIMITER, messageStateParts[1], messageStateParts[2]);
+        if (containsUUID(messageService)) {
+            messageLogger.debug(() -> "Message state " + messageState
+                    + " of message with id " + messageProcessingIdToCheck
+                    + " does not contain a target message service, it contains a messageProcessingId"
+                    + " as per old message state value syntax,"
+                    + " will not skip incoming message with id " + incomingMessage.getMessageProcessingId()
+                    + " in case the message state is stale.");
+            return false;
+        }
+
         long messageProcessingStartedTime;
-        String messageProcessingId = String.join(COLON_DELIMITER, messageStateParts[1], messageStateParts[2]);
         try {
             messageProcessingStartedTime = Long.parseLong(messageStateParts[3]);
         } catch (NumberFormatException err) {
             messageLogger.warn("Invalid format found for messageProcessingStartedTime " + messageStateParts[3]
                     + " from message state " + messageState + " of message with id " + messageProcessingIdToCheck
-                    + ", will not skip incoming message with id " + incomingMessage.getMessageProcessingId() + ".",
-                    err);
+                    + ", will not skip incoming message with id "
+                    + incomingMessage.getMessageProcessingId() + ".", err);
             return false;
         }
         if (messageProcessingStartedTime < incomingMessage.getMessageProcessingStartedTime()) {
@@ -652,9 +673,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     + "message state is stale, will not skip incoming message with id "
                     + incomingMessage.getMessageProcessingId() + ".");
             return false;
-        } else {
-            return !messageProcessingId.equals(incomingMessage.getMessageProcessingId());
         }
+
+        return !messageService.equals(messageServiceToCheck);
     }
 
     @Override
@@ -900,6 +921,24 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             return parentProcessingId;
         }
         return latestStackEntry.getMessageProcessingId();
+    }
+
+    /**
+     * determine the message service of the calling message
+     *
+     * @return message service FQN of the caller
+     */
+    public String determineCallerMessageService() {
+        Map<String, Object> callStack = incomingMessage.getContext().getHeaders().getStack();
+        if (Objects.isNull(callStack) || callStack.isEmpty()) {
+            return null;
+        }
+        String callStackLatestEntry = (String) callStack.get(String.valueOf(callStack.size() - 1));
+        String[] callStackEntryParts = callStackLatestEntry.split("\\|");
+        if (callStackEntryParts.length != 5) {
+            return null;
+        }
+        return callStackEntryParts[callStackEntryParts.length - 1];
     }
 
     /**

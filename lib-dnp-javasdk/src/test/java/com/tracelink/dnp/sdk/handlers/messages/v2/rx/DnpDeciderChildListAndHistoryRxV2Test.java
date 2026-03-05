@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2026. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -94,6 +94,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.adminutils.mpf.message.MPFMessageState.AWAITING_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN_2;
@@ -109,6 +110,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderResponseMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
@@ -383,7 +385,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 ACTIVITY_MESSAGE_SERVICE);
         assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageType(),
                 ACTIVITY_MESSAGE_TYPE);
-        assertEquals(capturedMessage.getMessageState(), MPFMessageState.AWAITING_RESPONSE);
+        assertEquals(capturedMessage.getMessageState(), AWAITING_RESPONSE);
         assertEquals(capturedSingleMessage.getContextVariables(), originalContextVariables);
         assertEquals(capturedSingleMessage.getContextVariables().size(), originalContextVariables.size());
     }
@@ -445,7 +447,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertNull(capturedMessage.getS3Details().getHistory().get(0).getMessageService());
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageType(),
                 FACT_MESSAGE_TYPE);
-        assertEquals(capturedMessage.getMessageState(), MPFMessageState.AWAITING_RESPONSE);
+        assertEquals(capturedMessage.getMessageState(), AWAITING_RESPONSE);
         assertEquals(capturedSingleMessage.getContextVariables(), originalContextVariables);
         assertEquals(capturedSingleMessage.getContextVariables().size(), originalContextVariables.size());
     }
@@ -493,7 +495,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertEquals(1, capturedMessage.getS3Details().getChildList().size());
         assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageService(),
                 ACTIVITY_MESSAGE_SERVICE);
-        assertEquals(capturedMessage.getMessageState(), MPFMessageState.AWAITING_RESPONSE);
+        assertEquals(capturedMessage.getMessageState(), AWAITING_RESPONSE);
         assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageType(),
                 ACTIVITY_MESSAGE_TYPE);
         assertEquals(capturedSingleMessage.getContextVariables(), originalContextVariables);
@@ -546,7 +548,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         Message capturedMessage = updatedMessageCaptor.getValue();
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
-        assertEquals(capturedMessage.getMessageState(), MPFMessageState.AWAITING_RESPONSE);
+        assertEquals(capturedMessage.getMessageState(), AWAITING_RESPONSE);
         assertEquals(1, capturedMessage.getS3Details().getChildList().size());
         assertEquals(3, capturedMessage.getS3Details().getHistory().size());
     }
@@ -596,7 +598,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 ACTIVITY_MESSAGE_SERVICE);
         assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageType(),
                 ACTIVITY_MESSAGE_TYPE);
-        assertEquals(capturedMessage.getMessageState(), MPFMessageState.AWAITING_RESPONSE);
+        assertEquals(capturedMessage.getMessageState(), AWAITING_RESPONSE);
         assertEquals(capturedSingleMessage.getContextVariables(), originalContextVariables);
         assertEquals(capturedSingleMessage.getContextVariables().size(), originalContextVariables.size());
     }
@@ -626,7 +628,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         Message capturedMessage = updatedMessageCaptor.getValue();
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
-        assertEquals(capturedMessage.getMessageState(), MPFMessageState.AWAITING_RESPONSE);
+        assertEquals(capturedMessage.getMessageState(), AWAITING_RESPONSE);
         assertEquals(1, capturedMessage.getS3Details().getHistory().size());
         assertEquals(1, capturedMessage.getS3Details().getChildList().size());
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageType(),
@@ -658,7 +660,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
-        assertEquals(capturedMessage.getMessageState(), MPFMessageState.AWAITING_RESPONSE);
+        assertEquals(capturedMessage.getMessageState(), AWAITING_RESPONSE);
         assertEquals(1, capturedMessage.getS3Details().getHistory().size());
         assertEquals(1, capturedMessage.getS3Details().getChildList().size());
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageType(),
@@ -709,7 +711,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                         FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE)));
         assertTrue(capturedMessage.getS3Details().getHistory().stream().map(MessageHistoryEntry::getOriginatingTLRegion)
                 .allMatch(originatingRegion -> originatingRegion.equals(CURRENT_TL_REGION)));
-        assertEquals(capturedMessage.getMessageState(), MPFMessageState.AWAITING_RESPONSE);
+        assertEquals(capturedMessage.getMessageState(), AWAITING_RESPONSE);
     }
 
     @Test
@@ -792,7 +794,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertEquals(1, capturedMessage.getS3Details().getChildList().size());
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageType(),
                 MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE);
-        assertEquals(capturedMessage.getMessageState(), MPFMessageState.AWAITING_RESPONSE);
+        assertEquals(capturedMessage.getMessageState(), AWAITING_RESPONSE);
     }
 
     @Test
@@ -959,6 +961,49 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertEquals(1, capturedMessage.getS3Details().getHistory().size());
         assertEquals(ACTIVITY_MESSAGE_TYPE, capturedMessage.getS3Details().getHistory().get(0).getMessageType());
         assertTrue(capturedMessage.getS3Details().getHistory().get(0).isSendNoResponse());
+    }
+
+    @Test
+    public void deciderResponseIgnoreDuplicatePublishFactTest() {
+        // Mock that message was processed initially and sent a coupled decider request
+        parentDeciderMessage.setMessageState(AWAITING_RESPONSE);
+        parentDeciderMessage.getS3Details().getChildList()
+                .add(MessageChildListEntry.convertToChildListEntry(createMockDeciderMessage(logger)));
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(DECIDER_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
+                        .withPayload(new MessagePayload())
+                        .withSendNoResponse(true))
+                .withFact(new TLFactMessageV2()
+                        .withMessageType(FACT_MESSAGE_TYPE)
+                        .withPayload(new MessagePayload()))
+                .withActionType(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE);
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+        dnpDeciderProcessorRx
+                .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
+                .test().awaitCount(1)
+                .assertNoErrors()
+                .assertValue(value -> 2 == value.size())
+                .assertValue(value -> FACT_MESSAGE_TYPE.equals(((Message) value.get(0)).getMessageType()))
+                .assertValue(value -> DECIDER_MESSAGE_TYPE
+                        .equals(((Message) value.get(1)).getMessageType()))
+                .assertValue(value -> DECIDER_MESSAGE_SERVICE_ONE
+                        .equals(((Message) value.get(1)).getMessageService()));
+        Message updatedMessage = updatedMessageCaptor.getValue();
+        // 2 new history entries + 1 for child list entry moved to history when receiving response
+        assertEquals(3, updatedMessage.getS3Details().getHistory().size());
+        assertTrue(updatedMessage.getS3Details().getHistory().stream().map(MessageHistoryEntry::getMessageType)
+                .collect(Collectors.toSet())
+                .containsAll(Set.of(DECIDER_MESSAGE_TYPE, FACT_MESSAGE_TYPE)));
+        // verify mocked new child list entry still there.
+        assertEquals(1, updatedMessage.getS3Details().getChildList().size());
+        assertEquals(DECIDER_MESSAGE_SERVICE,
+                updatedMessage.getS3Details().getChildList().get(0).getMessageService());
+        // verify message states will remain unchanged.
+        assertEquals(AWAITING_RESPONSE, parentDeciderMessage.getMessageState());
+        assertNull(responseMpfIntermediateMessage.getMessageStateHolder().getMessageState());
     }
 
     @Test

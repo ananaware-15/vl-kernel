@@ -799,7 +799,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         traverse(current, fields, 0, results);
 
         if (results.isEmpty()) {
-            return null;
+            return "";
         }
 
         // Concatenate with comma (you can change delimiter)

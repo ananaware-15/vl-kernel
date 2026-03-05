@@ -166,8 +166,10 @@ public abstract class BaseWorldviewClient {
                         action.doOnEvent((val, ex) -> {
                             recordCounterMetricData(metric, ex);
                             recordTimerMetricData(metric, sample, ex);
-                            long bytes = ((String) val).getBytes().length;
-                            recordBytesMetricData(metric, bytes, ex);
+                            if (val instanceof String) {
+                                long bytes = ((String) val).getBytes().length;
+                                recordBytesMetricData(metric, bytes, ex);
+                            }
                         })).observeOn(Schedulers.io());
     }
 
@@ -203,9 +205,16 @@ public abstract class BaseWorldviewClient {
                         action.doOnEvent((val, ex) -> {
                             recordCounterMetricData(metric, ex);
                             recordTimerMetricData(metric, sample, ex);
-                            long bytes = ((Map) val).values().stream()
-                                    .mapToLong(v -> ((String) v).getBytes().length).sum();
-                            recordBytesMetricData(metric, bytes, ex);
+                            if (val instanceof Map) {
+                                Map<?, ?> map = (Map<?, ?>) val;
+                                long bytes = 0;
+                                for (Object v : map.values()) {
+                                    if (v instanceof String) {
+                                        bytes += ((String) v).getBytes().length;
+                                    }
+                                }
+                                recordBytesMetricData(metric, bytes, ex);
+                            }
                         })).observeOn(Schedulers.io());
     }
 

@@ -2350,7 +2350,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             }
 
             return Observable.fromIterable(opensearchPayloads)
-                    .flatMapCompletable(doc -> {
+                    .concatMapCompletable(doc -> {
                         OpensearchManagerOpensearchBulkRequestV2 opensearchBulkRequest =
                                 new OpensearchManagerOpensearchBulkRequestV2();
                         opensearchBulkRequest.setId(Guid.type1());

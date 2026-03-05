@@ -6,6 +6,9 @@
 
 package com.tracelink.dnp.sdk.mpf.adapter;
 
+import com.tracelink.dnp.adminutils.memcached.TLMemcachedClient;
+import com.tracelink.dnp.adminutils.memcached.TLMemcachedClientConfig;
+import com.tracelink.dnp.adminutils.memcached.TLMemcachedClientRegistry;
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
@@ -33,7 +36,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.mpf.client.MemcachedClientHolder;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
@@ -77,6 +79,8 @@ import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_LIMIT;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.containsUUID;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.doesMessageFileExistInS3;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlateIfNeeded;
@@ -582,13 +586,17 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                     messageProcessingIdToCheck);
                             setSkipMessage(true);
                         } else if (messageState.contains(MPFMessageState.AWAITING_RESPONSE.toString())) {
-                            if (shouldSkipAwaitingResponse(messageState, messageProcessingIdToCheck)) {
+                            String callerMessageService = determineCallerMessageService();
+                            if (shouldSkipAwaitingResponse(messageState, callerMessageService,
+                                    messageProcessingIdToCheck)) {
                                 messageLogger.info("Message with id {} has {} message state, while incoming"
-                                                + " message has id {}, class {}, and messageProcessingStartedTime {},"
+                                                + " message has id {}, class {}, message service {},"
+                                                + " and messageProcessingStartedTime {},"
                                                 + " skipping message.",
                                         messageProcessingIdToCheck, messageState,
                                         incomingMessage.getMessageProcessingId(),
                                         incomingMessage.getMessageClass(),
+                                        callerMessageService,
                                         incomingMessage.getMessageProcessingStartedTime());
                                 setSkipMessage(true);
                             }
@@ -609,36 +617,52 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     /**
      * For awaiting response message state, check that incoming message is a response and has the expected message id.
-     * If messageProcessingStartedTime in the message state is older than the incoming message or cannot be determined
-     * then don't skip the message in case the message state is stale.
+     * If target message service in the message state is not equal to the message service of the caller, skip message.
+     * If the message state is of an older style value (AWAITING_RESPONSE:app:messageId:startedTime), don't skip.
+     * If message service of caller could not be determined, don't skip
      *
-     * @param messageState               Awaiting response message state of AWAITING_RESPONSE:app:messageId:startedTime
-     * @param messageProcessingIdToCheck MessageProcessingId
+     * @param messageState          Awaiting response message state of AWAITING_RESPONSE:app:messageService:startedTime
+     * @param messageServiceToCheck         Message Service of child
+     * @param messageProcessingIdToCheck    Message Processing ID of child
      * @return True if message should be skipped based on message state. False if message shouldn't be skipped.
      */
-    private boolean shouldSkipAwaitingResponse(String messageState, String messageProcessingIdToCheck) {
+    private boolean shouldSkipAwaitingResponse(String messageState, String messageServiceToCheck,
+                                               String messageProcessingIdToCheck) {
         boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
                 incomingMessage.getMessageClass());
         String[] messageStateParts = messageState.split(COLON_DELIMITER);
-
         if (!isResponse) {
             return true;
+        } else if (StringUtils.isBlank(messageServiceToCheck)) {
+            return false;
         } else if (messageStateParts.length < 4) {
-            messageLogger.debug(() -> "Message state " + messageState + " of message with id "
-                    + messageProcessingIdToCheck + " does not contain a messageProcessingStartedTime, "
+            messageLogger.debug(() -> "Message state " + messageState
+                    + " of message with id " + messageProcessingIdToCheck
+                    + " does not contain a messageProcessingStartedTime, "
                     + "will not skip incoming message with id " + incomingMessage.getMessageProcessingId()
                     + " in case the message state is stale.");
             return false;
         }
+
+        String messageService = String.join(COLON_DELIMITER, messageStateParts[1], messageStateParts[2]);
+        if (containsUUID(messageService)) {
+            messageLogger.debug(() -> "Message state " + messageState
+                    + " of message with id " + messageProcessingIdToCheck
+                    + " does not contain a target message service, it contains a messageProcessingId"
+                    + " as per old message state value syntax,"
+                    + " will not skip incoming message with id " + incomingMessage.getMessageProcessingId()
+                    + " in case the message state is stale.");
+            return false;
+        }
+
         long messageProcessingStartedTime;
-        String messageProcessingId = String.join(COLON_DELIMITER, messageStateParts[1], messageStateParts[2]);
         try {
             messageProcessingStartedTime = Long.parseLong(messageStateParts[3]);
         } catch (NumberFormatException err) {
             messageLogger.warn("Invalid format found for messageProcessingStartedTime " + messageStateParts[3]
                     + " from message state " + messageState + " of message with id " + messageProcessingIdToCheck
-                    + ", will not skip incoming message with id " + incomingMessage.getMessageProcessingId() + ".",
-                    err);
+                    + ", will not skip incoming message with id "
+                    + incomingMessage.getMessageProcessingId() + ".", err);
             return false;
         }
         if (messageProcessingStartedTime < incomingMessage.getMessageProcessingStartedTime()) {
@@ -649,9 +673,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     + "message state is stale, will not skip incoming message with id "
                     + incomingMessage.getMessageProcessingId() + ".");
             return false;
-        } else {
-            return !messageProcessingId.equals(incomingMessage.getMessageProcessingId());
         }
+
+        return !messageService.equals(messageServiceToCheck);
     }
 
     @Override
@@ -727,25 +751,62 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error, MPFKafkaConfig config) {
         this.setErrorMessageState();
-        if (isDlqManagerSupported(tlContext)) {
-            return getTopicName(config, incomingMessage, true)
-                    .flatMap(dlqTopicName -> MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger,
-                            incomingMessage, error, mpfS3Helper, this.moduleContext, dlqTopicName))
-                    .map(message -> {
-                        incomingMessage.setMessageType(MPFErrorHandlingUtil
-                                .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
-                        defaultAuthZTokenIfNeeded(message);
-                        return message;
-                    });
-        } else {
-            return MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(messageLogger, incomingMessage, error,
-                            mpfS3Helper, this.moduleContext)
-                    .map(message -> {
-                        incomingMessage.setMessageType(MPFErrorHandlingUtil
-                                .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
-                        return message;
-                    });
-        }
+
+        Completable uploadStep = doesMessageFileExistInS3(incomingMessage)
+                ? Completable.complete()
+                : mpfS3Helper.saveMPFMessageToS3(incomingMessage,
+                        MessageKeyUtils.determineS3MessageKey(incomingMessage))
+                .ignoreElement();
+
+        return uploadStep.andThen(
+                Single.defer(() -> isDlqManagerSupported(tlContext)
+                        ? createDlqMessage(config, incomingMessage, error)
+                        : createLegacyDlqMessage(incomingMessage, error)));
+    }
+
+    /**
+     * Construct and return the DLQ message
+     *
+     * @param config Kafka configuration
+     * @param incomingMessage Message body
+     * @param error The error that occurred
+     *
+     * @return DLQ Message
+     */
+    private Single<Message> createDlqMessage(MPFKafkaConfig config, Message incomingMessage, Throwable error) {
+        return getTopicName(config, incomingMessage, true)
+            .flatMap(dlqTopicName ->
+                MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(
+                    messageLogger,
+                    incomingMessage,
+                    error,
+                    mpfS3Helper,
+                    this.moduleContext,
+                    dlqTopicName))
+            .map(message -> {
+                incomingMessage.setMessageType(MPFErrorHandlingUtil
+                        .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
+                defaultAuthZTokenIfNeeded(message);
+                return message;
+            });
+    }
+
+    /**
+     * Construct and return the Legacy DLQ message
+     *
+     * @param incomingMessage Message body
+     * @param error The error that occurred
+     *
+     * @return DLQ Message
+     */
+    private Single<Message> createLegacyDlqMessage(Message incomingMessage, Throwable error) {
+        return MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(messageLogger, incomingMessage, error,
+                        mpfS3Helper, this.moduleContext)
+                .map(message -> {
+                    incomingMessage.setMessageType(MPFErrorHandlingUtil
+                            .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
+                    return message;
+                });
     }
 
     /**
@@ -863,6 +924,24 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     /**
+     * determine the message service of the calling message
+     *
+     * @return message service FQN of the caller
+     */
+    public String determineCallerMessageService() {
+        Map<String, Object> callStack = incomingMessage.getContext().getHeaders().getStack();
+        if (Objects.isNull(callStack) || callStack.isEmpty()) {
+            return null;
+        }
+        String callStackLatestEntry = (String) callStack.get(String.valueOf(callStack.size() - 1));
+        String[] callStackEntryParts = callStackLatestEntry.split("\\|");
+        if (callStackEntryParts.length != 5) {
+            return null;
+        }
+        return callStackEntryParts[callStackEntryParts.length - 1];
+    }
+
+    /**
      * Determine where to use the incoming message or the caller processing id to set message state
      *
      * @return message processing id of the message to update its state
@@ -886,7 +965,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     private Maybe<String> getMessageStateFromMemcached(String messageProcessingId) {
         String key = MESSAGE_STATE_PREFIX + messageProcessingId;
-        return new MemcachedClientHolder(tlContext).get(key)
+        return getMemcachedClient()
+                .flatMapMaybe(client -> client.get(key))
                 .onErrorResumeNext(err -> {
                     messageLogger.error("Failed to get message state from Memcached with key '" + key, err);
                     return Maybe.empty();
@@ -902,11 +982,20 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         }
         int messageStateExpiryInSec = EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60;
         messageStateToUpdate.setMessageProcessingIdKey(determineMessageProcessingIdToUpdate());
-        return new MemcachedClientHolder(tlContext).set(messageStateToUpdate.getMessageStateKeyForRedis(),
-                        messageStateExpiryInSec, messageStateToUpdate.getMessageStateValueForRedis())
+        return getMemcachedClient()
+                .flatMap(client -> client.set(messageStateToUpdate.getMessageStateKeyForMemcached(),
+                        messageStateToUpdate.getMessageStateValueForMemcached(), messageStateExpiryInSec))
                 .doOnError(err -> messageLogger.error("Failed to update message state in Memcached with key '"
-                        + messageStateToUpdate.getMessageStateKeyForRedis() + "' and value '"
-                        + messageStateToUpdate.getMessageStateValueForRedis() + "'", err))
-                .ignoreElement();
+                        + messageStateToUpdate.getMessageStateKeyForMemcached() + "' and value '"
+                        + messageStateToUpdate.getMessageStateValueForMemcached() + "'", err))
+                .ignoreElement()
+                .onErrorComplete();
+    }
+
+    private Single<TLMemcachedClient> getMemcachedClient() {
+        return TLMemcachedClientRegistry.getProvider().getClient(new TLMemcachedClientConfig()
+                .withAppName(moduleContext.getApplicationName())
+                .withDataspace(tlContext.headers().event().dataSpace())
+                .withEnvironment(EnvironmentUtils.getNamespace()));
     }
 }

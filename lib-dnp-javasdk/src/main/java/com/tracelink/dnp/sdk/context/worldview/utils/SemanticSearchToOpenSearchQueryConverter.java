@@ -58,11 +58,11 @@ public class SemanticSearchToOpenSearchQueryConverter {
                     .filter(id -> !id.isEmpty())
                     .orElseThrow(() -> new BadRequestException("Schema ID cannot be null or empty."));
 
-            if (query.getMaximumResults() <= 0) {
-                throw new BadRequestException("Maximum results must be greater than 0.");
+            if (query.getRetrieval().getRetrievalK() <= 0) {
+                throw new BadRequestException("RetrievalK must be greater than 0.");
             }
 
-            String queryStringQueryValue = query.getFtsInfo().getValue();
+            String queryStringQueryValue = query.getRetrieval().getFilter();
 
             List<String> indexSubTypeValues = new ArrayList<>();
             // Identify subType value from the Query
@@ -87,19 +87,38 @@ public class SemanticSearchToOpenSearchQueryConverter {
                             contextLogger
                     );
 
+            String vectorQuery = extractVectorQuery(query);
+
+            SemanticSearchQuery.Rerank rerank = query.getRerank();
+
+            if (rerank != null && rerank.getQuery() != null && !rerank.getQuery().isEmpty()) {
+
+                if (rerank.getRerankK() < 0) {
+                    throw new BadRequestException("RerankK can't be negative");
+                }
+
+                if (rerank.getRerankK() > query.getRetrieval().getRetrievalK()) {
+                    throw new BadRequestException("RerankK must be less than or equal to retrieval K");
+                }
+
+                if (rerank.getRerankK() == 0) {
+                    throw new BadRequestException("RerankK is mandatory and must be a non-zero positive integer");
+                }
+
+            }
+
             String[] includeFields =
                     ESQueryConverterUtils.constructESIncludeFields(
                             query.getIncludeFields(),
                             schemaId
                     );
 
-            String vectorQuery = extractVectorQuery(query);
-
             return new QueryContext(
                     schemaId,
                     indexMap,
                     finalESQueryStringQuery,
                     vectorQuery,
+                    rerank,
                     includeFields
             );
         }).flatMap(ctx -> {
@@ -117,17 +136,32 @@ public class SemanticSearchToOpenSearchQueryConverter {
 
             return getEmbeddings(dnpContextRx, vectorText)
                     .map(embeddings -> {
+                        String embeddedVectorQuery = indexName + ":" + embeddings;
+                        return constructVectorQuery(
+                                embeddedVectorQuery,
+                                ctx.indexMap,
+                                ctx.schemaId,
+                                contextLogger
+                        );
+                    })
+                    .map(finalVectorQuery -> {
+                        String rerankQuery = ctx.rerank != null ? ctx.rerank.getQuery() : "";
 
-                        String embeddedVectorQuery =
-                                indexName + ":" + embeddings;
+                        if (rerankQuery != null && !rerankQuery.isEmpty()) {
+                            String[] rerankParts = ctx.vectorQuery.split(":", 2);
 
-                        String finalVectorQuery =
-                                constructVectorQuery(
-                                        embeddedVectorQuery,
-                                        ctx.indexMap,
-                                        ctx.schemaId,
-                                        contextLogger
-                                );
+                            if (rerankParts.length != 2) {
+                                throw new BadRequestException("Invalid rerank query format. Expected indexName:value");
+                            }
+
+                            String finalRerankQuery = constructRerankQuery(
+                                    rerankQuery,
+                                    ctx.indexMap,
+                                    ctx.schemaId,
+                                    contextLogger
+                            );
+                            ctx.rerank.setQuery(finalRerankQuery);
+                        }
 
                         return buildQueryObject(
                                 query,
@@ -135,6 +169,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
                                 ctx.finalESQueryStringQuery,
                                 finalVectorQuery,
                                 ctx.includeFields,
+                                ctx.rerank,
                                 contextLogger
                         );
                     });
@@ -207,10 +242,68 @@ public class SemanticSearchToOpenSearchQueryConverter {
         return modifiedVectorQuery;
     }
 
+    private static String constructRerankQuery(String rerankQuery,
+                                               Map<String, IndexDef> indexMap,
+                                               String schemaId,
+                                               ContextLogger contextLogger) throws BadRequestException {
+        contextLogger.debug("SemanticSearchToOpenSearchQueryConverter.constructRerankQuery rerankQuery (Original): "
+                + rerankQuery);
 
-    private static Single<ArrayNode> getEmbeddings(DnpContextRx dnpContextRx, String vectorQuery)
+        return buildRerankQuery(rerankQuery, indexMap, schemaId, contextLogger);
+    }
+
+    private static String buildRerankQuery(String rerankQuery,
+                                           Map<String, IndexDef> indexMap,
+                                           String schemaId,
+                                           ContextLogger contextLogger) throws BadRequestException {
+        Pattern pattern = Pattern.compile("([^\\s:()]+):([^\\s]+)");
+        Matcher matcher = pattern.matcher(rerankQuery);
+
+        StringBuilder sb = new StringBuilder();
+        while (matcher.find()) {
+            String fieldName = matcher.group(1);
+            String fieldValue = matcher.group(2);
+
+            if (!indexMap.containsKey(fieldName)) {
+                throw new BadRequestException("Index field mentioned in rerank "
+                        + "query is not found. Index field name: " + fieldName);
+            }
+
+            IndexDef indexDef = indexMap.get(fieldName);
+
+            if (!indexDef.getIndexMode().toString().contains("VECTORDB_")) {
+                throw new BadRequestException(
+                        "Rerank Index field '" + fieldName
+                                + "' with IndexMode: " + indexDef.getIndexMode()
+                                + " is not configured for vector embedding search."
+                );
+            }
+
+            if (indexDef != null && !indexDef.getFields().isEmpty()) {
+                String fieldPath = indexDef.getFields().get(0);
+
+                fieldPath = fieldPath.replaceAll("/\\*/", "/");
+                String convertedFieldPath = fieldPath.replaceFirst("^/", "").replace("/", ".");
+                convertedFieldPath = convertedFieldPath.replace(":", "\\\\\\:");
+                fieldValue =  fieldValue == null ? "" : fieldValue.replace(":", "\\\\:");
+                contextLogger.debug("SemanticSearchToOpenSearchQueryConverter. prepareFinalVectorQuery "
+                        + "convertedFieldPath:"
+                        + convertedFieldPath);
+                matcher.appendReplacement(sb, convertedFieldPath + ":" + fieldValue);
+            }
+        }
+        matcher.appendTail(sb);
+
+        String modifiedRerankQuery = sb.toString();
+        contextLogger.debug("SemanticSearchToOpenSearchQueryConverter.prepareFinalRerankQuery Rerank Query: "
+                + modifiedRerankQuery);
+        return modifiedRerankQuery;
+    }
+
+
+    public static Single<ArrayNode> getEmbeddings(DnpContextRx dnpContextRx, String rawText)
             throws BadRequestException {
-        return EmbeddingUtils.getEmbeddings(dnpContextRx, vectorQuery, null,
+        return EmbeddingUtils.getEmbeddings(dnpContextRx, rawText, null,
                 "",
                 dnpContextRx.configuration().getValue(REGION, "us-east-1", String.class));
     }
@@ -228,9 +321,9 @@ public class SemanticSearchToOpenSearchQueryConverter {
      * @throws IllegalArgumentException if {@code query} or {@code schemaId} is null, or if {@code schemaId} is empty.
      */
     private static QueryObject buildQueryObject(SemanticSearchQuery query, String schemaId,
-                                                     String finalQueryStringQueryValue,
-                                                     String finalVectorQuery, String[] includeFields,
-                                                ContextLogger contextLogger) {
+                                                String finalQueryStringQueryValue,
+                                                String finalVectorQuery, String[] includeFields,
+                                                SemanticSearchQuery.Rerank rerank, ContextLogger contextLogger) {
         Objects.requireNonNull(query, "Query parameter must not be null.");
         if (schemaId.trim().isEmpty()) {
             throw new IllegalArgumentException("Schema ID must not be empty.");
@@ -246,7 +339,11 @@ public class SemanticSearchToOpenSearchQueryConverter {
             builder.withVectorQuery(finalVectorQuery);
         }
 
-        builder.withResultSize(query.getMaximumResults());
+        if (rerank != null) {
+            builder.withRerank(rerank);
+        }
+
+        builder.withResultSize(query.getRetrieval().getRetrievalK());
 
         if (includeFields != null
                 && includeFields.length != 0) {
@@ -261,13 +358,13 @@ public class SemanticSearchToOpenSearchQueryConverter {
     }
 
     private static String extractVectorQuery(SemanticSearchQuery query) throws BadRequestException {
-        if (query == null || query.getFtsInfo() == null) {
+        if (query == null || query.getRetrieval() == null) {
             throw new BadRequestException(
                     "Invalid query structure. Missing ftsInfo."
             );
         }
 
-        String vectorQuery = query.getFtsInfo().getVectorQuery();
+        String vectorQuery = query.getRetrieval().getVectorQuery();
 
         if (vectorQuery == null || vectorQuery.trim().isEmpty()) {
             throw new BadRequestException(
@@ -284,17 +381,20 @@ public class SemanticSearchToOpenSearchQueryConverter {
         final String finalESQueryStringQuery;
         final String vectorQuery;
         final String[] includeFields;
+        final SemanticSearchQuery.Rerank rerank;
 
         QueryContext(String schemaId,
                      Map<String, IndexDef> indexMap,
                      String finalESQueryStringQuery,
                      String vectorQuery,
+                     SemanticSearchQuery.Rerank rerank,
                      String[] includeFields) {
             this.schemaId = schemaId;
             this.indexMap = indexMap;
             this.finalESQueryStringQuery = finalESQueryStringQuery;
             this.vectorQuery = vectorQuery;
             this.includeFields = includeFields;
+            this.rerank = rerank;
         }
     }
 }

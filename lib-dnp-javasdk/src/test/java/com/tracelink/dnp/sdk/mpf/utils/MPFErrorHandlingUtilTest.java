@@ -21,6 +21,7 @@ import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
@@ -81,6 +82,8 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -112,6 +115,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_MAX_BACKOFF_IN_SECONDS;
@@ -140,6 +144,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PAYLOAD_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TRANSACTION_SCHEMA;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityOutboundMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
@@ -173,6 +178,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.ERROR_RETRY_PARTITION_
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
@@ -185,9 +191,11 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -222,6 +230,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     private MessageAdapterV2Impl adapter;
     private ContextLogger contextLogger;
     private ConfigurationClient configurationClient;
+    private static MetricClient metrics;
+    private static Timer timer = mock(Timer.class);
+    private static Counter counter = mock(Counter.class);
     private final TLS3ClientRxImpl tls3ClientRx = mock(TLS3ClientRxImpl.class);
 
     @BeforeClass
@@ -249,6 +260,12 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 verticleMessenger,
                 metricRegistry);
         init();
+        metrics = mock(MetricClient.class);
+        when(context.metric()).thenReturn(metrics);
+        when(contextImp.metric()).thenReturn(metrics);
+        when(metrics.timer(any(), anyString(), anyList())).thenReturn(timer);
+        counter = mock(Counter.class);
+        when(context.metric().counter(any(), any(), anyList())).thenReturn(counter);
         when(context.log()).thenReturn(contextLogger);
         when(contextImp.log()).thenReturn(contextLogger);
         when(contextJs.log()).thenReturn(contextLogger);
@@ -278,6 +295,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         kafkaIntermediateMessage = new MPFIntermediateMessageV2(kafkaMessage, contextReqs)
                 .withContextLogger(contextLogger);
         responseMessage = createMockDeciderResponseMessage(contextLogger);
+        responseMessage.setS3VersionId(VERSION_ID);
         responseIntermediateMessageV2 = new MPFIntermediateMessageV2(responseMessage, contextReqs)
                 .withContextLogger(contextLogger)
                 .withUpdatedHeader(responseMessage.getContext().getHeaders());
@@ -536,6 +554,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .getString(ERROR_MESSAGE),"app.resource.err"));
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
@@ -648,6 +668,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .getString(ERROR_MESSAGE),"app.resource.err"));
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
@@ -668,6 +690,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .getString(ERROR_MESSAGE),"app.resource.err"));
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
@@ -697,6 +721,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
@@ -728,6 +754,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
@@ -749,6 +777,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
 
@@ -1810,6 +1840,46 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         moduleContext, true, new NonRetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .assertError(NonRetryableException.class);
+    }
+
+    @Test
+    public void testHandleFactRetry_uploadMessageFileSinceNotPresentInS3() {
+        Message failedMessage = createMockNotificationMessage(context.log(), new MPFBaseUtil.MessagePayload()
+                .withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
+                .withS3VersionId(null);
+
+        responseIntermediateMessageV2.setMessage(failedMessage);
+        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
+                        moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
+                .test()
+                .assertNoErrors();
+
+        verify(mpfS3Helper, times(1)).saveMPFMessageToS3(eq(failedMessage), eq(failedMessage.getS3MessageKey()));
+    }
+
+    @Test
+    public void testHandleFactRetry_uploadMessageFileSinceNotPresentInS3_errorInUploadingFile() {
+        Message failedMessage = createMockNotificationMessage(context.log(), new MPFBaseUtil.MessagePayload()
+                .withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
+                .withS3VersionId(null);
+
+        RuntimeException mockErr = new RuntimeException("mock exception");
+        when(mpfS3Helper.saveMPFMessageToS3(eq(failedMessage), eq(failedMessage.getS3MessageKey())))
+                .thenReturn(Single.error(mockErr));
+
+        ContextLogger spiedLogger = spy(contextLogger);
+        responseIntermediateMessageV2.setMessage(failedMessage);
+        responseIntermediateMessageV2.setContextLogger(spiedLogger);
+
+        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
+                        moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
+                .test()
+                .assertNoErrors();
+
+        verify(mpfS3Helper, times(1)).saveMPFMessageToS3(eq(failedMessage), eq(failedMessage.getS3MessageKey()));
+        verify(spiedLogger, times(1)).error(eq("Failed to upload message file to S3 with message key: " + failedMessage.getS3MessageKey()), eq(mockErr));
     }
 
     @Test
@@ -3099,6 +3169,43 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         assertFalse(values.isEmpty());
         Message outgoingMsg = (Message) values.get(0);
         assertEquals(originalAuthzToken, outgoingMsg.getContext().getHeaders().getContext().getAuthzToken());
+    }
+
+    @Test
+    public void testSanitizeMessage() {
+        String mockPresignedUrl = "https://www.tracelink.com?key=usgeufoed&expires=10";
+        String mockErrMsg = "Error fetching URL: ";
+        String sanitizedErrMsg = MPFErrorHandlingUtil.sanitizeMessage(mockErrMsg + mockPresignedUrl, mockPresignedUrl);
+        assertEquals(mockErrMsg + "[REDACTED]", sanitizedErrMsg);
+    }
+
+    @Test
+    public void testSanitizeMessage_nullErrMsg() {
+        String mockPresignedUrl = "https://www.tracelink.com?key=usgeufoed&expires=10";
+        String sanitizedErrMsg = MPFErrorHandlingUtil.sanitizeMessage(null, mockPresignedUrl);
+        assertNull(sanitizedErrMsg);
+    }
+
+    @Test
+    public void testRecreateWithSanitizedMessage() {
+        RuntimeException mockThrowable = new RuntimeException("mock err message");
+        String mockSanitizedErrMsg = "mock sanitized err message";
+        Throwable sanitizedThrowable = MPFErrorHandlingUtil.recreateWithSanitizedMessage(mockThrowable, mockSanitizedErrMsg);
+        assertTrue(sanitizedThrowable instanceof RuntimeException);
+        assertEquals(mockSanitizedErrMsg, sanitizedThrowable.getMessage());
+        assertArrayEquals(sanitizedThrowable.getStackTrace(), mockThrowable.getStackTrace());
+    }
+
+    @Test
+    public void testRecreateWithSanitizedMessage_whenNoStringCtor_thenFallback() {
+        Throwable original = new java.util.concurrent.CompletionException(new RuntimeException("mock err message"));
+        String sanitizedMessage = "sanitized message";
+        Throwable sanitized = MPFErrorHandlingUtil.recreateWithSanitizedMessage(original, sanitizedMessage);
+
+        assertTrue(sanitized instanceof RuntimeException);
+        assertFalse(sanitized instanceof java.util.concurrent.CompletionException);
+        assertEquals(sanitizedMessage, sanitized.getMessage());
+        assertArrayEquals(original.getStackTrace(), sanitized.getStackTrace());
     }
 
     private void setupContextJs() {

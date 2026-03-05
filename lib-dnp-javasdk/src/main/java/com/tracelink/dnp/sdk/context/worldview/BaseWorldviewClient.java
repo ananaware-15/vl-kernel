@@ -23,6 +23,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -47,6 +48,7 @@ public abstract class BaseWorldviewClient {
     public static final String VECTORS_ARRAY = "*_vectors_array";
     public static final String VECTORS_SUFFIX = "_vectors";
     public static final String VECTORS_ARRAY_SUFFIX = "_vectors_array";
+    public static final String VECTOR_SUFFIX = "_vector";
     public static final String COMPLEX_RFT_PROPERTIES_PATTERN = "*TracelinkComplexRFTDataProperties";
     public static final String EXTRACTED_TERMS = "*.documentDetails.extractedTerms";
     public static final String SCHEMA_VERSION = "schemaVersion";
@@ -156,6 +158,27 @@ public abstract class BaseWorldviewClient {
      * @param action action
      * @param metric metric
      * @param <T>    Generic type T
+     * @return Maybe T
+     */
+    protected <T> Maybe<T> wrapInMetricsMaybeWithSize(Maybe<T> action, WorldviewMetricsEnum metric) {
+        return Maybe.fromCallable(Timer::start)
+                .flatMap(sample ->
+                        action.doOnEvent((val, ex) -> {
+                            recordCounterMetricData(metric, ex);
+                            recordTimerMetricData(metric, sample, ex);
+                            if (val instanceof String) {
+                                long bytes = ((String) val).getBytes().length;
+                                recordBytesMetricData(metric, bytes, ex);
+                            }
+                        })).observeOn(Schedulers.io());
+    }
+
+    /**
+     * Wrapper to wrap the result of the APIs in their respective metrics
+     *
+     * @param action action
+     * @param metric metric
+     * @param <T>    Generic type T
      * @return Single T
      */
     protected <T> Single<T> wrapInMetricsSingle(Single<T> action, WorldviewMetricsEnum metric) {
@@ -164,6 +187,54 @@ public abstract class BaseWorldviewClient {
                         action.doOnEvent((val, ex) -> {
                             recordCounterMetricData(metric, ex);
                             recordTimerMetricData(metric, sample, ex);
+                        })).observeOn(Schedulers.io());
+    }
+
+
+    /**
+     * Wrapper to wrap the result of the APIs in their respective metrics
+     *
+     * @param action action
+     * @param metric metric
+     * @param <T>    Generic type T
+     * @return Single T
+     */
+    protected <T> Single<T> wrapInMetricsSingleWithSize(Single<T> action, WorldviewMetricsEnum metric) {
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample ->
+                        action.doOnEvent((val, ex) -> {
+                            recordCounterMetricData(metric, ex);
+                            recordTimerMetricData(metric, sample, ex);
+                            if (val instanceof Map) {
+                                Map<?, ?> map = (Map<?, ?>) val;
+                                long bytes = 0;
+                                for (Object v : map.values()) {
+                                    if (v instanceof String) {
+                                        bytes += ((String) v).getBytes().length;
+                                    }
+                                }
+                                recordBytesMetricData(metric, bytes, ex);
+                            }
+                        })).observeOn(Schedulers.io());
+    }
+
+    /**
+     * Wrapper to wrap the result of the APIs in their respective metrics
+     *
+     * @param action action
+     * @param metric metric
+     * @param <T>    Generic type T
+     * @return Single T
+     */
+    protected <T> Single<T> wrapInMetricsSingleWithSizeAndExpiration(Single<T> action, WorldviewMetricsEnum metric,
+                                                                     int expirationSeconds, long bytes) {
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample ->
+                        action.doOnEvent((val, ex) -> {
+                            recordCounterMetricData(metric, ex);
+                            recordTimerMetricData(metric, sample, ex);
+                            recordExpirationMetricData(metric, expirationSeconds, ex);
+                            recordBytesMetricData(metric, bytes, ex);
                         })).observeOn(Schedulers.io());
     }
 
@@ -199,6 +270,34 @@ public abstract class BaseWorldviewClient {
         } else {
             // failure
             worldviewMetricRegistry.getFailureCounter(metricEnum, ex).increment(1);
+        }
+    }
+
+    /**
+     * method to record byte metrics data
+     *
+     * @param metricEnum metricEnum
+     * @param bytes        size in bytes
+     */
+    protected void recordBytesMetricData(WorldviewMetricsEnum metricEnum, long bytes, Throwable ex)
+            throws WvClientException {
+        if (ex == null) {
+            // success
+            worldviewMetricRegistry.getByteCounter(metricEnum).increment(bytes);
+        }
+    }
+
+    /**
+     * method to record byte metrics data
+     *
+     * @param metricEnum metricEnum
+     * @param expirationSeconds    expiration time in seconds
+     */
+    protected void recordExpirationMetricData(WorldviewMetricsEnum metricEnum, int expirationSeconds, Throwable ex)
+            throws WvClientException {
+        if (ex == null) {
+            // success
+            worldviewMetricRegistry.getExpirationSecondsCounter(metricEnum).increment(expirationSeconds);
         }
     }
 

@@ -17,23 +17,23 @@ public class MPFMessageStateHolderTest {
     @Test
     public void messageStateHolderTests() {
         String messageProcessingId = "msgProcessingId";
-        String childMessageProcessingId = "childMessageProcessingId";
+        String targetMessageService = "app-name:mock-messageService";
         long childMessageProcessingStartedTime = 1764786873041L;
 
         MPFMessageStateHolder stateHolder = new MPFMessageStateHolder();
         stateHolder.setMessageProcessingIdKey(messageProcessingId);
 
         stateHolder.setMessageState(MPFMessageState.COMPLETED);
-        assertEquals(stateHolder.getMessageStateKeyForRedis(), MESSAGE_STATE_PREFIX + messageProcessingId);
-        assertEquals(stateHolder.getMessageStateValueForRedis(), MPFMessageState.COMPLETED.toString());
+        assertEquals(stateHolder.getMessageStateKeyForMemcached(), MESSAGE_STATE_PREFIX + messageProcessingId);
+        assertEquals(stateHolder.getMessageStateValueForMemcached(), MPFMessageState.COMPLETED.toString());
 
         stateHolder.setErrorMessageState();
-        assertEquals(stateHolder.getMessageStateKeyForRedis(), MESSAGE_STATE_PREFIX + messageProcessingId);
-        assertEquals(stateHolder.getMessageStateValueForRedis(), MPFMessageState.ERROR.toString());
+        assertEquals(stateHolder.getMessageStateKeyForMemcached(), MESSAGE_STATE_PREFIX + messageProcessingId);
+        assertEquals(stateHolder.getMessageStateValueForMemcached(), MPFMessageState.ERROR.toString());
 
-        stateHolder.setMessageState(childMessageProcessingId, childMessageProcessingStartedTime);
-        assertEquals(stateHolder.getMessageStateKeyForRedis(), MESSAGE_STATE_PREFIX + messageProcessingId);
-        assertEquals(stateHolder.getMessageStateValueForRedis(), MPFMessageState.AWAITING_RESPONSE + ":"
-                + childMessageProcessingId + ":" + childMessageProcessingStartedTime);
+        stateHolder.setMessageState(targetMessageService, childMessageProcessingStartedTime);
+        assertEquals(stateHolder.getMessageStateKeyForMemcached(), MESSAGE_STATE_PREFIX + messageProcessingId);
+        assertEquals(stateHolder.getMessageStateValueForMemcached(), MPFMessageState.AWAITING_RESPONSE + ":"
+                + targetMessageService + ":" + childMessageProcessingStartedTime);
     }
 }

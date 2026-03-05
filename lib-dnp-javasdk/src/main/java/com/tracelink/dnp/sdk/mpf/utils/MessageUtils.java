@@ -78,6 +78,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 /**
  * Util class for message
@@ -1288,5 +1289,27 @@ public class MessageUtils {
                             currentAuthzToken, originalAuthzToken.get());
             mpfIntermediateMessage.getUpdatedHeader().getContext().setAuthzToken(originalAuthzToken.get());
         }
+    }
+
+    /**
+     * Checks whether message file is present in S3 based on s3VersionId existing on message
+     *
+     * @param message Message
+     * @return boolean indicating whether message file for given message exists in S3 or not
+     */
+    public static boolean doesMessageFileExistInS3(Message message) {
+        return StringUtils.isNotBlank(message.getS3VersionId());
+    }
+
+    /**
+     * Checks whether given string contains a UUID. Useful to find out whether it is a message processing ID or not
+     *
+     * @param input String to be checked
+     * @return boolean indicating whether it contains a UUID
+     */
+    public static boolean containsUUID(String input) {
+        Pattern pattern = Pattern.compile(
+                "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}");
+        return pattern.matcher(input).find();
     }
 }

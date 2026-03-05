@@ -24,7 +24,7 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
-        <lib.dnp.polyglot.version>1.28.0-integration-TL-47443-java21-SNAPSHOT</lib.dnp.polyglot.version>
+        <lib.dnp.polyglot.version>1.30.0-integration-TL-47443-java21-SNAPSHOT</lib.dnp.polyglot.version>
     </properties>
 
     <reporting>
@@ -166,7 +166,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.108.0</version>
+            <version>4.112.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>org.elasticsearch</groupId>
@@ -242,7 +242,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.161.0</version>
+            <version>1.162.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -302,13 +302,13 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-route-manager</artifactId>
-            <version>5.1.0</version>
+            <version>5.3.0</version>
         </dependency>
 
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>2.128.0</version>
+            <version>2.130.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -883,6 +883,8 @@
                         <param>schemas/types/health-monitor:moduleHealthData:v1</param>
                         <param>schemas/types/mpf-dlq-manager:indexDlqMessageTypeDef:v1</param>
                         <param>schemas/events/mpf-dlq-manager:mark-message-as-poison:v1</param>
+                        <param>schemas/events/company-object-manager:query-httpWhitelist:v1</param>
+                        <param>schemas/events/company-object-manager:query-httpWhitelist-response:v1</param>
                     </schemas>
                 </configuration>
                 <executions>

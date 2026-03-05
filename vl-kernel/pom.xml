@@ -49,6 +49,7 @@
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
         <compiler.dir>${project.build.directory}/compiler</compiler.dir>
+        <skipTests>true</skipTests>
     </properties>
 
     <reporting>

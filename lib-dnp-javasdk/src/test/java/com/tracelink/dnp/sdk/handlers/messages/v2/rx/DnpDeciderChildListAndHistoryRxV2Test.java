@@ -1889,8 +1889,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertTrue(capturedMessage.getS3Details().getChildList().isEmpty());
         assertEquals(1, capturedMessage.getS3Details().getHistory().size());
         assertEquals(0, capturedMessage.getS3Details().getChildList().size());
-        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageClass(), MPFMessageClass.ACTIVITY_REQUEST);
-        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getResponse().getMessageClass(), MPFMessageClass.ACTIVITY_RESPONSE);
+        assertEquals(MPFMessageClass.ACTIVITY_REQUEST, capturedMessage.getS3Details().getHistory().get(0).getMessageClass());
+        assertEquals(MPFMessageClass.ACTIVITY_RESPONSE, capturedMessage.getS3Details().getHistory().get(0).getResponse().getMessageClass());
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageProcessingId(),
                 activityRequestMessage.getMessageProcessingId());
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getResponse().getMessageProcessingId(),
@@ -1935,8 +1935,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertTrue(capturedMessage.getS3Details().getChildList().isEmpty());
         assertEquals(1, capturedMessage.getS3Details().getHistory().size());
         assertEquals(0, capturedMessage.getS3Details().getChildList().size());
-        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageClass(), MPFMessageClass.ACTIVITY_REQUEST);
-        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getResponse().getMessageClass(), MPFMessageClass.ACTIVITY_RESPONSE);
+        assertEquals(MPFMessageClass.ACTIVITY_REQUEST, capturedMessage.getS3Details().getHistory().get(0).getMessageClass());
+        assertEquals(MPFMessageClass.ACTIVITY_RESPONSE, capturedMessage.getS3Details().getHistory().get(0).getResponse().getMessageClass());
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageProcessingId(),
                 activityRequestMessage.getMessageProcessingId());
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getResponse().getMessageProcessingId(),
@@ -1956,10 +1956,10 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         subDeciderResponseMessage.setStack(subDeciderStack);
 
         Message deciderRequestMessage = MPFBaseUtil.createMockDeciderMessage(logger)
-                .withS3Details(new MessageS3Detail().withHistory(new ArrayList(List.of(MessageHistoryEntry
-                        .convertToHistoryEntry(MessageChildListEntry.convertToChildListEntry(subDeciderRequestMessage))
-                        .withResponse(MessageChildResponseDetails
-                                .convertToMessageResponseDetail(subDeciderResponseMessage))))))
+                .withS3Details(new MessageS3Detail().withHistory(new ArrayList<>(List.of(MessageHistoryEntry
+                        .convertToHistoryEntry(MessageChildListEntry.convertToChildListEntry(subDeciderRequestMessage)
+                                .withResponse(MessageChildResponseDetails
+                                        .convertToMessageResponseDetail(subDeciderResponseMessage)))))))
                 .withMessageProcessingId("child-id");
         MessageKeyUtils.populateS3MessageKeyForSelf(deciderRequestMessage);
         Message deciderResponseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger, deciderRequestMessage);
@@ -1991,21 +1991,21 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("getMessageWithUpdatedHistory",
                 any(), any(Message.class), any(Message.class), any(MPFS3Helper.class));
         assertEquals(capturedMessage.getMessageProcessingId(), parentDeciderMessage.getMessageProcessingId());
-        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageClass(), MPFMessageClass.DECIDER_REQUEST);
+        assertEquals(MPFMessageClass.DECIDER_REQUEST, capturedMessage.getS3Details().getHistory().get(0).getMessageClass());
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageProcessingId(),
                 deciderRequestMessage.getMessageProcessingId());
-        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getResponse().getMessageClass(),
-                MPFMessageClass.DECIDER_RESPONSE);
+        assertEquals(MPFMessageClass.DECIDER_RESPONSE,
+                capturedMessage.getS3Details().getHistory().get(0).getResponse().getMessageClass());
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getResponse().getMessageProcessingId(),
                 deciderRequestMessage.getMessageProcessingId());
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getResponse().getContextVariables(),
                 parentDeciderMessage.getContextVariables());
-        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getContextVariables().size(), 0);
+        assertEquals(0, capturedMessage.getS3Details().getHistory().get(0).getContextVariables().size());
         List<MessageHistoryEntry> childHistory =
                 capturedMessage.getS3Details().getHistory().get(0).getChildHistoryList();
-        assertEquals(childHistory.size(), 1);
-        assertEquals(childHistory.get(0).getContextVariables().size(), 0);
-        assertEquals(childHistory.get(0).getResponse().getContextVariables().size(), 0);
+        assertEquals(1, childHistory.size());
+        assertEquals(0, childHistory.get(0).getContextVariables().size());
+        assertEquals(0, childHistory.get(0).getResponse().getContextVariables().size());
     }
 
     @Test

@@ -13,7 +13,6 @@
     <artifactId>lib-dnp-javasdk</artifactId>
 
     <properties>
-        <skipTests>true</skipTests>
         <moduleType>library</moduleType>
         <checkstyle.maven.version>3.2.2</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
@@ -197,12 +196,6 @@
 
         <dependency>
             <groupId>com.tracelink</groupId>
-            <artifactId>lib-ai-utils</artifactId>
-            <version>1.1.0-CB-PR-6-DRAFT-SNAPSHOT</version>
-        </dependency>
-
-        <dependency>
-            <groupId>com.tracelink</groupId>
             <artifactId>lib-feature-toggle</artifactId>
             <version>1.11.0</version>
         </dependency>
@@ -286,7 +279,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-ai-utils</artifactId>
-            <version>1.1.0-CB-PR-6-DRAFT-SNAPSHOT</version>
+            <version>1.1.0</version>
         </dependency>
 
         <dependency>

@@ -148,7 +148,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
                         String rerankQuery = ctx.rerank != null ? ctx.rerank.getQuery() : "";
 
                         if (rerankQuery != null && !rerankQuery.isEmpty()) {
-                            String[] rerankParts = ctx.vectorQuery.split(":", 2);
+                            String[] rerankParts = ctx.rerank.getQuery().split(":", 2);
 
                             if (rerankParts.length != 2) {
                                 throw new BadRequestException("Invalid rerank query format. Expected indexName:value");
@@ -344,11 +344,6 @@ public class SemanticSearchToOpenSearchQueryConverter {
         }
 
         builder.withResultSize(query.getRetrieval().getRetrievalK());
-
-        if (includeFields != null
-                && includeFields.length != 0) {
-            builder.withIncludeFields(includeFields);
-        }
 
         QueryObject queryObject = builder.build();
 

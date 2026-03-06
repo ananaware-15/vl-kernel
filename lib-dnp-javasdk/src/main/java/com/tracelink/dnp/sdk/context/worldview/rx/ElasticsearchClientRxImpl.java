@@ -683,6 +683,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             JsonNode rerankResponse
     ) throws Exception {
 
+        contextLogger.info("Reranking response: {}", rerankResponse.toString());
+
         ObjectMapper objectMapper = Json.IMPL.getMapper();
         if (searchResponse == null || rerankResponse == null) {
             return Single.just(searchResponse);

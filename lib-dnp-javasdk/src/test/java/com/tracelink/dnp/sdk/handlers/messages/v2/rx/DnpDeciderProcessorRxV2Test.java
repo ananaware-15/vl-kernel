@@ -2072,6 +2072,57 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void ignoreDuplicateAndSendsDecoupledTimerRequestAndFact() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE);
+        returnSuccess.withTimer(new TLTimerMessageV2()
+                        .withSendNoResponse(true)
+                        .withPayload(new MessagePayload())
+                        .withMessageType(DECIDER_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE)
+                        .withTimerName("decoupled-timer-request-ignore-duplicate")
+                        .withMsUntilExecute(5000))
+                .withTimer(new TLTimerMessageV2()
+                        .withPayload(new MessagePayload())
+                        .withMessageType(FACT_MESSAGE_TYPE)
+                        .withTimerName("timer-fact-ignore-duplicate")
+                        .withMsUntilExecute(5000));
+
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenAnswer(invocation -> {
+                    updateIntermediateMessageHeadersForDecoupled(mpfIntermediateMessage);
+                    return Single.just(returnSuccess);
+                });
+
+        TestObserver<List<MPFPayloadBase>> observedMessages = dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(val -> val.size() == 2)
+                .assertValue(val -> ((Message) val.get(0)).getMessageType().equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE))
+                .assertValue(val -> ((Message) val.get(1)).getMessageType().equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE));
+        List<Message> outgoingMessages = observedMessages.values().get(0).stream()
+                .map(msg -> (Message) msg).collect(Collectors.toList());
+        assertTrue(outgoingMessages.stream().map(MPFBaseUtil::decodeSubmitTimerPayloadV5)
+                .map(timerPayload -> timerPayload.getData().getMessageType())
+                .collect(Collectors.toList())
+                .containsAll(List.of(FACT_MESSAGE_TYPE, DECIDER_MESSAGE_TYPE)));
+        List<String> messageServices = outgoingMessages.stream().map(MPFBaseUtil::decodeSubmitTimerPayloadV5)
+                .map(payload -> payload.getData().getJsonBlob())
+                .map(MPFBaseUtil::decodeTimerJsonBlob)
+                .map(TimerJsonData::getMessageService)
+                .collect(Collectors.toList());
+        assertTrue(messageServices.contains(DECIDER_MESSAGE_SERVICE));
+        assertTrue(messageServices.contains(null));
+        verify(logger).warn("{} message with key {} is suspected to be a "
+                        + "duplicate and will skip sending out any coupled request/response messages.",
+                message.getMessageClass(), message.getS3MessageKey());
+        assertNull(mpfIntermediateMessage.getMessageStateHolder().getMessageState());
+        assertNull(mpfIntermediateMessage.getMessage().getMessageState());
+    }
+
+    @Test
     public void testTransactionWorkflowEmptyResponseValidWhenPaused() {
         TLDeciderReturnV2 returnFailure = new TLDeciderReturnV2()
                 .withRequest(new TLRequestMessageV2());

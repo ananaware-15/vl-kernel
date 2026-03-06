@@ -6,15 +6,20 @@
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement;
 
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpNotificationProcessorRxV2;
@@ -30,6 +35,7 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
@@ -308,12 +314,38 @@ public class BatchOffsetManagerTest {
     public void testBatchCommitTriggeredWithOutgoingMessages() {
         List<Pair<String, String>> mpIdMsgTypePairs = new ArrayList<>();
         List<MessageAdapter> adapters = new ArrayList<>();
+        MPFS3Helper mpfs3Helper = mock(MPFS3Helper.class);
         for (int i = 0; i < BATCH_MAX_SIZE; i++) {
             String mpId = "mpId-" + i;
             MessageAdapter messageAdapter = mockAdapter(mpId);
+            when(messageAdapter.getMessageLogger()).thenReturn(mock(ContextLogger.class));
             adapters.add(messageAdapter);
+            when(messageAdapter.getMessageLogger()).thenReturn(mock(ContextLogger.class));
+            EventHeaders eventHeaders = mock(EventHeaders.class);
+            when(eventHeaders.dataSpace()).thenReturn("default");
+            when(eventHeaders.ownerId()).thenReturn("00000000-0000-0000-0000-000000000000");
+            Headers headers = mock(Headers.class);
+            when(headers.event()).thenReturn(eventHeaders);
+            when(context.headers()).thenReturn(headers);
+            when(messageAdapter.getContext()).thenReturn(context);
+            ModuleContext moduleContext = mock(ModuleContext.class);
+            when(moduleContext.getApplicationName()).thenReturn("test-app");
+            when(messageAdapter.getModuleContext()).thenReturn(moduleContext);
+            when(mpfs3Helper.addMessageSentTag(anyString(), any(S3TypeEnum.class), anyString()))
+                    .thenReturn(Completable.complete());
+            when(messageAdapter.getMpfS3Helper()).thenReturn(mpfs3Helper);
             mpIdMsgTypePairs.add(Pair.of(mpId, MESSAGE_TYPE));
-            batchOffsetManager.onCompletedProcessing(getMessageHolder(i, messageAdapter,1));
+            MessageHolder holder = getMessageHolder(i, messageAdapter,1);
+            if (i % 2 == 0) {
+                List<KafkaOutboundMessageWrapper> wrappers = holder.getOutgoingMessages();
+                wrappers.forEach(wrapper -> {
+                    MPFS3TagFile tagFile = new MPFS3TagFile().withS3Key("messageS3Key")
+                            .withS3TypeEnum(S3TypeEnum.STATIC);
+                    Whitebox.setInternalState(wrapper, "mpfS3TagFile", tagFile, KafkaOutboundMessageWrapper.class);
+                    Whitebox.setInternalState(wrapper, "s3MessageKey", "messageFileS3Key", KafkaOutboundMessageWrapper.class);
+                });
+            }
+            batchOffsetManager.onCompletedProcessing(holder);
         }
 
         testIoScheduler.advanceTimeBy(2, TimeUnit.SECONDS);
@@ -331,6 +363,9 @@ public class BatchOffsetManagerTest {
         adapters.forEach(adapter -> verify(adapter).setMessageStateInMemcached());
         verify(mpfKafkaProducer, times(BATCH_MAX_SIZE)).publishKafkaMessage(publishMessageCaptor.capture());
         assertEquals(BATCH_MAX_SIZE, publishMessageCaptor.getAllValues().size());
+        verify(mpfs3Helper, times(3))
+                .addMessageSentTag(eq("static/default/test-app/ownerid=00000000-0000-0000-0000-000000000000/messageS3Key"),
+                        eq(S3TypeEnum.STATIC), eq("messageFileS3Key"));
     }
 
     @Test
@@ -375,6 +410,7 @@ public class BatchOffsetManagerTest {
         for (int i = 0; i < BATCH_MAX_SIZE; i++) {
             String mpId = "mpId-" + i;
             MessageAdapter messageAdapter = mockAdapter(mpId);
+            when(messageAdapter.getMessageLogger()).thenReturn(mock(ContextLogger.class));
             DnpBaseMessageProcessorV2 processorToUse;
             if (i % 2 == 0) {
                 processorToUse = processor;
@@ -509,6 +545,7 @@ public class BatchOffsetManagerTest {
         for (int i = 0; i < BATCH_MAX_SIZE; i++) {
             String mpId = "mpId-" + i;
             MessageAdapter messageAdapter = mockAdapter(mpId);
+            when(messageAdapter.getMessageLogger()).thenReturn(mock(ContextLogger.class));
             batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i, messageAdapter));
         }
 
@@ -538,6 +575,7 @@ public class BatchOffsetManagerTest {
         for (int i = 0; i < BATCH_MAX_SIZE; i++) {
             String mpId = "mpId-" + i;
             MessageAdapter messageAdapter = mockAdapter(mpId);
+            when(messageAdapter.getMessageLogger()).thenReturn(mock(ContextLogger.class));
             batchOffsetManager.onCompletedProcessing(getMessageHolder(i, messageAdapter, 1));
         }
 
@@ -558,6 +596,7 @@ public class BatchOffsetManagerTest {
         for (int i = 0; i < BATCH_MAX_SIZE; i++) {
             String mpId = "mpId-" + i;
             MessageAdapter messageAdapter = mockAdapter(mpId);
+            when(messageAdapter.getMessageLogger()).thenReturn(mock(ContextLogger.class));
             batchOffsetManager.onCompletedProcessing(getMessageHolder(i, messageAdapter,1));
         }
 
@@ -683,6 +722,7 @@ public class BatchOffsetManagerTest {
         for (int i = 0; i < BATCH_MAX_SIZE * 2 - 1; i++) {
             String mpId = "mpId-" + i;
             MessageAdapter messageAdapter = mockAdapter(mpId);
+            when(messageAdapter.getMessageLogger()).thenReturn(mock(ContextLogger.class));
             int retryCount = retryCounts.size() > i ? retryCounts.get(i) : retryCounts.get(retryCounts.get(0));
             batchOffsetManager.onCompletedProcessing(getMessageHolder(TOPIC, i % 2, messageAdapter, i, retryCount)
                     .withOutgoingMessages(getMockKafkaOutboundMessageWrappers(1)));

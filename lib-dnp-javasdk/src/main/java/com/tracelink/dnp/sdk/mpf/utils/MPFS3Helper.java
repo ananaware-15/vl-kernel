@@ -1224,7 +1224,8 @@ public class MPFS3Helper {
      */
     public Single<List<Tag>> getObjectTags(String s3Key, S3TypeEnum s3TypeEnum) {
         return mpfs3Client.getObjectTags(s3Key, s3TypeEnum)
-                .map(GetObjectTaggingResponse::tagSet);
+                .map(GetObjectTaggingResponse::tagSet)
+                .doOnError(err -> System.out.println("Error getting tags. Key: " + s3Key + " type: " + s3TypeEnum));
     }
 
     /**
@@ -1252,6 +1253,7 @@ public class MPFS3Helper {
                                          List<Tag> existingTags) {
         existingTags.add(Tag.builder().key(MPFS3TagFile.MPF_MESSAGE_SENT_TAG).value(messageS3Key).build());
         Tagging tagging = Tagging.builder().tagSet(existingTags).build();
-        return mpfs3Client.putObjectTags(s3Key, s3TypeEnum, tagging).ignoreElement();
+        return mpfs3Client.putObjectTags(s3Key, s3TypeEnum, tagging).ignoreElement()
+                .doOnError(err -> System.out.println("Error setting tags. Key: " + s3Key + " type: " + s3TypeEnum));
     }
 }

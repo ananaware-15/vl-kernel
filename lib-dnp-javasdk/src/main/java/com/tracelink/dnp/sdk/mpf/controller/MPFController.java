@@ -968,15 +968,7 @@ public class MPFController {
         return Observable.fromIterable(outputMessages)
                 .flatMapCompletable(message -> MPFKafkaProducer.getInstance()
                         .publishKafkaMessage(message)
-                        .andThen(Completable.defer(() -> tagFileIfNeeded(messageAdapter, message)
-                                .onErrorComplete(err -> {
-                                    messageAdapter.getMessageLogger().error("Error getting or setting tags "
-                                            + "associated with outgoing message file: "
-                                            + message.getMpfS3TagFile().getS3Key()
-                                            + " published from message with key: "
-                                            + messageAdapter.getS3ObjectId(), err);
-                                    return true;
-                                }))));
+                        .andThen(Completable.defer(() -> tagFileIfNeeded(messageAdapter, message))));
     }
 
     /**
@@ -986,25 +978,35 @@ public class MPFController {
      * @param message   Outgoing message
      * @return Completable
      */
-    private Completable tagFileIfNeeded(MessageAdapter adapter, KafkaOutboundMessageWrapper message) {
-        // TODO: change to debug
+    public static Completable tagFileIfNeeded(MessageAdapter adapter, KafkaOutboundMessageWrapper message) {
         if (Objects.isNull(message.getMpfS3TagFile())) {
-            adapter.getMessageLogger().info("No MPFS3TagFile found. No tags will be added");
+            adapter.getMessageLogger().debug(() -> "No MPFS3TagFile found. No tags will be added");
             return Completable.complete();
         }
+        Completable response;
         MPFS3TagFile tagFile = message.getMpfS3TagFile();
         String key = generateS3Prefix(adapter, message.getMpfS3TagFile());
         if (tagFile.isShouldAppendTag()) {
-            adapter.getMessageLogger().info("Appending MPF_MESSAGE_SENT tag to: " + key);
-            return adapter.getMpfS3Helper().getObjectTags(key, tagFile.getS3TypeEnum())
+            adapter.getMessageLogger().debug(() -> "Appending MPF_MESSAGE_SENT tag to: " + key);
+            response = adapter.getMpfS3Helper().getObjectTags(key, tagFile.getS3TypeEnum())
                     .flatMapCompletable(tags -> adapter.getMpfS3Helper()
                             .addMessageSentTag(key,
                                     tagFile.getS3TypeEnum(),
                                     message.getS3MessageKey(),
                                     new ArrayList<>(tags)));
+        } else {
+            adapter.getMessageLogger().debug(() -> "Overwriting tags with MPF_MESSAGE_SENT for file: " + key);
+            response = adapter.getMpfS3Helper().addMessageSentTag(key, tagFile.getS3TypeEnum(),
+                    message.getS3MessageKey());
         }
-        adapter.getMessageLogger().info("Overwriting tags with MPF_MESSAGE_SENT for file: " + key);
-        return adapter.getMpfS3Helper().addMessageSentTag(key, tagFile.getS3TypeEnum(), message.getS3MessageKey());
+        return response.onErrorComplete(err -> {
+            adapter.getMessageLogger().error("Error getting or setting tags "
+                    + "associated with outgoing message file: "
+                    + message.getMpfS3TagFile().getS3Key()
+                    + " published from message with key: "
+                    + adapter.getS3ObjectId(), err);
+            return true;
+        });
     }
 
     /**
@@ -1014,7 +1016,7 @@ public class MPFController {
      * @param tagFile   Tag File
      * @return  String key
      */
-    private String generateS3Prefix(MessageAdapter adapter, MPFS3TagFile tagFile) {
+    private static String generateS3Prefix(MessageAdapter adapter, MPFS3TagFile tagFile) {
         return String.format("%s/%s/%s/ownerid=%s/%s",
                 tagFile.getS3TypeEnum().toString().toLowerCase(),
                 adapter.getContext().headers().event().dataSpace(),

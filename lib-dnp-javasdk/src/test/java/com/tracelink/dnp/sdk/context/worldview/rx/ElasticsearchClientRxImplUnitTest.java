@@ -1198,7 +1198,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 .test().awaitCount(1)
                 .assertNoErrors();
 
-        verify(contextLogger).info("Not calling rerank api returning original response for rerank query: {}",
+        verify(contextLogger).debug("Not calling rerank api returning original response for rerank query: {}",
                 queryObject.getRerank().getQuery());
     }
 
@@ -1233,7 +1233,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 .test().awaitCount(1)
                 .assertNoErrors();
 
-        verify(contextLogger).info("Not calling rerank api returning original response for rerank query: {}",
+        verify(contextLogger).debug("Not calling rerank api returning original response for rerank query: {}",
                 queryObject.getRerank().getQuery());
     }
 
@@ -1268,7 +1268,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 .test().awaitCount(1)
                 .assertNoErrors();
 
-        verify(contextLogger).info("Not calling rerank api returning original response as the document array is empty for rerank query: {}",
+        verify(contextLogger).debug("Not calling rerank api returning original response as the document array is empty for rerank query: {}",
                 queryObject.getRerank().getQuery());
     }
 

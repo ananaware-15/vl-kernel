@@ -661,16 +661,16 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                     return search(indexType, queryObject)
                                                             .flatMap(response -> {
                                                                 int hits = response.getHits().getHits().length;
-                                                                contextLogger.info("Search response: {}", hits);
+                                                                contextLogger.debug("Search response: {}", hits);
 
                                                                 if (hits == 0 || rerank == null
                                                                         || isEmpty(rerank.getQuery())) {
-                                                                    dnpContextRx.log().info("Not calling rerank api "
+                                                                    dnpContextRx.log().debug("Not calling rerank api "
                                                                             + "returning original response.");
                                                                     return Single.just(response);
                                                                 }
 
-                                                                contextLogger.info("Applying rerank");
+                                                                contextLogger.debug("Applying rerank");
                                                                 return callRerank(dnpContextRx, queryObject, response);
                                                             });
                                                 })
@@ -683,12 +683,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             JsonNode rerankResponse
     ) throws Exception {
 
-        contextLogger.info("Reranking response: {}", rerankResponse.toString());
-
-        ObjectMapper objectMapper = Json.IMPL.getMapper();
-        if (searchResponse == null || rerankResponse == null) {
-            return Single.just(searchResponse);
-        }
+        contextLogger.debug("Reranking response: {}", rerankResponse.toString());
 
         org.elasticsearch.search.SearchHit[] originalHits = searchResponse.getHits().getHits();
         JsonNode resultsNode = rerankResponse.path("results");
@@ -712,7 +707,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             Map<String, Object> sourceMap = hit.getSourceAsMap();
             sourceMap.put("score", rerankScore);
 
-            String updatedSource = objectMapper.writeValueAsString(sourceMap);
+            String updatedSource = OBJECT_MAPPER.writeValueAsString(sourceMap);
 
             org.elasticsearch.xcontent.XContentBuilder builder = stringToXContentBuilderES(updatedSource);
 
@@ -810,14 +805,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     }
 
     /**
-     * Call and apply the reranking model on the primary search response to improve relevance ordering.
+     * Call and apply the reranking model on the primary semantic search response to improve relevance ordering.
      *
      * This method parses the rerank query to extract the field name and prompt, retrieves documents
      * from the search response, calls the reranking API, and then reorders the search results based
      * on the rerank scores.
      *
      * Reranking is skipped and the original search response is returned if:
-     *   The prompt is empty or null
+     *   The rerankQuery is empty or null
      *   The retrieval size (resultSize) is 1 or less
      *   No documents are found in the search response
      *
@@ -834,7 +829,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
         String rerankQuery = query.getRerank().getQuery();
         int rerankK = query.getRerank().getRerankK();
-        int retrivalK = query.getResultSize();
+        int retrievalK = query.getResultSize();
 
         int firstColonIndex = rerankQuery.indexOf(':');
         int secondColonIndex = firstColonIndex != -1
@@ -849,8 +844,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 ? rerankQuery.substring(secondColonIndex + 1)
                 : "";
 
-        if (StringUtils.isEmpty(prompt) || retrivalK <= 1) {
-            dnpContextRx.log().info("Not calling rerank api returning original response for rerank query: {}",
+        if (StringUtils.isEmpty(prompt) || retrievalK <= 1) {
+            dnpContextRx.log().debug("Not calling rerank api returning original response for rerank query: {}",
                     rerankQuery);
             return Single.just(searchResponse);
         }
@@ -860,12 +855,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         );
 
         if (hasOnlyEmptyDocuments(documents)) {
-            dnpContextRx.log().info("Not calling rerank api returning original response as the document array "
+            dnpContextRx.log().debug("Not calling rerank api returning original response as the document array "
                     + "is empty for rerank query: {}", rerankQuery);
             return Single.just(searchResponse);
         }
 
-        dnpContextRx.log().info("Calling rerank api with input: documents: {}, rerankK: {}, rerankOuery: {}",
+        dnpContextRx.log().debug("Calling rerank api with input: documents: {}, rerankK: {}, rerankQuery: {}",
                 documents, rerankK, rerankQuery);
 
         return RerankingUtils.getRerankResult(dnpContextRx, rerankQuery, documents,
@@ -1678,7 +1673,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         } catch (IOException e) {
             contextLogger.error("OS_SubType: Error while parsing source returned from opensearch response,",
                     e.getMessage());
-            throw new OpenSearchException(e);
+            throw new InternalException(e);
         }
     }
 

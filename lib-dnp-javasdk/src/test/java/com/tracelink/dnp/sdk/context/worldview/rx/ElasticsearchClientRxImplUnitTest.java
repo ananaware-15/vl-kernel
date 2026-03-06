@@ -3,7 +3,9 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.tracelink.bedrock.utils.RerankingUtils;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -13,6 +15,7 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.SemanticSearchQuery;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
@@ -30,7 +33,9 @@ import com.tracelink.wv.utils.common.schema.*;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
+import io.reactivex.observers.TestObserver;
 import org.apache.commons.lang3.tuple.Pair;
+import org.elasticsearch.action.search.SearchResponse;
 import org.mockito.Mockito;
 import org.opensearch.OpenSearchStatusException;
 import org.opensearch.action.DocWriteRequest;
@@ -55,6 +60,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import io.reactivex.Maybe;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -72,7 +78,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({IndicesClient.class, org.opensearch.client.RestHighLevelClient.class, ElasticsearchUtils.class, OS2ESResponseConverter.class, SemanticSearchToOpenSearchQueryConverter.class})
+@PrepareForTest({IndicesClient.class, org.opensearch.client.RestHighLevelClient.class, ElasticsearchUtils.class, OS2ESResponseConverter.class, SemanticSearchToOpenSearchQueryConverter.class, RerankingUtils.class})
 public class ElasticsearchClientRxImplUnitTest {
 
     @Mock
@@ -97,6 +103,8 @@ public class ElasticsearchClientRxImplUnitTest {
     private TLAuthzTokenClient tokenClient;
     @Mock
     private BulkResponse mockBulkResponse;
+    @Mock
+    private ConfigurationClient configurationClient;
 
     private ElasticsearchClientRxImpl elasticsearchClient;
 
@@ -118,12 +126,15 @@ public class ElasticsearchClientRxImplUnitTest {
         when(solutionClient.id()).thenReturn(TEST_SOLUTION_ID);
         when(dnpContextRx.solution()).thenReturn(solutionClient);
         when(dnpContextRx.log()).thenReturn(contextLogger);
+        when(dnpContextRx.configuration()).thenReturn(configurationClient);
+        when(dnpContextRx.configuration().getValue(any(), any(),any())).thenReturn("us-east-1");
 
         TransportClientRx transportClientRxMock = mock(TransportClientRx.class);
         Mockito.when(transportClientRxMock.events()).thenReturn(mock(EventClientRx.class));
         Mockito.when(dnpContextRx.transport()).thenReturn(transportClientRxMock);
 
         PowerMockito.mockStatic(ElasticsearchUtils.class);
+        PowerMockito.mockStatic(RerankingUtils.class);
 
         // Mock the ElasticsearchUtils.getElasticsearchCustomizationCacheEntry method
         ElasticsearchCustomizationCache.ElasticsearchCustomizationCacheBundledEntry mockCacheEntry =
@@ -1136,6 +1147,274 @@ public class ElasticsearchClientRxImplUnitTest {
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+    }
+
+    /**
+     * Unit test for the scenario where we have valid rerankQuery and retrievalK is also greater than 1 and here we are calling the rerank model and returning result based on rerank model response
+     * @throws IOException
+     */
+    @Test
+    public void testCallRerankValidScenario() throws IOException {
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponse.data.json");
+        org.elasticsearch.action.search.SearchResponse searchResponse = org.elasticsearch.action.search.SearchResponse.fromXContent(
+                org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", 3);
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
+
+
+        QueryObject.Builder builder = QueryObject.builder("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        builder.withRerank(rerank);
+        builder.withVectorQuery(retrieval.getVectorQuery());
+
+        builder.withResultSize(10);
+
+        QueryObject queryObject = builder.build();
+
+        JsonNode jsonNode = Json.IMPL.getMapper().readTree(
+                "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
+        );
+        PowerMockito.mockStatic(RerankingUtils.class);
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+
+
+        TestObserver<SearchResponse> observer = elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
+                .test();
+
+        observer.assertValue(testResponse -> testResponse.getHits().getHits().length == rerank.getRerankK());
+    }
+
+    /**
+     * Unit test for the scenario where rerankQuery is empty and here we are not calling the rerank model and returning the primary semantic search response
+     * @throws IOException
+     */
+    @Test
+    public void testCallRerankWithRerankQueryEmpty() throws IOException {
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponse.data.json");
+        org.elasticsearch.action.search.SearchResponse searchResponse = org.elasticsearch.action.search.SearchResponse.fromXContent(
+                org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:", 3);
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
+
+
+        QueryObject.Builder builder = QueryObject.builder("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        builder.withRerank(rerank);
+        builder.withVectorQuery(retrieval.getVectorQuery());
+
+        builder.withResultSize(10);
+
+        QueryObject queryObject = builder.build();
+
+        JsonNode jsonNode = Json.IMPL.getMapper().readTree(
+                "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
+        );
+        PowerMockito.mockStatic(RerankingUtils.class);
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+
+
+        elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
+                .test().awaitCount(1)
+                .assertNoErrors();
+
+        verify(contextLogger).debug("Not calling rerank api returning original response for rerank query: {}",
+                queryObject.getRerank().getQuery());
+    }
+
+    /**
+     * Unit test for the scenario where retrievalK is 1 and here we are not calling the rerank model and returning the primary semantic search response
+     * @throws IOException
+     */
+    @Test
+    public void testCallRerankWhenRetrievalKisOne() throws IOException {
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponse.data.json");
+        org.elasticsearch.action.search.SearchResponse searchResponse = org.elasticsearch.action.search.SearchResponse.fromXContent(
+                org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:", 1);
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 1);
+
+
+        QueryObject.Builder builder = QueryObject.builder("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        builder.withRerank(rerank);
+        builder.withVectorQuery(retrieval.getVectorQuery());
+
+        builder.withResultSize(1);
+
+        QueryObject queryObject = builder.build();
+
+        JsonNode jsonNode = Json.IMPL.getMapper().readTree(
+                "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
+        );
+        PowerMockito.mockStatic(RerankingUtils.class);
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+
+
+        elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
+                .test().awaitCount(1)
+                .assertNoErrors();
+
+        verify(contextLogger).debug("Not calling rerank api returning original response for rerank query: {}",
+                queryObject.getRerank().getQuery());
+    }
+
+    /**
+     * Unit test for the scenario where documents derieved from searchResponse is an empty list we are not calling the rerank model and returning the primary semantic search response
+     * @throws IOException
+     */
+    @Test
+    public void testCallRerankWhenDocumentsAreEmpty() throws IOException {
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/EmptyResponse.data.json");
+        org.elasticsearch.action.search.SearchResponse searchResponse = org.elasticsearch.action.search.SearchResponse.fromXContent(
+                org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:sheetal", 3);
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
+
+
+        QueryObject.Builder builder = QueryObject.builder("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        builder.withRerank(rerank);
+        builder.withVectorQuery(retrieval.getVectorQuery());
+
+        builder.withResultSize(10);
+
+        QueryObject queryObject = builder.build();
+
+        JsonNode jsonNode = Json.IMPL.getMapper().readTree(
+                "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
+        );
+        PowerMockito.mockStatic(RerankingUtils.class);
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+
+
+        elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
+                .test().awaitCount(1)
+                .assertNoErrors();
+
+        verify(contextLogger).debug("Not calling rerank api returning original response as the document array is empty for rerank query: {}",
+                queryObject.getRerank().getQuery());
+    }
+
+    /**
+     * Unit test for the scenario where rerank model returning error and we are propogating the same
+     * @throws IOException
+     */
+    @Test
+    public void testCallRerankWhenRerankUtilsReturnsError() throws IOException {
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponse.data.json");
+        org.elasticsearch.action.search.SearchResponse searchResponse = org.elasticsearch.action.search.SearchResponse.fromXContent(
+                org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:sheetal", 3);
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
+
+
+        QueryObject.Builder builder = QueryObject.builder("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        builder.withRerank(rerank);
+        builder.withVectorQuery(retrieval.getVectorQuery());
+
+        builder.withResultSize(10);
+
+        QueryObject queryObject = builder.build();
+
+        JsonNode jsonNode = Json.IMPL.getMapper().readTree(
+                "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
+        );
+        PowerMockito.mockStatic(RerankingUtils.class);
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.error(new Throwable("ERROR")));
+
+
+        elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
+                .test().awaitCount(1)
+                .assertErrorMessage("ERROR");
+    }
+
+    /**
+     * Unit test for the scenario where we have valid rerankQuery and retirevalK but the documents have empty string values - ['','',''] here we are not calling the rerank model and returning the primary semantic search response
+     * @throws IOException
+     */
+    @Test
+    public void testCallRerankWhenAllDocumentsAreEmpty() throws IOException {
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponseFieldEmpty.data.json");
+        org.elasticsearch.action.search.SearchResponse searchResponse = org.elasticsearch.action.search.SearchResponse.fromXContent(
+                org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:sheetal", 3);
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
+
+
+        QueryObject.Builder builder = QueryObject.builder("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        builder.withRerank(rerank);
+        builder.withVectorQuery(retrieval.getVectorQuery());
+
+        builder.withResultSize(10);
+
+        QueryObject queryObject = builder.build();
+
+        JsonNode jsonNode = Json.IMPL.getMapper().readTree(
+                "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
+        );
+        PowerMockito.mockStatic(RerankingUtils.class);
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+
+
+        elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
+                .test().awaitCount(1)
+                .assertNoErrors();
+
+        verify(contextLogger).debug("Not calling rerank api returning original response as the document array is empty for rerank query: {}",
+                queryObject.getRerank().getQuery());
+    }
+
+    /**
+     * Unit test for the scenario where we have valid rerankQuery and retrievalK and few documents we fetch from the searchResposne has empty string list - ['someValue','','',''] and here we are calling the rerank model and returning result based on rerank model response
+     * @throws IOException
+     */
+    @Test
+    public void testCallRerankWhenFewDocumentsAreEmpty() throws IOException {
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponseFewDosEmpty.data.json");
+        org.elasticsearch.action.search.SearchResponse searchResponse = org.elasticsearch.action.search.SearchResponse.fromXContent(
+                org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:sheetal", 3);
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
+
+
+        QueryObject.Builder builder = QueryObject.builder("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        builder.withRerank(rerank);
+        builder.withVectorQuery(retrieval.getVectorQuery());
+
+        builder.withResultSize(10);
+
+        QueryObject queryObject = builder.build();
+
+        JsonNode jsonNode = Json.IMPL.getMapper().readTree(
+                "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
+        );
+        PowerMockito.mockStatic(RerankingUtils.class);
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+
+
+        TestObserver<SearchResponse> observer = elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
+                .test().awaitCount(1)
+                .assertNoErrors();
+
+        observer.assertValue(testResponse -> testResponse.getHits().getHits().length == rerank.getRerankK());
+
     }
 
 }

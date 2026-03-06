@@ -1,7 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.tracelink.bedrock.utils.EmbeddingUtils;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
@@ -165,21 +163,19 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         }
 
     private static Single<SemanticSearchQuery> toVQuery(io.vertx.core.json.JsonObject query) {
-        return Try.ofNullable(query)
-                .filter(q -> !q.isEmpty())
-                .mapException(ex -> new BadRequestException("Query cannot be null or empty or undefined"))
-                .map(obj -> resolve(obj))
-                .toSingle();
+        if (query == null || query.isEmpty()) {
+            return Single.error(new BadRequestException("Query cannot be null or empty or undefined"));
+        }
+        return Single.fromCallable(() -> resolve(query));
     }
 
 
     public static SemanticSearchQuery resolve(io.vertx.core.json.JsonObject query) {
-        SemanticSearchQuery.Retrieval retrieval;
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval();;
         SemanticSearchQuery.Rerank rerank = null;
 
         if (query.getJsonObject("retrieval") != null) {
             JsonObject retrievalJson = query.getJsonObject("retrieval");
-            retrieval = new SemanticSearchQuery.Retrieval();
 
             retrieval.setVectorQuery(retrievalJson.getString("vectorQuery"));
 
@@ -187,7 +183,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
                 retrieval.setFilter(retrievalJson.getString("filter"));
             }
 
-            if (retrievalJson.getInteger("k") != null) {
+            if (retrievalJson.getInteger("k") != null && retrievalJson.getInteger("k") != 0) {
                 retrieval.setRetrievalK(retrievalJson.getInteger("k"));
             }
 
@@ -195,12 +191,13 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
                 JsonObject rerankJson = query.getJsonObject("rerank");
                 rerank = new SemanticSearchQuery.Rerank();
                 rerank.setQuery(rerankJson.getString("query"));
-                rerank.setRerankK(rerankJson.getInteger("k"));
+
+                if (rerankJson.getInteger("k") != null && rerankJson.getInteger("k") != 0) {
+                    rerank.setRerankK(rerankJson.getInteger("k"));
+                }
             }
 
         } else {
-            retrieval = new SemanticSearchQuery.Retrieval();
-
             JsonObject ftsInfo = query.getJsonObject("ftsInfo");
             if (ftsInfo != null) {
                 retrieval.setVectorQuery(ftsInfo.getString("vectorQuery"));
@@ -229,7 +226,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
     }
 
     @Test
-    public void testConvertToQueryObject_Success() throws JsonProcessingException {
+    public void testConvertToQueryObject_Success() {
         // Read json file and create JsonObject and then create Query object
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
@@ -592,6 +589,21 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
 
         queryObjectObserver.assertError(BadRequestException.class);
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Index field mentioned in rerank query is not found. Index field name: index-transitionPostActionStatus");
+    }
+
+    @Test
+    public void testConvertToQueryObject_InvalidIndexFormatForRerankQuery() {
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
+        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
+        SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
+        query.getRerank().setQuery("index-transitionPostActionStatus");
+
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                mockRedisClient, dnpContextRx, contextLogger).test();
+
+        queryObjectObserver.assertError(BadRequestException.class);
+        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Invalid rerank query format. Expected indexName:value");
     }
 
 }

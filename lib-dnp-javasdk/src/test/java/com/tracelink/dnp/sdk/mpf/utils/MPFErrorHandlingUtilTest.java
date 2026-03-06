@@ -21,6 +21,7 @@ import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
@@ -37,7 +38,7 @@ import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev5.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -81,6 +82,8 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -112,6 +115,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_MAX_BACKOFF_IN_SECONDS;
@@ -187,6 +191,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -225,6 +230,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     private MessageAdapterV2Impl adapter;
     private ContextLogger contextLogger;
     private ConfigurationClient configurationClient;
+    private static MetricClient metrics;
+    private static Timer timer = mock(Timer.class);
+    private static Counter counter = mock(Counter.class);
     private final TLS3ClientRxImpl tls3ClientRx = mock(TLS3ClientRxImpl.class);
 
     @BeforeClass
@@ -252,6 +260,12 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 verticleMessenger,
                 metricRegistry);
         init();
+        metrics = mock(MetricClient.class);
+        when(context.metric()).thenReturn(metrics);
+        when(contextImp.metric()).thenReturn(metrics);
+        when(metrics.timer(any(), anyString(), anyList())).thenReturn(timer);
+        counter = mock(Counter.class);
+        when(context.metric().counter(any(), any(), anyList())).thenReturn(counter);
         when(context.log()).thenReturn(contextLogger);
         when(contextImp.log()).thenReturn(contextLogger);
         when(contextJs.log()).thenReturn(contextLogger);
@@ -540,6 +554,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .getString(ERROR_MESSAGE),"app.resource.err"));
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
@@ -652,6 +668,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .getString(ERROR_MESSAGE),"app.resource.err"));
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
@@ -672,6 +690,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .getString(ERROR_MESSAGE),"app.resource.err"));
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
@@ -701,6 +721,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
@@ -732,6 +754,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
@@ -753,6 +777,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
+        verify(counter, times(1)).increment();
+        verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
     }
 
 

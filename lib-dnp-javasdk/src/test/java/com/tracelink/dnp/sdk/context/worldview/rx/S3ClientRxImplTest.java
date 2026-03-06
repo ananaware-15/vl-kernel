@@ -46,6 +46,7 @@ import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
@@ -640,6 +641,89 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .awaitCount(1)
                 .assertError(BadRequestException.class)
                 .assertError(throwable -> throwable.getMessage().contains(BaseWorldviewClient.PARTNER_NETWORK_NODE_ID + " is immutable field and the value of this field has been set and cannot be updated"));
+    }
+
+    @Test
+    public void testPutAndUpdateModeledObject_WithPartnerNodeIds() {
+        String testKey = "testPutAndUpdateModeledObject_WithPartnerNodeIds";
+
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put(BaseWorldviewClient.PARTNER_NETWORK_NODE_IDS,
+                                new JsonArray(List.of("partnerNetworkNodeId1", "partnerNetworkNodeId2")))
+                        .put("firstName", "Mickey")
+                        .put("lastName", "Mouse")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        // put test object
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject)
+                .test()
+                .awaitCount(1)
+                .assertValueCount(1)
+                .assertNoErrors();
+
+        // try to update the test object with the same partnerNodeIds
+        JsonObject jsonObject2 = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put(BaseWorldviewClient.PARTNER_NETWORK_NODE_IDS,
+                                new JsonArray(List.of("partnerNetworkNodeId1", "partnerNetworkNodeId2")))
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject2)
+                .test()
+                .awaitCount(1)
+                .assertValueCount(1)
+                .assertNoErrors();
+
+        // try to update the test object with a different partnerNodeIds
+        JsonObject jsonObject3 = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put(BaseWorldviewClient.PARTNER_NETWORK_NODE_IDS,
+                                new JsonArray(List.of("partnerNetworkNodeId3", "partnerNetworkNodeId4")))
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject3)
+                .test()
+                .awaitCount(1)
+                .assertValueCount(1)
+                .assertNoErrors();
     }
 
     @Test

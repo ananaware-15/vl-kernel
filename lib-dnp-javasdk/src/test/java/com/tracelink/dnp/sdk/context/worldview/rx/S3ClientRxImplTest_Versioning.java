@@ -212,7 +212,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
 
         wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
         unauthorizedWvAccessControls = Mockito.mock(WvAccessControls.class);
-        PowerMockito.when(unauthorizedWvAccessControls.hasAccess(anyString(), any(Map.class), any(DnpHeaderData.class), anyBoolean(), any(ClientSchemaManager.class)))
+        PowerMockito.when(unauthorizedWvAccessControls.hasAccess(anyString(), any(Map.class), any(DnpHeaderData.class), anyBoolean(), any(ClientSchemaManager.class), anyString()))
                 .thenAnswer(inv -> {
                     return false;
                 });

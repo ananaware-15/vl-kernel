@@ -2,8 +2,10 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.tracelink.bedrock.utils.RerankingUtils;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -14,7 +16,6 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.SemanticSearchQuery
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.SemanticSearchQuery;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
@@ -64,7 +65,9 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
+import org.apache.lucene.search.TotalHits;
 import org.apache.lucene.search.join.ScoreMode;
+import org.elasticsearch.action.search.SearchResponseSections;
 import org.opensearch.OpenSearchException;
 import org.opensearch.action.DocWriteRequest;
 import org.opensearch.action.admin.indices.alias.get.GetAliasesRequest;
@@ -133,6 +136,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_73449_WV_ES_ENABLE_
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING;
 import static io.reactivex.Single.defer;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
+import static software.amazon.awssdk.profiles.ProfileProperty.REGION;
 
 /**
  * An Elasticsearch client reactive based api.
@@ -147,6 +151,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private static final ConcurrentHashMap<String, String> INDEX_CACHE = new ConcurrentHashMap<>();
     private static final ScheduledExecutorService SCHEDULER = Executors.newScheduledThreadPool(1);
     private static final Map<ESIndexTypeEnum, ClientSchemaManager> SCHEMA_MANAGERS = new HashMap<>();
+    private static final ObjectMapper OBJECT_MAPPER = Json.IMPL.getMapper();
 
     private static final Set<String> VECTOR_WRITE_WHITELIST_APPS  = Set.of("datamesh-pipeline-manager");
     private static final Set<String> VECTOR_DELETE_WHITELIST_APPS = Set.of("datamesh-pipeline-manager");
@@ -651,11 +656,229 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                         dnpContextRx, schemaManager)
                                 .flatMapSingle(cacheEntry ->
                                         translateVectorQuery(query, schemaManager)
-                                                .flatMap(queryObject ->
-                                                        search(ESIndexTypeEnum.VECTOR, queryObject)
-                                                )
+                                                .flatMap(queryObject -> {
+                                                    SemanticSearchQuery.Rerank rerank = queryObject.getRerank();
+                                                    return search(indexType, queryObject)
+                                                            .flatMap(response -> {
+                                                                int hits = response.getHits().getHits().length;
+                                                                contextLogger.debug("Search response: {}", hits);
+
+                                                                if (hits == 0 || rerank == null
+                                                                        || isEmpty(rerank.getQuery())) {
+                                                                    dnpContextRx.log().debug("Not calling rerank api "
+                                                                            + "returning original response.");
+                                                                    return Single.just(response);
+                                                                }
+
+                                                                contextLogger.debug("Applying rerank");
+                                                                return callRerank(dnpContextRx, queryObject, response);
+                                                            });
+                                                })
                                 )
                 );
+    }
+
+    private Single<org.elasticsearch.action.search.SearchResponse> applyRerankAndUpdateResponse(
+            org.elasticsearch.action.search.SearchResponse searchResponse,
+            JsonNode rerankResponse
+    ) {
+        return Single.fromCallable(() -> {
+            contextLogger.debug("Reranking response: {}", rerankResponse.toString());
+
+            org.elasticsearch.search.SearchHit[] originalHits = searchResponse.getHits().getHits();
+            JsonNode resultsNode = rerankResponse.path("results");
+
+            if (!resultsNode.isArray() || resultsNode.isEmpty()) {
+                return searchResponse;
+            }
+
+            org.elasticsearch.search.SearchHit[] reorderedSearchHits =
+                    new org.elasticsearch.search.SearchHit[resultsNode.size()];
+            int position = 0;
+            for (JsonNode resultNode : resultsNode) {
+                int index = resultNode.path("index").asInt(-1);
+                double rerankScore = resultNode.path("relevance_score").asDouble(0);
+
+                org.elasticsearch.search.SearchHit hit = originalHits[index];
+                hit.score((float) rerankScore);
+
+                Map<String, Object> sourceMap = hit.getSourceAsMap();
+
+                sourceMap.put("score", rerankScore);
+
+                String updatedSource = OBJECT_MAPPER.writeValueAsString(sourceMap);
+                org.elasticsearch.xcontent.XContentBuilder builder =
+                        stringToXContentBuilderES(updatedSource);
+
+                hit.sourceRef(org.elasticsearch.common.bytes.BytesReference.bytes(builder));
+
+
+                reorderedSearchHits[position++] = hit;
+            }
+
+            final TotalHits totalHits = new TotalHits(
+                    resultsNode.size(),
+                    TotalHits.Relation.EQUAL_TO
+            );
+
+            final org.elasticsearch.search.SearchHits searchHits =
+                    new org.elasticsearch.search.SearchHits(
+                            reorderedSearchHits,
+                            totalHits,
+                            searchResponse.getHits().getMaxScore()
+                    );
+
+            final SearchResponseSections sections = new SearchResponseSections(
+                    searchHits,
+                    searchResponse.getAggregations(),
+                    searchResponse.getSuggest(),
+                    searchResponse.isTimedOut(),
+                    searchResponse.isTerminatedEarly(),
+                    null,
+                    searchResponse.getNumReducePhases()
+            );
+
+            return new org.elasticsearch.action.search.SearchResponse(
+                    sections,
+                    searchResponse.getScrollId(),
+                    searchResponse.getTotalShards(),
+                    searchResponse.getSuccessfulShards(),
+                    searchResponse.getSkippedShards(),
+                    searchResponse.getTook().millis(),
+                    searchResponse.getShardFailures(),
+                    searchResponse.getClusters()
+            );
+        });
+    }
+
+    private List<String> getDocuments(org.elasticsearch.action.search.SearchResponse searchResponse,
+                                     String fieldPath) {
+
+        fieldPath = fieldPath.replace("\\", "");
+        List<String> documents = new ArrayList<>();
+        org.elasticsearch.search.SearchHits hits = searchResponse.getHits();
+
+        for (org.elasticsearch.search.SearchHit hit : hits.getHits()) {
+            Map<String, Object> source = hit.getSourceAsMap();
+            String value = getNestedFieldValue(source, fieldPath);
+            documents.add(value);
+        }
+        return documents;
+    }
+
+    private static String getNestedFieldValue(Object current, String fieldPath) {
+        String[] fields = fieldPath.split("\\.");
+        List<String> results = new ArrayList<>();
+
+        traverse(current, fields, 0, results);
+
+        if (results.isEmpty()) {
+            return "";
+        }
+
+        // Concatenate with comma (you can change delimiter)
+        return String.join(", ", results);
+    }
+
+    private static void traverse(Object current, String[] fields, int index, List<String> results) {
+
+        if (current == null) {
+            return;
+        }
+
+        // If we reached end of path, collect value
+        if (index == fields.length) {
+            results.add(current.toString());
+            return;
+        }
+
+        String field = fields[index];
+
+        if (current instanceof Map) {
+            Object next = ((Map<?, ?>) current).get(field);
+            traverse(next, fields, index + 1, results);
+
+        } else if (current instanceof List) {
+            for (Object item : (List<?>) current) {
+                traverse(item, fields, index, results);
+            }
+        }
+    }
+
+    /**
+     * Call and apply the reranking model on the primary semantic search response to improve relevance ordering.
+     *
+     * This method parses the rerank query to extract the field name and prompt, retrieves documents
+     * from the search response, calls the reranking API, and then reorders the search results based
+     * on the rerank scores.
+     *
+     * Reranking is skipped and the original search response is returned if:
+     *   The rerankQuery is empty or null
+     *   The retrieval size (resultSize) is 1 or less
+     *   No documents are found in the search response
+     *
+     * @param dnpContextRx the DNP reactive context for logging and configuration
+     * @param query the query object containing rerank configuration including query prompt and rerank K value
+     * @param searchResponse the original search response containing documents to be reranked
+     * @return a {@link Single} emitting the search response with reranked results, or the original
+     *         response if reranking conditions are not met
+     */
+    public Single<org.elasticsearch.action.search.SearchResponse> callRerank(DnpContextRx dnpContextRx,
+                                                                             QueryObject query,
+                                                                             org.elasticsearch.action.search
+                                                                                     .SearchResponse searchResponse) {
+
+        String rerankQuery = query.getRerank().getQuery();
+        int rerankK = query.getRerank().getRerankK();
+        int retrievalK = query.getResultSize();
+
+        int firstColonIndex = rerankQuery.indexOf(':');
+        int secondColonIndex = firstColonIndex != -1
+                ? rerankQuery.indexOf(':', firstColonIndex + 1)
+                : -1;
+
+        String fieldName = (secondColonIndex != -1)
+                ? rerankQuery.substring(0, secondColonIndex)
+                : rerankQuery;
+
+        String prompt = (secondColonIndex != -1 && secondColonIndex < rerankQuery.length() - 1)
+                ? rerankQuery.substring(secondColonIndex + 1)
+                : "";
+
+        if (StringUtils.isEmpty(prompt) || retrievalK <= 1) {
+            dnpContextRx.log().debug("Not calling rerank api returning original response for rerank query: {}",
+                    rerankQuery);
+            return Single.just(searchResponse);
+        }
+        List<String> documents = getDocuments(
+                searchResponse,
+                fieldName
+        );
+
+        if (hasOnlyEmptyDocuments(documents)) {
+            dnpContextRx.log().debug("Not calling rerank api returning original response as the document array "
+                    + "is empty for rerank query: {}", rerankQuery);
+            return Single.just(searchResponse);
+        }
+
+        dnpContextRx.log().debug("Calling rerank api with input: documents: {}, rerankK: {}, rerankQuery: {}",
+                documents, rerankK, rerankQuery);
+
+        return RerankingUtils.getRerankResult(dnpContextRx, rerankQuery, documents,
+                        dnpContextRx.configuration().getValue(REGION, "us-east-1", String.class), rerankK)
+                .doOnError(err -> dnpContextRx.log().error(
+                        "Error calling rerank model: {}", err.getCause()))
+                .flatMap(rerankResponse ->
+                        applyRerankAndUpdateResponse(searchResponse, rerankResponse));
+    }
+
+    private boolean hasOnlyEmptyDocuments(List<String> documents) {
+        if (documents == null || documents.isEmpty()) {
+            return true;
+        }
+
+        return documents.stream()
+                .allMatch(doc -> doc == null || doc.trim().isEmpty());
     }
 
     /**
@@ -1436,6 +1659,26 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     }
 
     /**
+     * This converts a stringified json  to an org.elasticsearch.common.xcontent.XContentBuilder
+     *
+     * @param sourceString stringified json to be converted
+     * @return org.elasticsearch.common.xcontent.XContentBuilder
+     */
+    private org.elasticsearch.xcontent.XContentBuilder stringToXContentBuilderES(String sourceString) {
+        try (org.elasticsearch.xcontent.XContentBuilder builder = org.elasticsearch.xcontent.XContentFactory
+                .jsonBuilder()) {
+            JsonObject jsonObject = JsonObject.fromJson(sourceString).get();
+
+            builder.map(jsonObject.getMap());
+            return builder;
+        } catch (IOException e) {
+            contextLogger.error("OS_SubType: Error while parsing source returned from opensearch response,",
+                    e.getMessage());
+            throw new InternalException(e);
+        }
+    }
+
+    /**
      * Executes a {@link SearchRequest} asynchronously using the RestHighLevelClientRx and returns a Single
      * of {@link SearchResponse}.
      *
@@ -2018,12 +2261,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     private Completable prepareFinalPayload(String schemaId, int schemaVersion, ESIndexTypeEnum indexType,
                                             JsonNode payloadBeingModified) {
-        return Completable.fromAction(() -> {
-            if (indexType != ESIndexTypeEnum.VECTOR) {
-                return;
-            }
-            contextLogger.debug("prepareFinalPayload called with schemaId: {}, schemaVersion: {}, indexType: {}",
-                    schemaId, schemaVersion, indexType);
+        if (indexType != ESIndexTypeEnum.VECTOR) {
+            return Completable.complete();
+        }
+
+        // Step 1: Schema lookup
+        return Single.fromCallable(() -> {
+            contextLogger.debug("prepareFinalPayload called with schemaId: {}, schemaVersion: {}, "
+                    + "indexType: {}", schemaId, schemaVersion, indexType);
             contextLogger.debug("vdbClientSchemaManager instance: {}", vdbClientSchemaManager);
             Optional<Schema> schemaOptional = vdbClientSchemaManager.getSchema(schemaId, schemaVersion);
             if (schemaOptional.isEmpty()) {
@@ -2044,21 +2289,27 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
             if (vectorEmbeddingFields.isEmpty()) {
                 contextLogger.debug("No vector embedding fields found for schema: {}", schemaId);
-                return;
             }
-
-            // Process all vector embedding fields
-            for (String fieldPath : vectorEmbeddingFields) {
-                try {
-                    transformVectorEmbeddedField(payloadBeingModified, fieldPath);
-                } catch (BadRequestException e) {
-                    throw new BadRequestException("Failed to transform vector field: " + fieldPath, e);
-                }
-            }
-
-            contextLogger.debug("Applied vector transformations to {} fields for schema: {}",
-                    vectorEmbeddingFields.size(), schemaId);
-        });
+            return vectorEmbeddingFields;
+        })
+        // Step 2: for each vector embedding field, call getEmbeddings then apply transformation
+        .flatMapCompletable(vectorEmbeddingFields ->
+                Observable.fromIterable(vectorEmbeddingFields)
+                        .flatMapCompletable(fieldPath ->
+                                transformVectorEmbeddedField(payloadBeingModified, fieldPath)
+                                        .onErrorResumeNext(e -> {
+                                            if (e instanceof BadRequestException) {
+                                                return Completable.error(
+                                                        new BadRequestException("Failed to transform "
+                                                                + "vector field: " + fieldPath, e));
+                                            }
+                                            return Completable.error(e);
+                                        })
+                        )
+                        .doOnComplete(() -> contextLogger.debug(
+                                "Applied vector transformations to {} fields for schema: {}",
+                                vectorEmbeddingFields.size(), schemaId))
+        );
     }
 
     /**
@@ -2080,11 +2331,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param fieldPath the path to the field that needs vector transformation
      * @throws BadRequestException if the vector data format is invalid
      */
-    private void transformVectorEmbeddedField(JsonNode payloadBeingModified, String fieldPath)
+    private Completable transformVectorEmbeddedField(JsonNode payloadBeingModified, String fieldPath)
             throws BadRequestException {
         if (!(payloadBeingModified instanceof ObjectNode)) {
             contextLogger.debug("Payload is not an ObjectNode, skipping transformation for path: {}", fieldPath);
-            return;
+            return Completable.complete();
         }
 
         ObjectNode rootNode = (ObjectNode) payloadBeingModified;
@@ -2092,7 +2343,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
         if (pathParts.length < 2) {
             contextLogger.debug("Invalid field path format: {}", fieldPath);
-            return;
+            return Completable.complete();
         }
 
         // Navigate to the parent node of the target field
@@ -2101,35 +2352,90 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             JsonNode nextNode = currentNode.get(pathParts[i]);
             if (!(nextNode instanceof ObjectNode)) {
                 contextLogger.debug("Cannot navigate to field path: {} at segment: {}", fieldPath, pathParts[i]);
-                return;
+                return Completable.complete();
             }
             currentNode = (ObjectNode) nextNode;
         }
 
         String fieldName = pathParts[pathParts.length - 1];
-        JsonNode originalValue = currentNode.get(fieldName);
+        JsonNode rawValue = currentNode.get(fieldName);
 
-        if (originalValue == null) {
-            contextLogger.debug("Field not found for transformation: {}", fieldPath);
-            return;
+        if (rawValue == null || rawValue.isNull()) {
+            contextLogger.debug("Field missing or null, skipping transformation: {}", fieldPath);
+            return Completable.complete();
         }
 
-        if (!originalValue.isArray() || originalValue.isEmpty()) {
-            contextLogger.debug("Field is not an array, skipping transformation: {}", fieldPath);
-            return;
+        final ObjectNode parentNode = currentNode;
+
+        // Handle array rawValue - call getEmbeddings for each element and combine
+        if (rawValue.isArray()) {
+            List<Single<ArrayNode>> embeddingCalls = new ArrayList<>();
+            for (JsonNode element : rawValue) {
+                // Json Null check
+                if (element.isNull()) {
+                    contextLogger.warn("Skipping blank value for array embedding at path: {}", fieldPath);
+                    continue;
+                }
+
+                String textValue = element.isTextual() ? element.textValue()
+                        : element.isValueNode() ? element.asText() : element.toString();
+
+                // String null and empty check
+                if (textValue == null || textValue.trim().isEmpty()) {
+                    contextLogger.warn("Skipping blank value for array embedding at path: {}", fieldPath);
+                    continue;
+                }
+
+                embeddingCalls.add(SemanticSearchToOpenSearchQueryConverter.getEmbeddings(dnpContextRx, textValue));
+            }
+
+            // Single.zip requires non-null and non-empty value for embeddingCalls, exception otherwise
+            if (embeddingCalls.isEmpty()) {
+                contextLogger.debug("No valid values found for array embedding at path: {}", fieldPath);
+                return Completable.complete();
+            }
+
+            return Single.zip(embeddingCalls, results -> {
+                ArrayNode combinedEmbeddings = OBJECT_MAPPER.createArrayNode();
+                for (Object result : results) {
+                    ArrayNode embeddingResult = (ArrayNode) result;
+                    if (embeddingResult != null && !embeddingResult.isEmpty()) {
+                        combinedEmbeddings.add(embeddingResult);
+                    }
+                }
+                return combinedEmbeddings;
+            })
+            .flatMapCompletable(combinedEmbeddings -> {
+                if (combinedEmbeddings.isEmpty()) {
+                    contextLogger.debug("All embedding results are empty, skipping transformation: {}",
+                            fieldPath);
+                    return Completable.complete();
+                }
+                contextLogger.debug("Combined embedding result : {}", combinedEmbeddings);
+                transformNestedVectorArray(parentNode, fieldName, combinedEmbeddings, fieldPath);
+                return Completable.complete();
+            });
         }
 
-        JsonNode firstElement = originalValue.get(0);
+        final String textValueForEmbedding = rawValue.isTextual() ? rawValue.textValue()
+                : rawValue.isValueNode() ? rawValue.asText() : rawValue.toString();
 
-        if (firstElement.isArray() && !firstElement.isEmpty()
-                && firstElement.get(0).isArray()) {
-            // Nest vector field
-            transformNestedVectorArray(currentNode, fieldName, originalValue, fieldPath);
-        } else {
-            // flat vector field
-            transformFlatVectorArray(currentNode, fieldName, originalValue, fieldPath);
+        if (textValueForEmbedding == null || textValueForEmbedding.trim().isEmpty()) {
+            contextLogger.warn("Text value is blank, skipping non-array embedding transformation: {}", fieldPath);
+            return Completable.complete();
         }
 
+        return SemanticSearchToOpenSearchQueryConverter
+                .getEmbeddings(dnpContextRx, textValueForEmbedding)
+                .flatMapCompletable(embeddingResult -> {
+                    if (embeddingResult == null || !embeddingResult.isArray() || embeddingResult.isEmpty()) {
+                        contextLogger.debug("Embedding result is empty, skipping transformation: {}", fieldPath);
+                        return Completable.complete();
+                    }
+                    contextLogger.debug("Embedding result : {}", embeddingResult);
+                    transformFlatVectorArray(parentNode, fieldName, embeddingResult, fieldPath);
+                    return Completable.complete();
+                });
     }
 
     /**
@@ -2171,9 +2477,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             vectorsArray.add(vectorObject);
         }
 
-        // Replace the original field with the new structure
         parentNode.set(vectorsFieldName, vectorsArray);
-        parentNode.remove(fieldName);
 
         contextLogger.debug(
                 "Completed flat vector transformation: {} -> {}, vectors={}",
@@ -2251,7 +2555,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         }
 
         parentNode.set(outerFieldName, outerArray);
-        parentNode.remove(fieldName);
 
         contextLogger.debug(
                 "Completed nested vector transformation: {} -> {}, groups={}",
@@ -2329,13 +2632,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                     List<OpensearchPayload> opensearchPayloads,
                                                     DocWriteRequest.OpType opType) {
         if (FeatureToggleClient.check(TL_4717_OPENSEARCH_BATCH_PROCESSING, false, dnpContextRx)) {
-            OpensearchManagerOpensearchBulkRequestV2 opensearchBulkRequest =
-                    new OpensearchManagerOpensearchBulkRequestV2();
-            opensearchBulkRequest.setId(Guid.type1());
-
-            var data = new Data();
-            data.setOpensearchPayload(opensearchPayloads);
-            opensearchBulkRequest.setData(data);
 
             var bulkItemResponses = new BulkItemResponse[opensearchPayloads.size()];
             if (opType == DocWriteRequest.OpType.DELETE) {
@@ -2357,11 +2653,21 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             }
 
             return Observable.fromIterable(opensearchPayloads)
-                    .flatMapCompletable(doc -> dnpContextRx.transport().messages()
-                    .publishFact("opensearch-manager:opensearchBulkRequest:v1",
-                            opensearchBulkRequest,
-                            new MessageOptions().withPartitionGroupConfiguration(
-                                    new PartitionGroupConfiguration().withPartitionKey(doc.getDocId()))))
+                    .concatMapCompletable(doc -> {
+                        OpensearchManagerOpensearchBulkRequestV2 opensearchBulkRequest =
+                                new OpensearchManagerOpensearchBulkRequestV2();
+                        opensearchBulkRequest.setId(Guid.type1());
+
+                        var data = new Data();
+                        data.setOpensearchPayload(Collections.singletonList(doc));
+                        opensearchBulkRequest.setData(data);
+
+                        return dnpContextRx.transport().messages()
+                                .publishFact("opensearch-manager:opensearchBulkRequest:v1",
+                                        opensearchBulkRequest,
+                                        new MessageOptions().withPartitionGroupConfiguration(
+                                                new PartitionGroupConfiguration().withPartitionKey(doc.getDocId())));
+                    })
                     .andThen(Single.just(new BulkResponse(bulkItemResponses, 0)));
         } else {
             return Single.fromCallable(() -> restHighLevelClient.bulk(bulkRequest, RequestOptions.DEFAULT))

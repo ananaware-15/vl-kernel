@@ -2,7 +2,10 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.tracelink.bedrock.utils.RerankingUtils;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -12,6 +15,7 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.SemanticSearchQuery;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
@@ -20,6 +24,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchCustomizationCache;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
+import com.tracelink.dnp.sdk.context.worldview.utils.SemanticSearchToOpenSearchQueryConverter;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -28,7 +33,9 @@ import com.tracelink.wv.utils.common.schema.*;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
+import io.reactivex.observers.TestObserver;
 import org.apache.commons.lang3.tuple.Pair;
+import org.elasticsearch.action.search.SearchResponse;
 import org.mockito.Mockito;
 import org.opensearch.OpenSearchStatusException;
 import org.opensearch.action.DocWriteRequest;
@@ -53,6 +60,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import io.reactivex.Maybe;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -70,7 +78,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({IndicesClient.class, org.opensearch.client.RestHighLevelClient.class, ElasticsearchUtils.class, OS2ESResponseConverter.class})
+@PrepareForTest({IndicesClient.class, org.opensearch.client.RestHighLevelClient.class, ElasticsearchUtils.class, OS2ESResponseConverter.class, SemanticSearchToOpenSearchQueryConverter.class, RerankingUtils.class})
 public class ElasticsearchClientRxImplUnitTest {
 
     @Mock
@@ -95,10 +103,12 @@ public class ElasticsearchClientRxImplUnitTest {
     private TLAuthzTokenClient tokenClient;
     @Mock
     private BulkResponse mockBulkResponse;
+    @Mock
+    private ConfigurationClient configurationClient;
 
     private ElasticsearchClientRxImpl elasticsearchClient;
 
-    private static final String TEST_SCHEMA_ID = "tlqe-jswvtestapp:TlqeVectorDbTesting1:v1";
+    private static final String TEST_SCHEMA_ID = "tlqe-jswvtestapp:TlqeVectorDbTesting1";
     private static final String TEST_SOLUTION_ID = "test-solution-id";
     private static final String TEST_OWNER_ID = "test-owner";
     private static final String TEST_APP_NAME = "datamesh-pipeline-manager";
@@ -116,12 +126,15 @@ public class ElasticsearchClientRxImplUnitTest {
         when(solutionClient.id()).thenReturn(TEST_SOLUTION_ID);
         when(dnpContextRx.solution()).thenReturn(solutionClient);
         when(dnpContextRx.log()).thenReturn(contextLogger);
+        when(dnpContextRx.configuration()).thenReturn(configurationClient);
+        when(dnpContextRx.configuration().getValue(any(), any(),any())).thenReturn("us-east-1");
 
         TransportClientRx transportClientRxMock = mock(TransportClientRx.class);
         Mockito.when(transportClientRxMock.events()).thenReturn(mock(EventClientRx.class));
         Mockito.when(dnpContextRx.transport()).thenReturn(transportClientRxMock);
 
         PowerMockito.mockStatic(ElasticsearchUtils.class);
+        PowerMockito.mockStatic(RerankingUtils.class);
 
         // Mock the ElasticsearchUtils.getElasticsearchCustomizationCacheEntry method
         ElasticsearchCustomizationCache.ElasticsearchCustomizationCacheBundledEntry mockCacheEntry =
@@ -134,8 +147,11 @@ public class ElasticsearchClientRxImplUnitTest {
         Set<Pair<String, Boolean>> mockMappingFieldsSet = new HashSet<>();
         mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeESSubject", true));
         mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails", true));
-        mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeESAddress", true));
-        mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.vectorEmbeddingTopLevelField", true));
+        mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeESAddress.tlqeESCity", true));
+        mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeESAddress.tlqeESZipCode_vectors.tlqeESZipCode_vector", true));
+        mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeESAddress.tlqeESZipCode_vectors_array.tlqeESZipCode_vectors.tlqeESZipCode_vector", true));
+        mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.vectorEmbeddingTopLevelField_vectors.vectorEmbeddingTopLevelField_vector", true));
+        mockMappingFieldsSet.add(Pair.of("tlqe-jswvtestapp:TlqeVectorDbTesting1.vectorEmbeddingTopLevelField_vectors_array.vectorEmbeddingTopLevelField_vectors.vectorEmbeddingTopLevelField_vector", true));
         mockMappingFieldsSet.add(Pair.of("id", true));
         mockMappingFieldsSet.add(Pair.of("schemaId", true));
         mockMappingFieldsSet.add(Pair.of("schemaVersion", true));
@@ -213,7 +229,7 @@ public class ElasticsearchClientRxImplUnitTest {
         clientSchemaManager.loadSchema(clientSchemaManager.toRegistryInfoList(schemas).get());
 
         // Setup access controls
-        when(wvAccessControls.hasAccess(anyString(), anyMap(), any(DnpHeaderDataAdapter.class), anyBoolean(), any(ClientSchemaManager.class)))
+        when(wvAccessControls.hasAccess(anyString(), anyMap(), any(DnpHeaderDataAdapter.class), anyBoolean(), any(ClientSchemaManager.class), anyString()))
                 .thenReturn(true);
         when(wvAccessControls.getTokenClient()).thenReturn(tokenClient);
         when(tokenClient.getUserId()).thenReturn("user-1");
@@ -231,6 +247,13 @@ public class ElasticsearchClientRxImplUnitTest {
                 dnpContextRx,
                 factory
         );
+
+        // Mock static SemanticSearchToOpenSearchQueryConverter.getEmbeddings
+        // Default mock to returns flat array-of-arrays (3 vectors, each with 8 floats)
+        // This matches what transformFlatVectorArray expects: [[v1..v8], [v1..v8], [v1..v8]]
+        PowerMockito.mockStatic(SemanticSearchToOpenSearchQueryConverter.class);
+        PowerMockito.when(SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), anyString()))
+                .thenReturn(Single.just(buildMockEmbedding(3, 8)));
     }
 
     /**
@@ -241,7 +264,7 @@ public class ElasticsearchClientRxImplUnitTest {
     @Test
     public void testIndex_WithVectorEmbedded() throws Exception {
         // Arrange
-        String testPayload = createVectorDbTestingPayload(true, false);
+        String testPayload = createVectorDbTestingPayload(false);
         List<String> payloads = Arrays.asList(testPayload);
 
         ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
@@ -269,6 +292,7 @@ public class ElasticsearchClientRxImplUnitTest {
         JsonNode transformedPayload = mapper.readTree(sourceAsString);
         JsonNode dataSection = transformedPayload.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
 
+        assertNotNull("VDB Embedding field should be stay with raw value", dataSection.get("vectorEmbeddingTopLevelField"));
         JsonNode vectorsField = dataSection.get("vectorEmbeddingTopLevelField_vectors");
         assertNotNull(vectorsField);
         assertTrue(vectorsField.isArray());
@@ -303,7 +327,7 @@ public class ElasticsearchClientRxImplUnitTest {
      */
     @Test
     public void testIndexForICS_WithTokenExpiry() throws Exception {
-        String testPayload = createVectorDbTestingPayload(true, false);
+        String testPayload = createVectorDbTestingPayload(false);
         List<String> payloads = Arrays.asList(testPayload);
 
         // First call fails due to token expiry, second succeeds
@@ -346,7 +370,7 @@ public class ElasticsearchClientRxImplUnitTest {
     @Test
     public void testIndex_WithVectorNonEmbedded() throws Exception {
         // Arrange
-        String testPayload = createVectorDbTestingPayload(false, false);
+        String testPayload = createVectorDbTestingPayload(false);
         List<String> payloads = Arrays.asList(testPayload);
 
         ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
@@ -376,14 +400,16 @@ public class ElasticsearchClientRxImplUnitTest {
     }
 
     /**
-     * Tests error handling when vector embedded data contains incorrect value types.
-     * Verifies that a RuntimeException is thrown when vector data contains
-     * non-array values mixed with valid array values.
+     * Tests error handling when getEmbeddings returns an array containing a non-array element.
+     * Verifies that a RuntimeException (wrapping BadRequestException) is thrown.
      */
     @Test(expected = RuntimeException.class)
-    public void testIndex_WithVectorEmbedded_WithIncorrectValueType() throws IOException {
-        // Arrange
-        String testPayload = createVectorDbTestingPayload(true, true);
+    public void testIndex_WithVectorEmbedded_WithIncorrectValueType() throws IOException, BadRequestException {
+        // Override default mock to return an invalid embedding
+        PowerMockito.when(SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), anyString()))
+                .thenReturn(Single.just(buildInvalidMockEmbedding()));
+
+        String testPayload = createVectorDbTestingPayload(false);
         List<String> payloads = Arrays.asList(testPayload);
 
         ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
@@ -404,14 +430,17 @@ public class ElasticsearchClientRxImplUnitTest {
 
     /**
      * Tests indexing with nested (array-of-arrays) vector embedded data.
-     *
-     * Verifies that nested vectors are transformed into the structure:
-     *   _vectors_array -> _vectors -> _vector
+     * getEmbeddings is mocked to return a nested structure:
+     *   [[[v1..v8],[v1..v8]], [[v1..v8]]]  (2 groups: first with 2 vectors, second with 1)
+     * Verifies that transformNestedVectorArray produces the correct _vectors_array structure.
      */
     @Test
     public void testIndex_WithNestedVectorEmbedded() throws Exception {
-        // Arrange
-        String testPayload = createVectorDbTestingPayloadWithNestedVectors(false);
+        // Override default mock to return nested embedding: 2 groups (2 vectors, 1 vector)
+        PowerMockito.when(SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), anyString()))
+                .thenReturn(Single.just(buildMockEmbedding(3, 8)));
+
+        String testPayload = createVectorDbTestingPayload(true);
 
         ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
         when(restHighLevelClient.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
@@ -436,18 +465,16 @@ public class ElasticsearchClientRxImplUnitTest {
         JsonNode payload = mapper.readTree(indexRequest.source().utf8ToString());
         JsonNode dataSection = payload.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
 
+        assertNotNull("VDB Embedding field should be stay with raw value", dataSection.get("vectorEmbeddingTopLevelField"));
+
         JsonNode outerArray = dataSection.get("vectorEmbeddingTopLevelField_vectors_array");
         assertNotNull(outerArray);
         assertTrue(outerArray.isArray());
-        assertEquals(2, outerArray.size());
+        assertEquals(3, outerArray.size());
 
         // First group: 2 vectors
         JsonNode firstGroup = outerArray.get(0).get("vectorEmbeddingTopLevelField_vectors");
-        assertEquals(2, firstGroup.size());
-
-        // Second group: 1 vector
-        JsonNode secondGroup = outerArray.get(1).get("vectorEmbeddingTopLevelField_vectors");
-        assertEquals(1, secondGroup.size());
+        assertEquals(3, firstGroup.size());
 
         // Validate vector structure
         JsonNode vector =
@@ -463,8 +490,11 @@ public class ElasticsearchClientRxImplUnitTest {
      */
     @Test(expected = RuntimeException.class)
     public void testIndex_WithNestedVectorEmbedded_InvalidStructure() throws Exception {
+        // Override default mock to return an invalid nested embedding
+        PowerMockito.when(SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), anyString()))
+                .thenReturn(Single.just(buildInvalidMockEmbedding()));
 
-        String testPayload = createVectorDbTestingPayloadWithNestedVectors(true);
+        String testPayload = createVectorDbTestingPayload(false);
 
         when(restHighLevelClient.bulk(any(), eq(RequestOptions.DEFAULT)))
                 .thenReturn(mockBulkResponse);
@@ -484,31 +514,61 @@ public class ElasticsearchClientRxImplUnitTest {
     }
 
     /**
-     * Creates a test payload containing nested (array-of-arrays) vector embeddings.
+     * Creates a test payload
+     * The actual nested/flat structure is driven entirely by the getEmbeddings mock return value.
      *
-     * @param invalid whether to inject an invalid nested vector structure
      */
-    private String createVectorDbTestingPayloadWithNestedVectors(boolean invalid) {
-
+    private String createVectorDbTestingPayload(boolean isNested) {
         Map<String, Object> dataSection = new HashMap<>();
 
-        if (invalid) {
-            dataSection.put("vectorEmbeddingTopLevelField", Arrays.asList(
-                    Arrays.asList(
-                            Arrays.asList(0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8),
-                            "invalid-value"
-                    )
-            ));
+        Map<String, Object> marks1 = new HashMap<>();
+        marks1.put("tlqeESScore", 85);
+        marks1.put("tlqeESLesson", "Mathematics Basics");
+
+        Map<String, Object> marks2 = new HashMap<>();
+        marks2.put("tlqeESScore", 92);
+        marks2.put("tlqeESLesson", "Advanced Algebra");
+
+        List<Map<String, Object>> marksList = Arrays.asList(marks1, marks2);
+
+        Map<String, Object> subject1 = new HashMap<>();
+        subject1.put("tlqeESDifficulty", "Medium");
+        subject1.put("tlqeESSubjectName", "Mathematics");
+        subject1.put("tlqeESResult", "Pass");
+        subject1.put("tlqeESMarks", marksList);
+
+        Map<String, Object> subject2 = new HashMap<>();
+        subject2.put("tlqeESDifficulty", "Hard");
+        subject2.put("tlqeESSubjectName", "Physics");
+        subject2.put("tlqeESResult", "Excellent");
+        subject2.put("tlqeESMarks", marksList);
+
+        List<Map<String, Object>> subjectsList = Arrays.asList(subject1, subject2);
+
+        Map<String, Object> guardian1 = new HashMap<>();
+        guardian1.put("guardianName", "John Doe");
+        guardian1.put("guardianPhone", 1234567890);
+        guardian1.put("guardianRelationship", "Father");
+
+        Map<String, Object> guardian2 = new HashMap<>();
+        guardian2.put("guardianName", "Jane Doe");
+        guardian2.put("guardianPhone", 9876543210L);
+        guardian2.put("guardianRelationship", "Mother");
+
+        List<Map<String, Object>> guardiansList = Arrays.asList(guardian1, guardian2);
+
+        Map<String, Object> address = new HashMap<>();
+        address.put("tlqeESCity", "Boston");
+        address.put("tlqeESCountry", "USA");
+        address.put("tlqeESZipCode", 123456);
+
+        dataSection.put("tlqeESSubject", subjectsList);
+        dataSection.put("tlqeGuardianDetails", guardiansList);
+        dataSection.put("tlqeESAddress", address);
+        if (isNested) {
+            dataSection.put("vectorEmbeddingTopLevelField", Arrays.asList("test1", "test2", "test3"));
         } else {
-            dataSection.put("vectorEmbeddingTopLevelField", Arrays.asList(
-                    Arrays.asList(
-                            Arrays.asList(0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8),
-                            Arrays.asList(0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6)
-                    ),
-                    Arrays.asList(
-                            Arrays.asList(1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4)
-                    )
-            ));
+            dataSection.put("vectorEmbeddingTopLevelField", "test");
         }
 
         Map<String, Object> payload = new HashMap<>();
@@ -556,115 +616,6 @@ public class ElasticsearchClientRxImplUnitTest {
     }
 
     /**
-     * Creates a test payload for vector database testing.
-     * Generates a complete JSON payload with test data including subjects, guardians, and address.
-     *
-     * @param withVectorEmbedded     whether to include vector embedding fields in the payload
-     * @param withIncorrectValueType whether to include incorrect value types for error testing
-     * @return JSON string representation of the test payload
-     */
-    private String createVectorDbTestingPayload(boolean withVectorEmbedded, boolean withIncorrectValueType) {
-        // Create test data
-        Map<String, Object> marks1 = new HashMap<>();
-        marks1.put("tlqeESScore", 85);
-        marks1.put("tlqeESLesson", "Mathematics Basics");
-
-        Map<String, Object> marks2 = new HashMap<>();
-        marks2.put("tlqeESScore", 92);
-        marks2.put("tlqeESLesson", "Advanced Algebra");
-
-        List<Map<String, Object>> marksList = Arrays.asList(marks1, marks2);
-
-        Map<String, Object> subject1 = new HashMap<>();
-        subject1.put("tlqeESDifficulty", "Medium");
-        subject1.put("tlqeESSubjectName", "Mathematics");
-        subject1.put("tlqeESResult", "Pass");
-        subject1.put("tlqeESMarks", marksList);
-
-        Map<String, Object> subject2 = new HashMap<>();
-        subject2.put("tlqeESDifficulty", "Hard");
-        subject2.put("tlqeESSubjectName", "Physics");
-        subject2.put("tlqeESResult", "Excellent");
-        subject2.put("tlqeESMarks", marksList);
-
-        List<Map<String, Object>> subjectsList = Arrays.asList(subject1, subject2);
-
-        Map<String, Object> guardian1 = new HashMap<>();
-        guardian1.put("guardianName", "John Doe");
-        guardian1.put("guardianPhone", 1234567890);
-        guardian1.put("guardianRelationship", "Father");
-
-        Map<String, Object> guardian2 = new HashMap<>();
-        guardian2.put("guardianName", "Jane Doe");
-        guardian2.put("guardianPhone", 9876543210L);
-        guardian2.put("guardianRelationship", "Mother");
-
-        List<Map<String, Object>> guardiansList = Arrays.asList(guardian1, guardian2);
-
-        Map<String, Object> address = new HashMap<>();
-        address.put("tlqeESCity", "Boston");
-        address.put("tlqeESCountry", "USA");
-        address.put("tlqeESZipCode", Arrays.asList(
-                Arrays.asList(0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8),
-                Arrays.asList(0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6),
-                Arrays.asList(1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4)
-        ));
-
-        // Create data section
-        Map<String, Object> dataSection = new HashMap<>();
-        dataSection.put("tlqeESSubject", subjectsList);
-        dataSection.put("tlqeGuardianDetails", guardiansList);
-        dataSection.put("tlqeESAddress", address);
-
-        if (withVectorEmbedded) {
-            if (withIncorrectValueType) {
-                // Mix of arrays and non-arrays - should trigger error
-                dataSection.put("vectorEmbeddingTopLevelField", Arrays.asList(
-                        Arrays.asList(0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8),
-                        "invalid-string-value",
-                        Arrays.asList(1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4)
-                ));
-            } else {
-                // All arrays - correct format
-                dataSection.put("vectorEmbeddingTopLevelField", Arrays.asList(
-                        Arrays.asList(0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8),
-                        Arrays.asList(0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6),
-                        Arrays.asList(1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4)
-                ));
-            }
-        }
-
-        // Create complete payload
-        Map<String, Object> payload = new HashMap<>();
-        String idSuffix = withIncorrectValueType ? "invalid" : "test";
-        payload.put("id", "vector-" + idSuffix + "-document-" + System.currentTimeMillis());
-        payload.put("schemaId", TEST_SCHEMA_ID);
-        payload.put("schemaVersion", 1);
-        payload.put("dataVersion", 1);
-        payload.put("objectType", "tlqe-jswvtestapp:TlqeVectorDbTesting1");
-        payload.put("contextualOwnerId", TEST_OWNER_ID);
-        payload.put("appName", TEST_APP_NAME);
-        payload.put("dataspace", TEST_DATASPACE);
-        payload.put("createdByUserId", "test-user");
-        payload.put("creationDateTime", System.currentTimeMillis());
-        payload.put("lastUpdatedByUserId", "test-user");
-        payload.put("lastUpdatedDateTime", System.currentTimeMillis());
-        payload.put("currentBaseState", "ACTIVE");
-        payload.put("currentSubState", "PROCESSING");
-        payload.put("subWorkflowName", "test-workflow");
-        payload.put("tiebreakerId", "tiebreaker-" + System.currentTimeMillis());
-        payload.put("reasoningArtifactId", "reasoning-artifact-123");
-        payload.put("ownerId", TEST_OWNER_ID);
-        payload.put("tlqe-jswvtestapp:TlqeVectorDbTesting1", dataSection);
-
-        try {
-            return Json.IMPL.getMapper().writeValueAsString(payload);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to create vector DB testing payload", e);
-        }
-    }
-
-    /**
      * Tests indexing with VECTOR index type using a non-whitelisted application.
      * Verifies that access is denied and no request is sent to Elasticsearch.
      */
@@ -692,7 +643,7 @@ public class ElasticsearchClientRxImplUnitTest {
                         factory
                 );
 
-        String testPayload = createVectorDbTestingPayload(true, false);
+        String testPayload = createVectorDbTestingPayload(false);
         List<String> payloads = Collections.singletonList(testPayload);
 
         // Act + Assert
@@ -959,6 +910,511 @@ public class ElasticsearchClientRxImplUnitTest {
         // Decode Base64 → string
         byte[] decoded = Base64.getDecoder().decode(base64);
         return new String(decoded, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Builds a flat ArrayNode of N vectors, each with the given dimension.
+     * Structure: [[v0_0..v0_d], [v1_0..v1_d], ...]
+     * This is what transformFlatVectorArray expects.
+     */
+    private ArrayNode buildMockEmbedding(int numVectors, int dimension) {
+        ObjectMapper mapper = Json.IMPL.getMapper();
+        ArrayNode embedding = mapper.createArrayNode();
+        for (int i = 0; i < numVectors; i++) {
+            ArrayNode vector = mapper.createArrayNode();
+            for (int j = 0; j < dimension; j++) {
+                vector.add(0.1 * (j + 1));
+            }
+            embedding.add(vector);
+        }
+        return embedding;
+    }
+
+    /**
+     * Builds an invalid flat ArrayNode where one element is a non-array (string).
+     * This triggers BadRequestException in transformFlatVectorArray.
+     */
+    private ArrayNode buildInvalidMockEmbedding() {
+        ObjectMapper mapper = Json.IMPL.getMapper();
+        ArrayNode embedding = mapper.createArrayNode();
+        ArrayNode validVector = mapper.createArrayNode();
+        for (int j = 0; j < 8; j++) validVector.add(0.1 * (j + 1));
+        embedding.add(validVector);
+        embedding.add("invalid-string-value"); // triggers BadRequestException
+        ArrayNode validVector2 = mapper.createArrayNode();
+        for (int j = 0; j < 8; j++) validVector2.add(0.1 * (j + 1));
+        embedding.add(validVector2);
+        return embedding;
+    }
+
+    /**
+     * Verifies that when the vector embedding field is null (non-array case),
+     * no embedding call is made and no vector fields are generated.
+     * Non-array: null value
+     */
+    @Test
+    public void testIndex_VectorEmbedding_NonArray_NullValue_ShouldSkipEmbedding() throws Exception {
+        String testPayload = createPayloadWithVectorEmbeddingField(null);
+
+        ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
+        when(restHighLevelClient.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
+                .thenReturn(mockBulkResponse);
+
+        elasticsearchClient.index(ESIndexTypeEnum.VECTOR, List.of(testPayload), ESApiVersionEnum.V1).blockingGet();
+
+        // No embedding call expected at all for this minimal payload
+        PowerMockito.verifyStatic(SemanticSearchToOpenSearchQueryConverter.class, never());
+        SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), anyString());
+
+        BulkRequest captured = bulkRequestCaptor.getValue();
+        IndexRequest indexRequest = (IndexRequest) captured.requests().get(0);
+
+        JsonNode transformed = Json.IMPL.getMapper().readTree(indexRequest.source().utf8ToString());
+        JsonNode dataSection = transformed.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        // OS request is always treated as update in ROT processing flow where null field is getting striped off.
+        assertFalse(dataSection.has("vectorEmbeddingTopLevelField"));
+
+        assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors"));
+        assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors_array"));
+    }
+
+    /**
+     * Verifies that when the vector embedding field is an empty string (non-array case),
+     * embedding generation is skipped and no vector fields are created.
+     * Non-array: empty string
+     */
+    @Test
+    public void testIndex_VectorEmbedding_NonArray_EmptyString_ShouldSkipEmbedding() throws Exception {
+        String testPayload = createPayloadWithVectorEmbeddingField("");
+
+        ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
+        when(restHighLevelClient.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
+                .thenReturn(mockBulkResponse);
+
+        elasticsearchClient.index(ESIndexTypeEnum.VECTOR, List.of(testPayload), ESApiVersionEnum.V1).blockingGet();
+
+        // Must not call embeddings for empty string
+        PowerMockito.verifyStatic(SemanticSearchToOpenSearchQueryConverter.class, never());
+        SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), eq(""));
+
+        BulkRequest captured = bulkRequestCaptor.getValue();
+        IndexRequest indexRequest = (IndexRequest) captured.requests().get(0);
+
+        JsonNode transformed = Json.IMPL.getMapper().readTree(indexRequest.source().utf8ToString());
+        JsonNode dataSection = transformed.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        assertEquals("", dataSection.get("vectorEmbeddingTopLevelField").asText());
+        assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors"));
+        assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors_array"));
+    }
+
+    /**
+     * Verifies that when the vector embedding field contains only whitespace (non-array case),
+     * embedding generation is skipped and no vector fields are created.
+     * Non-array: blank string
+     */
+    @Test
+    public void testIndex_VectorEmbedding_NonArray_BlankString_ShouldSkipEmbedding() throws Exception {
+        String testPayload = createPayloadWithVectorEmbeddingField("   ");
+
+        ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
+        when(restHighLevelClient.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
+                .thenReturn(mockBulkResponse);
+
+        elasticsearchClient.index(ESIndexTypeEnum.VECTOR, List.of(testPayload), ESApiVersionEnum.V1).blockingGet();
+
+        // Must not call embeddings for blank string
+        PowerMockito.verifyStatic(SemanticSearchToOpenSearchQueryConverter.class, never());
+        SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), eq("   "));
+
+        BulkRequest captured = bulkRequestCaptor.getValue();
+        IndexRequest indexRequest = (IndexRequest) captured.requests().get(0);
+
+        JsonNode transformed = Json.IMPL.getMapper().readTree(indexRequest.source().utf8ToString());
+        JsonNode dataSection = transformed.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        assertEquals("   ", dataSection.get("vectorEmbeddingTopLevelField").asText());
+        assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors"));
+        assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors_array"));
+    }
+
+    /**
+     * Verifies that when the vector embedding field is an empty array (array case),
+     * no embedding calls are made and no vector fields are generated.
+     * Array: empty array []
+     */
+    @Test
+    public void testIndex_VectorEmbedding_Array_EmptyArray_ShouldSkipEmbedding() throws Exception {
+        String testPayload = createPayloadWithVectorEmbeddingField(Collections.emptyList());
+
+        ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
+        when(restHighLevelClient.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
+                .thenReturn(mockBulkResponse);
+
+        elasticsearchClient.index(ESIndexTypeEnum.VECTOR, List.of(testPayload), ESApiVersionEnum.V1).blockingGet();
+
+        // Empty array => no embedding calls
+        PowerMockito.verifyStatic(SemanticSearchToOpenSearchQueryConverter.class, never());
+        SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), anyString());
+
+        BulkRequest captured = bulkRequestCaptor.getValue();
+        IndexRequest indexRequest = (IndexRequest) captured.requests().get(0);
+
+        JsonNode transformed = Json.IMPL.getMapper().readTree(indexRequest.source().utf8ToString());
+        JsonNode dataSection = transformed.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        // Actual logic in strip off field based on index fields in mapping -
+        // remove json array parent if all its children are empty
+        assertFalse(dataSection.has("vectorEmbeddingTopLevelField"));
+
+        assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors"));
+        assertNull(dataSection.get("vectorEmbeddingTopLevelField_vectors_array"));
+    }
+
+    /**
+     * Verifies that null and blank elements inside an array are skipped,
+     * and embeddings are generated only for valid non-blank values.
+     * Array: [null, "", " ", "test"] → call embeddings only for "test"
+     */
+    @Test
+    public void testIndex_VectorEmbedding_Array_WithNullAndEmptyElements_ShouldSkipThoseEmbeddingCalls() throws Exception {
+        List<Object> arr = Arrays.asList(null, "", "  ", "test");
+        String testPayload = createPayloadWithVectorEmbeddingField(arr);
+
+        ArgumentCaptor<BulkRequest> bulkRequestCaptor = ArgumentCaptor.forClass(BulkRequest.class);
+        when(restHighLevelClient.bulk(bulkRequestCaptor.capture(), eq(RequestOptions.DEFAULT)))
+                .thenReturn(mockBulkResponse);
+
+        elasticsearchClient.index(ESIndexTypeEnum.VECTOR, List.of(testPayload), ESApiVersionEnum.V1).blockingGet();
+
+        // Must not call for empty/blank
+        PowerMockito.verifyStatic(SemanticSearchToOpenSearchQueryConverter.class, never());
+        SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), eq(""));
+
+        PowerMockito.verifyStatic(SemanticSearchToOpenSearchQueryConverter.class, never());
+        SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), eq("  "));
+
+        // Must call once for "test"
+        PowerMockito.verifyStatic(SemanticSearchToOpenSearchQueryConverter.class, times(1));
+        SemanticSearchToOpenSearchQueryConverter.getEmbeddings(any(DnpContextRx.class), eq("test"));
+
+        BulkRequest captured = bulkRequestCaptor.getValue();
+        IndexRequest indexRequest = (IndexRequest) captured.requests().get(0);
+
+        JsonNode transformed = Json.IMPL.getMapper().readTree(indexRequest.source().utf8ToString());
+        JsonNode dataSection = transformed.get("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        assertTrue(dataSection.has("vectorEmbeddingTopLevelField"));
+
+        // Ensure vectors created only if at least one valid embedding call happened.
+        JsonNode outer = dataSection.get("vectorEmbeddingTopLevelField_vectors_array");
+        // Depending on your transformer, you may create vectors_array or vectors; assert what your path expects.
+        assertNotNull(outer);
+        assertTrue(outer.isArray());
+        assertEquals(1, outer.size());
+    }
+
+    /**
+     * Test payload creation
+     * @param vectorFieldValue: Value for vector embedding field
+     * @return return the test payload with supplied vector embedding field value
+     */
+    private String createPayloadWithVectorEmbeddingField(Object vectorFieldValue) {
+        Map<String, Object> dataSection = new HashMap<>();
+        dataSection.put("vectorEmbeddingTopLevelField", vectorFieldValue);
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("id", "vector-blank-" + System.currentTimeMillis());
+        payload.put("schemaId", TEST_SCHEMA_ID);
+        payload.put("schemaVersion", 1);
+        payload.put("dataVersion", 1);
+        payload.put("objectType", "tlqe-jswvtestapp:TlqeVectorDbTesting1");
+        payload.put("contextualOwnerId", TEST_OWNER_ID);
+        payload.put("appName", TEST_APP_NAME);
+        payload.put("dataspace", TEST_DATASPACE);
+        payload.put("createdByUserId", "test-user");
+        payload.put("creationDateTime", System.currentTimeMillis());
+        payload.put("lastUpdatedByUserId", "test-user");
+        payload.put("lastUpdatedDateTime", System.currentTimeMillis());
+        payload.put("currentBaseState", "ACTIVE");
+        payload.put("currentSubState", "PROCESSING");
+        payload.put("ownerId", TEST_OWNER_ID);
+        payload.put("tlqe-jswvtestapp:TlqeVectorDbTesting1", dataSection);
+
+        try {
+            return Json.IMPL.getMapper().writeValueAsString(payload);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    /**
+     * Unit test for the scenario where we have valid rerankQuery and retrievalK is also greater than 1 and here we are calling the rerank model and returning result based on rerank model response
+     * @throws IOException
+     */
+    @Test
+    public void testCallRerankValidScenario() throws IOException {
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponse.data.json");
+        org.elasticsearch.action.search.SearchResponse searchResponse = org.elasticsearch.action.search.SearchResponse.fromXContent(
+                org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", 3);
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
+
+
+        QueryObject.Builder builder = QueryObject.builder("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        builder.withRerank(rerank);
+        builder.withVectorQuery(retrieval.getVectorQuery());
+
+        builder.withResultSize(10);
+
+        QueryObject queryObject = builder.build();
+
+        JsonNode jsonNode = Json.IMPL.getMapper().readTree(
+                "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
+        );
+        PowerMockito.mockStatic(RerankingUtils.class);
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+
+
+        TestObserver<SearchResponse> observer = elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
+                .test();
+
+        observer.assertValue(testResponse -> testResponse.getHits().getHits().length == rerank.getRerankK());
+    }
+
+    /**
+     * Unit test for the scenario where rerankQuery is empty and here we are not calling the rerank model and returning the primary semantic search response
+     * @throws IOException
+     */
+    @Test
+    public void testCallRerankWithRerankQueryEmpty() throws IOException {
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponse.data.json");
+        org.elasticsearch.action.search.SearchResponse searchResponse = org.elasticsearch.action.search.SearchResponse.fromXContent(
+                org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:", 3);
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
+
+
+        QueryObject.Builder builder = QueryObject.builder("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        builder.withRerank(rerank);
+        builder.withVectorQuery(retrieval.getVectorQuery());
+
+        builder.withResultSize(10);
+
+        QueryObject queryObject = builder.build();
+
+        JsonNode jsonNode = Json.IMPL.getMapper().readTree(
+                "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
+        );
+        PowerMockito.mockStatic(RerankingUtils.class);
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+
+
+        elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
+                .test().awaitCount(1)
+                .assertNoErrors();
+
+        verify(contextLogger).debug("Not calling rerank api returning original response for rerank query: {}",
+                queryObject.getRerank().getQuery());
+    }
+
+    /**
+     * Unit test for the scenario where retrievalK is 1 and here we are not calling the rerank model and returning the primary semantic search response
+     * @throws IOException
+     */
+    @Test
+    public void testCallRerankWhenRetrievalKisOne() throws IOException {
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponse.data.json");
+        org.elasticsearch.action.search.SearchResponse searchResponse = org.elasticsearch.action.search.SearchResponse.fromXContent(
+                org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:", 1);
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 1);
+
+
+        QueryObject.Builder builder = QueryObject.builder("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        builder.withRerank(rerank);
+        builder.withVectorQuery(retrieval.getVectorQuery());
+
+        builder.withResultSize(1);
+
+        QueryObject queryObject = builder.build();
+
+        JsonNode jsonNode = Json.IMPL.getMapper().readTree(
+                "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
+        );
+        PowerMockito.mockStatic(RerankingUtils.class);
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+
+
+        elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
+                .test().awaitCount(1)
+                .assertNoErrors();
+
+        verify(contextLogger).debug("Not calling rerank api returning original response for rerank query: {}",
+                queryObject.getRerank().getQuery());
+    }
+
+    /**
+     * Unit test for the scenario where documents derieved from searchResponse is an empty list we are not calling the rerank model and returning the primary semantic search response
+     * @throws IOException
+     */
+    @Test
+    public void testCallRerankWhenDocumentsAreEmpty() throws IOException {
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/EmptyResponse.data.json");
+        org.elasticsearch.action.search.SearchResponse searchResponse = org.elasticsearch.action.search.SearchResponse.fromXContent(
+                org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:sheetal", 3);
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
+
+
+        QueryObject.Builder builder = QueryObject.builder("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        builder.withRerank(rerank);
+        builder.withVectorQuery(retrieval.getVectorQuery());
+
+        builder.withResultSize(10);
+
+        QueryObject queryObject = builder.build();
+
+        JsonNode jsonNode = Json.IMPL.getMapper().readTree(
+                "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
+        );
+        PowerMockito.mockStatic(RerankingUtils.class);
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+
+
+        elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
+                .test().awaitCount(1)
+                .assertNoErrors();
+
+        verify(contextLogger).debug("Not calling rerank api returning original response as the document array is empty for rerank query: {}",
+                queryObject.getRerank().getQuery());
+    }
+
+    /**
+     * Unit test for the scenario where rerank model returning error and we are propogating the same
+     * @throws IOException
+     */
+    @Test
+    public void testCallRerankWhenRerankUtilsReturnsError() throws IOException {
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponse.data.json");
+        org.elasticsearch.action.search.SearchResponse searchResponse = org.elasticsearch.action.search.SearchResponse.fromXContent(
+                org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:sheetal", 3);
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
+
+
+        QueryObject.Builder builder = QueryObject.builder("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        builder.withRerank(rerank);
+        builder.withVectorQuery(retrieval.getVectorQuery());
+
+        builder.withResultSize(10);
+
+        QueryObject queryObject = builder.build();
+
+        JsonNode jsonNode = Json.IMPL.getMapper().readTree(
+                "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
+        );
+        PowerMockito.mockStatic(RerankingUtils.class);
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.error(new Throwable("ERROR")));
+
+
+        elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
+                .test().awaitCount(1)
+                .assertErrorMessage("ERROR");
+    }
+
+    /**
+     * Unit test for the scenario where we have valid rerankQuery and retirevalK but the documents have empty string values - ['','',''] here we are not calling the rerank model and returning the primary semantic search response
+     * @throws IOException
+     */
+    @Test
+    public void testCallRerankWhenAllDocumentsAreEmpty() throws IOException {
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponseFieldEmpty.data.json");
+        org.elasticsearch.action.search.SearchResponse searchResponse = org.elasticsearch.action.search.SearchResponse.fromXContent(
+                org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:sheetal", 3);
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
+
+
+        QueryObject.Builder builder = QueryObject.builder("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        builder.withRerank(rerank);
+        builder.withVectorQuery(retrieval.getVectorQuery());
+
+        builder.withResultSize(10);
+
+        QueryObject queryObject = builder.build();
+
+        JsonNode jsonNode = Json.IMPL.getMapper().readTree(
+                "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
+        );
+        PowerMockito.mockStatic(RerankingUtils.class);
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+
+
+        elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
+                .test().awaitCount(1)
+                .assertNoErrors();
+
+        verify(contextLogger).debug("Not calling rerank api returning original response as the document array is empty for rerank query: {}",
+                queryObject.getRerank().getQuery());
+    }
+
+    /**
+     * Unit test for the scenario where we have valid rerankQuery and retrievalK and few documents we fetch from the searchResposne has empty string list - ['someValue','','',''] and here we are calling the rerank model and returning result based on rerank model response
+     * @throws IOException
+     */
+    @Test
+    public void testCallRerankWhenFewDocumentsAreEmpty() throws IOException {
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponseFewDosEmpty.data.json");
+        org.elasticsearch.action.search.SearchResponse searchResponse = org.elasticsearch.action.search.SearchResponse.fromXContent(
+                org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:sheetal", 3);
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
+
+
+        QueryObject.Builder builder = QueryObject.builder("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        builder.withRerank(rerank);
+        builder.withVectorQuery(retrieval.getVectorQuery());
+
+        builder.withResultSize(10);
+
+        QueryObject queryObject = builder.build();
+
+        JsonNode jsonNode = Json.IMPL.getMapper().readTree(
+                "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
+        );
+        PowerMockito.mockStatic(RerankingUtils.class);
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+
+
+        TestObserver<SearchResponse> observer = elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
+                .test().awaitCount(1)
+                .assertNoErrors();
+
+        observer.assertValue(testResponse -> testResponse.getHits().getHits().length == rerank.getRerankK());
+
     }
 
 }

@@ -1847,7 +1847,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .map(this::convertMetadataForAccessControl)
                 .map(accessControlFields -> {
                     return wvAccessControls.hasAccess(keyRelative, accessControlFields, dnpHeaderData,
-                            isUpdate, clientSchemaManager);
+                            isUpdate, clientSchemaManager, getSolutionId());
                 });
     }
 
@@ -1873,13 +1873,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             throws Exception {
         metadata = removeSchemaPrefixFromMetadata(metadata);
         return wvAccessControls.hasAccess(keyRelative, convertMetadataForAccessControl(metadata),
-                dnpHeaderData, isUpdate, clientSchemaManager, isObjectModeled);
+                dnpHeaderData, isUpdate, clientSchemaManager, isObjectModeled, getSolutionId());
     }
 
     protected boolean hasAccess(String keyRelative, Map<String, String> metadata, boolean isUpdate) throws Exception {
         metadata = removeSchemaPrefixFromMetadata(metadata);
         return wvAccessControls.hasAccess(keyRelative, convertMetadataForAccessControl(metadata),
-                dnpHeaderData, isUpdate, clientSchemaManager);
+                dnpHeaderData, isUpdate, clientSchemaManager, getSolutionId());
     }
 
     /**
@@ -2310,7 +2310,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .map(accessControlFields -> {
                     // if user does not have access, return false
                     if (!wvAccessControls.hasAccess(s3Object.key(), accessControlFields,
-                            dnpHeaderData, false, clientSchemaManager)) {
+                            dnpHeaderData, false, clientSchemaManager, getSolutionId())) {
                         return false;
                     } else {
                         return true;
@@ -3216,25 +3216,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                             + " and cannot be updated"));
                                 }
 
-                                //fkPartnerNetworkNodeIds once set cannot be removed.
-                                JsonArray partnerNodeIdsInRequest = (JsonArray) jsonObject
-                                        .getJsonObject(DATA_NODE)
-                                        .getValue(PARTNER_NETWORK_NODE_IDS);
-                                JsonArray partnerNodeIdsInObject = (JsonArray) objectFromStore
-                                        .getJsonObject(DATA_NODE)
-                                        .getValue(PARTNER_NETWORK_NODE_IDS);
-                                if ((partnerNodeIdsInRequest == null
-                                        && partnerNodeIdsInObject != null)
-                                        || (partnerNodeIdsInRequest != null
-                                        && partnerNodeIdsInObject != null
-                                        && !partnerNodeIdsInRequest
-                                        .getList()
-                                        .containsAll(partnerNodeIdsInObject.getList()))) {
-                                    return Single.error(new BadRequestException(
-                                            "Values in the field "
-                                                    + PARTNER_NETWORK_NODE_IDS
-                                                    + " once set cannot be removed in a subsequent request"));
-                                }
                                 // throw an exception if the request has a different PROCESS_NETWORK_ID
                                 String processNetworkIdInRequest = jsonObject
                                         .getString(PROCESS_NETWORK_ID);

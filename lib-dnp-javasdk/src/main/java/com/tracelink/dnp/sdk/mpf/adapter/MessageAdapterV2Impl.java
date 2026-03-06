@@ -79,12 +79,15 @@ import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_LIMIT;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.containsUUID;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.doesMessageFileExistInS3;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlateIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_THROTTLE_TIME_SUMMARY;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOO_LARGE_TO_BYPASS_S3_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TYPE_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PARTITION_GROUP_INVALID_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_ERROR_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_SUCCESS_TIMER;
@@ -104,6 +107,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private TLContext tlContext;
     private final MPFS3Helper mpfS3Helper;
     private Message incomingMessage;
+    private final DefaultMetricRegistry metricRegistry;
     private DistributionSummary kafkaMetricThrottle;
     private final Counter invalidPartitionGroupsCounter;
     private ContextLogger messageLogger;
@@ -126,7 +130,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private MessageAdapterV2Impl(Message incomingMessage, ModuleContext moduleContext,
                                  ContextLogger contextLogger, MPFContextReqsCarrier contextReqs,
                                  Integer preSignedUrlExpiry) {
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         kafkaMetricThrottle = metricRegistry.summary(MPFKafkaConsumer.class, KAFKA_THROTTLE_TIME_SUMMARY);
         invalidPartitionGroupsCounter = metricRegistry.counter(MPFKafkaProducer.class, PARTITION_GROUP_INVALID_COUNTER);
         this.mpfS3Helper = new MPFS3Helper(contextLogger, moduleContext, preSignedUrlExpiry);
@@ -154,7 +158,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         this.contextReqs = contextReqs;
         this.messageLogger = messageLogger;
         this.tlContext = tlContext;
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         invalidPartitionGroupsCounter = metricRegistry.counter(MPFKafkaProducer.class, PARTITION_GROUP_INVALID_COUNTER);
     }
 
@@ -237,13 +241,41 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         Message uploadMessage = trimLicensePlateIfNeeded(message, moduleContext, messageLogger);
         return Json.encode(message).toSingle()
                 .map(encodedMsg -> {
-                    uploadMessage.increaseTotalMessageSize(encodedMsg.length());
-                    return message;
+                    int messageSize = encodedMsg.length();
+                    uploadMessage.increaseTotalMessageSize(messageSize);
+                    messageLogger.debug(() -> "Message file size: " + messageSize + " Total Message Size: "
+                            + uploadMessage.getTotalMessageSize());
+                    int kafkaStoragePayloadSize = getKafkaStoragePayloadSize();
+                    boolean shouldSaveToS3 = true;
+                    if (uploadMessage.isBypassS3()) {
+                        if (messageSize < kafkaStoragePayloadSize) {
+                            messageLogger.debug(() -> "Message size < " + kafkaStoragePayloadSize + " and message type "
+                                    + uploadMessage.getMessageType() + " has bypassS3. Storing message payload only in "
+                                    + "kafka and not S3. Object Id [" + uploadMessage.getS3MessageKey() + "]");
+                            shouldSaveToS3 = false;
+                        } else {
+                            messageLogger.warn("Message type {} has bypassS3 as true, however, message file size {} "
+                                            + ">= kafkaStoragePayloadSize {} for message with key {}, so the message "
+                                            + "will be stored in both Kafka and S3.",
+                                    uploadMessage.getMessageType(), messageSize, kafkaStoragePayloadSize,
+                                    uploadMessage.getS3MessageKey());
+                            metricRegistry.counter(MPFKafkaProducer.class, MESSAGE_TOO_LARGE_TO_BYPASS_S3_COUNTER,
+                                    Pair.of(MESSAGE_TYPE_NAME_TAG, uploadMessage.getMessageType())).increment();
+                        }
+                    }
+                    return shouldSaveToS3;
                 })
-                .flatMap(updatedMsg -> !isDlqManagerSupported(tlContext) && isErrorMessageForDLQ(uploadMessage)
-                        ? Single.just(MessageKeyUtils.determineS3MessageKey(uploadMessage))
-                        : mpfS3Helper.saveMPFMessageToS3(uploadMessage,
-                        MessageKeyUtils.determineS3MessageKey(uploadMessage)))
+                .flatMap(shouldSaveToS3 -> {
+                    if (!shouldSaveToS3 || (!isDlqManagerSupported(tlContext) && isErrorMessageForDLQ(uploadMessage))) {
+                        return Single.fromCallable(() -> {
+                            uploadMessage.setS3VersionId(null);
+                            return MessageKeyUtils.determineS3MessageKey(uploadMessage);
+                        });
+                    } else {
+                        return mpfS3Helper.saveMPFMessageToS3(uploadMessage,
+                                MessageKeyUtils.determineS3MessageKey(uploadMessage));
+                    }
+                })
                 .map(id -> Pair.of(id, message));
     }
 
@@ -298,17 +330,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             outgoingMessage.setS3MessageFile(outgoingMessage.getMessageProcessingId());
             outgoingMessage.setS3MessageKey(s3ObjectId);
 
-            int kafkaStoragePayloadSize = MapUtils.getInteger(moduleContext.getConfigMap(), "kafkaStoragePayloadSize",
-                    MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT);
-            if (kafkaStoragePayloadSize > MAX_PAYLOAD_SIZE_KAFKA_STORAGE_LIMIT) {
-                messageLogger.warn("Configured kafkaStoragePayloadSize of {} bytes is greater than the 1MB limit "
-                        + "in Kafka. Will use 1MB as the size", kafkaStoragePayloadSize);
-                kafkaStoragePayloadSize = MAX_PAYLOAD_SIZE_KAFKA_STORAGE_LIMIT;
-            }
-
-            int messageSize = Json.encode(message).get().length();
+            int kafkaStoragePayloadSize = getKafkaStoragePayloadSize();
             boolean isMessageForDLQ = isErrorMessageForDLQ(outgoingMessage);
-
+            int messageSize = Json.encode(message).map(String::length)
+                    .orElse((int) outgoingMessage.getTotalMessageSize());
             messageLogger.debug(() -> "Message file size: " + messageSize + " Total Message Size: "
                     + outgoingMessage.getTotalMessageSize());
             if (!isDlqManagerSupported(tlContext) && isMessageForDLQ) {
@@ -324,7 +349,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 outgoingMessage.setMessageState(null);
                 outgoingMessage.setContextVariables(null);
             } else if (messageSize < kafkaStoragePayloadSize) {
-                messageLogger.debug("Message size < {}. Storing message payload in kafka and S3. "
+                messageLogger.debug("Message size < {}. Storing message payload in kafka. "
                         + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
             } else {
                 outgoingMessage.setPayload(null);
@@ -346,6 +371,22 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                         }))
                 .map(topic -> getKafkaOutboundMessageWrapper(outgoingMessageAndIsForDLQ.getLeft(), topic,
                         targetApplication)));
+    }
+
+    /**
+     * Get kafkaStoragePayloadSize from app config with max of 1 MB.
+     *
+     * @return kafkaStoragePayloadSize in bytes, 1 MB max.
+     */
+    private int getKafkaStoragePayloadSize() {
+        int kafkaStoragePayloadSize = MapUtils.getInteger(moduleContext.getConfigMap(), "kafkaStoragePayloadSize",
+                MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT);
+        if (kafkaStoragePayloadSize > MAX_PAYLOAD_SIZE_KAFKA_STORAGE_LIMIT) {
+            messageLogger.warn("Configured kafkaStoragePayloadSize of {} bytes is greater than the 1MB limit "
+                    + "in Kafka. Will use 1MB as the size", kafkaStoragePayloadSize);
+            kafkaStoragePayloadSize = MAX_PAYLOAD_SIZE_KAFKA_STORAGE_LIMIT;
+        }
+        return kafkaStoragePayloadSize;
     }
 
     /**
@@ -585,13 +626,17 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                     messageProcessingIdToCheck);
                             setSkipMessage(true);
                         } else if (messageState.contains(MPFMessageState.AWAITING_RESPONSE.toString())) {
-                            if (shouldSkipAwaitingResponse(messageState, messageProcessingIdToCheck)) {
+                            String callerMessageService = determineCallerMessageService();
+                            if (shouldSkipAwaitingResponse(messageState, callerMessageService,
+                                    messageProcessingIdToCheck)) {
                                 messageLogger.info("Message with id {} has {} message state, while incoming"
-                                                + " message has id {}, class {}, and messageProcessingStartedTime {},"
+                                                + " message has id {}, class {}, message service {},"
+                                                + " and messageProcessingStartedTime {},"
                                                 + " skipping message.",
                                         messageProcessingIdToCheck, messageState,
                                         incomingMessage.getMessageProcessingId(),
                                         incomingMessage.getMessageClass(),
+                                        callerMessageService,
                                         incomingMessage.getMessageProcessingStartedTime());
                                 setSkipMessage(true);
                             }
@@ -612,36 +657,52 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     /**
      * For awaiting response message state, check that incoming message is a response and has the expected message id.
-     * If messageProcessingStartedTime in the message state is older than the incoming message or cannot be determined
-     * then don't skip the message in case the message state is stale.
+     * If target message service in the message state is not equal to the message service of the caller, skip message.
+     * If the message state is of an older style value (AWAITING_RESPONSE:app:messageId:startedTime), don't skip.
+     * If message service of caller could not be determined, don't skip
      *
-     * @param messageState               Awaiting response message state of AWAITING_RESPONSE:app:messageId:startedTime
-     * @param messageProcessingIdToCheck MessageProcessingId
+     * @param messageState          Awaiting response message state of AWAITING_RESPONSE:app:messageService:startedTime
+     * @param messageServiceToCheck         Message Service of child
+     * @param messageProcessingIdToCheck    Message Processing ID of child
      * @return True if message should be skipped based on message state. False if message shouldn't be skipped.
      */
-    private boolean shouldSkipAwaitingResponse(String messageState, String messageProcessingIdToCheck) {
+    private boolean shouldSkipAwaitingResponse(String messageState, String messageServiceToCheck,
+                                               String messageProcessingIdToCheck) {
         boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
                 incomingMessage.getMessageClass());
         String[] messageStateParts = messageState.split(COLON_DELIMITER);
-
         if (!isResponse) {
             return true;
+        } else if (StringUtils.isBlank(messageServiceToCheck)) {
+            return false;
         } else if (messageStateParts.length < 4) {
-            messageLogger.debug(() -> "Message state " + messageState + " of message with id "
-                    + messageProcessingIdToCheck + " does not contain a messageProcessingStartedTime, "
+            messageLogger.debug(() -> "Message state " + messageState
+                    + " of message with id " + messageProcessingIdToCheck
+                    + " does not contain a messageProcessingStartedTime, "
                     + "will not skip incoming message with id " + incomingMessage.getMessageProcessingId()
                     + " in case the message state is stale.");
             return false;
         }
+
+        String messageService = String.join(COLON_DELIMITER, messageStateParts[1], messageStateParts[2]);
+        if (containsUUID(messageService)) {
+            messageLogger.debug(() -> "Message state " + messageState
+                    + " of message with id " + messageProcessingIdToCheck
+                    + " does not contain a target message service, it contains a messageProcessingId"
+                    + " as per old message state value syntax,"
+                    + " will not skip incoming message with id " + incomingMessage.getMessageProcessingId()
+                    + " in case the message state is stale.");
+            return false;
+        }
+
         long messageProcessingStartedTime;
-        String messageProcessingId = String.join(COLON_DELIMITER, messageStateParts[1], messageStateParts[2]);
         try {
             messageProcessingStartedTime = Long.parseLong(messageStateParts[3]);
         } catch (NumberFormatException err) {
             messageLogger.warn("Invalid format found for messageProcessingStartedTime " + messageStateParts[3]
                     + " from message state " + messageState + " of message with id " + messageProcessingIdToCheck
-                    + ", will not skip incoming message with id " + incomingMessage.getMessageProcessingId() + ".",
-                    err);
+                    + ", will not skip incoming message with id "
+                    + incomingMessage.getMessageProcessingId() + ".", err);
             return false;
         }
         if (messageProcessingStartedTime < incomingMessage.getMessageProcessingStartedTime()) {
@@ -652,9 +713,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     + "message state is stale, will not skip incoming message with id "
                     + incomingMessage.getMessageProcessingId() + ".");
             return false;
-        } else {
-            return !messageProcessingId.equals(incomingMessage.getMessageProcessingId());
         }
+
+        return !messageService.equals(messageServiceToCheck);
     }
 
     @Override
@@ -903,6 +964,24 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     /**
+     * determine the message service of the calling message
+     *
+     * @return message service FQN of the caller
+     */
+    public String determineCallerMessageService() {
+        Map<String, Object> callStack = incomingMessage.getContext().getHeaders().getStack();
+        if (Objects.isNull(callStack) || callStack.isEmpty()) {
+            return null;
+        }
+        String callStackLatestEntry = (String) callStack.get(String.valueOf(callStack.size() - 1));
+        String[] callStackEntryParts = callStackLatestEntry.split("\\|");
+        if (callStackEntryParts.length != 5) {
+            return null;
+        }
+        return callStackEntryParts[callStackEntryParts.length - 1];
+    }
+
+    /**
      * Determine where to use the incoming message or the caller processing id to set message state
      *
      * @return message processing id of the message to update its state
@@ -949,7 +1028,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 .doOnError(err -> messageLogger.error("Failed to update message state in Memcached with key '"
                         + messageStateToUpdate.getMessageStateKeyForMemcached() + "' and value '"
                         + messageStateToUpdate.getMessageStateValueForMemcached() + "'", err))
-                .ignoreElement();
+                .ignoreElement()
+                .onErrorComplete();
     }
 
     private Single<TLMemcachedClient> getMemcachedClient() {

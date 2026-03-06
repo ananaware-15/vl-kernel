@@ -84,7 +84,7 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
         List<MessageStackEntry> originalMessageStack = new ArrayList<>(messageV2.getMessage().getStack());
         Map<String, Object> originalCallStack =
                 getOriginalCallStack(messageV2.getMessage().getContext().getHeaders().getStack());
-        return setStacksToOriginal(messageV2, originalMessageStack, originalCallStack)
+        return setStacksToOriginalAndContextVariablesToEmptyMap(messageV2, originalMessageStack, originalCallStack)
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)

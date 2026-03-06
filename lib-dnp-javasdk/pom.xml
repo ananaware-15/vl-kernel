@@ -179,7 +179,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-k8sredis-cluster-manager</artifactId>
-            <version>1.30.0-CB-PR-44-DRAFT-SNAPSHOT</version>
+            <version>1.30.0</version>
         </dependency>
 
         <dependency>

@@ -25,7 +25,7 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
-        <lib.dnp.polyglot.version>1.28.0</lib.dnp.polyglot.version>
+        <lib.dnp.polyglot.version>1.29.0</lib.dnp.polyglot.version>
         <skipTests>true</skipTests>
     </properties>
 
@@ -262,7 +262,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.162.0</version>
+            <version>1.164.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -859,7 +859,7 @@
                         <param>schemas/types/metadata-manager:exportTypeDef:v1</param>
                         <param>schemas/types/opensearch-manager:documentObjectTypeDefinition:v1</param>
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
-                        <param>schemas/events/application-manager:fetch-message-types-response:v3</param>
+                        <param>schemas/events/application-manager:fetch-message-types-response:v5</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v2</param>
                         <param>schemas/events/application-manager:fetch-app-message-info-response:v6</param>

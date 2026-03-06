@@ -2391,13 +2391,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                     List<OpensearchPayload> opensearchPayloads,
                                                     DocWriteRequest.OpType opType) {
         if (FeatureToggleClient.check(TL_4717_OPENSEARCH_BATCH_PROCESSING, false, dnpContextRx)) {
-            OpensearchManagerOpensearchBulkRequestV2 opensearchBulkRequest =
-                    new OpensearchManagerOpensearchBulkRequestV2();
-            opensearchBulkRequest.setId(Guid.type1());
-
-            var data = new Data();
-            data.setOpensearchPayload(opensearchPayloads);
-            opensearchBulkRequest.setData(data);
 
             var bulkItemResponses = new BulkItemResponse[opensearchPayloads.size()];
             if (opType == DocWriteRequest.OpType.DELETE) {
@@ -2419,11 +2412,21 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             }
 
             return Observable.fromIterable(opensearchPayloads)
-                    .flatMapCompletable(doc -> dnpContextRx.transport().messages()
-                    .publishFact("opensearch-manager:opensearchBulkRequest:v1",
-                            opensearchBulkRequest,
-                            new MessageOptions().withPartitionGroupConfiguration(
-                                    new PartitionGroupConfiguration().withPartitionKey(doc.getDocId()))))
+                    .concatMapCompletable(doc -> {
+                        OpensearchManagerOpensearchBulkRequestV2 opensearchBulkRequest =
+                                new OpensearchManagerOpensearchBulkRequestV2();
+                        opensearchBulkRequest.setId(Guid.type1());
+
+                        var data = new Data();
+                        data.setOpensearchPayload(Collections.singletonList(doc));
+                        opensearchBulkRequest.setData(data);
+
+                        return dnpContextRx.transport().messages()
+                                .publishFact("opensearch-manager:opensearchBulkRequest:v1",
+                                        opensearchBulkRequest,
+                                        new MessageOptions().withPartitionGroupConfiguration(
+                                                new PartitionGroupConfiguration().withPartitionKey(doc.getDocId())));
+                    })
                     .andThen(Single.just(new BulkResponse(bulkItemResponses, 0)));
         } else {
             return Single.fromCallable(() -> restHighLevelClient.bulk(bulkRequest, RequestOptions.DEFAULT))

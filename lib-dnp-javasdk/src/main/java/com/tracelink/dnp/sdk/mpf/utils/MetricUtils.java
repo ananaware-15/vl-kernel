@@ -38,6 +38,7 @@ public class MetricUtils {
 
     // Counters
     public static final String PARTITION_GROUP_INVALID_COUNTER = "partition.group.invalid.group";
+    public static final String MESSAGE_TOO_LARGE_TO_BYPASS_S3_COUNTER = "message.exceed.bypass.s3.size";
     public static final String MESSAGE_PRODUCER_BYTES_COUNTER = "message.producer.bytes";
     public static final String MESSAGE_PRODUCER_PARTITION_COUNTER = "message.producer.partition";
     public static final String MESSAGE_CONSUMER_PARTITION_COUNTER = "message.consumer.partition";
@@ -92,6 +93,7 @@ public class MetricUtils {
     public static final String CONSUMER_GROUP_NAME_TAG = "consumer.group.name";
     public static final String MESSAGE_CONSUMER_POSITION_TAG = "message.consumer.position";
     public static final String MESSAGE_TOPIC_NAME_TAG = "message.topic.name";
+    public static final String MESSAGE_TYPE_NAME_TAG = "message.type.name";
     public static final String MESSAGE_PARTITION_GROUP_NAME_TAG = "message.partition.group.name";
     public static final String PARTITION_GROUP_NAME_TAG = "partition.group.name";
     public static final String MESSAGE_PARTITION_NUMBER_TAG = "message.partition.number";

@@ -23,6 +23,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.api.messages.MPFVersion;
@@ -2336,6 +2337,9 @@ public class WorldviewWorkflowHelper {
                     .onErrorResumeNext(err -> {
                         context.log().error("Error while executing js snippet for transaction workflow for document"
                                 + ": " + transaction.getString(JsonAttributes.ID), err);
+                        if (err instanceof RetryableException) {
+                            return Single.error(err);
+                        }
                         return Single.error(new BadRequestException("Transaction Workflow encountered error executing "
                                 + "CTPA js snippet for document: " + transaction.getString(JsonAttributes.ID), err));
                     }));

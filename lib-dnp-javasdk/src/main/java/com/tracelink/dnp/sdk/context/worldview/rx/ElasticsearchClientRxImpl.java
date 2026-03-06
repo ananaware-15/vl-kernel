@@ -859,7 +859,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 fieldName
         );
 
-        if (documents.isEmpty()) {
+        if (hasOnlyEmptyDocuments(documents)) {
             dnpContextRx.log().info("Not calling rerank api returning original response as the document array "
                     + "is empty for rerank query: {}", rerankQuery);
             return Single.just(searchResponse);
@@ -874,6 +874,15 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         "Error calling rerank model: {}", err.getCause()))
                 .flatMap(rerankResponse ->
                         applyRerankAndUpdateResponse(searchResponse, rerankResponse));
+    }
+
+    private boolean hasOnlyEmptyDocuments(List<String> documents) {
+        if (documents == null || documents.isEmpty()) {
+            return true;
+        }
+
+        return documents.stream()
+                .allMatch(doc -> doc == null || doc.trim().isEmpty());
     }
 
     /**

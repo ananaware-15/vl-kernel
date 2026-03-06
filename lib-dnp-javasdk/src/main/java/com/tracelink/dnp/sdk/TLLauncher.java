@@ -15,6 +15,7 @@ import com.uber.rxdogtag.RxDogTag;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.prometheus.PrometheusConfig;
 import io.micrometer.prometheus.PrometheusMeterRegistry;
+import io.reactivex.Single;
 import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.http.HttpServerOptions;
@@ -104,7 +105,11 @@ public class TLLauncher extends TLLauncherInternal {
                 .flatMap(generalClient ->
                         RedissonClientRegistry.getProvider().getBlockingClient(new TLRedisClientConfig()
                                 .withHost(OCM_REDIS_HOST))
-                                .map(ocmClient -> Pair.of(generalClient, ocmClient)))
+                                .map(ocmClient -> Pair.of(generalClient, ocmClient))
+                                .onErrorResumeNext(ex -> {
+                                    LOGGER.warn("Failed to create Redis client for OCM dedicated instance", ex);
+                                    return Single.just(Pair.of(generalClient, null));
+                                }))
                 .doOnSuccess(clientPair -> {
                     var generalClient = clientPair.getLeft();
                     var ocmClient = clientPair.getRight();
@@ -138,26 +143,31 @@ public class TLLauncher extends TLLauncherInternal {
                                 return theGeneralClient;
                             });
 
-                    // Create ocm-general-ec-redis client for OCM
-                    RedissonClient theOcmClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
-                                    CircuitBreakerProxy.class,
-                                    "target",
-                                    ocmClient,
-                                    RedissonClient.class))
-                            .getOrElseGet(ex -> {
-                                LOGGER.warn(ex.getMessage(), ex);
-                                return ocmClient;
-                            });
+                    RedissonClient realOcmClient;
+                    if (ocmClient != null) {
+                        // Create ocm-general-ec-redis client for OCM
+                        RedissonClient theOcmClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
+                                        CircuitBreakerProxy.class,
+                                        "target",
+                                        ocmClient,
+                                        RedissonClient.class))
+                                .getOrElseGet(ex -> {
+                                    LOGGER.warn(ex.getMessage(), ex);
+                                    return ocmClient;
+                                });
 
-                    RedissonClient realOcmClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
-                                    RedissonMetricsProxy.class,
-                                    "target",
-                                    theOcmClient,
-                                    RedissonClient.class))
-                            .getOrElseGet(ex -> {
-                                LOGGER.warn(ex.getMessage(), ex);
-                                return theOcmClient;
-                            });
+                        realOcmClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
+                                        RedissonMetricsProxy.class,
+                                        "target",
+                                        theOcmClient,
+                                        RedissonClient.class))
+                                .getOrElseGet(ex -> {
+                                    LOGGER.warn(ex.getMessage(), ex);
+                                    return theOcmClient;
+                                });
+                    } else {
+                        realOcmClient = null;
+                    }
 
                     this.clusterManager = new RedisClusterManager(
                             realGeneralClient, realOcmClient, generalRedisClientConfig, ocmRedisClientConfig);

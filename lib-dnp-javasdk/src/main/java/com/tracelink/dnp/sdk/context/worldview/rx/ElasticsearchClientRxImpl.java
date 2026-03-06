@@ -681,73 +681,74 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private Single<org.elasticsearch.action.search.SearchResponse> applyRerankAndUpdateResponse(
             org.elasticsearch.action.search.SearchResponse searchResponse,
             JsonNode rerankResponse
-    ) throws Exception {
+    ) {
+        return Single.fromCallable(() -> {
+            contextLogger.debug("Reranking response: {}", rerankResponse.toString());
 
-        contextLogger.debug("Reranking response: {}", rerankResponse.toString());
+            org.elasticsearch.search.SearchHit[] originalHits = searchResponse.getHits().getHits();
+            JsonNode resultsNode = rerankResponse.path("results");
 
-        org.elasticsearch.search.SearchHit[] originalHits = searchResponse.getHits().getHits();
-        JsonNode resultsNode = rerankResponse.path("results");
+            if (!resultsNode.isArray() || resultsNode.isEmpty()) {
+                return searchResponse;
+            }
 
-        if (!resultsNode.isArray() || resultsNode.isEmpty()) {
-            return Single.just(searchResponse);
-        }
+            org.elasticsearch.search.SearchHit[] reorderedSearchHits =
+                    new org.elasticsearch.search.SearchHit[resultsNode.size()];
+            int position = 0;
+            for (JsonNode resultNode : resultsNode) {
+                int index = resultNode.path("index").asInt(-1);
+                double rerankScore = resultNode.path("relevance_score").asDouble(0);
 
-        org.elasticsearch.search.SearchHit[] reorderedSearchHits =
-                new org.elasticsearch.search.SearchHit[resultsNode.size()];
-        int position = 0;
-        for (JsonNode resultNode : resultsNode) {
+                org.elasticsearch.search.SearchHit hit = originalHits[index];
+                hit.score((float) rerankScore);
 
-            int index = resultNode.path("index").asInt(-1);
-            double rerankScore = resultNode.path("relevance_score").asDouble(0);
+                Map<String, Object> sourceMap = hit.getSourceAsMap();
 
-            org.elasticsearch.search.SearchHit hit = originalHits[index];
+                sourceMap.put("score", rerankScore);
 
-            hit.score((float) rerankScore);
+                String updatedSource = OBJECT_MAPPER.writeValueAsString(sourceMap);
+                org.elasticsearch.xcontent.XContentBuilder builder =
+                        stringToXContentBuilderES(updatedSource);
 
-            Map<String, Object> sourceMap = hit.getSourceAsMap();
-            sourceMap.put("score", rerankScore);
+                hit.sourceRef(org.elasticsearch.common.bytes.BytesReference.bytes(builder));
 
-            String updatedSource = OBJECT_MAPPER.writeValueAsString(sourceMap);
 
-            org.elasticsearch.xcontent.XContentBuilder builder = stringToXContentBuilderES(updatedSource);
+                reorderedSearchHits[position++] = hit;
+            }
 
-            hit.sourceRef(
-                    org.elasticsearch.common.bytes.BytesReference.bytes(builder));
+            final TotalHits totalHits = new TotalHits(
+                    resultsNode.size(),
+                    TotalHits.Relation.EQUAL_TO
+            );
 
-            reorderedSearchHits[position++] = hit;
-        }
+            final org.elasticsearch.search.SearchHits searchHits =
+                    new org.elasticsearch.search.SearchHits(
+                            reorderedSearchHits,
+                            totalHits,
+                            searchResponse.getHits().getMaxScore()
+                    );
 
-        final TotalHits totalHits = new TotalHits(
-                resultsNode.size(),
-                TotalHits.Relation.EQUAL_TO
-        );
+            final SearchResponseSections sections = new SearchResponseSections(
+                    searchHits,
+                    searchResponse.getAggregations(),
+                    searchResponse.getSuggest(),
+                    searchResponse.isTimedOut(),
+                    searchResponse.isTerminatedEarly(),
+                    null,
+                    searchResponse.getNumReducePhases()
+            );
 
-        final org.elasticsearch.search.SearchHits searchHits = new org.elasticsearch.search.SearchHits(
-                reorderedSearchHits,
-                totalHits,
-                searchResponse.getHits().getMaxScore()
-        );
-
-        final SearchResponseSections sections = new SearchResponseSections(
-                searchHits,
-                searchResponse.getAggregations(),
-                searchResponse.getSuggest(),
-                searchResponse.isTimedOut(),
-                searchResponse.isTerminatedEarly(),
-                null,
-                searchResponse.getNumReducePhases()
-        );
-
-        return Single.just(new org.elasticsearch.action.search.SearchResponse(
-                sections,
-                searchResponse.getScrollId(),
-                searchResponse.getTotalShards(),
-                searchResponse.getSuccessfulShards(),
-                searchResponse.getSkippedShards(),
-                searchResponse.getTook().millis(),
-                searchResponse.getShardFailures(),
-                searchResponse.getClusters()
-        ));
+            return new org.elasticsearch.action.search.SearchResponse(
+                    sections,
+                    searchResponse.getScrollId(),
+                    searchResponse.getTotalShards(),
+                    searchResponse.getSuccessfulShards(),
+                    searchResponse.getSkippedShards(),
+                    searchResponse.getTook().millis(),
+                    searchResponse.getShardFailures(),
+                    searchResponse.getClusters()
+            );
+        });
     }
 
     private List<String> getDocuments(org.elasticsearch.action.search.SearchResponse searchResponse,

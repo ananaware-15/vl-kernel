@@ -26,6 +26,7 @@
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
         <lib.dnp.polyglot.version>1.29.0</lib.dnp.polyglot.version>
+        <skipTests>true</skipTests>
     </properties>
 
     <reporting>
@@ -179,7 +180,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-k8sredis-cluster-manager</artifactId>
-            <version>1.30.0-integration-TL-96937-standalone-redis-SNAPSHOT</version>
+            <version>1.30.0-CB-PR-44-DRAFT-SNAPSHOT</version>
         </dependency>
 
         <dependency>

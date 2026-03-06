@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.tracelink.bedrock.utils.RerankingUtils;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -15,7 +16,6 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.SemanticSearchQuery
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.SemanticSearchQuery;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
@@ -65,7 +65,9 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
+import org.apache.lucene.search.TotalHits;
 import org.apache.lucene.search.join.ScoreMode;
+import org.elasticsearch.action.search.SearchResponseSections;
 import org.opensearch.OpenSearchException;
 import org.opensearch.action.DocWriteRequest;
 import org.opensearch.action.admin.indices.alias.get.GetAliasesRequest;
@@ -134,6 +136,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_73449_WV_ES_ENABLE_
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING;
 import static io.reactivex.Single.defer;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
+import static software.amazon.awssdk.profiles.ProfileProperty.REGION;
 
 /**
  * An Elasticsearch client reactive based api.
@@ -653,11 +656,229 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                         dnpContextRx, schemaManager)
                                 .flatMapSingle(cacheEntry ->
                                         translateVectorQuery(query, schemaManager)
-                                                .flatMap(queryObject ->
-                                                        search(ESIndexTypeEnum.VECTOR, queryObject)
-                                                )
+                                                .flatMap(queryObject -> {
+                                                    SemanticSearchQuery.Rerank rerank = queryObject.getRerank();
+                                                    return search(indexType, queryObject)
+                                                            .flatMap(response -> {
+                                                                int hits = response.getHits().getHits().length;
+                                                                contextLogger.debug("Search response: {}", hits);
+
+                                                                if (hits == 0 || rerank == null
+                                                                        || isEmpty(rerank.getQuery())) {
+                                                                    dnpContextRx.log().debug("Not calling rerank api "
+                                                                            + "returning original response.");
+                                                                    return Single.just(response);
+                                                                }
+
+                                                                contextLogger.debug("Applying rerank");
+                                                                return callRerank(dnpContextRx, queryObject, response);
+                                                            });
+                                                })
                                 )
                 );
+    }
+
+    private Single<org.elasticsearch.action.search.SearchResponse> applyRerankAndUpdateResponse(
+            org.elasticsearch.action.search.SearchResponse searchResponse,
+            JsonNode rerankResponse
+    ) {
+        return Single.fromCallable(() -> {
+            contextLogger.debug("Reranking response: {}", rerankResponse.toString());
+
+            org.elasticsearch.search.SearchHit[] originalHits = searchResponse.getHits().getHits();
+            JsonNode resultsNode = rerankResponse.path("results");
+
+            if (!resultsNode.isArray() || resultsNode.isEmpty()) {
+                return searchResponse;
+            }
+
+            org.elasticsearch.search.SearchHit[] reorderedSearchHits =
+                    new org.elasticsearch.search.SearchHit[resultsNode.size()];
+            int position = 0;
+            for (JsonNode resultNode : resultsNode) {
+                int index = resultNode.path("index").asInt(-1);
+                double rerankScore = resultNode.path("relevance_score").asDouble(0);
+
+                org.elasticsearch.search.SearchHit hit = originalHits[index];
+                hit.score((float) rerankScore);
+
+                Map<String, Object> sourceMap = hit.getSourceAsMap();
+
+                sourceMap.put("score", rerankScore);
+
+                String updatedSource = OBJECT_MAPPER.writeValueAsString(sourceMap);
+                org.elasticsearch.xcontent.XContentBuilder builder =
+                        stringToXContentBuilderES(updatedSource);
+
+                hit.sourceRef(org.elasticsearch.common.bytes.BytesReference.bytes(builder));
+
+
+                reorderedSearchHits[position++] = hit;
+            }
+
+            final TotalHits totalHits = new TotalHits(
+                    resultsNode.size(),
+                    TotalHits.Relation.EQUAL_TO
+            );
+
+            final org.elasticsearch.search.SearchHits searchHits =
+                    new org.elasticsearch.search.SearchHits(
+                            reorderedSearchHits,
+                            totalHits,
+                            searchResponse.getHits().getMaxScore()
+                    );
+
+            final SearchResponseSections sections = new SearchResponseSections(
+                    searchHits,
+                    searchResponse.getAggregations(),
+                    searchResponse.getSuggest(),
+                    searchResponse.isTimedOut(),
+                    searchResponse.isTerminatedEarly(),
+                    null,
+                    searchResponse.getNumReducePhases()
+            );
+
+            return new org.elasticsearch.action.search.SearchResponse(
+                    sections,
+                    searchResponse.getScrollId(),
+                    searchResponse.getTotalShards(),
+                    searchResponse.getSuccessfulShards(),
+                    searchResponse.getSkippedShards(),
+                    searchResponse.getTook().millis(),
+                    searchResponse.getShardFailures(),
+                    searchResponse.getClusters()
+            );
+        });
+    }
+
+    private List<String> getDocuments(org.elasticsearch.action.search.SearchResponse searchResponse,
+                                     String fieldPath) {
+
+        fieldPath = fieldPath.replace("\\", "");
+        List<String> documents = new ArrayList<>();
+        org.elasticsearch.search.SearchHits hits = searchResponse.getHits();
+
+        for (org.elasticsearch.search.SearchHit hit : hits.getHits()) {
+            Map<String, Object> source = hit.getSourceAsMap();
+            String value = getNestedFieldValue(source, fieldPath);
+            documents.add(value);
+        }
+        return documents;
+    }
+
+    private static String getNestedFieldValue(Object current, String fieldPath) {
+        String[] fields = fieldPath.split("\\.");
+        List<String> results = new ArrayList<>();
+
+        traverse(current, fields, 0, results);
+
+        if (results.isEmpty()) {
+            return "";
+        }
+
+        // Concatenate with comma (you can change delimiter)
+        return String.join(", ", results);
+    }
+
+    private static void traverse(Object current, String[] fields, int index, List<String> results) {
+
+        if (current == null) {
+            return;
+        }
+
+        // If we reached end of path, collect value
+        if (index == fields.length) {
+            results.add(current.toString());
+            return;
+        }
+
+        String field = fields[index];
+
+        if (current instanceof Map) {
+            Object next = ((Map<?, ?>) current).get(field);
+            traverse(next, fields, index + 1, results);
+
+        } else if (current instanceof List) {
+            for (Object item : (List<?>) current) {
+                traverse(item, fields, index, results);
+            }
+        }
+    }
+
+    /**
+     * Call and apply the reranking model on the primary semantic search response to improve relevance ordering.
+     *
+     * This method parses the rerank query to extract the field name and prompt, retrieves documents
+     * from the search response, calls the reranking API, and then reorders the search results based
+     * on the rerank scores.
+     *
+     * Reranking is skipped and the original search response is returned if:
+     *   The rerankQuery is empty or null
+     *   The retrieval size (resultSize) is 1 or less
+     *   No documents are found in the search response
+     *
+     * @param dnpContextRx the DNP reactive context for logging and configuration
+     * @param query the query object containing rerank configuration including query prompt and rerank K value
+     * @param searchResponse the original search response containing documents to be reranked
+     * @return a {@link Single} emitting the search response with reranked results, or the original
+     *         response if reranking conditions are not met
+     */
+    public Single<org.elasticsearch.action.search.SearchResponse> callRerank(DnpContextRx dnpContextRx,
+                                                                             QueryObject query,
+                                                                             org.elasticsearch.action.search
+                                                                                     .SearchResponse searchResponse) {
+
+        String rerankQuery = query.getRerank().getQuery();
+        int rerankK = query.getRerank().getRerankK();
+        int retrievalK = query.getResultSize();
+
+        int firstColonIndex = rerankQuery.indexOf(':');
+        int secondColonIndex = firstColonIndex != -1
+                ? rerankQuery.indexOf(':', firstColonIndex + 1)
+                : -1;
+
+        String fieldName = (secondColonIndex != -1)
+                ? rerankQuery.substring(0, secondColonIndex)
+                : rerankQuery;
+
+        String prompt = (secondColonIndex != -1 && secondColonIndex < rerankQuery.length() - 1)
+                ? rerankQuery.substring(secondColonIndex + 1)
+                : "";
+
+        if (StringUtils.isEmpty(prompt) || retrievalK <= 1) {
+            dnpContextRx.log().debug("Not calling rerank api returning original response for rerank query: {}",
+                    rerankQuery);
+            return Single.just(searchResponse);
+        }
+        List<String> documents = getDocuments(
+                searchResponse,
+                fieldName
+        );
+
+        if (hasOnlyEmptyDocuments(documents)) {
+            dnpContextRx.log().debug("Not calling rerank api returning original response as the document array "
+                    + "is empty for rerank query: {}", rerankQuery);
+            return Single.just(searchResponse);
+        }
+
+        dnpContextRx.log().debug("Calling rerank api with input: documents: {}, rerankK: {}, rerankQuery: {}",
+                documents, rerankK, rerankQuery);
+
+        return RerankingUtils.getRerankResult(dnpContextRx, rerankQuery, documents,
+                        dnpContextRx.configuration().getValue(REGION, "us-east-1", String.class), rerankK)
+                .doOnError(err -> dnpContextRx.log().error(
+                        "Error calling rerank model: {}", err.getCause()))
+                .flatMap(rerankResponse ->
+                        applyRerankAndUpdateResponse(searchResponse, rerankResponse));
+    }
+
+    private boolean hasOnlyEmptyDocuments(List<String> documents) {
+        if (documents == null || documents.isEmpty()) {
+            return true;
+        }
+
+        return documents.stream()
+                .allMatch(doc -> doc == null || doc.trim().isEmpty());
     }
 
     /**
@@ -1434,6 +1655,26 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             contextLogger.error("OS_SubType: Error while parsing source returned from opensearch response,",
                     e.getMessage());
             throw new OpenSearchException(e);
+        }
+    }
+
+    /**
+     * This converts a stringified json  to an org.elasticsearch.common.xcontent.XContentBuilder
+     *
+     * @param sourceString stringified json to be converted
+     * @return org.elasticsearch.common.xcontent.XContentBuilder
+     */
+    private org.elasticsearch.xcontent.XContentBuilder stringToXContentBuilderES(String sourceString) {
+        try (org.elasticsearch.xcontent.XContentBuilder builder = org.elasticsearch.xcontent.XContentFactory
+                .jsonBuilder()) {
+            JsonObject jsonObject = JsonObject.fromJson(sourceString).get();
+
+            builder.map(jsonObject.getMap());
+            return builder;
+        } catch (IOException e) {
+            contextLogger.error("OS_SubType: Error while parsing source returned from opensearch response,",
+                    e.getMessage());
+            throw new InternalException(e);
         }
     }
 

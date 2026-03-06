@@ -738,7 +738,7 @@ public class ElasticsearchCustomizationCache {
                     subTypeKey, foundEntry.getMappingFieldsSet(), foundEntry.getEsMapping());
             return Maybe.just(foundEntry);
         }
-        contextLogger.info("OS_SUBTYPE: Entry not found in cache for key: {} returning the redis entry. ",
+        contextLogger.debug("OS_SUBTYPE: Entry not found in cache for key: {} returning the redis entry. ",
                 subTypeKey);
         return Maybe.just(redisCacheEntry);
     }

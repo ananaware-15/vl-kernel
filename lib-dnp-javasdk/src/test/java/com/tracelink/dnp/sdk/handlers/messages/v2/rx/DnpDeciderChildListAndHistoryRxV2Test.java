@@ -964,6 +964,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         parentDeciderMessage.setMessageState(AWAITING_RESPONSE);
         parentDeciderMessage.getS3Details().getChildList()
                 .add(MessageChildListEntry.convertToChildListEntry(createMockDeciderMessage(logger)));
+        parentDeciderMessage.setContextVariables(Map.of("someKey", "toLeave"));
+        Map<String, String> originalContextVariables = new HashMap<>(parentDeciderMessage.getContextVariables());
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withRequest(new TLRequestMessageV2()
                         .withMessageType(DECIDER_MESSAGE_TYPE)
@@ -973,7 +975,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .withFact(new TLFactMessageV2()
                         .withMessageType(FACT_MESSAGE_TYPE)
                         .withPayload(new MessagePayload()))
-                .withActionType(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE);
+                .withActionType(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE)
+                .withContextVariable("key", "to_ignore");
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
         dnpDeciderProcessorRx
@@ -999,6 +1002,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         // verify message states will remain unchanged.
         assertEquals(AWAITING_RESPONSE, parentDeciderMessage.getMessageState());
         assertNull(responseMpfIntermediateMessage.getMessageStateHolder().getMessageState());
+        assertEquals(updatedMessage.getContextVariables(), originalContextVariables);
     }
 
     @Test

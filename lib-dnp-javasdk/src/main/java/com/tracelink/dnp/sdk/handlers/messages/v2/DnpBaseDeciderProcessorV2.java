@@ -915,10 +915,10 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .flatMap(message -> timerRequestExists
                         ? Single.just(message)
                         : updateChildListAndHistory(message, childRequests, deciderReturnV2.getActionType()))
-                .map(message -> message.withContextVariables(deciderReturnV2.getContextVariables()))
-                .map(message -> assignUpdatedTransactionId(mpfIntermediateMessage, message))
-                .flatMap(message -> {
+                .map(message -> {
+                    // If ignoring a duplicate, it shouldn't affect either the context variables or message state.
                     if (!deciderReturnV2.getActionType().equals(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE)) {
+                        message.setContextVariables(deciderReturnV2.getContextVariables());
                         message.setMessageState(
                                 deciderReturnV2.getActionType()
                                         .equals(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE)
@@ -926,9 +926,10 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                         : MPFMessageState.AWAITING_RESPONSE
                         );
                     }
-                    return mpfS3Helper.saveMPFMessageToS3(message, s3MessageKey)
-                            .map(s3Id -> message);
-                })
+                    return message;
+                }).map(message -> assignUpdatedTransactionId(mpfIntermediateMessage, message))
+                .flatMap(message -> mpfS3Helper.saveMPFMessageToS3(message, s3MessageKey)
+                        .map(s3Id -> message))
                 .flatMapCompletable(message -> Observable.fromIterable(childRequests)
                         // Save the versionId that the context variables were saved with
                         .flatMapCompletable(outgoingMessage -> updateParentVersionIdOnStack(outgoingMessage,

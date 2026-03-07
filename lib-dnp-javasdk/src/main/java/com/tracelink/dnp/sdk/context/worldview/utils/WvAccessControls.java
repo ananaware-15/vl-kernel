@@ -237,13 +237,11 @@ public class WvAccessControls {
 
         contextLogger.info(
                 "AccessControl DNP HeaderData: ownerId='{}', appName='{}',"
-                        + " processNetworkId='{}', processNetworkIdIsNull={},"
-                        + " processNetworkIdIsBlank={}",
+                        + " processNetworkId='{}', processNetworkIdIsNull={}",
                 dnpHeaderData.getOwnerId(),
                 dnpHeaderData.getAppName(),
                 dnpHeaderData.getProcessNetworkId(),
-                dnpHeaderData.getProcessNetworkId() == null,
-                dnpHeaderData.getProcessNetworkId().isBlank());
+                dnpHeaderData.getProcessNetworkId() == null);
 
         if (tokenClient != null) {
             // when linking is off for system app during module startup, authz token

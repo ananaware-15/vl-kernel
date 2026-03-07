@@ -235,6 +235,15 @@ public class WvAccessControls {
                         isUpdate
                 );
 
+        contextLogger.info(
+                "AccessControl DNP HeaderData: ownerId='{}', appName='{}'," +
+                        " processNetworkId='{}', processNetworkIdIsNull={}," +
+                        " processNetworkIdIsBlank={}",
+                dnpHeaderData.getOwnerId(),
+                dnpHeaderData.getAppName(),
+                dnpHeaderData.getProcessNetworkId(),
+                dnpHeaderData.getProcessNetworkId() == null,
+                dnpHeaderData.getProcessNetworkId().isBlank());
 
         if (tokenClient != null) {
             // when linking is off for system app during module startup, authz token
@@ -245,13 +254,13 @@ public class WvAccessControls {
                             dnpHeaderData.getOwnerId(), dnpHeaderData.getAppName()));
 
             // TL-101489: Some apps use a startup DNP context — for this, processNetworkId in the header will be empty
-            if (dnpHeaderData.getProcessNetworkId() != null && !dnpHeaderData.getProcessNetworkId().isEmpty()) {
-                requestAccessControlBuilder.withProcessNetworkInfo(dnpHeaderData.getProcessNetworkId(),
-                        tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
+/*            if (dnpHeaderData.getProcessNetworkId() != null && !dnpHeaderData.getProcessNetworkId().isEmpty()) {*/
+            requestAccessControlBuilder.withProcessNetworkInfo(dnpHeaderData.getProcessNetworkId(),
+                    tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
 
-                WvUtils.setProcessTeamMembershipsForPN(dnpHeaderData.getProcessNetworkId(), tokenClient,
-                        contextLogger, requestAccessControlBuilder);
-            }
+            WvUtils.setProcessTeamMembershipsForPN(dnpHeaderData.getProcessNetworkId(), tokenClient,
+                    contextLogger, requestAccessControlBuilder);
+/*            }*/
 
             WvUtils.setProcessTeamMembershipsForApp(dnpHeaderData.getOwnerId(), dnpHeaderData.getAppName(),
                     tokenClient, contextLogger, requestAccessControlBuilder);

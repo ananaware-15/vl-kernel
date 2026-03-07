@@ -236,9 +236,9 @@ public class WvAccessControls {
                 );
 
         contextLogger.info(
-                "AccessControl DNP HeaderData: ownerId='{}', appName='{}'," +
-                        " processNetworkId='{}', processNetworkIdIsNull={}," +
-                        " processNetworkIdIsBlank={}",
+                "AccessControl DNP HeaderData: ownerId='{}', appName='{}',"
+                        + " processNetworkId='{}', processNetworkIdIsNull={},"
+                        + " processNetworkIdIsBlank={}",
                 dnpHeaderData.getOwnerId(),
                 dnpHeaderData.getAppName(),
                 dnpHeaderData.getProcessNetworkId(),

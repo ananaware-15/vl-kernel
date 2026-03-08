@@ -182,7 +182,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             Map<String, Object> originalCallStack) {
         return Single.fromCallable(() -> {
             messageV2.getMessage().setStack(new ArrayList<>(originalMessageStack));
-            messageV2.getMessage().setContextVariables(Collections.emptyMap());
+            messageV2.getMessage().setContextVariables(new HashMap<>());
             return messageV2;
         }).flatMap(message -> setCallStackToOriginal(message, originalCallStack));
     }

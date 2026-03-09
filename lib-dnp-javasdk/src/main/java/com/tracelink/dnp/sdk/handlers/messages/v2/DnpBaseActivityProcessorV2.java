@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.response.TLActivityReturnV2;
 import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
+import com.tracelink.dnp.sdk.exceptions.MPFIllegalArgumentException;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -180,10 +181,15 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                                 Optional.ofNullable(activityReturn.getMessageOptions())
                                         .map(MessageOptions::getMpfS3TagFile).orElse(null)
                         ))))
+                .doOnSuccess(this::validateTagFile)
                 .map(message -> MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(message,
                         mpfIntermediateMessage.getMessage().getDestinationTLRegion()))
                 .toMaybe()
                 : Maybe.empty();
+    }
+
+    private void validateTagFile(Message message) throws MPFIllegalArgumentException {
+        validateTagFiles(List.of(message));
     }
 
     /**

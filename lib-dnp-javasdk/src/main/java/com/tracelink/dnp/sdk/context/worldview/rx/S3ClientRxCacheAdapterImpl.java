@@ -64,7 +64,7 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
                 fullKey, headers.getOwnerId(), isLinkingOn, linkingOffObjectTypes, isUpdate)
                 .withAppMembershipNetworkNodeIds(appMembershipIds);
 
-        // TL-101489: Some apps use a startup DNP context — for this, processNetworkId in the header will be empty
+        // TL-101489: Some apps use a startup DNP context — for this, processNetworkId in the header will be null
         if (processNetworkId != null) {
             var processNetworkMembershipIds = authzTokenClient
                     .getProcessNetworkMembershipNetworkNodeIds(processNetworkId);

@@ -243,8 +243,8 @@ public class WvAccessControls {
                     tokenClient.getMembershipNetworkNodeId(
                             dnpHeaderData.getOwnerId(), dnpHeaderData.getAppName()));
 
-            // TL-101489: Some apps use a startup DNP context — for this, processNetworkId in the header will be empty
-            if (dnpHeaderData.getProcessNetworkId() != null && !dnpHeaderData.getProcessNetworkId().isEmpty()) {
+            // TL-101489: Some apps use a startup DNP context — for this, processNetworkId in the header will be null
+            if (dnpHeaderData.getProcessNetworkId() != null) {
                 requestAccessControlBuilder.withProcessNetworkInfo(dnpHeaderData.getProcessNetworkId(),
                         tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
 

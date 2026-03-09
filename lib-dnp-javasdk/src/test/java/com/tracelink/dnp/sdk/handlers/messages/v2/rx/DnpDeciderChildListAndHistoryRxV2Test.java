@@ -1684,7 +1684,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                         updatedMessages.add(updatedMessage.clone());
                         return Single.just(parentDeciderMessage.getS3MessageKey());
                     }
-                    throw new RetryableException("Second call error");
+                    return Single.error(new RetryableException("Second call error"));
                 });
         Message updatedParentDeciderMessage = parentDeciderMessage.clone();
         updatedParentDeciderMessage.getS3Details().getHistory()

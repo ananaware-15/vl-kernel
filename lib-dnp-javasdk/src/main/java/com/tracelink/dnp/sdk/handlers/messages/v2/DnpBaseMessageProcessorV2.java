@@ -1047,7 +1047,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * Validate the MPFS3TagFiles on outgoing messages.
      *
      * @param outgoingMessages List of outgoing messages
-     * @return Single list of outgoing messages
      */
     protected void validateTagFiles(List<Message> outgoingMessages) throws MPFIllegalArgumentException {
         Set<Pair<String, S3TypeEnum>> tagFileKeys = new ConcurrentHashSet<>();

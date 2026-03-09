@@ -26,6 +26,7 @@ import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLActivityMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
@@ -124,6 +125,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_RE
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -322,13 +324,23 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         message.setTotalMessageSize(mockTotalMessageSizeForTimer);
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2()
                 .withMessageType(ACTIVITY_RESPONSE_MESSAGE_TYPE)
-                .withResponsePayload(messagePayload);
+                .withResponsePayload(messagePayload)
+                .withMessageOptions(new MessageOptions().withMpfS3TagFile(new MPFS3TagFile()
+                        .withS3Key("fileS3Key").withS3TypeEnum(S3TypeEnum.DYNAMIC)
+                        .withShouldAppendTag(true)));
 
         Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpActivityProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .doOnSuccess(value -> {
+                    Message resp = (Message) value.get(0);
+                    assertNotNull(resp.getMpfS3TagFile());
+                    assertEquals("fileS3Key", resp.getMpfS3TagFile().getS3Key());
+                    assertEquals(S3TypeEnum.DYNAMIC, resp.getMpfS3TagFile().getS3TypeEnum());
+                    assertTrue(resp.getMpfS3TagFile().isShouldAppendTag());
+                })
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()

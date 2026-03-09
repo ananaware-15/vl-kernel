@@ -466,7 +466,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         DnpContextRx context = mock(DnpContextRx.class);
         EventHeaders eventHeaders = mock(EventHeaders.class);
         when(eventHeaders.dataSpace()).thenReturn("default");
-        when(eventHeaders.ownerId()).thenReturn("00000000-0000-0000-0000-000000000000");
         Headers headers = mock(Headers.class);
         when(headers.event()).thenReturn(eventHeaders);
         when(context.headers()).thenReturn(headers);
@@ -773,7 +772,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(adapterV2).setMessageStateInMemcached();
         verify(kafkaProducer).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
-        verify(mpfs3Helper).addMessageSentTag(eq("static/default/app-name/ownerid=00000000-0000-0000-0000-000000000000/" + tagFile),
+        verify(mpfs3Helper).addMessageSentTag(eq("static/dataspace/app-name/ownerid=ownerId/" + tagFile),
                 eq(S3TypeEnum.STATIC), eq(messageFile));
         verify(mpfs3Helper, never()).getObjectTags(anyString(), any(S3TypeEnum.class));
     }
@@ -791,7 +790,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .thenReturn(Completable.complete());
         String messageFile = "mpf-system/00/dataspace=default/"
                 + "ownerid=00000000-0000-0000-0000-000000000000/messageFile";
-        String prefix = "static/default/app-name/ownerid=00000000-0000-0000-0000-000000000000/";
+        String prefix = "static/dataspace/app-name/ownerid=ownerId/";
         String tagFile = "fileS3Key";
         List<KafkaOutboundMessageWrapper> outgoingMessages = List.of(KafkaOutboundMessageWrapper.builder()
                 .withTopicName("topicName")
@@ -847,8 +846,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 + "ownerid=00000000-0000-0000-0000-000000000000/messageFile";
         String messageFile2 = "mpf-system/00/dataspace=default/"
                 + "ownerid=00000000-0000-0000-0000-000000000000/messageFile2";
-        String prefix1 = "static/default/app-name/ownerid=00000000-0000-0000-0000-000000000000/";
-        String prefix2 = "dynamic/default/app-name/ownerid=00000000-0000-0000-0000-000000000000/";
+        String prefix1 = "static/dataspace/app-name/ownerid=ownerId/";
+        String prefix2 = "dynamic/dataspace/app-name/ownerid=ownerId/";
         String tagFile1 = "fileS3Key1";
         String tagFile2 = "fileS3Key2";
         List<KafkaOutboundMessageWrapper> outgoingMessages = List.of(KafkaOutboundMessageWrapper.builder()
@@ -938,7 +937,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(adapterV2).setMessageStateInMemcached();
         verify(kafkaProducer).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
-        verify(mpfs3Helper).addMessageSentTag(eq("static/default/app-name/ownerid=00000000-0000-0000-0000-000000000000/" + tagFile),
+        verify(mpfs3Helper).addMessageSentTag(eq("static/dataspace/app-name/ownerid=ownerId/" + tagFile),
                 eq(S3TypeEnum.STATIC), eq(messageFile));
         verify(mpfs3Helper, never()).getObjectTags(anyString(), any(S3TypeEnum.class));
     }

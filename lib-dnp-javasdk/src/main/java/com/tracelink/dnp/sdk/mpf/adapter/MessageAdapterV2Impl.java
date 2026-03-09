@@ -1040,9 +1040,4 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 .withDataspace(tlContext.headers().event().dataSpace())
                 .withEnvironment(EnvironmentUtils.getNamespace()));
     }
-
-    @Override
-    public TLContext getContext() {
-        return tlContext;
-    }
 }

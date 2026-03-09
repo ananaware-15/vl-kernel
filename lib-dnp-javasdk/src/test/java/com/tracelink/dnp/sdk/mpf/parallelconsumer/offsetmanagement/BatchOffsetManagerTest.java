@@ -6,8 +6,8 @@
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement;
 
-import com.tracelink.dnp.api.context.headers.EventHeaders;
-import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
@@ -16,6 +16,8 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -318,19 +320,21 @@ public class BatchOffsetManagerTest {
         for (int i = 0; i < BATCH_MAX_SIZE; i++) {
             String mpId = "mpId-" + i;
             MessageAdapter messageAdapter = mockAdapter(mpId);
-            when(messageAdapter.getMessageLogger()).thenReturn(mock(ContextLogger.class));
-            adapters.add(messageAdapter);
-            when(messageAdapter.getMessageLogger()).thenReturn(mock(ContextLogger.class));
-            EventHeaders eventHeaders = mock(EventHeaders.class);
-            when(eventHeaders.dataSpace()).thenReturn("default");
-            when(eventHeaders.ownerId()).thenReturn("00000000-0000-0000-0000-000000000000");
-            Headers headers = mock(Headers.class);
-            when(headers.event()).thenReturn(eventHeaders);
-            when(context.headers()).thenReturn(headers);
-            when(messageAdapter.getContext()).thenReturn(context);
+            HeaderContextV2 headersContext = mock(HeaderContextV2.class);
+            when(headersContext.getOwnerId()).thenReturn("00000000-0000-0000-0000-000000000000");
+            HeadersInternalRequestHeaderV2 requestHeader = mock(HeadersInternalRequestHeaderV2.class);
+            when(requestHeader.getContext()).thenReturn(headersContext);
+            when(requestHeader.getDataspace()).thenReturn("default");
+            MessageContext messageContext = mock(MessageContext.class);
+            when(messageContext.getHeaders()).thenReturn(requestHeader);
+            Message message = mock(Message.class);
+            when(message.getContext()).thenReturn(messageContext);
+            when(messageAdapter.getMessage()).thenReturn(message);
             ModuleContext moduleContext = mock(ModuleContext.class);
             when(moduleContext.getApplicationName()).thenReturn("test-app");
             when(messageAdapter.getModuleContext()).thenReturn(moduleContext);
+            when(messageAdapter.getMessageLogger()).thenReturn(mock(ContextLogger.class));
+            adapters.add(messageAdapter);
             when(mpfs3Helper.addMessageSentTag(anyString(), any(S3TypeEnum.class), anyString()))
                     .thenReturn(Completable.complete());
             when(messageAdapter.getMpfS3Helper()).thenReturn(mpfs3Helper);

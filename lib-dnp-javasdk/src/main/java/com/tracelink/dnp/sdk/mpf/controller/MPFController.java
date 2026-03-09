@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
@@ -985,7 +986,8 @@ public class MPFController {
         }
         Completable response;
         MPFS3TagFile tagFile = message.getMpfS3TagFile();
-        String key = generateS3Prefix(adapter, message.getMpfS3TagFile());
+        String key = generateS3Prefix(adapter, ((Message) adapter.getMessage()).getContext().getHeaders(),
+                message.getMpfS3TagFile());
         if (tagFile.isShouldAppendTag()) {
             adapter.getMessageLogger().debug(() -> "Appending MPF_MESSAGE_SENT tag to: " + key);
             response = adapter.getMpfS3Helper().getObjectTags(key, tagFile.getS3TypeEnum())
@@ -1016,12 +1018,13 @@ public class MPFController {
      * @param tagFile   Tag File
      * @return  String key
      */
-    private static String generateS3Prefix(MessageAdapter adapter, MPFS3TagFile tagFile) {
+    private static String generateS3Prefix(MessageAdapter adapter, HeadersInternalRequestHeaderV2 headers,
+                                           MPFS3TagFile tagFile) {
         return String.format("%s/%s/%s/ownerid=%s/%s",
                 tagFile.getS3TypeEnum().toString().toLowerCase(),
-                adapter.getContext().headers().event().dataSpace(),
+                headers.getDataspace(),
                 adapter.getModuleContext().getApplicationName(),
-                adapter.getContext().headers().event().ownerId(),
+                headers.getContext().getOwnerId(),
                 tagFile.getS3Key());
     }
 

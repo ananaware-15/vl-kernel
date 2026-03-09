@@ -268,11 +268,4 @@ public interface MessageAdapter {
      * @return Completable
      */
     Completable setMessageStateInMemcached();
-
-    /**
-     * Get the context associated with the message.
-     *
-     * @return TLCOntext
-     */
-    TLContext getContext();
 }

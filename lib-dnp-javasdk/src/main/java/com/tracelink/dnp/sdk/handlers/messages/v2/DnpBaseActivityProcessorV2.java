@@ -177,7 +177,8 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                                 populateRetrialDefaultsIfNeeded(activityReturn.getMessageOptions())
                                         .getRetrialConfiguration(),
                                 mpfIntermediateMessage.getMessage().getParentProcessingId(),
-                                null
+                                Optional.ofNullable(activityReturn.getMessageOptions())
+                                        .map(MessageOptions::getMpfS3TagFile).orElse(null)
                         ))))
                 .map(message -> MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(message,
                         mpfIntermediateMessage.getMessage().getDestinationTLRegion()))

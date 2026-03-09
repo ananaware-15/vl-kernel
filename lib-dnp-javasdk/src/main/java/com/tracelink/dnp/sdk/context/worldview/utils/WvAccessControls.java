@@ -235,7 +235,6 @@ public class WvAccessControls {
                         isUpdate
                 );
 
-
         if (tokenClient != null) {
             // when linking is off for system app during module startup, authz token
             // is not available
@@ -244,11 +243,15 @@ public class WvAccessControls {
                     tokenClient.getMembershipNetworkNodeId(
                             dnpHeaderData.getOwnerId(), dnpHeaderData.getAppName()));
 
-            requestAccessControlBuilder.withProcessNetworkInfo(dnpHeaderData.getProcessNetworkId(),
-                    tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
+            // TL-101489: Some apps use a startup DNP context — for this, processNetworkId in the header will be null
+            if (dnpHeaderData.getProcessNetworkId() != null) {
+                requestAccessControlBuilder.withProcessNetworkInfo(dnpHeaderData.getProcessNetworkId(),
+                        tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
 
-            WvUtils.setProcessTeamMembershipsForPN(dnpHeaderData.getProcessNetworkId(), tokenClient,
-                    contextLogger, requestAccessControlBuilder);
+                WvUtils.setProcessTeamMembershipsForPN(dnpHeaderData.getProcessNetworkId(), tokenClient,
+                        contextLogger, requestAccessControlBuilder);
+            }
+
             WvUtils.setProcessTeamMembershipsForApp(dnpHeaderData.getOwnerId(), dnpHeaderData.getAppName(),
                     tokenClient, contextLogger, requestAccessControlBuilder);
 

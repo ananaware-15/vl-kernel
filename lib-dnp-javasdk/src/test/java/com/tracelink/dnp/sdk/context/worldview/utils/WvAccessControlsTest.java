@@ -17,6 +17,7 @@ import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.SchemaType;
 import org.apache.commons.lang3.StringUtils;
+import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
@@ -241,6 +242,45 @@ public class WvAccessControlsTest {
                 DnpHeaderDataAdapter.from(eventHeaders),
                 true,
                 clientSchemaManager, "solutionId"));
+
+    }
+
+    /**
+     * Tests whether NullPointerException is not being thrown
+     * when processNetworkNodeId is null during the access control validation process.
+     * @throws Exception if an error occurs during the access control validation process.
+     */
+    @Test
+    public void testHandleProcessNetworkNodeIdIsNull() throws Exception {
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeaders.appName()).thenReturn(appName);
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+        Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
+        Mockito.when(eventHeaders.processNetworkId()).thenReturn(null);
+
+        var accessControlField = new HashMap<String, Object>();
+        accessControlField.put(OWNER_ID, ownerId);
+        accessControlField.put(OBJECT_TYPE, objectType);
+        accessControlField.put(PROCESS_NETWORK_ID, null);
+        accessControlField.put(SCHEMA_ID, "tlqe:dnpHike");
+        accessControlField.put(SCHEMA_VERSION, 1);
+        accessControlField.put(PARTNER_NETWORK_NODE_ID, null);
+
+        WvAccessControls wvAccessControls = WvAccessControls
+                .create(WorldviewClientTestUtil.mockOwnerMemberships(ownerId,
+                                appName, null, null),
+                        true,
+                        Sets.newHashSet(),
+                        contextLogger);
+        try {
+            wvAccessControls.hasAccess("targetObject",
+                    accessControlField,
+                    DnpHeaderDataAdapter.from(eventHeaders),
+                    false,
+                    clientSchemaManager, "solutionId");
+        } catch (NullPointerException e) {
+            Assert.fail("Expected no NullPointerException but found one: " + e.getMessage());
+        }
 
     }
 

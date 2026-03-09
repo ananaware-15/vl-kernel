@@ -181,7 +181,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         assertThat(holder.linkingOff(), containsInAnyOrder("demo:universe:v1", "demo:multiverse:v1"));
 
         assertThat(jsVerticleDelegate.eventProcessors.size(), is(2));
-        assertThat(jsVerticleDelegate.messageProcessors.size(), is(6));
+        assertThat(jsVerticleDelegate.messageProcessors.size(), is(7));
         assertThat(jsVerticleDelegate.errorMessageProcessors.size(), is(2));
 
         jsVerticleDelegate.onStartup()
@@ -250,7 +250,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         assertEquals(2, jsVerticleDelegate.eventProcessors.size());
 
         // the /src/test/resources/js/module-qe directory is a module with 5 message handlers
-        assertEquals(6, jsVerticleDelegate.messageProcessors.size());
+        assertEquals(7, jsVerticleDelegate.messageProcessors.size());
 
         // the /src/test/resources/js/module-qe directory is a module with 1 error message handler, plus default
         assertEquals(2, jsVerticleDelegate.errorMessageProcessors.size());

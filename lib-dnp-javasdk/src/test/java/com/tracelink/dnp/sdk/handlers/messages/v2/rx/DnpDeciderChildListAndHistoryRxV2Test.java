@@ -1686,17 +1686,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                     }
                     throw new RetryableException("Second call error");
                 });
-        Message updatedParentDeciderMessage = parentDeciderMessage.clone();
-        updatedParentDeciderMessage.getS3Details().getHistory()
-                .add(MessageHistoryEntry.convertToHistoryEntry(MessageChildListEntry.convertToChildListEntry(
-                        createMockNotificationMessage(logger, new MessagePayload()))));
-        updatedParentDeciderMessage.getS3Details().getHistory()
-                .add(MessageHistoryEntry.convertToHistoryEntry(MessageChildListEntry.convertToChildListEntry(
-                        responseMpfIntermediateMessage.getMessage())));
-        updatedParentDeciderMessage.getS3Details().getChildList().clear();
-        when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()),
-                any(ContextLogger.class)))
-                .thenReturn(Single.just(updatedParentDeciderMessage));
+
         dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()

@@ -46,7 +46,8 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
      * @return access control validation results
      */
     protected Map<String, Try<Boolean>> validateAccessControls(Map<String, String> docs,
-                                                               RequestAccessControl.Builder requestACBuilder) {
+                                                               RequestAccessControl.Builder requestACBuilder,
+                                                               Boolean isWrite) {
         return docs.entrySet().stream()
                 .collect(Collectors.toMap(
                         Map.Entry::getKey,
@@ -68,9 +69,10 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
                                         .flatMap(payloadAsMap -> Try.run(() -> {
                                             var accessControlFields =
                                                     getAccessControlFields(payloadAsMap);
-                                            requestACBuilder.withDataIdentifier(doc.getKey());
+                                            requestACBuilder.withDataIdentifier(doc.getKey())
+                                                    .withSolutionId(getSolutionId());
                                             validateAccessControl(doc.getKey(), requestACBuilder.build(),
-                                                    accessControlFields);
+                                                    accessControlFields, isWrite);
                                         })).orElseThrow(ex -> ex);
                             }
                             return true;
@@ -88,9 +90,10 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
      */
     protected void validateAccessControl(String primaryKey,
                                          RequestAccessControl requestAccessControl,
-                                         Map<String, Object> accessControlFields)
+                                         Map<String, Object> accessControlFields,
+                                         Boolean isWrite)
             throws Exception {
-        if (!wvAccessControls.hasAccess(accessControlFields, requestAccessControl, clientSchemaManager)) {
+        if (!wvAccessControls.hasAccess(accessControlFields, requestAccessControl, clientSchemaManager, isWrite)) {
             throw new AccessDeniedException("User doesn't have permission for doc:" + primaryKey);
         }
     }

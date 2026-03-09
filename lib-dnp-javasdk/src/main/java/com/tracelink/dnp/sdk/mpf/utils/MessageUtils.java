@@ -31,7 +31,7 @@ import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev5.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -1299,5 +1299,17 @@ public class MessageUtils {
      */
     public static boolean doesMessageFileExistInS3(Message message) {
         return StringUtils.isNotBlank(message.getS3VersionId());
+    }
+
+    /**
+     * Checks whether given string contains a UUID. Useful to find out whether it is a message processing ID or not
+     *
+     * @param input String to be checked
+     * @return boolean indicating whether it contains a UUID
+     */
+    public static boolean containsUUID(String input) {
+        Pattern pattern = Pattern.compile(
+                "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}");
+        return pattern.matcher(input).find();
     }
 }

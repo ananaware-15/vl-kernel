@@ -185,7 +185,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
         when(wvAccessControls.hasAccess(anyString(),any(Map.class),
                 any(DnpHeaderData.class),
                 any(Boolean.class),
-                any(ClientSchemaManager.class))).thenReturn(true);
+                any(ClientSchemaManager.class), anyString())).thenReturn(true);
 
         MemcachedClientRxImpl memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(
                 logger,

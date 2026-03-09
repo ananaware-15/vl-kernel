@@ -48,6 +48,7 @@ public abstract class BaseWorldviewClient {
     public static final String VECTORS_ARRAY = "*_vectors_array";
     public static final String VECTORS_SUFFIX = "_vectors";
     public static final String VECTORS_ARRAY_SUFFIX = "_vectors_array";
+    public static final String VECTOR_SUFFIX = "_vector";
     public static final String COMPLEX_RFT_PROPERTIES_PATTERN = "*TracelinkComplexRFTDataProperties";
     public static final String EXTRACTED_TERMS = "*.documentDetails.extractedTerms";
     public static final String SCHEMA_VERSION = "schemaVersion";
@@ -165,8 +166,10 @@ public abstract class BaseWorldviewClient {
                         action.doOnEvent((val, ex) -> {
                             recordCounterMetricData(metric, ex);
                             recordTimerMetricData(metric, sample, ex);
-                            long bytes = ((String) val).getBytes().length;
-                            recordBytesMetricData(metric, bytes, ex);
+                            if (val instanceof String) {
+                                long bytes = ((String) val).getBytes().length;
+                                recordBytesMetricData(metric, bytes, ex);
+                            }
                         })).observeOn(Schedulers.io());
     }
 
@@ -202,9 +205,16 @@ public abstract class BaseWorldviewClient {
                         action.doOnEvent((val, ex) -> {
                             recordCounterMetricData(metric, ex);
                             recordTimerMetricData(metric, sample, ex);
-                            long bytes = ((Map) val).values().stream()
-                                    .mapToLong(v -> ((String) v).getBytes().length).sum();
-                            recordBytesMetricData(metric, bytes, ex);
+                            if (val instanceof Map) {
+                                Map<?, ?> map = (Map<?, ?>) val;
+                                long bytes = 0;
+                                for (Object v : map.values()) {
+                                    if (v instanceof String) {
+                                        bytes += ((String) v).getBytes().length;
+                                    }
+                                }
+                                recordBytesMetricData(metric, bytes, ex);
+                            }
                         })).observeOn(Schedulers.io());
     }
 

@@ -1,9 +1,13 @@
 {
   "schemaId": "demo-motd:testPersisterEngine20",
-  "ftsInfo": {
-    "value": "(index-essf-transactionDetails-errorMessage:\"error\")",
-    "vectorQuery": "index-extractedTerms:\"sdagale@tracelink.com\""
+  "retrieval": {
+    "vectorQuery": "index-extractedTerms:\"sdagale@tracelink.com\"",
+    "filter": "(index-essf-transactionDetails-errorMessage:\"error\")",
+    "k": 5
   },
-  "includeFields": ["subType"],
-  "maximumResults": 5
+  "rerank": {
+    "query": "index-extractedTerms:\"sdagale@tracelink.com\"",
+    "k": 4
+  },
+  "includeFields": ["subType"]
 }

@@ -509,7 +509,7 @@ public class ElasticsearchCustomizationCache {
                             indexType,
                             esClient);
 
-                    return finallyReturnSubtypeCacheEntry(subTypeCacheKey, contextLogger);
+                    return finallyReturnSubtypeCacheEntry(subTypeCacheKey, contextLogger, redisCacheEntry);
                 })
                 .doOnError(err -> {
                     contextLogger.error("OS_SUBTYPE: Error occurred when processing subtype request", err);
@@ -727,7 +727,8 @@ public class ElasticsearchCustomizationCache {
      * @return returns the value of the key from the cache instance.
      */
     private Maybe<ElasticSearchCacheEntry> finallyReturnSubtypeCacheEntry(String subTypeKey,
-                                                                          ContextLogger contextLogger) {
+                                                                          ContextLogger contextLogger,
+                                                                          ElasticSearchCacheEntry redisCacheEntry) {
         contextLogger.debug("OS_SUBTYPE: Finally querying local cache for subTypeKey: {} from cache, which currently"
                 + " contains keyset: {}", subTypeKey, this.esMappingAndMappingFieldsMap.asMap().keySet());
         if (this.esMappingAndMappingFieldsMap.getIfPresent(subTypeKey) != null) {
@@ -737,7 +738,9 @@ public class ElasticsearchCustomizationCache {
                     subTypeKey, foundEntry.getMappingFieldsSet(), foundEntry.getEsMapping());
             return Maybe.just(foundEntry);
         }
-        return Maybe.error(new BadRequestException("Please check the subType passed in the request"));
+        contextLogger.debug("OS_SUBTYPE: Entry not found in cache for key: {} returning the redis entry. ",
+                subTypeKey);
+        return Maybe.just(redisCacheEntry);
     }
 
 

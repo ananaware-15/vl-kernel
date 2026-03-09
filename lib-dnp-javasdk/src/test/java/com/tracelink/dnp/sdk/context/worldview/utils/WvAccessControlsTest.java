@@ -245,8 +245,13 @@ public class WvAccessControlsTest {
 
     }
 
+    /**
+     * Tests whether NullPointerException is not being thrown
+     * when processNetworkNodeId is null during the access control validation process.
+     * @throws Exception if an error occurs during the access control validation process.
+     */
     @Test
-    public void testHandleProcessNetworkNodeIdisNull() throws Exception {
+    public void testHandleProcessNetworkNodeIdIsNull() throws Exception {
         EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeaders.appName()).thenReturn(appName);
         Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);

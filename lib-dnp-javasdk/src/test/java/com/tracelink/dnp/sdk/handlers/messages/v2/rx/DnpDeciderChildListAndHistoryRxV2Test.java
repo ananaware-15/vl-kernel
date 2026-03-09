@@ -1676,7 +1676,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         AtomicInteger count = new AtomicInteger();
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessageCaptor.capture(), eq(parentDeciderMessage.getS3MessageKey())))
                 .thenAnswer(invocation -> {
-                    if (count.getAndIncrement() == 0) {
+                    if (count.getAndIncrement() < 2) {
                         Message updatedMessage = invocation.getArgument(0);
                         updatedMessage.setS3VersionId(latestParentVersionId);
                         // Multi-region request case results in saving the same message object twice, first with context
@@ -1684,7 +1684,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                         updatedMessages.add(updatedMessage.clone());
                         return Single.just(parentDeciderMessage.getS3MessageKey());
                     }
-                    return Single.error(new RetryableException("Second call error"));
+                    throw new RetryableException("Second call error");
                 });
         Message updatedParentDeciderMessage = parentDeciderMessage.clone();
         updatedParentDeciderMessage.getS3Details().getHistory()

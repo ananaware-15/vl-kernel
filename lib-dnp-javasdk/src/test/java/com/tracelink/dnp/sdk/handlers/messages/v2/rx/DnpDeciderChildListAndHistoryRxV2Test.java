@@ -1654,9 +1654,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         MessageUtils.getLatestMessageStackEntry(mockMultiRegionRequest)
                 .setMessageType(responseMpfIntermediateMessage.getMessage().getMessageType());
 
-//        System.out.println("mockMultiRegionRequest.getS3MessageKey()");
-//        System.out.println(mockMultiRegionRequest.getS3MessageKey());
-
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withRequest(new TLRequestMessageV2()
                         .withMessageType(ACTIVITY_MESSAGE_TYPE)
@@ -1695,10 +1692,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
         ArgumentCaptor<MessageStackEntry> parentStackEntryCaptor = ArgumentCaptor.forClass(MessageStackEntry.class);
         Mockito.verify(mpfs3Helper, times(3)).getAndDecodeS3File(parentStackEntryCaptor.capture(), eq(false), any(ContextLogger.class));
-//        System.out.println("parentStackEntryCaptor.getValue()");
-//        System.out.println(parentStackEntryCaptor.getAllValues());
-//        System.out.println(parentStackEntryCaptor.getAllValues().size());
-//        System.out.println("MessageStackEntry x");
         for (MessageStackEntry messageStackEntry : parentStackEntryCaptor.getAllValues()) {
             assertEquals(mockMultiRegionRequest.getS3VersionId(), messageStackEntry.getS3VersionId());
         }

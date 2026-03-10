@@ -705,14 +705,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
                 Map<String, Object> sourceMap = hit.getSourceAsMap();
 
-//                sourceMap.put("score", rerankScore);
-
                 String updatedSource = OBJECT_MAPPER.writeValueAsString(sourceMap);
                 org.elasticsearch.xcontent.XContentBuilder builder =
                         stringToXContentBuilderES(updatedSource);
 
                 hit.sourceRef(org.elasticsearch.common.bytes.BytesReference.bytes(builder));
-
 
                 reorderedSearchHits[position++] = hit;
             }
@@ -778,7 +775,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         }
 
         // Concatenate with comma (you can change delimiter)
-        return String.join(", ", results);
+        return String.join(". ", results);
     }
 
     private static void traverse(Object current, String[] fields, int index, List<String> results) {
@@ -817,6 +814,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      *   The rerankQuery is empty or null
      *   The retrieval size (resultSize) is 1 or less
      *   No documents are found in the search response
+     *   Only a single document is returned from the search response
      *
      * @param dnpContextRx the DNP reactive context for logging and configuration
      * @param query the query object containing rerank configuration including query prompt and rerank K value

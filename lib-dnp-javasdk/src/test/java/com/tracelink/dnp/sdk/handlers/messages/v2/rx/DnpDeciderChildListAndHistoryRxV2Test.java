@@ -1648,11 +1648,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
     public void deciderResponseSendMultiRegionRequestReprocessedMessageTest_s3VersionIdNotCorrupted() {
         String contextVariableKey = "deciderResponseSendMultiRegionRequestReprocessedMessageTest-cvKey";
         String contextVariableValue = "deciderResponseSendMultiRegionRequestReprocessedMessageTest-cvVal";
-        Message mockMultiRegionRequest = MPFBaseUtil.createMockActivityMessage(logger)
-                .withStack(responseMpfIntermediateMessage.getMessage().getStack())
-                .withDestinationTLRegion(OTHER_REGION);
-        MessageUtils.getLatestMessageStackEntry(mockMultiRegionRequest)
-                .setMessageType(responseMpfIntermediateMessage.getMessage().getMessageType());
 
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withRequest(new TLRequestMessageV2()
@@ -1693,7 +1688,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         ArgumentCaptor<MessageStackEntry> parentStackEntryCaptor = ArgumentCaptor.forClass(MessageStackEntry.class);
         Mockito.verify(mpfs3Helper, times(3)).getAndDecodeS3File(parentStackEntryCaptor.capture(), eq(false), any(ContextLogger.class));
         for (MessageStackEntry messageStackEntry : parentStackEntryCaptor.getAllValues()) {
-            assertEquals(mockMultiRegionRequest.getS3VersionId(), messageStackEntry.getS3VersionId());
+            assertEquals(MessageUtils.getLatestMessageStackEntry(responseMessage).getS3VersionId(), messageStackEntry.getS3VersionId());
         }
     }
 

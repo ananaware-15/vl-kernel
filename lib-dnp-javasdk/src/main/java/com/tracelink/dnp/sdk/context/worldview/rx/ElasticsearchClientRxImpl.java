@@ -101,6 +101,7 @@ import org.opensearch.index.query.QueryStringQueryBuilder;
 import org.opensearch.index.query.RangeQueryBuilder;
 import org.opensearch.index.reindex.BulkByScrollResponse;
 import org.opensearch.index.reindex.DeleteByQueryRequest;
+import org.opensearch.search.SearchHit;
 import org.opensearch.search.builder.SearchSourceBuilder;
 import org.opensearch.search.fetch.subphase.FetchSourceContext;
 
@@ -663,7 +664,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                                 int hits = response.getHits().getHits().length;
                                                                 contextLogger.debug("Search response: {}", hits);
 
-                                                                if (hits == 0 || rerank == null
+                                                                if (hits <= 0 || rerank == null
                                                                         || isEmpty(rerank.getQuery())) {
                                                                     dnpContextRx.log().debug("Not calling rerank api "
                                                                             + "returning original response.");
@@ -704,7 +705,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
                 Map<String, Object> sourceMap = hit.getSourceAsMap();
 
-                sourceMap.put("score", rerankScore);
+//                sourceMap.put("score", rerankScore);
 
                 String updatedSource = OBJECT_MAPPER.writeValueAsString(sourceMap);
                 org.elasticsearch.xcontent.XContentBuilder builder =
@@ -864,8 +865,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         dnpContextRx.log().debug("Calling rerank api with input: documents: {}, rerankK: {}, rerankQuery: {}",
                 documents, rerankK, rerankQuery);
 
-        return RerankingUtils.getRerankResult(dnpContextRx, rerankQuery, documents,
-                        dnpContextRx.configuration().getValue(REGION, "us-east-1", String.class), rerankK)
+        return RerankingUtils.getRerankResult(dnpContextRx, rerankQuery, rerankK, documents,
+                        dnpContextRx.configuration().getValue(REGION, "us-east-1", String.class))
                 .doOnError(err -> dnpContextRx.log().error(
                         "Error calling rerank model: {}", err.getCause()))
                 .flatMap(rerankResponse ->

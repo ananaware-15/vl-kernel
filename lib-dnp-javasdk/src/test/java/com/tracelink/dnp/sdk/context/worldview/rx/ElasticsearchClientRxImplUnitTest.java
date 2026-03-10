@@ -1177,7 +1177,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
         );
         PowerMockito.mockStatic(RerankingUtils.class);
-        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), anyInt(), any(), anyString())).thenReturn(Single.just(jsonNode));
 
 
         TestObserver<SearchResponse> observer = elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
@@ -1214,7 +1214,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
         );
         PowerMockito.mockStatic(RerankingUtils.class);
-        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), anyInt(), any(), anyString())).thenReturn(Single.just(jsonNode));
 
 
         elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
@@ -1253,7 +1253,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
         );
         PowerMockito.mockStatic(RerankingUtils.class);
-        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), anyInt(), any(), anyString())).thenReturn(Single.just(jsonNode));
 
 
         elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
@@ -1292,7 +1292,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
         );
         PowerMockito.mockStatic(RerankingUtils.class);
-        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), anyInt(), any(), anyString())).thenReturn(Single.just(jsonNode));
 
 
         elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
@@ -1331,7 +1331,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
         );
         PowerMockito.mockStatic(RerankingUtils.class);
-        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.error(new Throwable("ERROR")));
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), anyInt(), any(), anyString())).thenReturn(Single.error(new Throwable("ERROR")));
 
 
         elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
@@ -1367,7 +1367,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
         );
         PowerMockito.mockStatic(RerankingUtils.class);
-        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), anyInt(), any(), anyString())).thenReturn(Single.just(jsonNode));
 
 
         elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
@@ -1406,7 +1406,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
         );
         PowerMockito.mockStatic(RerankingUtils.class);
-        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), anyInt(), any(), anyString())).thenReturn(Single.just(jsonNode));
 
 
         TestObserver<SearchResponse> observer = elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)

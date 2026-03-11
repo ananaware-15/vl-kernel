@@ -774,7 +774,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             return "";
         }
 
-        // Concatenate with comma (you can change delimiter)
         return String.join(". ", results);
     }
 

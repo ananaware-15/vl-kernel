@@ -96,6 +96,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         vdbClientSchemaManager = new ClientSchemaManager(SchemaType.VECTOR);
         List<String> schemas = new ArrayList<>();
         schemas.add(ResourceUtils.loadResource("/elasticsearch/schemas/demo-motd:testPersisterEngine20:v1.json"));
+        schemas.add(ResourceUtils.loadResource("/elasticsearch/schemas/demo-motd:testPersisterEngine20LongType:v1.json"));
         vdbClientSchemaManager.loadSchema(vdbClientSchemaManager.toRegistryInfoList(schemas).get());
 
         tlCustomizationCache = new TLCustomizationCache(null, vdbClientSchemaManager);
@@ -604,6 +605,25 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
 
         queryObjectObserver.assertError(BadRequestException.class);
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Invalid rerank query format. Expected indexName:value");
+    }
+
+    @Test
+    public void testConvertToVectorQueryRerankQueryFieldTypeIsLong() {
+        // Read json file and create JsonObject and then create Query object
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQueryLongField.json");
+        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
+        SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
+
+        String expectedFinalQueryStringQuery = "(subType:\"\")";
+        String expectedVectorQuery = "demo-motd\\:testPersisterEngine20LongType.extractedTerms:[1.0,2.0,3.0]";
+
+        // Call the method and test
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                mockRedisClient, dnpContextRx, contextLogger).test();
+
+        queryObjectObserver.assertError(BadRequestException.class);
+        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Rerank query cannot be a numeric field type: long");
     }
 
 }

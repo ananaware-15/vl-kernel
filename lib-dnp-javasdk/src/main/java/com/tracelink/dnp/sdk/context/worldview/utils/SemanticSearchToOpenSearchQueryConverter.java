@@ -24,12 +24,18 @@ import java.util.Objects;
 import java.util.List;
 import java.util.HashSet;
 import java.util.ArrayList;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static software.amazon.awssdk.profiles.ProfileProperty.REGION;
 
 public class SemanticSearchToOpenSearchQueryConverter {
+
+    protected static final Set<String> NUMERIC_TYPES = Set.of(
+            "long", "integer", "short", "double", "float"
+    );
 
 
     /**
@@ -49,6 +55,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
                                                            TLRedisClient tlRedisClient,
                                                            DnpContextRx dnpContextRx,
                                                            ContextLogger contextLogger) {
+        AtomicReference<Schema> schema = new AtomicReference<>();
 
         return Single.fromCallable(() -> {
             ESQueryConverterUtils.validate(clientSchemaManager, tlCustomizationCache, solutionId, tlRedisClient);
@@ -71,10 +78,10 @@ public class SemanticSearchToOpenSearchQueryConverter {
                         .identifySubTypeValuesFromQuery(queryStringQueryValue);
             }
 
-            Schema schema = ESQueryConverterUtils.getSchema(clientSchemaManager, tlCustomizationCache, solutionId,
-                    tlRedisClient, schemaId, indexSubTypeValues, contextLogger);
+            schema.set(ESQueryConverterUtils.getSchema(clientSchemaManager, tlCustomizationCache, solutionId,
+                    tlRedisClient, schemaId, indexSubTypeValues, contextLogger));
 
-            Map<String, IndexDef> indexMap = Objects.requireNonNull(schema.getIndexMap(),
+            Map<String, IndexDef> indexMap = Objects.requireNonNull(schema.get().getIndexMap(),
                     "indexMap must not be null"
             );
 
@@ -158,7 +165,8 @@ public class SemanticSearchToOpenSearchQueryConverter {
                                     rerankQuery,
                                     ctx.indexMap,
                                     ctx.schemaId,
-                                    contextLogger
+                                    contextLogger,
+                                    schema.get()
                             );
                             ctx.rerank.setQuery(finalRerankQuery);
                         }
@@ -245,17 +253,19 @@ public class SemanticSearchToOpenSearchQueryConverter {
     private static String constructRerankQuery(String rerankQuery,
                                                Map<String, IndexDef> indexMap,
                                                String schemaId,
-                                               ContextLogger contextLogger) throws BadRequestException {
+                                               ContextLogger contextLogger,
+                                               Schema schema) throws BadRequestException {
         contextLogger.debug("SemanticSearchToOpenSearchQueryConverter.constructRerankQuery rerankQuery (Original): "
                 + rerankQuery);
 
-        return buildRerankQuery(rerankQuery, indexMap, schemaId, contextLogger);
+        return buildRerankQuery(rerankQuery, indexMap, schemaId, contextLogger, schema);
     }
 
     private static String buildRerankQuery(String rerankQuery,
                                            Map<String, IndexDef> indexMap,
                                            String schemaId,
-                                           ContextLogger contextLogger) throws BadRequestException {
+                                           ContextLogger contextLogger,
+                                           Schema schema) throws BadRequestException {
         Pattern pattern = Pattern.compile("([^\\s:()]+):([^\\s]+)");
         Matcher matcher = pattern.matcher(rerankQuery);
 
@@ -290,6 +300,14 @@ public class SemanticSearchToOpenSearchQueryConverter {
                         + "convertedFieldPath:"
                         + convertedFieldPath);
                 matcher.appendReplacement(sb, convertedFieldPath + ":" + fieldValue);
+
+
+                String actualFieldName = fieldPath.split("/")[fieldPath.split("/").length - 1];
+                String esType = schema.getDataNode().findValue(actualFieldName).get("es_type").asText();
+
+                if (NUMERIC_TYPES.contains(esType)) {
+                    throw new BadRequestException("Rerank query cannot be a numeric field type: " + esType);
+                }
             }
         }
         matcher.appendTail(sb);

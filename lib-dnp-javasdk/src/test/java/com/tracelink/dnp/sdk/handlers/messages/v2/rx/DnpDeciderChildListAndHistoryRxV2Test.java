@@ -28,6 +28,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
@@ -91,6 +92,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
@@ -352,7 +354,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
-        Map<String, String> originalContextVariables = new HashMap<>(message.getContextVariables());
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
@@ -381,8 +382,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertEquals(ACTIVITY_MESSAGE_TYPE,
                 capturedMessage.getS3Details().getChildList().get(0).getMessageType());
         assertEquals(AWAITING_RESPONSE, capturedMessage.getMessageState());
-        assertEquals(capturedSingleMessage.getContextVariables(), originalContextVariables);
-        assertEquals(capturedSingleMessage.getContextVariables().size(), originalContextVariables.size());
+        assertEquals(capturedSingleMessage.getContextVariables().size(), 0);
     }
 
     @Test
@@ -404,7 +404,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
-        Map<String, String> originalContextVariables = new HashMap<>(message.getContextVariables());
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
@@ -443,8 +442,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertEquals(FACT_MESSAGE_TYPE,
                 capturedMessage.getS3Details().getHistory().get(0).getMessageType());
         assertEquals(AWAITING_RESPONSE, capturedMessage.getMessageState());
-        assertEquals(capturedSingleMessage.getContextVariables(), originalContextVariables);
-        assertEquals(capturedSingleMessage.getContextVariables().size(), originalContextVariables.size());
+        assertEquals(capturedSingleMessage.getContextVariables().size(), 0);
     }
 
     @Test
@@ -465,7 +463,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
-        Map<String, String> originalContextVariables = new HashMap<>(message.getContextVariables());
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test().awaitCount(1)
@@ -493,8 +490,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertEquals(AWAITING_RESPONSE, capturedMessage.getMessageState());
         assertEquals(ACTIVITY_MESSAGE_TYPE,
                 capturedMessage.getS3Details().getChildList().get(0).getMessageType());
-        assertEquals(capturedSingleMessage.getContextVariables(), originalContextVariables);
-        assertEquals(capturedSingleMessage.getContextVariables().size(), originalContextVariables.size());
+        assertEquals(capturedSingleMessage.getContextVariables().size(), 0);
     }
 
     @Test
@@ -594,8 +590,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertEquals(ACTIVITY_MESSAGE_TYPE,
                 capturedMessage.getS3Details().getChildList().get(0).getMessageType());
         assertEquals(AWAITING_RESPONSE, capturedMessage.getMessageState());
-        assertEquals(capturedSingleMessage.getContextVariables(), originalContextVariables);
-        assertEquals(capturedSingleMessage.getContextVariables().size(), originalContextVariables.size());
+        assertEquals(capturedSingleMessage.getContextVariables().size(), 0);
     }
 
     @Test
@@ -1691,6 +1686,54 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertEquals(contextVariableValue, updatedMessages.get(2).getContextVariables().get(contextVariableKey));
         assertEquals(latestParentVersionId,
                 MessageUtils.getLatestMessageStackEntry(s3StaticMessageCaptor.getValue()).getS3VersionId());
+    }
+
+    @Test
+    public void deciderResponseSendMultiRegionRequestReprocessedMessageTest_s3VersionIdNotCorrupted() {
+        String contextVariableKey = "deciderResponseSendMultiRegionRequestReprocessedMessageTest-cvKey";
+        String contextVariableValue = "deciderResponseSendMultiRegionRequestReprocessedMessageTest-cvVal";
+
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                        .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                        .withPayload(new MessagePayload())
+                        .withMessageOptions(new AdminMessageOptions()
+                                .withDestinationRegion(OTHER_REGION)))
+                .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)
+                .withContextVariable(contextVariableKey, contextVariableValue);
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        String latestParentVersionId = "deciderResponseSendMultiRegionRequestReprocessedMessageTest-versionId";
+        ArgumentCaptor<Message> updatedMessageCaptor = ArgumentCaptor.forClass(Message.class);
+        List<Message> updatedMessages = new ArrayList<>();
+        AtomicInteger count = new AtomicInteger();
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessageCaptor.capture(), eq(parentDeciderMessage.getS3MessageKey())))
+                .thenAnswer(invocation -> {
+                    if (count.getAndIncrement() < 2) {
+                        Message updatedMessage = invocation.getArgument(0);
+                        updatedMessage.setS3VersionId(latestParentVersionId);
+                        // Multi-region request case results in saving the same message object twice, first with context
+                        // variables, then with history update, so capturing here to assert on the first update.
+                        updatedMessages.add(updatedMessage.clone());
+                        return Single.just(parentDeciderMessage.getS3MessageKey());
+                    }
+                    throw new RetryableException("Second call error");
+                });
+
+        dnpDeciderProcessorRx
+                .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(RetryableException.class);
+
+        ArgumentCaptor<MessageStackEntry> parentStackEntryCaptor = ArgumentCaptor.forClass(MessageStackEntry.class);
+        Mockito.verify(mpfs3Helper, times(3)).getAndDecodeS3File(parentStackEntryCaptor.capture(), eq(false), any(ContextLogger.class));
+        for (MessageStackEntry messageStackEntry : parentStackEntryCaptor.getAllValues()) {
+            assertEquals(MessageUtils.getLatestMessageStackEntry(responseMessage).getS3VersionId(), messageStackEntry.getS3VersionId());
+        }
     }
 
     @Test

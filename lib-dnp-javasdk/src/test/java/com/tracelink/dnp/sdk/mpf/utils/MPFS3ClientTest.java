@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ApplicationManagerFetchAppMessageInfoResponseV6;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
@@ -56,8 +57,14 @@ import software.amazon.awssdk.services.s3.model.GetObjectAttributesRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectAttributesResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.GetObjectTaggingRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.PutObjectTaggingRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.model.Tag;
+import software.amazon.awssdk.services.s3.model.Tagging;
 import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 import software.amazon.awssdk.services.s3.model.UploadPartResponse;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -75,6 +82,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -654,6 +662,103 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         for (HttpClient client : capturedClients) {
             assertSame("Expected the same HttpClient reused on every call", first, client);
         }
+    }
+
+    @Test
+    public void testGetObjectTagsSuccess() {
+        ArgumentCaptor<GetObjectTaggingRequest> captor = ArgumentCaptor.forClass(GetObjectTaggingRequest.class);
+        String outgoingMessageS3Key = "fullS3Key";
+        String tagFileS3Key = "tagObjectS3Key";
+        GetObjectTaggingResponse response = GetObjectTaggingResponse.builder().tagSet(List.of(Tag.builder()
+                .key(MPFS3TagFile.MPF_MESSAGE_SENT_TAG).value(outgoingMessageS3Key).build())).build();
+        when(s3AsyncClient.getObjectTagging(any(GetObjectTaggingRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(response));
+
+        mpfs3Client.getObjectTags(tagFileS3Key, S3TypeEnum.DYNAMIC)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(val -> val.tagSet().size() == 1)
+                .assertValue(val -> MPFS3TagFile.MPF_MESSAGE_SENT_TAG.equals(val.tagSet().get(0).key()))
+                .assertValue(val -> outgoingMessageS3Key.equals(val.tagSet().get(0).value()));
+
+        verify(s3AsyncClient).getObjectTagging(captor.capture());
+        GetObjectTaggingRequest request = captor.getValue();
+        assertEquals(tagFileS3Key, request.key());
+        assertEquals("devkubvir-devtest03-dnp-dynamic", request.bucket());
+    }
+
+    @Test
+    public void testGetObjectTagsError() {
+        ArgumentCaptor<GetObjectTaggingRequest> captor = ArgumentCaptor.forClass(GetObjectTaggingRequest.class);
+        String tagFileS3Key = "tagObjectS3Key";
+        when(s3AsyncClient.getObjectTagging(any(GetObjectTaggingRequest.class)))
+                .thenReturn(CompletableFuture.failedFuture(S3Exception.builder().build()));
+
+        mpfs3Client.getObjectTags(tagFileS3Key, S3TypeEnum.STATIC)
+                .test()
+                .awaitCount(1)
+                .assertError(S3Exception.class);
+
+        verify(s3AsyncClient).getObjectTagging(captor.capture());
+        GetObjectTaggingRequest request = captor.getValue();
+        assertEquals(tagFileS3Key, request.key());
+        assertEquals("devkubvir-devtest03-dnp-static", request.bucket());
+    }
+
+    @Test
+    public void testPutObjectTagsSuccess() {
+        ArgumentCaptor<PutObjectTaggingRequest> captor = ArgumentCaptor.forClass(PutObjectTaggingRequest.class);
+        PutObjectTaggingResponse response = PutObjectTaggingResponse.builder().build();
+        when(s3AsyncClient.putObjectTagging(any(PutObjectTaggingRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(response));
+
+        String outgoingMessageS3Key = "fullS3Key";
+        String tagFileS3Key = "tagObjectS3Key";
+        String tag1Key = "tag1Key";
+        String tag1Value = "tag1Value";
+        List<Tag> tags = new ArrayList<>();
+        tags.add(Tag.builder().key(MPFS3TagFile.MPF_MESSAGE_SENT_TAG).value(outgoingMessageS3Key).build());
+        tags.add(Tag.builder().key(tag1Key).value(tag1Value).build());
+        Tagging tagging = Tagging.builder().tagSet(tags).build();
+        mpfs3Client.putObjectTags(tagFileS3Key, S3TypeEnum.STATIC, tagging)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(Objects::nonNull);
+
+        verify(s3AsyncClient).putObjectTagging(captor.capture());
+        PutObjectTaggingRequest request = captor.getValue();
+        assertEquals(tagging, request.tagging());
+        assertEquals("devkubvir-devtest03-dnp-static", request.bucket());
+        assertEquals(tagFileS3Key, request.key());
+    }
+
+    @Test
+    public void testPutObjectTagsError() {
+        ArgumentCaptor<PutObjectTaggingRequest> captor = ArgumentCaptor.forClass(PutObjectTaggingRequest.class);
+        PutObjectTaggingResponse response = PutObjectTaggingResponse.builder().build();
+        when(s3AsyncClient.putObjectTagging(any(PutObjectTaggingRequest.class)))
+                .thenReturn(CompletableFuture.failedFuture(S3Exception.builder().build()));
+
+        String outgoingMessageS3Key = "fullS3Key";
+        String tagFileS3Key = "tagObjectS3Key";
+        String tag1Key = "tag1Key";
+        String tag1Value = "tag1Value";
+        List<Tag> tags = new ArrayList<>();
+        tags.add(Tag.builder().key(MPFS3TagFile.MPF_MESSAGE_SENT_TAG).value(outgoingMessageS3Key).build());
+        tags.add(Tag.builder().key(tag1Key).value(tag1Value).build());
+        Tagging tagging = Tagging.builder().tagSet(tags).build();
+        mpfs3Client.putObjectTags(tagFileS3Key, S3TypeEnum.STATIC, tagging)
+                .test()
+                .awaitCount(1)
+                .assertError(S3Exception.class);
+
+        verify(s3AsyncClient).putObjectTagging(captor.capture());
+        PutObjectTaggingRequest request = captor.getValue();
+        assertEquals(tagging, request.tagging());
+        assertEquals("devkubvir-devtest03-dnp-static", request.bucket());
+        assertEquals(tagFileS3Key, request.key());
     }
 
     private static final String MOCK_MPF_LEGACY_PRESIGNED_URL = "https://devkubvir-devtest03-dnp-static.s3.amazonaws.com/"

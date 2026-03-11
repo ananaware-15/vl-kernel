@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.message;
 
+import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.utils.parser.Json;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
@@ -27,6 +28,8 @@ public class KafkaOutboundMessageWrapper {
     private final long totalMessageSize;
     private final String messageSizeBucket;
     private final String targetApplication;
+    private final MPFS3TagFile mpfS3TagFile;
+    private final String s3MessageKey;
 
     /**
      * Instantiates a new Kafka outbound message wrapper
@@ -45,6 +48,8 @@ public class KafkaOutboundMessageWrapper {
         totalMessageSize = builder.totalMessageSize;
         messageSizeBucket = builder.messageSizeBucket;
         targetApplication = builder.targetApplication;
+        mpfS3TagFile = builder.mpfS3TagFile;
+        s3MessageKey = builder.s3MessageKey;
     }
 
     /**
@@ -117,6 +122,24 @@ public class KafkaOutboundMessageWrapper {
         return targetApplication;
     }
 
+    /**
+     * Get the MPF S3 Tag File.
+     *
+     * @return the MPF S3 Tag File
+     */
+    public MPFS3TagFile getMpfS3TagFile() {
+        return mpfS3TagFile;
+    }
+
+    /**
+     * Get the S3 Message Key
+     *
+     * @return String key
+     */
+    public String getS3MessageKey() {
+        return s3MessageKey;
+    }
+
     public static Builder builder() {
         return new Builder();
     }
@@ -131,6 +154,8 @@ public class KafkaOutboundMessageWrapper {
         private long totalMessageSize;
         private String messageSizeBucket;
         private String targetApplication;
+        private MPFS3TagFile mpfS3TagFile;
+        private String s3MessageKey;
 
         public Builder withTopicName(String topicName) {
             this.topicName = topicName;
@@ -174,6 +199,16 @@ public class KafkaOutboundMessageWrapper {
 
         public Builder withTargetApplication(String targetApplication) {
             this.targetApplication = targetApplication;
+            return this;
+        }
+
+        public Builder withMpfS3TagFile(MPFS3TagFile mpfS3TagFile) {
+            this.mpfS3TagFile = mpfS3TagFile;
+            return this;
+        }
+
+        public Builder withS3MessageKey(String s3MessageKey) {
+            this.s3MessageKey = s3MessageKey;
             return this;
         }
 

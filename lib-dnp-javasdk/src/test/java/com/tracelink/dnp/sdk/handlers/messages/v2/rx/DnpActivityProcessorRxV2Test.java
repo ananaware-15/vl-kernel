@@ -26,6 +26,7 @@ import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLActivityMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
@@ -96,6 +97,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2.TAG_FILE_S3_KEY_IS_BLANK;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN;
@@ -124,6 +126,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_RE
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -322,13 +325,23 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         message.setTotalMessageSize(mockTotalMessageSizeForTimer);
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2()
                 .withMessageType(ACTIVITY_RESPONSE_MESSAGE_TYPE)
-                .withResponsePayload(messagePayload);
+                .withResponsePayload(messagePayload)
+                .withMessageOptions(new MessageOptions().withMpfS3TagFile(new MPFS3TagFile()
+                        .withS3Key("fileS3Key").withS3TypeEnum(S3TypeEnum.DYNAMIC)
+                        .withShouldAppendTag(true)));
 
         Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpActivityProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .doOnSuccess(value -> {
+                    Message resp = (Message) value.get(0);
+                    assertNotNull(resp.getMpfS3TagFile());
+                    assertEquals("fileS3Key", resp.getMpfS3TagFile().getS3Key());
+                    assertEquals(S3TypeEnum.DYNAMIC, resp.getMpfS3TagFile().getS3TypeEnum());
+                    assertTrue(resp.getMpfS3TagFile().isShouldAppendTag());
+                })
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -362,6 +375,29 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
         assertEquals(MPFMessageState.COMPLETED, mpfIntermediateMessage.getMessageStateHolder().getMessageState());
         assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), KB_TO_MB_SIZE_BUCKET, false);
+    }
+
+    @Test
+    public void activityTagFileValidationTest() {
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId("1231231");
+        messagePayload.setName("LIBSDK");
+        message.setTotalMessageSize(mockTotalMessageSizeForTimer);
+        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2()
+                .withMessageType(ACTIVITY_RESPONSE_MESSAGE_TYPE)
+                .withResponsePayload(messagePayload)
+                .withMessageOptions(new MessageOptions().withMpfS3TagFile(new MPFS3TagFile()
+                        .withS3Key(null).withS3TypeEnum(S3TypeEnum.DYNAMIC)
+                        .withShouldAppendTag(true)));
+
+        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(MPFIllegalArgumentException.class, TAG_FILE_S3_KEY_IS_BLANK);
     }
 
     @Test

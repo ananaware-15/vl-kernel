@@ -21,6 +21,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -513,7 +514,7 @@ public class RequestMessageUtils {
                                     header, redisMessageType, messageProcessingId,
                                     MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
                                             .orElse(currentRegion), currentRegion,
-                                    messageOptions.getPartitionGroupConfiguration(), translateClient, stack,
+                                    messageOptions, translateClient, stack,
                                     transactionObjectId, parentProcessingId)
                             .withRetrialConfiguration(messageOptions.getRetrialConfiguration())
                             .withSendNoResponse(isSendNoResponse);
@@ -696,6 +697,7 @@ public class RequestMessageUtils {
      * @param transactionObjectId          - Workflow states for message
      * @param retryConfig                  - retry configuration on the message
      * @param parentProcessingId           - parent processing ID
+     * @param mpfs3TagFile                 - File to tag for response message
      * @return Message object for sending an MPF response
      */
     public static Single<Message> createResponseMessage(ContextLogger logger, String messageType, String messageService,
@@ -708,7 +710,7 @@ public class RequestMessageUtils {
                                                         MessageRequestDetail messageRequestDetail,
                                                         String requestS3MessageKey, String transactionObjectId,
                                                         MessageRetrialConfiguration retryConfig,
-                                                        String parentProcessingId) {
+                                                        String parentProcessingId, MPFS3TagFile mpfs3TagFile) {
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
                 .flatMap(currentTLRegion -> MessageUtils.getMessageType(messageType)
                         .map(redisMessageType -> MessageUtils.createResponseMessage(logger, messageType, messageService,
@@ -717,7 +719,7 @@ public class RequestMessageUtils {
                                 getOriginatingTLRegionFromStack(stack).orElse(currentTLRegion.orElse(null)),
                                 currentTLRegion.orElse(null), partitionGroupConfiguration,
                                 translateClient, stack, messageRequestDetail, transactionObjectId, retryConfig,
-                                parentProcessingId)));
+                                parentProcessingId, mpfs3TagFile)));
     }
 
     /**
@@ -775,7 +777,8 @@ public class RequestMessageUtils {
                         //TODO TL-31138 add transaction id for timers
                         "",
                         retrialConfig,
-                        timerHolder.getParentProcessingId())
+                        timerHolder.getParentProcessingId(),
+                        null)
                         // Preserve the origin of the original message in case failure happened within destination.
                         .map(message -> message.withOriginatingTLRegion(
                                 originalMessage.getMessageClass().isRequest

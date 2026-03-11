@@ -320,7 +320,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     messageList.addAll(requests);
                     messageList.addAll(timers);
                     return messageList;
-                }).flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(
+                })
+                .doOnSuccess(this::validateTagFiles)
+                .flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(
                         outgoingMessages, mpfIntermediateMessage.getContext(), mpfs3Helper))
                 .map(outgoingMessages -> setMessagesTLRegionsIfNeeded(outgoingMessages,
                         mpfIntermediateMessage.getMessage().getDestinationTLRegion()))
@@ -576,7 +578,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         mpfIntermediateMessage.getMessage().getTransactionObjectId(),
                         populateRetrialDefaultsIfNeeded(tlRequestMessage.getMessageOptions()).getRetrialConfiguration(),
                         getParentProcessingId(stack)
-                                .orElse(mpfIntermediateMessage.getMessage().getParentProcessingId()))
+                                .orElse(mpfIntermediateMessage.getMessage().getParentProcessingId()),
+                        Optional.ofNullable(tlRequestMessage.getMessageOptions())
+                                .map(MessageOptions::getMpfS3TagFile).orElse(null))
                 .doOnSuccess(responseMessage -> {
                     String givenDestinationRegion = getDestinationTLRegion(tlRequestMessage.getMessageOptions())
                             .orElse(null);

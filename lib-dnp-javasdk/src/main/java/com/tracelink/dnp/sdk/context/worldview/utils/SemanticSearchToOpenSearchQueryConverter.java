@@ -306,6 +306,8 @@ public class SemanticSearchToOpenSearchQueryConverter {
                 String actualFieldName = fieldPath.split("/")[fieldPath.split("/").length - 1];
                 JsonNode dataNode = schema.getDataNode();
                 if (dataNode != null) {
+                    contextLogger.info("SemanticSearchToOpenSearchQueryConverter. prepareFinalVectorQuery "
+                            + "dataNode: {}", dataNode);
                     JsonNode actualFieldNode = dataNode.findValue(actualFieldName);
                     contextLogger.info("SemanticSearchToOpenSearchQueryConverter. prepareFinalVectorQuery "
                             + "actualFieldNode: {}", actualFieldNode);

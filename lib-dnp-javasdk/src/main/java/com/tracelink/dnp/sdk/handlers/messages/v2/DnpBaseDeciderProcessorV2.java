@@ -57,6 +57,7 @@ import org.apache.commons.lang3.StringUtils;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -138,7 +139,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         List<MessageStackEntry> originalMessageStack = new ArrayList<>(messageV2.getMessage().getStack());
         Map<String, Object> originalCallStack =
                 getOriginalCallStack(messageV2.getMessage().getContext().getHeaders().getStack());
-        return setStacksToOriginal(messageV2, originalMessageStack, originalCallStack)
+        return setStacksToOriginalAndContextVariablesToEmptyMap(messageV2, originalMessageStack, originalCallStack)
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
@@ -176,11 +177,12 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param originalCallStack     Original Call Stack
      * @return Single of intermediate message
      */
-    protected static Single<MPFIntermediateMessageV2> setStacksToOriginal(MPFIntermediateMessageV2 messageV2,
-                                                                          List<MessageStackEntry> originalMessageStack,
-                                                                          Map<String, Object> originalCallStack) {
+    protected static Single<MPFIntermediateMessageV2> setStacksToOriginalAndContextVariablesToEmptyMap(
+            MPFIntermediateMessageV2 messageV2, List<MessageStackEntry> originalMessageStack,
+            Map<String, Object> originalCallStack) {
         return Single.fromCallable(() -> {
             messageV2.getMessage().setStack(new ArrayList<>(originalMessageStack));
+            messageV2.getMessage().setContextVariables(new HashMap<>());
             return messageV2;
         }).flatMap(message -> setCallStackToOriginal(message, originalCallStack));
     }

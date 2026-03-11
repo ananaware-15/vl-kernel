@@ -1,6 +1,7 @@
 
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.tracelink.bedrock.utils.EmbeddingUtils;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
@@ -303,10 +304,26 @@ public class SemanticSearchToOpenSearchQueryConverter {
 
 
                 String actualFieldName = fieldPath.split("/")[fieldPath.split("/").length - 1];
-                String esType = schema.getDataNode().findValue(actualFieldName).get("es_type").asText();
-
-                if (NUMERIC_TYPES.contains(esType)) {
-                    throw new BadRequestException("Rerank query cannot be a numeric field type: " + esType);
+                JsonNode dataNode = schema.getDataNode();
+                if (dataNode != null) {
+                    JsonNode actualFieldNode = dataNode.findValue(actualFieldName);
+                    contextLogger.info("SemanticSearchToOpenSearchQueryConverter. prepareFinalVectorQuery "
+                            + "actualFieldNode: {}", actualFieldNode);
+                    if (actualFieldNode != null) {
+                        JsonNode esTypeNode = actualFieldNode.get("es_type");
+                        contextLogger.info("SemanticSearchToOpenSearchQueryConverter. prepareFinalVectorQuery "
+                                + "esTypeNode: {}", esTypeNode);
+                        if (esTypeNode != null) {
+                            String esType = esTypeNode.asText();
+                            if (NUMERIC_TYPES.contains(esType)) {
+                                throw new BadRequestException("Rerank query cannot be a numeric field type: " + esType);
+                            } else {
+                                contextLogger.info("SemanticSearchToOpenSearchQueryConverter. "
+                                                + "prepareFinalVectorQuery rerankQuery field is not a numeric field "
+                                                + "type: {}", esType);
+                            }
+                        }
+                    }
                 }
             }
         }

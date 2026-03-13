@@ -173,12 +173,15 @@ public class AccessRoleImpl implements AccessRole {
         var objectOperation = getPermissionListV2(role4.getCustom(), AuthzConstants.PermissionType.OBJECT_OPERATION);
         var menu = getPermissionListV2(role4.getCustom(), AuthzConstants.PermissionType.MENU);
         var menuItem = getPermissionListV2(role4.getCustom(), AuthzConstants.PermissionType.MENU_ITEM);
+        var objective = getPermissionListV2(role4.getObjectives(), AuthzConstants.PermissionType.OBJECTIVE);
+
         var permissions = Lists.newArrayList(actPerm);
         permissions.addAll(expPerm);
         permissions.addAll(customPerm);
         permissions.addAll(objectOperation);
         permissions.addAll(menu);
         permissions.addAll(menuItem);
+        permissions.addAll(objective);
 
         return new com.tracelink.dnp.pojos.authorization.tokenv2.AccessRole()
                 .withId(roleId)

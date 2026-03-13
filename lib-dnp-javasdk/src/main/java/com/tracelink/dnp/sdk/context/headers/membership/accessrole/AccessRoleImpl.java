@@ -52,12 +52,14 @@ public class AccessRoleImpl implements AccessRole {
                 AuthzConstants.PermissionType.OBJECT_OPERATION);
         var menu = getPermissionList(authzAccessRole.getMenus(), AuthzConstants.PermissionType.MENU);
         var menuItem = getPermissionList(authzAccessRole.getMenuItems(), AuthzConstants.PermissionType.MENU_ITEM);
+        var objective = getPermissionList(authzAccessRole.getObjectives(), AuthzConstants.PermissionType.OBJECTIVE);
         var allPermissions = Lists.newArrayList(appAction);
         allPermissions.addAll(expTask);
         allPermissions.addAll(custom);
         allPermissions.addAll(objectOperations);
         allPermissions.addAll(menu);
         allPermissions.addAll(menuItem);
+        allPermissions.addAll(objective);
         return allPermissions;
     }
 

@@ -197,15 +197,14 @@ public class NotificationMessageUtils {
                                                      String currentRegion, MessageOptions messageOptions,
                                                      String parentProcessingId, String messageProcessingId) {
         return MessageUtils.getMessageType(messageType)
-                .map(redisMessageType ->
-                        MessageUtils.createMessage(logger, messageType, null, payload, header,
-                                redisMessageType, messageProcessingId,
-                                MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
-                                        .orElse(currentRegion), currentRegion,
-                                messageOptions.getPartitionGroupConfiguration(), translateClient,
-                                new ArrayList<>(), null, parentProcessingId)
-                                .withRetrialConfiguration(messageOptions.getRetrialConfiguration())
-                                .withBypassS3(Boolean.TRUE.equals(redisMessageType.getBypassS3()))
+                .map(redisMessageType -> MessageUtils.createMessage(logger, messageType, null, payload, header,
+                                            redisMessageType, messageProcessingId,
+                                            MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
+                                                    .orElse(currentRegion), currentRegion,
+                                            messageOptions, translateClient,
+                                            new ArrayList<>(), null, parentProcessingId)
+                                    .withRetrialConfiguration(messageOptions.getRetrialConfiguration())
+                                    .withBypassS3(Boolean.TRUE.equals(redisMessageType.getBypassS3()))
                 );
     }
 

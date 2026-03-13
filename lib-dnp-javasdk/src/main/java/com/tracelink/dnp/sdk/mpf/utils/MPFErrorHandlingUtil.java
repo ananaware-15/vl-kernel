@@ -1224,7 +1224,8 @@ public class MPFErrorHandlingUtil {
                                             originalRequestMessage.createMessageRequestDetailForSelf(),
                                             originalRequestMessage.getTransactionObjectId(),
                                             originalRequestMessage.getRetrialConfiguration(),
-                                            originalRequestMessage.getParentProcessingId())
+                                            originalRequestMessage.getParentProcessingId(),
+                                            null)
                                     .withRetrialConfiguration(originalRequestMessage.getRetrialConfiguration())
                                     .withCurrentRetryCount(currentRetryCount)
                                     .withMessageError(messageError)

@@ -22,21 +22,16 @@ import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
-import io.reactivex.Flowable;
-import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.kafka.client.producer.RecordMetadata;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
-import org.apache.kafka.common.errors.InvalidPidMappingException;
 import org.apache.kafka.common.record.CompressionType;
 
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -179,34 +174,6 @@ public class MPFKafkaProducer implements TLKafkaProducer {
     }
 
     /**
-     * Recreates the Kafka producer by setting the kafkaProducer to null and calling
-     * the createKafkaProducer method.
-     *
-     * @return a Completable
-     */
-    public Completable recreateKafkaProducer() {
-        return Completable.fromAction(this::dispose)
-                .andThen(Completable.defer(this::createKafkaProducer));
-    }
-
-    /**
-     * Handles the outgoing kafka message if the list of messages is not empty.
-     *
-     * @param outputMessages the list of pairs of kafka topics and payloads
-     * @param consumerRecord incoming consumer record
-     * @param messageLogger  message logger
-     * @return Completable
-     */
-    @Override
-    public Completable publishKafkaMessages(List<KafkaOutboundMessageWrapper> outputMessages,
-                                                KafkaConsumerRecord<String, String> consumerRecord,
-                                                ContextLogger messageLogger) {
-        return Observable.fromIterable(outputMessages)
-                .flatMapCompletable(this::publishKafkaMessage)
-                .retryWhen(this::recreateProducerOnInvalidPidMappingException);
-    }
-
-    /**
      * Publishes a single Kafka message
      *
      * @param outboundKafkaMessage The wrapper object containing all the values for the Kafka message
@@ -273,32 +240,6 @@ public class MPFKafkaProducer implements TLKafkaProducer {
 
         tags.put(MESSAGE_SIZE_TAG, messageWrapper.getMessageSizeBucket());
         metricRegistry.counter(MESSAGE_PRODUCER_PARTITION_COUNTER, tags).increment();
-    }
-
-    /**
-     * Recreates the KafkaProducer if the producer throws an error that is an instance of
-     * InvalidPidMappingException exception. This happens if there is no activity from the
-     * producer for a given interval of time (transactional.id.expiration.ms)
-     *
-     * @param throwableFlowable the Flowable throwable from the method that failed
-     * @return a Flowable of string that confirms if the exception was an instanceOf InvalidPidMappingException
-     *     else a Flowable of error is returned.
-     * @see <a href="https://kafka.apache.org/documentation/#brokerconfigs_transactional.id.expiration.ms">transactional.id.expiration.ms</a>
-     * @see <a href="https://tracelink.jira.com/browse/TLNK-40706">Kafka Bug TLNK-40706</a>
-     */
-    private Flowable<Object> recreateProducerOnInvalidPidMappingException(Flowable<Throwable> throwableFlowable) {
-        return throwableFlowable.flatMap(throwable -> {
-            boolean isInvalidPidMappingException = throwable.getCause() instanceof InvalidPidMappingException
-                    || throwable instanceof InvalidPidMappingException;
-
-            if (isInvalidPidMappingException) {
-                contextLogger.warn("Recreating kafka producer because of isInvalidPidMappingException");
-                return recreateKafkaProducer()
-                        .subscribeOn(Schedulers.io())
-                        .andThen(Flowable.just(""));
-            }
-            return Flowable.error(throwable);
-        });
     }
 
     /**

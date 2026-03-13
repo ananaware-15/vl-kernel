@@ -329,6 +329,53 @@ public class BaseWorkQueueManagerTest {
     }
 
     @Test
+    public void testPollLockedPartitions_noLockedPartitions_pollingStillContinues() throws Exception {
+        TestScheduler testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+        when(mpfRedisClient.acquireAssignedPartitionLock(any(TopicPartition.class), anyString(), anyLong()))
+                .thenReturn(Single.just(false));
+        TopicPartition t1p0 = new TopicPartition("topic1", 0);
+        Set<TopicPartition> topicPartitions = Set.of(t1p0);
+        spiedWorkQueueManager.assignPartitions(topicPartitions);
+
+        Map<TopicPartition, Long> lockedPartitions = Whitebox.getInternalState(spiedWorkQueueManager, "lockedPartitionToAssignmentTimeMap");
+
+        testScheduler.advanceTimeBy(6, TimeUnit.SECONDS);
+        assertEquals(1, lockedPartitions.size());
+
+        spiedWorkQueueManager.partitionsRevoked(Set.of(t1p0));
+
+        assertTrue(lockedPartitions.isEmpty());
+        testScheduler.advanceTimeBy(20, TimeUnit.SECONDS);
+        assertTrue(lockedPartitions.isEmpty());
+
+        // Verify that polling did not stop because lockedPartitionToAssignmentTimeMap became empty
+        verifyPrivate(spiedWorkQueueManager, times(5)).invoke("acquirePartitionLocksAndSeek");
+
+        verify(mpfRedisClient, times(1)).acquireAssignedPartitionLock(eq(t1p0), eq(consumerGroupName),
+                eq(parallelConsumerConfig.getRedisPartitionLockTimeoutMs().longValue()));
+        verify(mpfRedisClient, never()).releaseAssignedPartitionLock(any(TopicPartition.class), anyString());
+        verify(mpfRedisClient, never()).releaseRevokedPartitionLock(any(TopicPartition.class), anyString(), any(ContextLogger.class));
+
+        // verifying if normal behavior still expected after partitions get assigned again and values are added to lockedPartitionToAssignmentTimeMap
+        spiedWorkQueueManager.assignPartitions(topicPartitions);
+        lockedPartitions = Whitebox.getInternalState(spiedWorkQueueManager, "lockedPartitionToAssignmentTimeMap");
+
+        testScheduler.advanceTimeBy(6, TimeUnit.SECONDS);
+        assertEquals(1, lockedPartitions.size());
+
+        verifyPrivate(spiedWorkQueueManager, times(6)).invoke("acquirePartitionLocksAndSeek");
+
+        verify(mpfRedisClient, times(2)).acquireAssignedPartitionLock(eq(t1p0), eq(consumerGroupName),
+                eq(parallelConsumerConfig.getRedisPartitionLockTimeoutMs().longValue()));
+        verify(mpfRedisClient, never()).releaseAssignedPartitionLock(any(TopicPartition.class), anyString());
+        verify(mpfRedisClient, never()).releaseRevokedPartitionLock(any(TopicPartition.class), anyString(), any(ContextLogger.class));
+
+        verifyPrivate(spiedWorkQueueManager, times(1)).invoke("pollLockedPartitions");
+        verify(vertx, never()).setTimer(anyLong(), any(Handler.class));
+    }
+
+    @Test
     public void testPollLockedPartitionsError() throws Exception {
         TestScheduler testScheduler = new TestScheduler();
         RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
@@ -360,6 +407,46 @@ public class BaseWorkQueueManagerTest {
         verifyPrivate(spiedWorkQueueManager, never()).invoke("pollPartitionsNotProcessing");
         verifyPrivate(spiedWorkQueueManager).invoke("pollLockedPartitions");
         verify(vertx).setTimer(eq(100L), any(Handler.class));
+    }
+
+    @Test
+    public void testPollPartitionsNotProcessing_noPartitionsNotProcessing_pollingStillContinues() throws Exception {
+        ContextLogger spiedLogger = spy(UnitTestUtils.createUnitTestLogger(BaseWorkQueueManagerTest.class));
+        BaseWorkQueueManager spiedWorkQueueManagerWithSpiedLogger = spy(new SimpleWorkQueueManager(
+                partitionQueueManager, 10, parallelConsumerConfig, metricRegistry, vertx, spiedLogger));
+
+        TestScheduler testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+        Set<TopicPartition> assignedPartitions = Set.of(
+                new TopicPartition(TOPIC_NAME, 0));
+        spiedWorkQueueManagerWithSpiedLogger.assignPartitions(assignedPartitions);
+        testScheduler.advanceTimeBy(6, TimeUnit.SECONDS);
+
+        KafkaConsumerRecord<String, String> mockRecord = mock(KafkaConsumerRecord.class);
+        when(mockRecord.topic()).thenReturn(TOPIC_NAME);
+        when(mockRecord.partition()).thenReturn(0);
+        when(partitionQueueManager.peekRecord(any(TopicPartition.class))).thenReturn(Optional.empty());
+        when(partitionQueueManager.isPartitionAssigned(any(TopicPartition.class))).thenReturn(true);
+
+        spiedWorkQueueManagerWithSpiedLogger.onCompletedProcessing(mockRecord);
+
+        Thread.sleep(500);
+
+        Set<TopicPartition> partitionsNotProcessing = Whitebox.getInternalState(spiedWorkQueueManagerWithSpiedLogger, "partitionsNotProcessing");
+        assertEquals(1, partitionsNotProcessing.size());
+        assertTrue(partitionsNotProcessing.containsAll(assignedPartitions));
+
+        spiedWorkQueueManagerWithSpiedLogger.partitionsRevoked(assignedPartitions);
+
+        Thread.sleep(2000);
+
+        // Verify that polling did not stop because partitionsNotProcessing became empty
+        verify(spiedLogger, atLeast(4)).debug(eq("Polling paused partitions for work. Currently there are 0 partitions not processing"));
+
+        verifyPrivate(spiedWorkQueueManagerWithSpiedLogger).invoke("pollPartitionsNotProcessing");
+        verifyPrivate(spiedWorkQueueManagerWithSpiedLogger, times(2)).invoke("isPartitionPollingPaused");
+        verifyPrivate(spiedWorkQueueManagerWithSpiedLogger).invoke("pollLockedPartitions");
+        verifyPrivate(spiedWorkQueueManagerWithSpiedLogger).invoke("isLockedPartitionPollingPaused");
     }
 
     @Test

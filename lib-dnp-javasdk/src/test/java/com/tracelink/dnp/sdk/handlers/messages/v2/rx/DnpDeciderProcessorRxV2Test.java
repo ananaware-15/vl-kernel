@@ -45,6 +45,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ApplicationManagerFetchAppMessageInfoResponseV6;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -65,6 +66,7 @@ import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -93,6 +95,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -167,7 +170,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
  */
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({
-        JsonSchemaManager.class, MPFErrorHandlingUtil.class, EnvironmentUtils.class
+        JsonSchemaManager.class, MPFErrorHandlingUtil.class, EnvironmentUtils.class, Utils.class
 })
 public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     private volatile TLDeciderMessageHandlerRxV2<SingleMessage<TLObject>> deciderMessageHandlerRx;
@@ -219,7 +222,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         init();
     }
 
-
     public void init() {
         super.init();
         deciderMessageHandlerRx = PowerMockito.mock(Decider.class);
@@ -241,6 +243,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         message = MPFBaseUtil.createMockDeciderMessage(logger);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
         mpfIntermediateMessage.setContextLogger(logger);
+        mockStatic(Utils.class);
+        when(Utils.createLogger(any(HeadersInternalRequestHeaderV2.class), anyString(), any(ModuleContext.class)))
+                .thenReturn(logger);
         when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         PowerMockito.spy(MPFErrorHandlingUtil.class);
         mockStatic(MPFErrorHandlingUtil.class, invocationOnMock -> {
@@ -728,6 +733,54 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertError(MPFBadRequestException.class)
                 .assertErrorMessage("requestList on decider response cannot be empty");
+    }
+
+    @Test
+    public void deciderNegativeTestIgnoreDuplicateCoupledRequest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withActionType(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE)
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                        .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                        .withPayload(new MessagePayload())
+                        .withSendNoResponse(false));
+
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(RetryableException.class)
+                .assertErrorMessage(String.format("Decider returned %s action type "
+                        + "but specified a coupled request/response message in the %s list",
+                        TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE, "request"));
+    }
+
+    @Test
+    public void deciderNegativeTestIgnoreDuplicateCoupledTimerRequest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withActionType(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE)
+                .withTimer(new TLTimerMessageV2()
+                        .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                        .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                        .withPayload(new MessagePayload())
+                        .withSendNoResponse(false)
+                        .withTimerName("coupledTimerRequest")
+                        .withMsUntilExecute(5000));
+
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(RetryableException.class)
+                .assertErrorMessage(String.format("Decider returned %s action type "
+                                + "but specified a coupled request/response message in the %s list",
+                        TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE, "timer"));
     }
 
     @Test
@@ -2238,6 +2291,106 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(1)).getContext().getHeaders().getStack().containsKey("5"))
                 .assertValue(val -> ((Message) val.get(1)).getContext().getHeaders().getStack().containsValue("headerStackEntry7"))
                 .assertValue(val -> ((Message) val.get(1)).getContext().getHeaders().getStack().containsValue("headerStackEntry11"));
+    }
+
+    @Test
+    public void ignoreDuplicateAndSendsDecoupledRequestAndFact() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE);
+        returnSuccess.withRequest(new TLRequestMessageV2()
+                        .withSendNoResponse(true)
+                        .withPayload(new MessagePayload())
+                        .withMessageType(DECIDER_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE))
+                .withFact(new TLFactMessageV2()
+                        .withPayload(new MessagePayload())
+                        .withMessageType(FACT_MESSAGE_TYPE));
+
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenAnswer(invocation -> {
+                    updateIntermediateMessageHeadersForDecoupled(mpfIntermediateMessage);
+                    return Single.just(returnSuccess);
+                });
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(val -> val.size() == 2)
+                .assertValue(val -> ((Message) val.get(0)).getStack().isEmpty())
+                .assertValue(val -> ((Message) val.get(0)).getMessageType().equals(FACT_MESSAGE_TYPE))
+                .assertValue(val -> Objects.isNull(((Message) val.get(0)).getMessageService()))
+                .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getLicensePlate().equals("qwerty-qwertz-qzerty-zxcvb-azerty"))
+                .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsKey("5"))
+                .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry7"))
+                .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry11"))
+
+                .assertValue(val -> ((Message) val.get(1)).getMessageType().equals(DECIDER_MESSAGE_TYPE))
+                .assertValue(val -> ((Message) val.get(1)).getMessageService().equals(DECIDER_MESSAGE_SERVICE))
+                .assertValue(val -> ((Message) val.get(1)).getStack().isEmpty())
+                .assertValue(val -> ((Message) val.get(1)).isSendNoResponse())
+                .assertValue(val -> ((Message) val.get(1)).getContext().getHeaders().getLicensePlate().equals("qwerty-qwertz-azerty"))
+                .assertValue(val -> !((Message) val.get(1)).getContext().getHeaders().getStack().containsKey("5"))
+                .assertValue(val -> ((Message) val.get(1)).getContext().getHeaders().getStack().containsKey("3"))
+                .assertValue(val -> !((Message) val.get(1)).getContext().getHeaders().getStack().containsValue("headerStackEntry7"))
+                .assertValue(val -> ((Message) val.get(1)).getContext().getHeaders().getStack().containsValue("headerStackEntry11"));
+        verify(logger).warn("{} message with key {} is suspected to be a "
+                        + "duplicate and will skip sending out any coupled request/response messages.",
+                message.getMessageClass(), message.getS3MessageKey());
+        assertNull(mpfIntermediateMessage.getMessageStateHolder().getMessageState());
+        assertNull(mpfIntermediateMessage.getMessage().getMessageState());
+    }
+
+    @Test
+    public void ignoreDuplicateAndSendsDecoupledTimerRequestAndFact() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE);
+        returnSuccess.withTimer(new TLTimerMessageV2()
+                        .withSendNoResponse(true)
+                        .withPayload(new MessagePayload())
+                        .withMessageType(DECIDER_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE)
+                        .withTimerName("decoupled-timer-request-ignore-duplicate")
+                        .withMsUntilExecute(5000))
+                .withTimer(new TLTimerMessageV2()
+                        .withPayload(new MessagePayload())
+                        .withMessageType(FACT_MESSAGE_TYPE)
+                        .withTimerName("timer-fact-ignore-duplicate")
+                        .withMsUntilExecute(5000));
+
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenAnswer(invocation -> {
+                    updateIntermediateMessageHeadersForDecoupled(mpfIntermediateMessage);
+                    return Single.just(returnSuccess);
+                });
+
+        TestObserver<List<MPFPayloadBase>> observedMessages = dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(val -> val.size() == 2)
+                .assertValue(val -> ((Message) val.get(0)).getMessageType().equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE))
+                .assertValue(val -> ((Message) val.get(1)).getMessageType().equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE));
+        List<Message> outgoingMessages = observedMessages.values().get(0).stream()
+                .map(msg -> (Message) msg).collect(Collectors.toList());
+        assertTrue(outgoingMessages.stream().map(MPFBaseUtil::decodeSubmitTimerPayloadV5)
+                .map(timerPayload -> timerPayload.getData().getMessageType())
+                .collect(Collectors.toList())
+                .containsAll(List.of(FACT_MESSAGE_TYPE, DECIDER_MESSAGE_TYPE)));
+        List<String> messageServices = outgoingMessages.stream().map(MPFBaseUtil::decodeSubmitTimerPayloadV5)
+                .map(payload -> payload.getData().getJsonBlob())
+                .map(MPFBaseUtil::decodeTimerJsonBlob)
+                .map(TimerJsonData::getMessageService)
+                .collect(Collectors.toList());
+        assertTrue(messageServices.contains(DECIDER_MESSAGE_SERVICE));
+        assertTrue(messageServices.contains(null));
+        verify(logger).warn("{} message with key {} is suspected to be a "
+                        + "duplicate and will skip sending out any coupled request/response messages.",
+                message.getMessageClass(), message.getS3MessageKey());
+        assertNull(mpfIntermediateMessage.getMessageStateHolder().getMessageState());
+        assertNull(mpfIntermediateMessage.getMessage().getMessageState());
     }
 
     @Test

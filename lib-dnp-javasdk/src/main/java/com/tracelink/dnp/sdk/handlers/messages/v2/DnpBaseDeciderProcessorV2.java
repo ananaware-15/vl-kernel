@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025. TraceLink Inc.
+ * Copyright (C) 2026. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -23,6 +23,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MPFMessage;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -225,9 +226,13 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage, deciderReturn,
                                 mpfs3Helper))
                         .doOnSuccess(ign -> {
-                            // If the messageStateToUpdate wasn't set before means that the message is a response
-                            // for top level decider that is completed.
-                            if (Objects.isNull(mpfIntermediateMessage.getMessageStateHolder().getMessageState())) {
+                            // If duplicate is being ignored, then message state shouldn't be updated.
+                            // Otherwise, if the messageStateToUpdate wasn't set before means that the message is a
+                            // response for top level decider that is completed.
+                            if (deciderReturn.getActionType().equals(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE)) {
+                                mpfIntermediateMessage.setMessageState(null);
+                            } else if (Objects.isNull(
+                                    mpfIntermediateMessage.getMessageStateHolder().getMessageState())) {
                                 mpfIntermediateMessage.setMessageState(MPFMessageState.COMPLETED);
                             }
                         }))
@@ -363,7 +368,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                          long numTimerRequests) {
         return Single.fromCallable(() -> CollectionUtils.isEmpty(mpfIntermediateMessage.getMessage().getStack()))
                 .flatMap(isStackEmpty -> validateRequestList(deciderReturn.getRequestList(), numTimerRequests,
-                        deciderReturn.getActionType(), mpfIntermediateMessage.getContextLogger(), isStackEmpty)
+                        deciderReturn.getActionType(), mpfIntermediateMessage, isStackEmpty)
                         .andThen(Single.defer(() -> translatedClient
                                 .flatMap(translateClient ->
                                         validateAndGetRequestListMessages(mpfIntermediateMessage, deciderReturn,
@@ -449,13 +454,13 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      *
      * @param requestList      Request list to validate.
      * @param numTimerRequests Number of timer requests being sent.
-     * @param logger           Context logger.
+     * @param processedMessage Intermediate incoming message that has been processed to return the given requestList.
      * @param isStackEmpty     Is the message stack empty?
      * @return Completable
      */
     protected static Completable validateRequestList(
             List<TLRequestMessageV2> requestList, long numTimerRequests, TLDeciderReturnV2.ActionType actionType,
-            ContextLogger logger, boolean isStackEmpty) {
+            MPFIntermediateMessageV2 processedMessage, boolean isStackEmpty) {
         List<TLRequestMessageV2> nonDecoupledRequests = Objects.isNull(requestList)
                 ? Collections.emptyList()
                 : requestList.stream()
@@ -463,7 +468,20 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .collect(Collectors.toList());
 
         int requestListSize = nonDecoupledRequests.size();
-        if (requestListSize + numTimerRequests > 1) {
+        long numCoupledRequests = requestListSize + numTimerRequests;
+        ContextLogger logger = processedMessage.getContextLogger();
+        if (actionType == TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE) {
+            if (numCoupledRequests > 0) {
+                return Completable.error(new RetryableException(String.format("Decider returned %s action type "
+                                + "but specified a coupled request/response message in the %s list",
+                        TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE, requestListSize > 0 ? "request" : "timer")));
+            } else {
+                return Completable.fromAction(() -> logger.warn("{} message with key {} is suspected to be a "
+                                + "duplicate and will skip sending out any coupled request/response messages.",
+                        processedMessage.getMessage().getMessageClass(),
+                        processedMessage.getMessage().getS3MessageKey()));
+            }
+        } else if (numCoupledRequests > 1) {
             return Completable.error(new MPFBadRequestException("Scatter/Gather not implemented yet, number "
                     + "of requests between request and timer list on decider response cannot be more than one."));
         } else if (numTimerRequests > 0 && actionType == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE) {
@@ -903,18 +921,21 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .flatMap(message -> timerRequestExists
                         ? Single.just(message)
                         : updateChildListAndHistory(message, childRequests, deciderReturnV2.getActionType()))
-                .map(message -> message.withContextVariables(deciderReturnV2.getContextVariables()))
-                .map(message -> assignUpdatedTransactionId(mpfIntermediateMessage, message))
-                .flatMap(message -> {
-                    message.setMessageState(
-                            deciderReturnV2.getActionType()
-                                    .equals(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE)
-                                    ? MPFMessageState.COMPLETED
-                                    : MPFMessageState.AWAITING_RESPONSE
-                    );
-                    return mpfS3Helper.saveMPFMessageToS3(message, s3MessageKey)
-                            .map(s3Id -> message);
-                })
+                .map(message -> {
+                    // If ignoring a duplicate, it shouldn't affect either the context variables or message state.
+                    if (!deciderReturnV2.getActionType().equals(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE)) {
+                        message.setContextVariables(deciderReturnV2.getContextVariables());
+                        message.setMessageState(
+                                deciderReturnV2.getActionType()
+                                        .equals(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE)
+                                        ? MPFMessageState.COMPLETED
+                                        : MPFMessageState.AWAITING_RESPONSE
+                        );
+                    }
+                    return message;
+                }).map(message -> assignUpdatedTransactionId(mpfIntermediateMessage, message))
+                .flatMap(message -> mpfS3Helper.saveMPFMessageToS3(message, s3MessageKey)
+                        .map(s3Id -> message))
                 .flatMapCompletable(message -> Observable.fromIterable(childRequests)
                         // Save the versionId that the context variables were saved with
                         .flatMapCompletable(outgoingMessage -> updateParentVersionIdOnStack(outgoingMessage,

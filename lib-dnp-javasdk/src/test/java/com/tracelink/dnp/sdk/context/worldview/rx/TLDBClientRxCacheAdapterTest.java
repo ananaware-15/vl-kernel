@@ -19,6 +19,7 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.model.context.ReadContext;
+import com.tracelink.wv.utils.common.model.misc.PagingInfoWrapper;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.TLDBSchema;
@@ -54,6 +55,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBPagingInfoMap.PAGING_INFO_KEY_PREFIX;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -395,6 +397,26 @@ public class TLDBClientRxCacheAdapterTest {
         Assert.assertNull(err1[0]);
         Assert.assertEquals(Double.valueOf(2), getNumDeleteHits(metricRegistry));
         Assert.assertEquals(Double.valueOf(1), getNumDeleteErrors(metricRegistry));
+    }
+
+    @Test
+    public void testAddPagingInfo_whenMemcachedSetFails_shouldReturnGeneratedKey() {
+        TLDBClientRxCacheAdapterImpl.Builder builder = TLDBClientRxCacheAdapter.builder();
+        tldbClientRxCacheAdapter = builder.withWvCachingEnabled(true)
+                .withWvCacheConfig(getCacheConfig(true, false))
+                .withLogger(logger)
+                .withMemcachedClient(memcachedClientRx)
+                .withMetricRegistry(metricRegistry).build();
+
+        when(memcachedClientRx.set(anyString(), anyInt(), anyString()))
+                .thenReturn(Single.error(new RuntimeException("memcached set failed")));
+
+        String pagingInfoKey = tldbClientRxCacheAdapter
+                .addPagingInfo(new PagingInfoWrapper().withRocksdbPagingInfo("paging-token"), 30)
+                .blockingGet();
+
+        Assert.assertTrue(pagingInfoKey.startsWith(PAGING_INFO_KEY_PREFIX));
+        Mockito.verify(memcachedClientRx, times(1)).set(anyString(), anyInt(), anyString());
     }
 
     private WorldviewReadResultImpl getTestReadResult(int num) {

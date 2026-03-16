@@ -42,13 +42,11 @@ public class Gen2WVFileOperationsUtils {
     private static ObjectMapper objectMapper = Json.IMPL.getMapper();
     // Set of blacklisted MIME types (executable files and others you want to block)
     public static final Set<String> BLACKLISTED_FILE_TYPES = Set.of(
-            "application/x-msdownload", "application/x-msdos-program", "application/octet-stream",
-            "application/x-msi", "application/x-windows-installer",
-            "application/x-ms-installer", "application/x-ole-storage", "application/x-sh",
-            "application/x-shar", "text/x-shellscript", "application/bat",
-            "application/x-bat", "application/textedit", "zz-application/zz-winassoc-ini",
-            "application/x-shellscript", "application/vnd.microsoft.portable-executable",
-            "text/x-ini","text/x-sh"
+            "application/x-msdownload", "application/x-msdos-program", "application/x-msi",
+            "application/x-windows-installer", "application/x-ms-installer", "application/x-ole-storage",
+            "application/x-sh", "application/x-shar", "text/x-shellscript", "application/bat", "application/x-bat",
+            "application/textedit", "zz-application/zz-winassoc-ini", "application/x-shellscript",
+            "application/vnd.microsoft.portable-executable", "text/x-ini","text/x-sh"
     );
     public static final Set<String> BLACKLISTED_EXTENSIONS = Set.of("sh", "bat", "exe",
             "msi", "ini", "bash", "dll");
@@ -597,8 +595,7 @@ public class Gen2WVFileOperationsUtils {
         contextLogger.debug("Filename: {}",filename);
         if (filename != null && (filename.contains("/") || filename.contains(";"))) {
             return Single.error(new BadRequestException(
-                    "Invalid characters in filename. '/' and ';' are not allowed: "
-                            + filename));
+                    "Invalid characters in filename. '/' and ';' are not allowed: " + filename));
         }
 
         //check fileExtension
@@ -607,8 +604,7 @@ public class Gen2WVFileOperationsUtils {
             contextLogger.debug("Filename: {}, Extension: {}",
                     filename, fileExtension);
             return Single.error(new BadRequestException(
-                    "The file attachment has blacklisted extension: "
-                            + s3FileReference));
+                    "The file attachment has blacklisted extension: " + s3FileReference));
         }
 
         //Check extension in fileName
@@ -625,8 +621,7 @@ public class Gen2WVFileOperationsUtils {
                 contextLogger.debug("Filename: {}, Extension: {}",
                         filename, extensionInFileName);
                 return Single.error(new BadRequestException(
-                        "The file attachment has blacklisted extension: "
-                                + s3FileReference));
+                        "The file attachment has blacklisted extension: " + s3FileReference));
             }
         }
 
@@ -639,8 +634,7 @@ public class Gen2WVFileOperationsUtils {
                 contextLogger.debug("s3FileReference: {}, Extension: {}",
                         s3FileReference, s3RefExtension);
                 return Single.error(new BadRequestException(
-                        "The file attachment referenced has blacklisted extension: "
-                                + s3FileReference));
+                        "The file attachment referenced has blacklisted extension: " + s3FileReference));
             }
         }
 
@@ -649,10 +643,9 @@ public class Gen2WVFileOperationsUtils {
                 .flatMap(isMimeBlacklisted -> {
                     if (isMimeBlacklisted) {
                         contextLogger.debug("S3FileReference: {}, isMimeBlacklisted:{}",
-                                attachment.getRight().getS3FileReference(), isMimeBlacklisted);
+                                s3FileReference, isMimeBlacklisted);
                         return Single.error(new BadRequestException(
-                                "The file attachment referenced has blacklisted MIME Type :"
-                                        + attachment.getRight().getS3FileReference()));
+                                "The file attachment referenced has blacklisted MIME Type: " + s3FileReference));
                     }
                     return Single.just(attachment);
                 });
@@ -669,10 +662,7 @@ public class Gen2WVFileOperationsUtils {
         if (mimeType == null) {
             return Single.just(false);
         }
-        return Single.fromCallable(() -> {
-            return BLACKLISTED_FILE_TYPES.stream()
-                    .anyMatch(mimeType::contains);
-        });
+        return Single.fromCallable(() -> BLACKLISTED_FILE_TYPES.stream().anyMatch(mimeType::contains));
     }
 
     /**

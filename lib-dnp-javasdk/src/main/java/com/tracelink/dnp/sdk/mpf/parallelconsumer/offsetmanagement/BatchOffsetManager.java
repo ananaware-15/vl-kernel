@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
+import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MPFKafkaClient;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
@@ -339,12 +340,26 @@ public class BatchOffsetManager extends OffsetManager {
     private Completable publishCoupledRequestMessages(List<MessageHolder> messageHolders) {
         return Observable.fromIterable(messageHolders)
                 .filter(holder -> CollectionUtils.isNotEmpty(holder.getOutgoingMessages()))
-                .flatMapCompletable(holder -> Completable.defer(() -> MPFKafkaProducer.getInstance()
-                                .publishKafkaMessages(holder.getOutgoingMessages(), holder.getConsumerRecord(), logger)
+                .flatMapCompletable(holder -> Completable.defer(() ->
+                                publishKafkaMessages(holder)
                                 .doOnError(err -> logger.error("Failed to publish messages to Kafka after "
                                         + "preCommitHook for message with id " + holder.getMessageProcessingId()
                                         + ", retrying.", err)))
                         .retryWhen(buildInfiniteRetry("publishCoupledRequestMessages")));
+    }
+
+    /**
+     * Publish a list of messages.
+     *
+     * @param holder message holder
+     * @return Completable
+     */
+    private Completable publishKafkaMessages(MessageHolder holder) {
+        return Observable.fromIterable(holder.getOutgoingMessages())
+                .flatMapCompletable(message ->
+                        MPFKafkaProducer.getInstance().publishKafkaMessage(message)
+                                .andThen(Completable.defer(() ->
+                                        MPFController.tagFileIfNeeded(holder.getMessageAdapter(), message))));
     }
 
     /**

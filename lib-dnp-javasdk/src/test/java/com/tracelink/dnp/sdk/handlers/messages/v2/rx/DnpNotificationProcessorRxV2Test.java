@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025. TraceLink Inc.
+ * Copyright (C) 2026. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -25,6 +25,7 @@ import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLNotificationMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -100,6 +101,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_MAX_BACKOFF_IN_SECONDS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE_BYPASS_S3;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
@@ -109,6 +111,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_IO_THREAD_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE_BYPASS_S3;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE_PRESIGNED_URL;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V6;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
@@ -128,6 +131,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V6;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -146,6 +150,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
+/**
+ * Test class for notification message processors
+ */
 @PrepareForTest({
         JsonSchemaManager.class, DnpBaseMessageProcessorV2.class, MPFErrorHandlingUtil.class
 })
@@ -371,7 +378,79 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(val -> mpfIntermediateMessage.getMessage().getMessageProcessingId()
-                        .equals(((Message) val.get(0)).getParentProcessingId()));
+                        .equals(((Message) val.get(0)).getParentProcessingId()))
+                .assertValue(val -> !((Message) val.get(0)).isBypassS3());
+        verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
+    }
+
+    @Test
+    public void notificationPositiveTestPublishBypassS3() {
+        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
+        TLFactMessageV2 tlFactMessage = new TLFactMessageV2();
+        tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE_BYPASS_S3);
+        tlFactMessage.setPayload(new MessagePayload());
+        returnSuccess.setFactList(List.of(tlFactMessage));
+        returnSuccess.withRequest(new TLRequestMessageV2()
+                .withPayload(new MessagePayload())
+                .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                .withMessageType(ACTIVITY_MESSAGE_TYPE_BYPASS_S3));
+
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpNotificationProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(val -> mpfIntermediateMessage.getMessage().getMessageProcessingId()
+                        .equals(((Message) val.get(0)).getParentProcessingId()))
+                .assertValue(val -> ((Message) val.get(0)).isBypassS3())
+                .assertValue(val -> ((Message) val.get(0)).getMessageType().equals(FACT_MESSAGE_TYPE_BYPASS_S3))
+                .assertValue(val -> !((Message) val.get(1)).isBypassS3())
+                .assertValue(val -> ((Message) val.get(1)).getMessageType().equals(ACTIVITY_MESSAGE_TYPE_BYPASS_S3));
+        verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
+    }
+
+    @Test
+    public void notificationPositiveTagFilesTest() {
+        String factTagFile = "factTagFile";
+        String requestTagFile = "requestTagFile";
+        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
+        TLFactMessageV2 tlFactMessage = new TLFactMessageV2();
+        tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
+        tlFactMessage.setPayload(new MessagePayload());
+        tlFactMessage.setMessageOptions(new MessageOptions().withMpfS3TagFile(new MPFS3TagFile()
+                .withS3Key(factTagFile).withS3TypeEnum(S3TypeEnum.STATIC)));
+        returnSuccess.setFactList(List.of(tlFactMessage));
+
+        returnSuccess.withRequest(new TLRequestMessageV2()
+                .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                .withPayload(new MessagePayload())
+                .withMessageOptions(new MessageOptions().withMpfS3TagFile(new MPFS3TagFile()
+                        .withS3Key(requestTagFile).withS3TypeEnum(S3TypeEnum.DYNAMIC).withShouldAppendTag(true))));
+
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpNotificationProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .doOnSuccess(messages -> {
+                    assertEquals(2, messages.size());
+                    Message request = (Message) messages.get(1);
+                    assertEquals(requestTagFile, request.getMpfS3TagFile().getS3Key());
+                    assertEquals(S3TypeEnum.DYNAMIC, request.getMpfS3TagFile().getS3TypeEnum());
+                    assertTrue(request.getMpfS3TagFile().isShouldAppendTag());
+
+                    Message fact = (Message) messages.get(0);
+                    assertEquals(factTagFile, fact.getMpfS3TagFile().getS3Key());
+                    assertEquals(S3TypeEnum.STATIC, fact.getMpfS3TagFile().getS3TypeEnum());
+                    assertFalse(fact.getMpfS3TagFile().isShouldAppendTag());
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
         verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
     }
 

@@ -212,10 +212,16 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         } else if (checkIfExecuteBtpaCtpa(transaction, tpaStatus)) {
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .remove(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
+            TLRequestMessageV2 finalDeciderMessage = deciderMessage;
             return handleBtpaOperations(
                     message, response, deciderMessage, transaction, context, processStatus, tpaStatus)
                     .flatMap(deciderMessageResponse ->
-                            handleCtpaOperations(message, deciderMessageResponse, transaction, context, response));
+                            handleCtpaOperations(message, deciderMessageResponse, transaction, context, response))
+                    .onErrorResumeNext(err ->
+                            (err instanceof RetryableException)
+                                    ? Single.error(err)
+                                    : handleErrorTPA(context, transaction, finalDeciderMessage, err)
+                    );
         } else if (!TransactionProcessStatus.ACTIVE.equals(processStatus)
                 && !TransactionProcessStatus.SUBMITTED.equals(processStatus)) {
             //TODO TL-30219 Error handling for invalid responses of some kind
@@ -344,7 +350,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                         + "- BSTPA returned invalid data while updating transaction into S3: {}",
                                 err.getMessage());
                         return Single.error(new ValidationException(
-                                "BSTPA validation failed: " + err.getMessage()));
+                                "BSTPA schema validation failed : " + err.getMessage()));
                     }
                     if (err instanceof OptimisticLockingException) {
                         context.log().warn(
@@ -357,8 +363,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     }
                     return Single.error(new NonRetryableException(err.getMessage(), err));
                 })
-                .map(esResponse -> deciderMessage)
-                .onErrorResumeNext(err -> handleErrorTPA(context, message, transaction, deciderMessage, err));
+                .map(esResponse -> deciderMessage);
     }
 
 
@@ -406,7 +411,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                             .flatMap(ctpaList -> {
                                 if (ctpaList.isEmpty()) {
                                     return updateTpaStatusInS3(
-                                            context, transaction, deciderMessage, message, true)
+                                            context, transaction, message, true)
                                             .map(ign -> deciderMessage);
                                 } else {
                                     return executeCtpaList(message, deciderMessage,
@@ -414,7 +419,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                 }
                             }));
         } else {
-            return updateTpaStatusInS3(context, transaction, deciderMessage, message, true)
+            return updateTpaStatusInS3(context, transaction, message, true)
                     .map(ign -> deciderMessage);
         }
     }
@@ -454,7 +459,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                 stopSignal.onNext(true);
                                 return Single.just(transaction);
                             } else {
-                                return updateTpaStatusInS3(context, transaction, deciderMessage, message, false);
+                                return updateTpaStatusInS3(context, transaction, message, false);
                             }
                         }).onErrorResumeNext(err -> {
                             stopSignal.onError(err);
@@ -482,11 +487,16 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     } else {
                         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                                 .remove(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
-                        return updateTpaStatusInS3(context, transaction, deciderMessage, message, true)
+                        return updateTpaStatusInS3(context, transaction, message, true)
                                 .map(ign -> deciderMessage);
                     }
                 })
-                .onErrorResumeNext(err -> handleErrorTPA(context, message, transaction, deciderMessage, err));
+                .onErrorResumeNext(err -> {
+                    if (err instanceof RetryableException) {
+                        return Single.error(err);
+                    }
+                    return handleErrorTPA(context, transaction, deciderMessage, err);
+                });
     }
 
     /**
@@ -586,13 +596,12 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      *
      * @param context        DnpContext
      * @param transaction    Transaction Object
-     * @param deciderMessage Outgoing response
      * @param message        message
      * @param finalCtpaSave  true if the tpaStatus should be updated to fully complete
      * @return TLRequestMessageV2
      */
     private Single<TLJsonObject> updateTpaStatusInS3(
-            DnpContextRx context, TLJsonObject transaction, TLRequestMessageV2 deciderMessage,
+            DnpContextRx context, TLJsonObject transaction,
             SingleMessage<TLJsonObject> message, boolean finalCtpaSave) {
         if (StringUtils.equals(transaction.getJsonObject(JsonAttributes.DATA)
                         .getString(JsonAttributes.TRANSITION_POST_ACTION_STATUS),
@@ -1295,7 +1304,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * the appropriate error response to be sent back to MPF.
      *
      * @param context        DNP reactive context containing request-scoped metadata
-     * @param message        Incoming single message wrapper containing the JSON payload
      * @param transaction    Transaction payload being processed
      * @param deciderMessage Decider message that will be updated or returned with error details
      * @param err            Exception or error encountered during processing
@@ -1303,7 +1311,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      *                       containing the appropriate error details
      */
     private Single<TLRequestMessageV2> handleErrorTPA(
-            DnpContextRx context, SingleMessage<TLJsonObject> message, TLJsonObject transaction,
+            DnpContextRx context, TLJsonObject transaction,
             TLRequestMessageV2 deciderMessage, Throwable err) {
 
         return getWorkflowData(context, transaction)
@@ -1315,10 +1323,19 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                         + "Routing to {}/{}", errorMessageService, errorMessageType);
                         JsonObject transactionDetails = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
                         transactionDetails.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ERROR);
-                        transactionDetails.put(ERROR_MESSAGE, err.getMessage());
-                        return Single.just(deciderMessage
-                                .withMessageService(errorMessageService)
-                                .withMessageType(errorMessageType));
+                        String errorMessage = err.getMessage();
+                        transactionDetails.put(ERROR_MESSAGE, errorMessage);
+
+                        return (errorMessage.contains("validation-failed") || errorMessage.contains("schema validation")
+                                ? Completable.complete()
+                                : sendErrorFact(context, transaction))
+                                .andThen(
+                                        Single.fromCallable(() ->
+                                                deciderMessage
+                                                        .withMessageService(errorMessageService)
+                                                        .withMessageType(errorMessageType)
+                                        )
+                                );
                     }
                     if (err instanceof Try.NonFatalException) {
                         context.log().warn("Try.NonFatalException {}", err.getMessage());

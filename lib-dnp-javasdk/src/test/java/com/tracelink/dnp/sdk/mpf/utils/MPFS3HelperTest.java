@@ -18,7 +18,8 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
+import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev5.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoaderImpl;
@@ -62,7 +63,12 @@ import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectAttributesResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.GetObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.PutObjectTaggingResponse;
+import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.model.Tag;
+import software.amazon.awssdk.services.s3.model.Tagging;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -1364,6 +1370,114 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         assertEquals("eff65b36-4d15-4b1f-ad35-fc6e0948fdf9", metadata.get("schema-id"));
         assertEquals("1", metadata.get("schema-data_version"));
         assertEquals("new", metadata.get("schema-current_base_state"));
+    }
+
+    @Test
+    public void testGetObjectTagsSuccess() {
+        ArgumentCaptor<S3TypeEnum> s3TypeCaptor = ArgumentCaptor.forClass(S3TypeEnum.class);
+        String fileS3Key = "fileS3Key";
+        List<Tag> tags = new ArrayList<>();
+        tags.add(Tag.builder().key(MPFS3TagFile.MPF_MESSAGE_SENT_TAG).value("messageS3Key").build());
+        tags.add(Tag.builder().key("tagKey1").value("tagValue1").build());
+        GetObjectTaggingResponse response = GetObjectTaggingResponse.builder().tagSet(tags).build();
+        when(mpfs3Client.getObjectTags(anyString(), any(S3TypeEnum.class))).thenReturn(Single.just(response));
+        mpfs3Helper.getObjectTags(fileS3Key, S3TypeEnum.DYNAMIC)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(tags::equals);
+
+        verify(mpfs3Client).getObjectTags(eq(fileS3Key), s3TypeCaptor.capture());
+        assertEquals(S3TypeEnum.DYNAMIC, s3TypeCaptor.getValue());
+    }
+
+    @Test
+    public void testGetObjectTagsError() {
+        ArgumentCaptor<S3TypeEnum> s3TypeCaptor = ArgumentCaptor.forClass(S3TypeEnum.class);
+        String fileS3Key = "fileS3Key";
+        when(mpfs3Client.getObjectTags(anyString(), any(S3TypeEnum.class)))
+                .thenReturn(Single.error(S3Exception.builder().build()));
+        mpfs3Helper.getObjectTags(fileS3Key, S3TypeEnum.DYNAMIC)
+                .test()
+                .awaitCount(1)
+                .assertError(S3Exception.class);
+
+        verify(mpfs3Client).getObjectTags(eq(fileS3Key), s3TypeCaptor.capture());
+        assertEquals(S3TypeEnum.DYNAMIC, s3TypeCaptor.getValue());
+    }
+
+    @Test
+    public void testAddMessageSentTagNoExistingSuccess() {
+        ArgumentCaptor<Tagging> taggingCaptor = ArgumentCaptor.forClass(Tagging.class);
+        String fileS3Key = "fileS3Key";
+        String messageFileS3Key = "messageFileS3Key";
+        PutObjectTaggingResponse response = PutObjectTaggingResponse.builder().build();
+        when(mpfs3Client.putObjectTags(anyString(), any(S3TypeEnum.class), any(Tagging.class)))
+                .thenReturn(Single.just(response));
+
+        mpfs3Helper.addMessageSentTag(fileS3Key, S3TypeEnum.STATIC, messageFileS3Key)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertComplete();
+
+        verify(mpfs3Client).putObjectTags(eq(fileS3Key), eq(S3TypeEnum.STATIC), taggingCaptor.capture());
+        List<Tag> tags = taggingCaptor.getValue().tagSet();
+        assertEquals(1, tags.size());
+        assertEquals(MPFS3TagFile.MPF_MESSAGE_SENT_TAG, tags.get(0).key());
+        assertEquals(messageFileS3Key, tags.get(0).value());
+    }
+
+    @Test
+    public void testAddMessageSentTagNoExistingError() {
+        ArgumentCaptor<Tagging> taggingCaptor = ArgumentCaptor.forClass(Tagging.class);
+        String fileS3Key = "fileS3Key";
+        String messageFileS3Key = "messageFileS3Key";
+        when(mpfs3Client.putObjectTags(anyString(), any(S3TypeEnum.class), any(Tagging.class)))
+                .thenReturn(Single.error(S3Exception.builder().build()));
+
+        mpfs3Helper.addMessageSentTag(fileS3Key, S3TypeEnum.STATIC, messageFileS3Key)
+                .test()
+                .awaitCount(1)
+                .assertError(S3Exception.class);
+
+        verify(mpfs3Client).putObjectTags(eq(fileS3Key), eq(S3TypeEnum.STATIC), taggingCaptor.capture());
+        List<Tag> tags = taggingCaptor.getValue().tagSet();
+        assertEquals(1, tags.size());
+        assertEquals(MPFS3TagFile.MPF_MESSAGE_SENT_TAG, tags.get(0).key());
+        assertEquals(messageFileS3Key, tags.get(0).value());
+    }
+
+    @Test
+    public void testAddMessageSentExistingTagsSuccess() {
+        ArgumentCaptor<Tagging> taggingCaptor = ArgumentCaptor.forClass(Tagging.class);
+        String fileS3Key = "fileS3Key";
+        String messageFileS3Key = "messageFileS3Key";
+        PutObjectTaggingResponse response = PutObjectTaggingResponse.builder().build();
+        when(mpfs3Client.putObjectTags(anyString(), any(S3TypeEnum.class), any(Tagging.class)))
+                .thenReturn(Single.just(response));
+        List<Tag> existingTags = new ArrayList<>();
+        String tag1Key = "tag1Key";
+        String tag1Value = "tag1Value";
+        existingTags.add(Tag.builder().key(tag1Key).value(tag1Value).build());
+        String tag2Key = "tag2Key";
+        String tag2Value = "tag2Value";
+        existingTags.add(Tag.builder().key(tag2Key).value(tag2Value).build());
+        mpfs3Helper.addMessageSentTag(fileS3Key, S3TypeEnum.DYNAMIC, messageFileS3Key, existingTags)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertComplete();
+
+        verify(mpfs3Client).putObjectTags(eq(fileS3Key), eq(S3TypeEnum.DYNAMIC), taggingCaptor.capture());
+        List<Tag> tags = taggingCaptor.getValue().tagSet();
+        assertEquals(3, tags.size());
+        assertTrue(tags.stream().anyMatch(tag -> MPFS3TagFile.MPF_MESSAGE_SENT_TAG.equals(tag.key())
+                && messageFileS3Key.equals(tag.value())));
+        assertTrue(tags.stream().anyMatch(tag -> tag1Key.equals(tag.key())
+                && tag1Value.equals(tag.value())));
+        assertTrue(tags.stream().anyMatch(tag -> tag2Key.equals(tag.key())
+                && tag2Value.equals(tag.value())));
     }
 
     /**************

@@ -50,12 +50,17 @@ import software.amazon.awssdk.services.s3.model.GetObjectAttributesRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectAttributesResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.GetObjectTaggingRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.ObjectAttributes;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.PutObjectTaggingRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
+import software.amazon.awssdk.services.s3.model.Tagging;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
@@ -763,5 +768,37 @@ public class MPFS3Client {
             }
         }
         return this.httpClient;
+    }
+
+    /**
+     * Get the tags associated with an object.
+     *
+     * @param key           Full S3 Key
+     * @param s3TypeEnum    S3 Tyoe
+     * @return  Single of GetObjectTaggingResponse
+     */
+    protected Single<GetObjectTaggingResponse> getObjectTags(String key, S3TypeEnum s3TypeEnum) {
+        GetObjectTaggingRequest request = GetObjectTaggingRequest.builder()
+                .key(key)
+                .bucket(getBucketName(s3TypeEnum))
+                .build();
+        return ScheduledRxUtils.singleFromFuture(s3AsyncClient.getObjectTagging(request));
+    }
+
+    /**
+     * Put tags on an object.
+     *
+     * @param key           Full S3 Key
+     * @param s3TypeEnum    S3 Type
+     * @param tagging       Tags
+     * @return Single of PutObjectTaggingResponse
+     */
+    protected Single<PutObjectTaggingResponse> putObjectTags(String key, S3TypeEnum s3TypeEnum, Tagging tagging) {
+        PutObjectTaggingRequest request = PutObjectTaggingRequest.builder()
+                .key(key)
+                .bucket(getBucketName(s3TypeEnum))
+                .tagging(tagging)
+                .build();
+        return ScheduledRxUtils.singleFromFuture(s3AsyncClient.putObjectTagging(request));
     }
 }

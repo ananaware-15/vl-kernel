@@ -93,6 +93,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EVENT_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE_BYPASS_S3;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE_PRESIGNED_URL;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
@@ -285,6 +286,21 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
         assertEquals(EVENT_ID, s3MessageCaptor.getValue().getParentProcessingId());
+        assertFalse(s3MessageCaptor.getValue().isBypassS3());
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
+    }
+
+    @Test
+    public void publishV2FactBypassS3Test() {
+        TLObject tlObject = new HelloRequest();
+        spiedMessageClientRx.publishFact(FACT_MESSAGE_TYPE_BYPASS_S3, tlObject)
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertResult();
+
+        verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
+        assertEquals(EVENT_ID, s3MessageCaptor.getValue().getParentProcessingId());
+        assertTrue(s3MessageCaptor.getValue().isBypassS3());
         verify(mpfKafkaProducer, times(1)).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
     }
 
@@ -998,7 +1014,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1);
         verify(mpfKafkaProducer, times(1)).publishKafkaMessage(kafkaWrapperCaptor.capture());
-        verify(adapter).uploadMessageToS3(any(MPFPayloadBase.class));
+        verify(adapter).uploadMessageToS3(s3MessageCaptor.capture());
+        assertFalse(s3MessageCaptor.getValue().isBypassS3());
         verify(mpfs3Helper).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
         assertEquals(PARTITION_GROUP_NAME, kafkaWrapperCaptor.getValue().getPartitionGroupConfiguration().getPartitionGroupName());
@@ -1033,6 +1050,42 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitCount(1);
         verify(mpfKafkaProducer, times(1)).publishKafkaMessage(kafkaWrapperCaptor.capture());
         verify(adapter).uploadMessageToS3(any(MPFPayloadBase.class));
+        verify(adapter).createKafkaMessage(anyString(), any(MPFPayloadBase.class), isNull(), eq(targetApp));
+        verify(mpfs3Helper).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                anyString(), any(Message.class), any(ContextLogger.class));
+        assertEquals(PARTITION_GROUP_NAME, kafkaWrapperCaptor.getValue().getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(kafkaWrapperCaptor.getValue().getPartitionGroupConfiguration().getPartitionKey());
+    }
+
+    @Test
+    public void timerPublishFactBypassS3Test() {
+        String targetApp = "target-app";
+        TLObject tlObject = new HelloRequest();
+        TimerFactHolder factHolder = new TimerFactHolder.Builder<>()
+                .setMessageClient(messageClientRx)
+                .setMessageType(FACT_MESSAGE_TYPE_BYPASS_S3)
+                .setPayload(tlObject)
+                .setAuthzToken("AuthTokenOVERWRITE")
+                .setLicensePlate("licensePlateOVERWRITE")
+                .setLocalizationCode("localCode")
+                .setProcessNetworkId("pnId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack("")
+                .setHeaderStack("{\"id\":\"value\"}")
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .setPartitionGroup(PARTITION_GROUP_NAME)
+                .setTargetApplication(targetApp)
+                .build();
+        ArgumentCaptor<KafkaOutboundMessageWrapper> kafkaWrapperCaptor =
+                ArgumentCaptor.forClass(KafkaOutboundMessageWrapper.class);
+
+        spiedMessageClientRx.timerPublishFact(factHolder)
+                .test()
+                .awaitCount(1);
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessage(kafkaWrapperCaptor.capture());
+        verify(adapter).uploadMessageToS3(s3MessageCaptor.capture());
+        assertTrue(s3MessageCaptor.getValue().isBypassS3());
         verify(adapter).createKafkaMessage(anyString(), any(MPFPayloadBase.class), isNull(), eq(targetApp));
         verify(mpfs3Helper).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));

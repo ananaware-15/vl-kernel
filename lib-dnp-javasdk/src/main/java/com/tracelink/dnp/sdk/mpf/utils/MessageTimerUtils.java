@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
@@ -47,7 +48,7 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
-import static com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT;
+import static com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev5.ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateAndCreateRetrialConfiguration;
@@ -200,9 +201,14 @@ public class MessageTimerUtils extends NotificationMessageUtils {
 
         String processNetworkId = header.getProcessNetworkId();
 
-        // Use header overrides
-        if (timerMessage.getMessageOptions() != null && timerMessage.getMessageOptions().getHeadersOverride() != null) {
-            processNetworkId = timerMessage.getMessageOptions().getHeadersOverride().getProcessNetworkId();
+        Optional<MPFS3TagFile> tagFile;
+        if (Objects.nonNull(timerMessage.getMessageOptions())) {
+            if (Objects.nonNull(timerMessage.getMessageOptions().getHeadersOverride())) {
+                processNetworkId = timerMessage.getMessageOptions().getHeadersOverride().getProcessNetworkId();
+            }
+            tagFile = Optional.ofNullable(timerMessage.getMessageOptions().getMpfS3TagFile());
+        } else {
+            tagFile = Optional.empty();
         }
         String finalProcessNetworkId = processNetworkId;
         return MultiRegionMessageUtils.getAvailableTLRegions(contextLogger)
@@ -224,7 +230,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         destinationRegion.orElse(null),
                                         messageKey, parentProcessingId, message.getMessageError(), targetApp,
                                         messageProcessingStartedTime)
-                                )));
+                                )))
+                .doOnSuccess(outgoingMessage -> tagFile.ifPresent(outgoingMessage::setMpfS3TagFile));
     }
 
     /**

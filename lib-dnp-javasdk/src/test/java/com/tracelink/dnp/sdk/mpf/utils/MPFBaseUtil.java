@@ -29,7 +29,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ThrottlingOptOutTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev5.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -121,11 +121,13 @@ public class MPFBaseUtil {
     public static final String MOCK_INITIAL_OWNER = GlobalConstants.PROMETHEUS_OWNER_ID;
 
     public static final String FACT_MESSAGE_TYPE = APP_NAME + ":fact:v1";
+    public static final String FACT_MESSAGE_TYPE_BYPASS_S3 = APP_NAME + ":fact-bypass-s3:v1";
     public static final String FACT_MESSAGE_TYPE_NO_MESSAGE_CLASS = APP_NAME + ":factNoMessageClass:v1";
     public static final String FACT_V1_MESSAGE_TYPE = APP_NAME + ":v1fact:v1";
     public static final String DECIDER_MESSAGE_TYPE = APP_NAME + ":decider:v1";
     public static final String DECIDER_MESSAGE_TYPE_NO_MESSAGE_CLASS = APP_NAME + ":deciderNoMessageClass:v1";
     public static final String ACTIVITY_MESSAGE_TYPE = APP_NAME + ":activity:v1";
+    public static final String ACTIVITY_MESSAGE_TYPE_BYPASS_S3 = APP_NAME + ":activity-bypass-s3:v1";
     public static final String ACTIVITY_MESSAGE_TYPE_NO_MESSAGE_CLASS = APP_NAME + ":activityNoMessageClass:v1";
 
     public static final String FACT_MESSAGE_TYPE_PRESIGNED_URL = APP_NAME + ":presignedUrlFact:v1";
@@ -134,6 +136,7 @@ public class MPFBaseUtil {
     public static final String DECIDER_RESPONSE_MESSAGE_TYPE = APP_NAME + ":decider-response:v1";
     public static final String DECIDER_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS = APP_NAME +
             ":decider-responseNoMessageClass:v1";
+    public static final String DECIDER_RESPONSE_MESSAGE_TYPE_BYPASS_S3 = APP_NAME + ":decider-response-bypass-s3:v1";
     public static final String ACTIVITY_RESPONSE_MESSAGE_TYPE = APP_NAME + ":activity-response:v1";
     public static final String ACTIVITY_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS = APP_NAME +
             ":activity-responseNoMessageClass:v1";
@@ -843,7 +846,7 @@ public class MPFBaseUtil {
                         stack, createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
                         MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId, OWNER_ID, messageProcessingStartedTime,
                                 DATASPACE), null, new MessageRetrialConfiguration(),
-                        stack.get(stack.size() - 1).getMessageProcessingId())
+                        stack.get(stack.size() - 1).getMessageProcessingId(), null)
                 .map(message -> message.withDestinationTLRegion(CURRENT_TL_REGION)
                             .withOriginatingTLRegion(CURRENT_TL_REGION)
                             .withS3VersionId(VERSION_ID))
@@ -867,7 +870,7 @@ public class MPFBaseUtil {
                         new PartitionGroupConfiguration(), Optional.empty(), stack,
                         requestMessage.createMessageRequestDetailForSelf(),
                         requestMessage.getS3MessageKey(), null, new MessageRetrialConfiguration(),
-                        stack.get(stack.size() - 1).getMessageProcessingId())
+                        stack.get(stack.size() - 1).getMessageProcessingId(), null)
                 .blockingGet();
     }
 

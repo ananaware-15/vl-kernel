@@ -245,6 +245,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         WorldviewClientRxImpl worldviewClientRxMock = Mockito.mock(WorldviewClientRxImpl.class);
         Mockito.when(dnpContextRxMock.worldview()).thenReturn(worldviewClientRxMock);
         Mockito.when(worldviewClientRxMock.s3()).thenReturn(s3ClientRxUnderTest);
+        Mockito.when(worldviewClientRxMock.getRawS3Client()).thenReturn(s3ClientRxUnderTest);
 
         PowerMockito.doReturn(false)
                 .when((BaseS3Client) unauthorizedS3ClientRxUnderTest, "hasAccess", anyString(), anyMap(), anyBoolean());
@@ -1654,6 +1655,90 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         // Clean up - delete the test file
         s3ClientRxUnderTest.deleteObject(S3TypeEnum.DYNAMIC, blacklistedFileKey)
+                .test()
+                .awaitCount(1)
+                .assertValueCount(1)
+                .assertNoErrors()
+                .assertValue(true);
+    }
+
+    @Test
+    public void testPutModeledObjectWithOctetStreamFileAttachment() throws Exception {
+        String testKey = "testPutModeledObjectWithOctetStreamFile";
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+
+        String fileKey = "GenericBinary";
+        byte[] bytes = new byte[]{0x1, 0x2, 0x3, 0x4}; // unspecified binary characters (application/octet-stream)
+
+        // Put the file to S3 STATIC bucket first and ensure it completes
+
+        // Put the file to S3 first
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.STATIC, fileKey, bytes)
+                .test()
+                .awaitCount(1)
+                .assertValueCount(1)
+                .assertNoErrors();
+
+        // Verify the file exists before creating attachment
+        s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.STATIC, fileKey)
+                .test()
+                .awaitCount(1)
+                .assertValueCount(1)
+                .assertNoErrors()
+                .assertValue(true);
+
+        // Mock the getUnmodeledObjectAsBytes call to return the bytes
+        Mockito.when(s3ClientRxUnderTest.getUnmodeledObjectAsBytes(any(S3TypeEnum.class), eq(fileKey)))
+                .thenReturn(Maybe.just(bytes));
+
+        JsonObject fileAttachment = new JsonObject()
+                .put("fileName", "generic_binary.dat")
+                .put("fileExtension", "dat")
+                .put("mimeType", "application/octet-stream")
+                .put("s3FileReference", fileKey)
+                .put("fileStatus", "UPLOADED")
+                .put("fileSize", bytes.length);
+
+        // Create documentDetails object with the file attachment to make isDocument = true
+        JsonObject documentDetails = new JsonObject()
+                .put("documentName", "Generic Document")
+                .put("fileExtension", "pdf")
+                .put("mimeType", "application/pdf")
+                .put("fileSize", bytes.length)
+                .put("contentIndexStatus", "IN_PROGRESS")
+                .put("document", fileAttachment.toString()); // Add the file as document attachment
+
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("documentDetails", documentDetails) // This makes isDocument = true
+                        .put("genericFile", fileAttachment)
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .test()
+                .awaitCount(1)
+                .assertValueCount(1)
+                .assertNoErrors();
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 1, 0);
+
+        // Clean up - delete the test file
+        s3ClientRxUnderTest.deleteObject(S3TypeEnum.STATIC, fileKey)
                 .test()
                 .awaitCount(1)
                 .assertValueCount(1)

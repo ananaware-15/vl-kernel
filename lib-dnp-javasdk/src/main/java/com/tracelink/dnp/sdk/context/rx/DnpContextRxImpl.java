@@ -25,11 +25,13 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.pojos.authorization.tokenv3.User;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientImpl;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.diag.DiagnosticClientImpl;
@@ -52,8 +54,10 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
+import com.tracelink.dnp.sdk.context.worldview.factory.LakehouseClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.TLS3ClientRxFactory;
+import com.tracelink.dnp.sdk.context.worldview.rx.LakehouseClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
@@ -63,9 +67,9 @@ import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLS3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WvCacheConfig;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLS3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -77,27 +81,44 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.model.tcp.DbConfig;
+import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.SchemaType;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.Timer;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
+import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.lang.reflect.Field;
+import java.util.AbstractMap;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.authzclient.AuthzConstants.TokenClaimKeyName.USER;
+import static com.tracelink.dnp.sdk.context.SchemasRepo.LH_SCHEMAS_KEY;
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getExcludeTldbForApps;
+import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getLakeHouseHost;
+import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getLakeHousePassword;
+import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getLakeHousePort;
+import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getLakeHouseUser;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
+import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isLakeHouseEnabled;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
+import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getDbNameFromSchema;
+import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getTableNameFromSchema;
+import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getAllLakehouseSchemaIds;
+import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getBaseSchemaFromRedisForLakehouse;
 import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED;
 
 public class DnpContextRxImpl implements DnpContextRx {
@@ -352,6 +373,13 @@ public class DnpContextRxImpl implements DnpContextRx {
                             .withS3(s3Client)
                             .withElasticsearch(esClient)
                             .withTLS3Client(tlS3Client);
+                    if (isLakeHouseEnabled()) {
+                        // TODO - Properties should be configurable
+                        var lakehouseClient = getLakehouse(vertx, logger, this, headers.event(),
+                                getLakeHouseHost(), getLakeHousePassword(), getLakeHouseUser(), getLakeHousePort());
+                        wvClientRx.withLakehouse(lakehouseClient);
+                        processLakehouseSchemas(vertx, moduleContext, redisClient, this);
+                    }
                     return Pair.of(wvClientRx, memcachedClientRx);
                 })
                 .flatMapMaybe(pair -> {
@@ -371,6 +399,141 @@ public class DnpContextRxImpl implements DnpContextRx {
                 })
                 .map(WorldviewClientRxImpl.WALRxClientBuilder::build)
                 .doOnEvent((ign, ex) -> fullSample.stop(metricRegistry.timer(getClass(), metric)));
+    }
+
+    private static LakehouseClientRxImpl getLakehouse(Vertx vertx,
+                                                      ContextLogger logger,
+                                                      DnpContextRx dnpContextRx,
+                                                      EventHeaders eventHeaders,
+                                                      String host, String password, String user, int port) {
+        return new LakehouseClientRxFactory(logger, dnpContextRx)
+                .createClient(vertx, host, port, user, password);
+    }
+
+    private void processLakehouseSchemas(Vertx vertx, ModuleContext moduleContext,
+                                              RedisClient redisClient,
+                                              DnpContextRx dnpContextRx) {
+        if (dnpContextRx.log().isDebugEnabled()) {
+            dnpContextRx.log().debug("Processing all schemas for lakehouse");
+        }
+        loadAllSchemasFromRedisToSchemasRepo(redisClient, dnpContextRx)
+                .flatMapCompletable(schemaMap ->
+                        insertLakehouseSchemasInRepo(schemaMap, vertx, dnpContextRx, moduleContext)
+                                .doOnError(e -> dnpContextRx.log().error("insertLakehouseSchemasInRepo failed", e))
+                                .onErrorComplete()
+                                .andThen(createLakehouseDbTables(vertx, moduleContext, dnpContextRx))
+                )
+                .subscribeOn(Schedulers.io())
+                .subscribe(
+                        () -> {
+                            if (dnpContextRx.log().isDebugEnabled()) {
+                                dnpContextRx.log().debug("processLakehouseSchemas completed");
+                            }
+                        },
+                        throwable -> dnpContextRx.log().error("unexpected error", throwable)
+                );
+    }
+
+    private Single<Map<String, String>> loadAllSchemasFromRedisToSchemasRepo(RedisClient redisClient,
+                                                                             DnpContextRx dnpContextRx) {
+
+        return redisClient.init()
+                .doOnError(e -> dnpContextRx.log().error("failed to get tlrediscClient", e))
+                .flatMap(tlRedisClient ->
+                        getAllLakehouseSchemaIds(tlRedisClient, dnpContextRx.log())
+                                .doOnError(e -> dnpContextRx.log().error("failed to get lakehouse schemaids", e))
+                                .onErrorReturnItem(Collections.emptyList())
+                                .flattenAsObservable(ids -> ids)
+                                .flatMapSingle(schemaId ->
+                                        getBaseSchemaFromRedisForLakehouse(tlRedisClient, schemaId, dnpContextRx.log())
+                                                .doOnError(e -> dnpContextRx.log()
+                                                        .error("failed to get schema for id={}", schemaId, e))
+                                                .onErrorResumeNext(Single.just(""))
+                                                .map(value -> new AbstractMap.SimpleEntry<>(schemaId, value))
+                                )
+                                .filter(entry -> StringUtils.isNotEmpty(entry.getValue()))
+                                .toMap(entry -> LH_SCHEMAS_KEY + "/" + entry.getKey(),
+                                        entry -> entry.getValue())
+                );
+    }
+
+    private Completable insertLakehouseSchemasInRepo(Map<String, String> schemas, Vertx vertx,
+                                                     DnpContextRx dnpContextRx, ModuleContext moduleContext) {
+        if (dnpContextRx.log().isDebugEnabled()) {
+            dnpContextRx.log().debug("insertLakehouseSchemasInRepo: {}", schemas);
+        }
+        return SchemasRepo.getInstance(vertx, dnpContextRx.log())
+                .appendSchemasForApp(moduleContext.getApplicationName(), schemas, moduleContext);
+    }
+
+    private Completable createLakehouseDbTables(Vertx vertx, ModuleContext moduleContext,
+                                                    DnpContextRx dnpContextRx) {
+        var schemasList = AwsHub.getInstance(vertx, moduleContext, logger)
+                .getSchemaValidator(SchemaType.LAKEHOUSE)
+                .getAllSchemas();
+        ContextLogger contextLogger = dnpContextRx.log();
+        if (dnpContextRx.log().isDebugEnabled()) {
+            contextLogger.debug("Schemas for lakehouse size :{}", schemasList.size());
+        }
+
+        // TODO - Properties should be configurable
+        String host = getLakeHouseHost();
+        String password = getLakeHousePassword();
+        String user = getLakeHouseUser();
+        int port = getLakeHousePort();
+        //Create lakehouse Admin client with the admin privileges
+        LakehouseClientRxImpl lakehouseClientRx = new LakehouseClientRxFactory(dnpContextRx.log(), dnpContextRx)
+                .createAdminClient(vertx, host, port, user, password);
+
+        return Observable.fromIterable(schemasList)
+                .flatMapCompletable(schema ->
+                        checkAndCreateLakehouseDb(lakehouseClientRx,schema, dnpContextRx)
+                                .doOnError(e -> contextLogger.error("checkAndCreateLakehouseDb failed for id={}",
+                                        schema.getSchemaId(), e))
+                                .onErrorReturnItem(false)
+                                .flatMap(dbExists -> {
+                                    return checkAndCreateLakehouseTable(lakehouseClientRx,schema, dnpContextRx)
+                                            .doOnError(e -> contextLogger.error("checkAndCreateLakehouseTable "
+                                                    + "failed for schema=" + schema.getSchemaId(), e))
+                                            .onErrorReturnItem(false);
+                                })
+                                .doOnSuccess(finalResult -> {
+                                    if (dnpContextRx.log().isDebugEnabled()) {
+                                        contextLogger.debug("createLakehouseDbTables Success for id={}",
+                                                schema.getSchemaId());
+                                    }
+                                })
+                                .ignoreElement()
+                );
+    }
+
+    private Single<Boolean> checkAndCreateLakehouseDb(LakehouseClientRxImpl lakehouseClientRx,
+                                                      Schema schema, DnpContextRx dnpContextRx) {
+        String dbName = getDbNameFromSchema(schema);
+        return lakehouseClientRx.createDatabaseIfNotExist(schema, dbName, new WriteContext())
+                .doOnError(e -> dnpContextRx.log().error("create database failed for db" + dbName, e))
+                .doOnSuccess(result -> {
+                    if (dnpContextRx.log().isDebugEnabled()) {
+                        dnpContextRx.log().debug("created database for db :{}", dbName);
+                    }
+                })
+                .onErrorReturnItem(false);
+    }
+
+    private Single<Boolean> checkAndCreateLakehouseTable(LakehouseClientRxImpl lakehouseClientRx,
+                                                         Schema schema, DnpContextRx dnpContextRx) {
+        String tableName = getTableNameFromSchema(schema);
+        String dbName = getDbNameFromSchema(schema);
+
+        return lakehouseClientRx.createTableIfNotExists(schema, dbName, tableName, new WriteContext())
+                .doOnError(e -> dnpContextRx.log().error("tableExists failed for tableName:" + tableName
+                        + "dbName" + dbName, e))
+                .doOnSuccess(result -> {
+                    if (dnpContextRx.log().isDebugEnabled()) {
+                        dnpContextRx.log().debug("created table:{} for db :{}", tableName, dbName);
+                    }
+                })
+                .onErrorReturnItem(false);
     }
 
     private boolean excludeTldbForApp(Headers headers) {

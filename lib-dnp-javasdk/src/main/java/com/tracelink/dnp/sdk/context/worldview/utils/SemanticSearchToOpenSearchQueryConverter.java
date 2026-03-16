@@ -17,6 +17,7 @@ import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.IndexDef;
 import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
+import org.apache.commons.lang3.StringUtils;
 import io.reactivex.Single;
 
 import java.util.Optional;
@@ -302,29 +303,14 @@ public class SemanticSearchToOpenSearchQueryConverter {
                         + convertedFieldPath);
                 matcher.appendReplacement(sb, convertedFieldPath + ":" + fieldValue);
 
-
-                String actualFieldName = fieldPath.split("/")[fieldPath.split("/").length - 1];
-                JsonNode dataNode = schema.getDataNode();
-                if (dataNode != null) {
-                    contextLogger.info("SemanticSearchToOpenSearchQueryConverter. prepareFinalVectorQuery "
-                            + "dataNode: {}", dataNode);
-                    JsonNode actualFieldNode = dataNode.findValue(actualFieldName);
-                    contextLogger.info("SemanticSearchToOpenSearchQueryConverter. prepareFinalVectorQuery "
-                            + "actualFieldNode: {}", actualFieldNode);
-                    if (actualFieldNode != null) {
-                        JsonNode esTypeNode = actualFieldNode.get("es_type");
-                        contextLogger.info("SemanticSearchToOpenSearchQueryConverter. prepareFinalVectorQuery "
-                                + "esTypeNode: {}", esTypeNode);
-                        if (esTypeNode != null) {
-                            String esType = esTypeNode.asText();
-                            if (NUMERIC_TYPES.contains(esType)) {
-                                throw new BadRequestException("Rerank query cannot be a numeric field type: " + esType);
-                            } else {
-                                contextLogger.info("SemanticSearchToOpenSearchQueryConverter. "
-                                                + "prepareFinalVectorQuery rerankQuery field is not a numeric field "
-                                                + "type: {}", esType);
-                            }
-                        }
+                String type = schema.getDataFieldPathMap().get(fieldPath);
+                if (!StringUtils.isBlank(type)) {
+                    if (NUMERIC_TYPES.contains(type)) {
+                        throw new BadRequestException("Rerank query cannot be a numeric field type: " + type);
+                    } else {
+                        contextLogger.info("SemanticSearchToOpenSearchQueryConverter. "
+                                + "prepareFinalVectorQuery rerankQuery field is not a numeric field "
+                                + "type: {}", type);
                     }
                 }
             }

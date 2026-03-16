@@ -522,6 +522,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 .withMessageSizeBucket(MetricUtils
                         .getMessageSizeBucket(outgoingMessage.getTotalMessageSize(), moduleContext, messageLogger))
                 .withTargetApplication(targetApplication)
+                .withMpfS3TagFile(outgoingMessage.getMpfS3TagFile())
+                .withS3MessageKey(outgoingMessage.getS3MessageKey())
                 .build();
     }
 

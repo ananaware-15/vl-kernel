@@ -25,6 +25,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
@@ -32,6 +33,7 @@ import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -43,6 +45,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ApplicationManagerFetchAppMessageInfoResponseV6;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -63,6 +66,7 @@ import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -91,12 +95,16 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2.DUPLICATE_TAG_FILE_S3_KEYS;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2.TAG_FILE_S3_KEY_IS_BLANK;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2.TAG_FILE_S3_TYPE_ENUM_IS_NULL;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN_2;
@@ -162,7 +170,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
  */
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({
-        JsonSchemaManager.class, MPFErrorHandlingUtil.class, EnvironmentUtils.class
+        JsonSchemaManager.class, MPFErrorHandlingUtil.class, EnvironmentUtils.class, Utils.class
 })
 public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     private volatile TLDeciderMessageHandlerRxV2<SingleMessage<TLObject>> deciderMessageHandlerRx;
@@ -214,7 +222,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         init();
     }
 
-
     public void init() {
         super.init();
         deciderMessageHandlerRx = PowerMockito.mock(Decider.class);
@@ -236,6 +243,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         message = MPFBaseUtil.createMockDeciderMessage(logger);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
         mpfIntermediateMessage.setContextLogger(logger);
+        mockStatic(Utils.class);
+        when(Utils.createLogger(any(HeadersInternalRequestHeaderV2.class), anyString(), any(ModuleContext.class)))
+                .thenReturn(logger);
         when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         PowerMockito.spy(MPFErrorHandlingUtil.class);
         mockStatic(MPFErrorHandlingUtil.class, invocationOnMock -> {
@@ -366,6 +376,182 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 Long.valueOf(mpfIntermediateMessage.getMessageStateHolder().getChildProcessingStartedTime()));
         assertEquals(ACTIVITY_MESSAGE_SERVICE, mpfIntermediateMessage.getMessageStateHolder().getTargetMessageService());
         assertEquals(((Message) outgoingMessages.values().get(0).get(0)).getMessageService(), mpfIntermediateMessage.getMessageStateHolder().getTargetMessageService());
+    }
+
+    @Test
+    public void deciderPositiveTagFilesTest() {
+        String requestTagFile = "outgoingRequestTagFile";
+        String factTagFile = "outgoingFactTagFile";
+        String timerTagFile = "outgoingTimerTagFile";
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
+        requestMessage.setMessageType(ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setPayload(new MessagePayload());
+        requestMessage.setMessageOptions(new MessageOptions()
+                .withMpfS3TagFile(new MPFS3TagFile().withS3Key(requestTagFile)
+                        .withS3TypeEnum(S3TypeEnum.DYNAMIC)));
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        returnSuccess.setRequestList(List.of(requestMessage));
+
+        returnSuccess.withFact(new TLFactMessageV2()
+                .withMessageType(FACT_MESSAGE_TYPE)
+                .withPayload(new MessagePayload())
+                .withMessageOptions(new MessageOptions()
+                    .withMpfS3TagFile(new MPFS3TagFile().withS3TypeEnum(S3TypeEnum.STATIC)
+                            .withS3Key(factTagFile))));
+
+        returnSuccess.withTimer(new TLTimerMessageV2()
+                .withTimerName("test-timer")
+                .withPayload(new MessagePayload())
+                .withMessageType(FACT_MESSAGE_TYPE)
+                .withMsUntilExecute(100000)
+                .withMessageOptions(new MessageOptions().withMpfS3TagFile(new MPFS3TagFile()
+                        .withS3TypeEnum(S3TypeEnum.ARCHIVE)
+                        .withS3Key(timerTagFile)
+                        .withShouldAppendTag(true))));
+
+        when(deciderMessageHandlerRx.processMessage(any(), any(SingleMessage.class)))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
+                .doOnSuccess(messages -> {
+                    assertEquals(3, messages.size());
+                    Message fact = (Message) messages.get(0);
+                    assertEquals(factTagFile, fact.getMpfS3TagFile().getS3Key());
+                    assertEquals(S3TypeEnum.STATIC, fact.getMpfS3TagFile().getS3TypeEnum());
+                    assertFalse(fact.getMpfS3TagFile().isShouldAppendTag());
+
+                    Message request = (Message) messages.get(1);
+                    assertEquals(requestTagFile, request.getMpfS3TagFile().getS3Key());
+                    assertEquals(S3TypeEnum.DYNAMIC, request.getMpfS3TagFile().getS3TypeEnum());
+                    assertFalse(request.getMpfS3TagFile().isShouldAppendTag());
+
+                    Message timer = (Message) messages.get(2);
+                    assertEquals(timerTagFile, timer.getMpfS3TagFile().getS3Key());
+                    assertEquals(S3TypeEnum.ARCHIVE, timer.getMpfS3TagFile().getS3TypeEnum());
+                    assertTrue(timer.getMpfS3TagFile().isShouldAppendTag());
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    @Test
+    public void deciderNegativeTagFilesNoS3Key() {
+        String requestTagFile = "outgoingRequestTagFile";
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
+        requestMessage.setMessageType(ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setPayload(new MessagePayload());
+        requestMessage.setMessageOptions(new MessageOptions()
+                .withMpfS3TagFile(new MPFS3TagFile().withS3Key(requestTagFile)
+                        .withS3TypeEnum(S3TypeEnum.DYNAMIC)));
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        returnSuccess.setRequestList(List.of(requestMessage));
+
+        returnSuccess.withFact(new TLFactMessageV2()
+                .withMessageType(FACT_MESSAGE_TYPE)
+                .withPayload(new MessagePayload())
+                .withMessageOptions(new MessageOptions()
+                        .withMpfS3TagFile(new MPFS3TagFile().withS3TypeEnum(S3TypeEnum.STATIC))));
+
+        when(deciderMessageHandlerRx.processMessage(any(), any(SingleMessage.class)))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(MPFIllegalArgumentException.class, TAG_FILE_S3_KEY_IS_BLANK);
+    }
+
+    @Test
+    public void deciderNegativeTagFilesNoS3KTypeEnum() {
+        String requestTagFile = "outgoingRequestTagFile";
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
+        requestMessage.setMessageType(ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setPayload(new MessagePayload());
+        requestMessage.setMessageOptions(new MessageOptions()
+                .withMpfS3TagFile(new MPFS3TagFile().withS3Key(requestTagFile)));
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        returnSuccess.setRequestList(List.of(requestMessage));
+
+        when(deciderMessageHandlerRx.processMessage(any(), any(SingleMessage.class)))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(MPFIllegalArgumentException.class, TAG_FILE_S3_TYPE_ENUM_IS_NULL);
+    }
+
+    @Test
+    public void deciderNegativeDuplicateTagFiles() {
+        String tagFile = "tagFile";
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
+        requestMessage.setMessageType(ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setPayload(new MessagePayload());
+        requestMessage.setMessageOptions(new MessageOptions()
+                .withMpfS3TagFile(new MPFS3TagFile().withS3Key(tagFile)
+                        .withS3TypeEnum(S3TypeEnum.DYNAMIC)));
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        returnSuccess.setRequestList(List.of(requestMessage));
+
+        returnSuccess.withFact(new TLFactMessageV2()
+                .withMessageType(FACT_MESSAGE_TYPE)
+                .withPayload(new MessagePayload())
+                .withMessageOptions(new MessageOptions()
+                        .withMpfS3TagFile(new MPFS3TagFile().withS3TypeEnum(S3TypeEnum.DYNAMIC)
+                                .withS3Key(tagFile))));
+
+        when(deciderMessageHandlerRx.processMessage(any(), any(SingleMessage.class)))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(MPFIllegalArgumentException.class, DUPLICATE_TAG_FILE_S3_KEYS + tagFile);
+    }
+
+    @Test
+    public void deciderPositiveDuplicateTagFilesDifferentTypes() {
+        String tagFile = "tagFile";
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
+        requestMessage.setMessageType(ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setPayload(new MessagePayload());
+        requestMessage.setMessageOptions(new MessageOptions()
+                .withMpfS3TagFile(new MPFS3TagFile().withS3Key(tagFile)
+                        .withS3TypeEnum(S3TypeEnum.DYNAMIC)));
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        returnSuccess.setRequestList(List.of(requestMessage));
+
+        returnSuccess.withFact(new TLFactMessageV2()
+                .withMessageType(FACT_MESSAGE_TYPE)
+                .withPayload(new MessagePayload())
+                .withMessageOptions(new MessageOptions()
+                        .withMpfS3TagFile(new MPFS3TagFile().withS3TypeEnum(S3TypeEnum.STATIC)
+                                .withS3Key(tagFile))));
+
+        when(deciderMessageHandlerRx.processMessage(any(), any(SingleMessage.class)))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(val -> val.size() == 2);
     }
 
     @Test
@@ -547,6 +733,54 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertError(MPFBadRequestException.class)
                 .assertErrorMessage("requestList on decider response cannot be empty");
+    }
+
+    @Test
+    public void deciderNegativeTestIgnoreDuplicateCoupledRequest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withActionType(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE)
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                        .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                        .withPayload(new MessagePayload())
+                        .withSendNoResponse(false));
+
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(RetryableException.class)
+                .assertErrorMessage(String.format("Decider returned %s action type "
+                        + "but specified a coupled request/response message in the %s list",
+                        TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE, "request"));
+    }
+
+    @Test
+    public void deciderNegativeTestIgnoreDuplicateCoupledTimerRequest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withActionType(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE)
+                .withTimer(new TLTimerMessageV2()
+                        .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                        .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                        .withPayload(new MessagePayload())
+                        .withSendNoResponse(false)
+                        .withTimerName("coupledTimerRequest")
+                        .withMsUntilExecute(5000));
+
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(RetryableException.class)
+                .assertErrorMessage(String.format("Decider returned %s action type "
+                                + "but specified a coupled request/response message in the %s list",
+                        TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE, "timer"));
     }
 
     @Test
@@ -1235,6 +1469,96 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(1)).getParentProcessingId().equals(((Message) value.get(1)).getStack().get(0).getMessageProcessingId()))
                 .assertValue(value -> ((Message) value.get(1)).getMessageProcessingStartedTime() == getProcessingStartedTimeForMessage())
                 .assertValue(value -> !((Message) value.get(1)).isBypassS3());
+    }
+
+    @Test
+    public void deciderRequestSendResponseMPFS3TagFileTest() {
+        String responseMessageTagFile = "responseMessageTagFile";
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(DECIDER_RESPONSE_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
+                        .withPayload(new MessagePayload())
+                        .withMessageOptions(new MessageOptions()
+                                .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                        .withPartitionGroupName(PARTITION_GROUP_NAME2)
+                                        .withPartitionKey(PARTITION_KEY2))
+                                .withMpfS3TagFile(new MPFS3TagFile().withS3Key("responseMessageTagFile")
+                                        .withS3TypeEnum(S3TypeEnum.STATIC))))
+                .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+
+        when(deciderMessageHandlerRx.processMessage(any(DnpContextRx.class), any()))
+                .thenAnswer(inv -> {
+                    SingleMessage<TLObject> message = inv.getArgument(1);
+                    message.getPayloadWrapper().getPartitionGroupConfiguration()
+                            .withResponsePartitionGroupName("something")
+                            .withResponsePartitionKey("different");
+                    return Single.just(returnSuccess);
+                });
+
+        mpfIntermediateMessage.getMessage().getStack().clear();
+        mpfIntermediateMessage.getMessage().getStack().add(new MessageStackEntry()
+                .withMessageProcessingId(STACK_ENTRY_MP_ID)
+                .withMessageType(DECIDER_MESSAGE_TYPE)
+                .withMessageService(DECIDER_MESSAGE_SERVICE)
+                .withS3VersionId("parentVersionId"));
+        message.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME)
+                .withResponsePartitionKey(PARENT_PARTITION_KEY));
+        message.setParentProcessingId(STACK_ENTRY_MP_ID);
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .doOnSuccess(messages -> {
+                    assertEquals(1, messages.size());
+                    Message responseMessage = (Message) messages.get(0);
+                    assertEquals(responseMessageTagFile, responseMessage.getMpfS3TagFile().getS3Key());
+                    assertEquals(S3TypeEnum.STATIC, responseMessage.getMpfS3TagFile().getS3TypeEnum());
+                    assertFalse(responseMessage.getMpfS3TagFile().isShouldAppendTag());
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    @Test
+    public void deciderRequestSendResponseMPFS3TagFileNoS3TypeTest() {
+        String responseMessageTagFile = "responseMessageTagFile";
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(DECIDER_RESPONSE_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
+                        .withPayload(new MessagePayload())
+                        .withMessageOptions(new MessageOptions()
+                                .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                        .withPartitionGroupName(PARTITION_GROUP_NAME2)
+                                        .withPartitionKey(PARTITION_KEY2))
+                                .withMpfS3TagFile(new MPFS3TagFile().withS3Key("responseMessageTagFile"))))
+                .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+
+        when(deciderMessageHandlerRx.processMessage(any(DnpContextRx.class), any()))
+                .thenAnswer(inv -> {
+                    SingleMessage<TLObject> message = inv.getArgument(1);
+                    message.getPayloadWrapper().getPartitionGroupConfiguration()
+                            .withResponsePartitionGroupName("something")
+                            .withResponsePartitionKey("different");
+                    return Single.just(returnSuccess);
+                });
+
+        mpfIntermediateMessage.getMessage().getStack().clear();
+        mpfIntermediateMessage.getMessage().getStack().add(new MessageStackEntry()
+                .withMessageProcessingId(STACK_ENTRY_MP_ID)
+                .withMessageType(DECIDER_MESSAGE_TYPE)
+                .withMessageService(DECIDER_MESSAGE_SERVICE)
+                .withS3VersionId("parentVersionId"));
+        message.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME)
+                .withResponsePartitionKey(PARENT_PARTITION_KEY));
+        message.setParentProcessingId(STACK_ENTRY_MP_ID);
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(MPFIllegalArgumentException.class, TAG_FILE_S3_TYPE_ENUM_IS_NULL);
     }
 
     @Test
@@ -1967,6 +2291,106 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(1)).getContext().getHeaders().getStack().containsKey("5"))
                 .assertValue(val -> ((Message) val.get(1)).getContext().getHeaders().getStack().containsValue("headerStackEntry7"))
                 .assertValue(val -> ((Message) val.get(1)).getContext().getHeaders().getStack().containsValue("headerStackEntry11"));
+    }
+
+    @Test
+    public void ignoreDuplicateAndSendsDecoupledRequestAndFact() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE);
+        returnSuccess.withRequest(new TLRequestMessageV2()
+                        .withSendNoResponse(true)
+                        .withPayload(new MessagePayload())
+                        .withMessageType(DECIDER_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE))
+                .withFact(new TLFactMessageV2()
+                        .withPayload(new MessagePayload())
+                        .withMessageType(FACT_MESSAGE_TYPE));
+
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenAnswer(invocation -> {
+                    updateIntermediateMessageHeadersForDecoupled(mpfIntermediateMessage);
+                    return Single.just(returnSuccess);
+                });
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(val -> val.size() == 2)
+                .assertValue(val -> ((Message) val.get(0)).getStack().isEmpty())
+                .assertValue(val -> ((Message) val.get(0)).getMessageType().equals(FACT_MESSAGE_TYPE))
+                .assertValue(val -> Objects.isNull(((Message) val.get(0)).getMessageService()))
+                .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getLicensePlate().equals("qwerty-qwertz-qzerty-zxcvb-azerty"))
+                .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsKey("5"))
+                .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry7"))
+                .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry11"))
+
+                .assertValue(val -> ((Message) val.get(1)).getMessageType().equals(DECIDER_MESSAGE_TYPE))
+                .assertValue(val -> ((Message) val.get(1)).getMessageService().equals(DECIDER_MESSAGE_SERVICE))
+                .assertValue(val -> ((Message) val.get(1)).getStack().isEmpty())
+                .assertValue(val -> ((Message) val.get(1)).isSendNoResponse())
+                .assertValue(val -> ((Message) val.get(1)).getContext().getHeaders().getLicensePlate().equals("qwerty-qwertz-azerty"))
+                .assertValue(val -> !((Message) val.get(1)).getContext().getHeaders().getStack().containsKey("5"))
+                .assertValue(val -> ((Message) val.get(1)).getContext().getHeaders().getStack().containsKey("3"))
+                .assertValue(val -> !((Message) val.get(1)).getContext().getHeaders().getStack().containsValue("headerStackEntry7"))
+                .assertValue(val -> ((Message) val.get(1)).getContext().getHeaders().getStack().containsValue("headerStackEntry11"));
+        verify(logger).warn("{} message with key {} is suspected to be a "
+                        + "duplicate and will skip sending out any coupled request/response messages.",
+                message.getMessageClass(), message.getS3MessageKey());
+        assertNull(mpfIntermediateMessage.getMessageStateHolder().getMessageState());
+        assertNull(mpfIntermediateMessage.getMessage().getMessageState());
+    }
+
+    @Test
+    public void ignoreDuplicateAndSendsDecoupledTimerRequestAndFact() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE);
+        returnSuccess.withTimer(new TLTimerMessageV2()
+                        .withSendNoResponse(true)
+                        .withPayload(new MessagePayload())
+                        .withMessageType(DECIDER_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE)
+                        .withTimerName("decoupled-timer-request-ignore-duplicate")
+                        .withMsUntilExecute(5000))
+                .withTimer(new TLTimerMessageV2()
+                        .withPayload(new MessagePayload())
+                        .withMessageType(FACT_MESSAGE_TYPE)
+                        .withTimerName("timer-fact-ignore-duplicate")
+                        .withMsUntilExecute(5000));
+
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenAnswer(invocation -> {
+                    updateIntermediateMessageHeadersForDecoupled(mpfIntermediateMessage);
+                    return Single.just(returnSuccess);
+                });
+
+        TestObserver<List<MPFPayloadBase>> observedMessages = dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(val -> val.size() == 2)
+                .assertValue(val -> ((Message) val.get(0)).getMessageType().equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE))
+                .assertValue(val -> ((Message) val.get(1)).getMessageType().equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE));
+        List<Message> outgoingMessages = observedMessages.values().get(0).stream()
+                .map(msg -> (Message) msg).collect(Collectors.toList());
+        assertTrue(outgoingMessages.stream().map(MPFBaseUtil::decodeSubmitTimerPayloadV5)
+                .map(timerPayload -> timerPayload.getData().getMessageType())
+                .collect(Collectors.toList())
+                .containsAll(List.of(FACT_MESSAGE_TYPE, DECIDER_MESSAGE_TYPE)));
+        List<String> messageServices = outgoingMessages.stream().map(MPFBaseUtil::decodeSubmitTimerPayloadV5)
+                .map(payload -> payload.getData().getJsonBlob())
+                .map(MPFBaseUtil::decodeTimerJsonBlob)
+                .map(TimerJsonData::getMessageService)
+                .collect(Collectors.toList());
+        assertTrue(messageServices.contains(DECIDER_MESSAGE_SERVICE));
+        assertTrue(messageServices.contains(null));
+        verify(logger).warn("{} message with key {} is suspected to be a "
+                        + "duplicate and will skip sending out any coupled request/response messages.",
+                message.getMessageClass(), message.getS3MessageKey());
+        assertNull(mpfIntermediateMessage.getMessageStateHolder().getMessageState());
+        assertNull(mpfIntermediateMessage.getMessage().getMessageState());
     }
 
     @Test

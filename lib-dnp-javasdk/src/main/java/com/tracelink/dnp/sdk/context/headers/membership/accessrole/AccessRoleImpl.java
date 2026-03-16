@@ -52,12 +52,14 @@ public class AccessRoleImpl implements AccessRole {
                 AuthzConstants.PermissionType.OBJECT_OPERATION);
         var menu = getPermissionList(authzAccessRole.getMenus(), AuthzConstants.PermissionType.MENU);
         var menuItem = getPermissionList(authzAccessRole.getMenuItems(), AuthzConstants.PermissionType.MENU_ITEM);
+        var objective = getPermissionList(authzAccessRole.getObjectives(), AuthzConstants.PermissionType.OBJECTIVE);
         var allPermissions = Lists.newArrayList(appAction);
         allPermissions.addAll(expTask);
         allPermissions.addAll(custom);
         allPermissions.addAll(objectOperations);
         allPermissions.addAll(menu);
         allPermissions.addAll(menuItem);
+        allPermissions.addAll(objective);
         return allPermissions;
     }
 
@@ -171,12 +173,15 @@ public class AccessRoleImpl implements AccessRole {
         var objectOperation = getPermissionListV2(role4.getCustom(), AuthzConstants.PermissionType.OBJECT_OPERATION);
         var menu = getPermissionListV2(role4.getCustom(), AuthzConstants.PermissionType.MENU);
         var menuItem = getPermissionListV2(role4.getCustom(), AuthzConstants.PermissionType.MENU_ITEM);
+        var objective = getPermissionListV2(role4.getObjectives(), AuthzConstants.PermissionType.OBJECTIVE);
+
         var permissions = Lists.newArrayList(actPerm);
         permissions.addAll(expPerm);
         permissions.addAll(customPerm);
         permissions.addAll(objectOperation);
         permissions.addAll(menu);
         permissions.addAll(menuItem);
+        permissions.addAll(objective);
 
         return new com.tracelink.dnp.pojos.authorization.tokenv2.AccessRole()
                 .withId(roleId)

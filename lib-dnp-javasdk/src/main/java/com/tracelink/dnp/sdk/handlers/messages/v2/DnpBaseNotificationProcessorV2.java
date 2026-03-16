@@ -161,8 +161,10 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
             messageInternals.addAll(starts);
             messageInternals.addAll(timers);
             return messageInternals;
-        }).map(outgoingMessages -> MultiRegionMessageUtils.setMessagesTLRegionsIfNeeded(outgoingMessages,
-                mpfIntermediateMessage.getMessage().getDestinationTLRegion()));
+        })
+        .doOnSuccess(this::validateTagFiles)
+        .map(outgoingMessages -> MultiRegionMessageUtils.setMessagesTLRegionsIfNeeded(outgoingMessages,
+            mpfIntermediateMessage.getMessage().getDestinationTLRegion()));
     }
 
     private Single<List<Message>> getStartsListMessages(Single<TranslateClient> translatedClient,

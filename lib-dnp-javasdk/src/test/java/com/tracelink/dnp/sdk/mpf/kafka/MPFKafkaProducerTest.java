@@ -29,6 +29,7 @@ import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.wv.utils.common.util.AwsUtils;
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordsImpl;
@@ -90,7 +91,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -198,23 +198,6 @@ public class MPFKafkaProducerTest {
     }
 
     @Test
-    public void handleKafkaTransaction() {
-        mpfKafkaProducer.publishKafkaMessages(getOutgoingMessages(), getMockKafkaConsumerRecord(),
-                        contextLogger)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-
-        verify(kafkaProducer, never()).rxInitTransactions();
-        verify(kafkaProducer, never()).rxBeginTransaction();
-        verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, never()).rxCommitTransaction();
-        verify(contextLogger, never()).info(contains("handleKafkaTransaction"));
-        assertEquals(1, messageCounter.count() - startMessageCount, 0.0);
-        assertEquals(TOTAL_MESSAGE_SIZE, bytesCounter.count() - startByteCount, 0.0);
-    }
-
-    @Test
     public void publishMultipleKafkaMessages() {
         ArgumentCaptor<KafkaProducerRecord<Object, String>> sendCaptor = ArgumentCaptor.forClass(KafkaProducerRecord.class);
         long otherTotalMessageSize = 1024L * 512L;
@@ -247,8 +230,8 @@ public class MPFKafkaProducerTest {
         Counter otherBytesCounter = getProducerBytesCounter(TOPIC, DEFAULT_PARTITION_GROUP, PARTITION, "unknown");
         double otherStartMessageCount = otherMessageCounter.count();
         double otherStartByteCount = otherBytesCounter.count();
-        mpfKafkaProducer.publishKafkaMessages(outgoingMessages, getMockKafkaConsumerRecord(),
-                        contextLogger)
+        Observable.fromIterable(outgoingMessages)
+                .flatMapCompletable(mpfKafkaProducer::publishKafkaMessage)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
@@ -293,70 +276,6 @@ public class MPFKafkaProducerTest {
         Header header = send.getDelegate().record().headers().lastHeader(MPF_TARGET_APP_HEADER);
         assertNotNull(header);
         assertEquals(APP_NAME, new String(header.value()));
-    }
-
-    @Test
-    public void handleKafkaTransactionUnknownCallingApp() {
-        messageCounter = getProducerMessageCounter(TOPIC, DEFAULT_PARTITION_GROUP, PARTITION, "unknown",
-                SMALL_SIZE_BUCKET);
-        bytesCounter = getProducerBytesCounter(TOPIC, DEFAULT_PARTITION_GROUP, PARTITION, "unknown");
-        startMessageCount = messageCounter.count();
-        startByteCount = bytesCounter.count();
-        mpfKafkaProducer.publishKafkaMessages(getOutgoingMessagesWithCallingAppName(null), getMockKafkaConsumerRecord(),
-                        contextLogger)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-
-        verify(kafkaProducer, never()).rxInitTransactions();
-        verify(kafkaProducer, never()).rxBeginTransaction();
-        verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, never()).rxCommitTransaction();
-        verify(contextLogger, never()).info(contains("handleKafkaTransaction"));
-        assertEquals(1, messageCounter.count() - startMessageCount, 0.0);
-        assertEquals(TOTAL_MESSAGE_SIZE, bytesCounter.count() - startByteCount, 0.0);
-    }
-
-    @Test
-    public void kafkaPidMappingFailureTest_rxSend() {
-        when(kafkaProducer.rxSend(any(KafkaProducerRecord.class)))
-                .thenReturn(Single.error(new InvalidPidMappingException(KAFKA_ERROR_THROWN)))
-                .thenReturn(Single.just(getMockRecordMetadata()));
-
-        mpfKafkaProducer.publishKafkaMessages(getOutgoingMessages(), getMockKafkaConsumerRecord(),
-                        contextLogger)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-
-        verify(kafkaProducer, never()).rxInitTransactions();
-        verify(kafkaProducer, never()).rxBeginTransaction();
-        verify(kafkaProducer, times(2)).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, never()).rxAbortTransaction();
-        verify(kafkaProducer, never()).rxCommitTransaction();
-        assertEquals(1, messageCounter.count() - startMessageCount, 0.0);
-        assertEquals(TOTAL_MESSAGE_SIZE, bytesCounter.count() - startByteCount, 0.0);
-    }
-
-    @Test
-    public void kafkaPidMappingFailureTest_rxBeginTransaction() {
-        when(kafkaProducer.rxBeginTransaction())
-                .thenReturn(Completable.error(new InvalidPidMappingException(KAFKA_ERROR_THROWN)))
-                .thenReturn(Completable.complete());
-
-        mpfKafkaProducer.publishKafkaMessages(getOutgoingMessages(), getMockKafkaConsumerRecord(),
-                        contextLogger)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-
-        verify(kafkaProducer, never()).rxInitTransactions();
-        verify(kafkaProducer, never()).rxBeginTransaction();
-        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, never()).rxAbortTransaction();
-        verify(kafkaProducer, never()).rxCommitTransaction();
-        assertEquals(1, messageCounter.count() - startMessageCount, 0.0);
-        assertEquals(TOTAL_MESSAGE_SIZE, bytesCounter.count() - startByteCount, 0.0);
     }
 
     @Test

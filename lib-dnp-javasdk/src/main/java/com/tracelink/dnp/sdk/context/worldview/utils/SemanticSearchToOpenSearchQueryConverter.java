@@ -304,6 +304,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
                 matcher.appendReplacement(sb, convertedFieldPath + ":" + fieldValue);
 
                 String type = schema.getDataFieldPathMap().get(fieldPath);
+                contextLogger.info("rerankQuery field type: {}", type);
                 if (!StringUtils.isBlank(type)) {
                     if (NUMERIC_TYPES.contains(type)) {
                         throw new BadRequestException("Rerank query cannot be a numeric field type: " + type);

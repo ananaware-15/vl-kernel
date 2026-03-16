@@ -294,16 +294,6 @@ public class SemanticSearchToOpenSearchQueryConverter {
             if (indexDef != null && !indexDef.getFields().isEmpty()) {
                 String fieldPath = indexDef.getFields().get(0);
                 String originalFieldPath = fieldPath;
-
-                fieldPath = fieldPath.replaceAll("/\\*/", "/");
-                String convertedFieldPath = fieldPath.replaceFirst("^/", "").replace("/", ".");
-                convertedFieldPath = convertedFieldPath.replace(":", "\\\\\\:");
-                fieldValue =  fieldValue == null ? "" : fieldValue.replace(":", "\\\\:");
-                contextLogger.debug("SemanticSearchToOpenSearchQueryConverter. prepareFinalVectorQuery "
-                        + "convertedFieldPath:"
-                        + convertedFieldPath);
-                matcher.appendReplacement(sb, convertedFieldPath + ":" + fieldValue);
-
                 String type = schema.getDataFieldPathMap().get(originalFieldPath);
                 contextLogger.info("rerankQuery field type: {}", type);
                 if (!StringUtils.isBlank(type)) {
@@ -315,6 +305,14 @@ public class SemanticSearchToOpenSearchQueryConverter {
                                 + "type: {}", type);
                     }
                 }
+                fieldPath = fieldPath.replaceAll("/\\*/", "/");
+                String convertedFieldPath = fieldPath.replaceFirst("^/", "").replace("/", ".");
+                convertedFieldPath = convertedFieldPath.replace(":", "\\\\\\:");
+                fieldValue =  fieldValue == null ? "" : fieldValue.replace(":", "\\\\:");
+                contextLogger.debug("SemanticSearchToOpenSearchQueryConverter. prepareFinalVectorQuery "
+                        + "convertedFieldPath:"
+                        + convertedFieldPath);
+                matcher.appendReplacement(sb, convertedFieldPath + ":" + fieldValue);
             }
         }
         matcher.appendTail(sb);

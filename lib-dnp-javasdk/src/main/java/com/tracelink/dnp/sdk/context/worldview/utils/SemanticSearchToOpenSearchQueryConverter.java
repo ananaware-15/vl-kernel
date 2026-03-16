@@ -293,6 +293,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
 
             if (indexDef != null && !indexDef.getFields().isEmpty()) {
                 String fieldPath = indexDef.getFields().get(0);
+                String originalFieldPath = fieldPath;
 
                 fieldPath = fieldPath.replaceAll("/\\*/", "/");
                 String convertedFieldPath = fieldPath.replaceFirst("^/", "").replace("/", ".");
@@ -303,7 +304,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
                         + convertedFieldPath);
                 matcher.appendReplacement(sb, convertedFieldPath + ":" + fieldValue);
 
-                String type = schema.getDataFieldPathMap().get(fieldPath);
+                String type = schema.getDataFieldPathMap().get(originalFieldPath);
                 contextLogger.info("rerankQuery field type: {}", type);
                 if (!StringUtils.isBlank(type)) {
                     if (NUMERIC_TYPES.contains(type)) {

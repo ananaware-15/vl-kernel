@@ -33,7 +33,7 @@
             -XX:G1ReservePercent=10 -XX:CompressedClassSpaceSize=256m \
             -XX:+UnlockExperimentalVMOptions -XX:+EnableJVMCI -XX:+UseJVMCICompiler \
             -XX:+EagerJVMCI -Dgraal.CompilerConfiguration=community -Dgraal.ShowConfiguration=verbose \
-            --upgrade-module-path=$COMPILER_HOME \
+            --upgrade-module-path=$COMPILER_HOME/compiler.jar:$COMPILER_HOME/truffle-compiler.jar:$COMPILER_HOME/collections.jar:$COMPILER_HOME/word.jar \
             -Dvertx.jackson.defaultReadMaxStringLength=500000000 \
             -jar $VERTICLE_HOME/$VERTICLE_FILE \
             -cp /usr/src/app/config/ com.tracelink.dnp.sdk.TLLauncher run $VERTICLE_NAME

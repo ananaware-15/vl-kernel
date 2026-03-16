@@ -1,0 +1,13 @@
+{
+  "schemaId": "tlqe-jswvtestapp:TlqeVectorDbTesting1",
+  "retrieval": {
+    "vectorQuery": "index-vector-artifactDetails:\"sdagale@tracelink.com\"",
+    "filter": "(index-vectorkw-subType:\"\")",
+    "k": 5
+  },
+  "rerank": {
+    "query": "index-vectorsf-tlqeESAddress-tlqeESZipCode:1234",
+    "k": 4
+},
+  "includeFields": ["subType"]
+}

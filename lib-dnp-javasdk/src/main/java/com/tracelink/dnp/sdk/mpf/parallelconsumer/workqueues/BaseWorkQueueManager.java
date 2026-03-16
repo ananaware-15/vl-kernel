@@ -396,7 +396,7 @@ public abstract class BaseWorkQueueManager {
      * Poll partitions that do not contain work.
      */
     private void pollPartitionsNotProcessing() {
-        partitionsNotProcessingDisposable = Observable.interval(workQueuePollingDelayMs, TimeUnit.MILLISECONDS)
+        partitionsNotProcessingDisposable = Observable.interval(workQueuePollingDelayMs, TimeUnit.MILLISECONDS, Schedulers.io())
                 .doOnEach(interval -> logger.debug(() -> "Polling paused partitions for work. Currently there are "
                         + partitionsNotProcessing.size() + " partitions not processing"))
                 .flatMap(tick -> Observable.fromIterable(partitionsNotProcessing))

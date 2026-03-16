@@ -430,7 +430,7 @@ public class BaseWorkQueueManagerTest {
 
         spiedWorkQueueManagerWithSpiedLogger.onCompletedProcessing(mockRecord);
 
-        Thread.sleep(500);
+        testScheduler.advanceTimeBy(500, TimeUnit.MILLISECONDS);
 
         Set<TopicPartition> partitionsNotProcessing = Whitebox.getInternalState(spiedWorkQueueManagerWithSpiedLogger, "partitionsNotProcessing");
         assertEquals(1, partitionsNotProcessing.size());
@@ -438,10 +438,10 @@ public class BaseWorkQueueManagerTest {
 
         spiedWorkQueueManagerWithSpiedLogger.partitionsRevoked(assignedPartitions);
 
-        Thread.sleep(2000);
+        testScheduler.advanceTimeBy(2, TimeUnit.SECONDS);
 
         // Verify that polling did not stop because partitionsNotProcessing became empty
-        verify(spiedLogger, atLeast(4)).debug(eq("Polling paused partitions for work. Currently there are 0 partitions not processing"));
+        verify(spiedLogger, times(4)).debug(eq("Polling paused partitions for work. Currently there are 0 partitions not processing"));
 
         verifyPrivate(spiedWorkQueueManagerWithSpiedLogger).invoke("pollPartitionsNotProcessing");
         verifyPrivate(spiedWorkQueueManagerWithSpiedLogger, times(2)).invoke("isPartitionPollingPaused");

@@ -27,7 +27,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -35,6 +34,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.SchemasRepo.ES_MAPPINGS_KEY;
 import static com.tracelink.dnp.sdk.context.SchemasRepo.ES_SCHEMAS_KEY;
+import static com.tracelink.dnp.sdk.context.SchemasRepo.LH_SCHEMAS_KEY;
 import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
 import static com.tracelink.dnp.sdk.context.SchemasRepo.TYPES_KEY;
 import static com.tracelink.dnp.sdk.context.SchemasRepo.VDB_MAPPINGS_KEY;
@@ -397,8 +397,9 @@ public class AwsHub implements SchemaRepoObserver {
                 schemas = schemasRepo.getListOfESSchemasForAppNonRx(appName, ES_SCHEMAS_KEY);
             } else if (schemaType == SchemaType.VECTOR) {
                 schemas = schemasRepo.getListOfESSchemasForAppNonRx(appName, VDB_SCHEMAS_KEY);
+            } else if (schemaType == SchemaType.LAKEHOUSE) {
+                schemas = schemasRepo.getListOfLakehouseSchemasForAppNonRx(appName, LH_SCHEMAS_KEY);
             }
-
             refreshSchemasHelper(clientSchemaManager, schemas);
         }
 
@@ -411,14 +412,18 @@ public class AwsHub implements SchemaRepoObserver {
     private void loadNewSchemas(Map<String,String> newItems) {
         for (var schemaType: SchemaType.values()) {
             ClientSchemaManager clientSchemaManager = getSchemaValidator(schemaType);
+            logger.debug("loadNewSchemas newItems:{}", newItems);
 
             var schemas = newItems.entrySet().stream()
                     .filter(entry -> {
+                        logger.debug("loadNewSchemas entry.getKey():{}", entry.getKey());
                         if (schemaType.equals(SchemaType.S3) || schemaType.equals(SchemaType.TLDB)) {
                             return entry.getKey().startsWith(TYPES_KEY)
                                     || entry.getKey().startsWith(RELATIONSHIPS_KEY);
                         } else if (schemaType.equals(SchemaType.VECTOR)) {
                             return entry.getKey().startsWith(VDB_SCHEMAS_KEY);
+                        } else if (schemaType.equals(SchemaType.LAKEHOUSE)) {
+                            return entry.getKey().startsWith(LH_SCHEMAS_KEY);
                         }
                         return entry.getKey().startsWith(ES_SCHEMAS_KEY);
                     })

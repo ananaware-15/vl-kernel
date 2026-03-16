@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.worldview.rx.AthenaClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.DynamoClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.GlueClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.LakehouseClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.RedisClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.RedshiftClientRx;
@@ -159,6 +160,11 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
     @Override
     public ElasticsearchClientRx elasticsearch() {
         return esClient;
+    }
+
+    @Override
+    public LakehouseClientRx lakehouse() {
+        return null;
     }
 
     @Override

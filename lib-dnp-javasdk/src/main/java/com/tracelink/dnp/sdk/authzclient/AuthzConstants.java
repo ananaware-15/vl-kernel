@@ -12,5 +12,6 @@ public class AuthzConstants {
         public static final String OBJECT_OPERATION = "OBJECT_OPERATION";
         public static final String MENU = "MENU";
         public static final String MENU_ITEM = "MENU_ITEM";
+        public static final String OBJECTIVE = "OBJECTIVE";
     }
 }

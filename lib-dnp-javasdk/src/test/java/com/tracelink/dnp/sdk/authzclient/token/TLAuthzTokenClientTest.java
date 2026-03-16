@@ -1019,6 +1019,7 @@ public class TLAuthzTokenClientTest {
                     roleObj.put("objectOperations", new ArrayList<>());
                     roleObj.put("menus", new ArrayList<>());
                     roleObj.put("menuItems", new ArrayList<>());
+                    roleObj.put("objectives", new ArrayList<>());
                     role.put(roleMap, roleObj);
                     return Pair.of(roleMap, roleObj);
                 }).collect(Collectors.toMap(Pair::getKey, Pair::getValue)));
@@ -1030,16 +1031,19 @@ public class TLAuthzTokenClientTest {
         String permissionDisplayName3 = "permission-3";
         String permissionDisplayName4 = "permission-4";
         String permissionDisplayName5 = "permission-5";
+        String permissionDisplayName6 = "permission-6";
         String permissionName1 = "permission-1-xyz";
         String permissionName2 = "permission-2-xyz";
         String permissionName3 = "permission-3-xyz";
         String permissionName4 = "permission-4-xyz";
         String permissionName5 = "permission-5-xyz";
+        String permissionName6 = "permission-6-xyz";
         String permissionType1 = AuthzConstants.PermissionType.APPLICATION_ACTION;
         String permissionType2 = AuthzConstants.PermissionType.EXPERIENCE_TASK;
         String permissionType3 = AuthzConstants.PermissionType.OBJECT_OPERATION;
         String permissionType4 = AuthzConstants.PermissionType.MENU;
         String permissionType5 = AuthzConstants.PermissionType.MENU_ITEM;
+        String permissionType6 = AuthzConstants.PermissionType.OBJECTIVE;
 
         String roleName1 = "role-1";
         String roleName2 = "role-2";
@@ -1055,12 +1059,15 @@ public class TLAuthzTokenClientTest {
                 permissionDisplayName4, permissionName4, permissionType4, false);
         Map<String, Object> permission5 = generatePermission(
                 permissionDisplayName5, permissionName5, permissionType5, false);
+        Map<String, Object> permission6 = generatePermission(
+                permissionDisplayName6, permissionName6, permissionType6, false);
         List<Map<String, Object>> permissions = new ArrayList<>();
         permissions.add(permission1);
         permissions.add(permission2);
         permissions.add(permission3);
         permissions.add(permission4);
         permissions.add(permission5);
+        permissions.add(permission6);
 
         // Generate roles
         Map<String, Object> role1 = generateAccessRole(roleName1, networkNodeId, permissions);

@@ -50,6 +50,7 @@ public class SchemasRepo implements TLCache {
     public static final String ES_SCHEMAS_KEY = "esschemas";
     public static final String VDB_SCHEMAS_KEY = "vdbschemas";
     public static final String VDB_MAPPINGS_KEY = "vdbmappings";
+    public static final String LH_SCHEMAS_KEY = "lhschemas";
     private static final String DETECT_ES_MAPPING_KEY_REGEX
             = "^" + ES_MAPPINGS_KEY + "/([^:]+:[^:]+):v(\\d+)\\.mapping\\.json$";
     private static final Pattern DETECT_ES_MAPPING_KEY_PATTERN = Pattern.compile(DETECT_ES_MAPPING_KEY_REGEX);
@@ -61,7 +62,8 @@ public class SchemasRepo implements TLCache {
                     "/schemas/esmappings",
                     "/schemas/esschemas",
                     "/schemas/vdbschemas",
-                    "/schemas/vdbmappings"));
+                    "/schemas/vdbmappings"
+            ));
     private final ConcurrentMap<String, ConcurrentMap<String, String>> schemasCache;
     private final ContextLogger contextLogger;
     private static SchemasRepo INSTANCE = null;
@@ -303,6 +305,21 @@ public class SchemasRepo implements TLCache {
      * @return List of Json Schemas as strings
      */
     public List<String> getListOfESSchemasForAppNonRx(String appName, String schemaType) {
+        return schemasCache.getOrDefault(appName, Maps.newConcurrentMap())
+                .entrySet().stream()
+                .filter(entry -> entry.getKey().startsWith(schemaType))
+                .map(Map.Entry::getValue)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Method to get list of schemas for lakehouse only
+     *
+     * @param appName app name
+     * @param schemaType key type
+     * @return List of Json Schemas as strings
+     */
+    public List<String> getListOfLakehouseSchemasForAppNonRx(String appName, String schemaType) {
         return schemasCache.getOrDefault(appName, Maps.newConcurrentMap())
                 .entrySet().stream()
                 .filter(entry -> entry.getKey().startsWith(schemaType))

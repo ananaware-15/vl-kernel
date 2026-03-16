@@ -222,8 +222,11 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
                 pagingInfoKey, pagingInfoStr, ttl);
 
         return memcachedClient.set(pagingInfoKey, ttl, pagingInfoStr)
-                .doOnError(throwable ->
-                        logger.error("Failed to add to memcached query pagingInfo " + pagingInfoKey, throwable))
+                .onErrorResumeNext(throwable -> {
+                    logger.warn("Failed to add to memcached query pagingInfo " + pagingInfoKey, throwable);
+                    // Recover by still returning the key
+                    return Single.just(false);
+                })
                 .map(ignored -> pagingInfoKey);
     }
 

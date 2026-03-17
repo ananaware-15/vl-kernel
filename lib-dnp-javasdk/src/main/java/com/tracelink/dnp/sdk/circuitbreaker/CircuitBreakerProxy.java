@@ -6,12 +6,12 @@ import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegis
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.core.functions.CheckedSupplier;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.vavr.CheckedFunction0;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
@@ -85,7 +85,7 @@ public class CircuitBreakerProxy implements InvocationHandler {
                     .onErrorResumeNext(ex -> Completable.error(mapException(ex)));
 
         } else if (returnType.isAssignableFrom(Try.class)) {
-            CheckedFunction0<?> supplier = circuitBreaker.decorateCheckedSupplier(() -> {
+            CheckedSupplier<?> supplier = circuitBreaker.decorateCheckedSupplier(() -> {
                 try {
                     return ((Try<?>) method.invoke(target, args)).get();
                 } catch (Try.NonFatalException ex) {
@@ -93,7 +93,7 @@ public class CircuitBreakerProxy implements InvocationHandler {
                 }
             });
 
-            return io.vavr.control.Try.of(supplier)
+            return Try.of(supplier::get)
                     .map(Try::success)
                     .recover(ex -> Try.failure(mapException(ex)))
                     .get()

@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.mpf;
 import com.tracelink.dnp.adminutils.mpf.MessageClientProvider;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
@@ -64,7 +63,6 @@ public class MessageClientProviderImplTest extends ContextTestHelper {
         this.moduleContext = ModuleContext.builder()
                 .withConfigMap(moduleConfigMap)
                 .withModuleClassLoader(this.getClass().getClassLoader())
-                .withKernelConfiguration(KernelConfigMonitor.getCurrentConfig())
                 .withAppName(DNP_RUNTIME_APP_NAME)
                 .withModuleName(String.join(".", DNP_RUNTIME_APP_NAME, DNP_RUNTIME_MODULE_NAME))
                 .build();

@@ -36,6 +36,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.TLToggleCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.CircuitBreakerTransitionMonitor;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
+import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -265,9 +266,12 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
-        moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader)
-                .withKernelConfiguration(new KernelConfigurationSettingsTypeDefinition()
-                        .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition())).build();
+
+        var kernelConfig = new KernelConfigurationSettingsTypeDefinition()
+                .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition());
+        KernelConfigMonitor.notify(kernelConfig);
+
+        moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
         moduleContext.getConfigMap().put("bypassHealthCheckPause", false);
 
         JsonObject moduleConfig = JsonObject.of(moduleContext.getConfigMap());

@@ -28,7 +28,6 @@ import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
-import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
@@ -87,7 +86,6 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
         this.moduleContext = ModuleContext.builder()
                 .withConfigMap(moduleConfigMap)
                 .withModuleClassLoader(this.getClass().getClassLoader())
-                .withKernelConfiguration(KernelConfigMonitor.getCurrentConfig())
                 .withAppName(DNP_RUNTIME_APP_NAME)
                 .withModuleName(String.join(".", DNP_RUNTIME_APP_NAME, DNP_RUNTIME_MODULE_NAME))
                 .build();

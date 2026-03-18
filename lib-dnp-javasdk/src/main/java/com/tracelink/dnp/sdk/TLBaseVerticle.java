@@ -11,7 +11,6 @@ import com.tracelink.dnp.sdk.cache.ContextCacheRepo;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
-import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -127,7 +126,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // Build module Context
         moduleContext = ModuleContext.builder(config)
                 .withModuleClassLoader(this.getClass().getClassLoader())
-                .withKernelConfiguration(KernelConfigMonitor.getCurrentConfig())
                 .build();
 
         // Create logger

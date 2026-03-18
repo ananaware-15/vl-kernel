@@ -604,7 +604,7 @@ public class MPFS3Helper {
                             }
                         })
                         .onErrorResumeNext(err -> {
-                            if (message.getMessageClass().equals(MPFMessageClass.ERROR_RESPONSE) || (isMultiRegion
+                            if (message.getMessageClass().equals(MPFMessageClass.ERROR_RESPONSE) || (!message.getDestinationTLRegion().equals(message.getOriginatingTLRegion())
                                     && RequestMessageUtils.isResponseOrErrorMessageClass(message.getMessageClass()))) {
                                 String errorMessage = String.format(PRESIGNED_URL_COPY_WARN, fieldPathKey);
                                 logger.warn(errorMessage, err);

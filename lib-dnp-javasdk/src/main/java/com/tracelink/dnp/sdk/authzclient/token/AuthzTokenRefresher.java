@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.authzclient.token;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.DnpException;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.authorizationmanager.refreshtokenresponsev1.AuthorizationManagerRefreshTokenResponseV1;
 import com.tracelink.dnp.pojos.authorizationmanager.refreshtokenv1.AuthorizationManagerRefreshTokenV1;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -18,8 +17,10 @@ import org.apache.commons.lang3.RegExUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.reactivestreams.Publisher;
 
-import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Optional;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_AUTHZ_TOKEN;
 
 class AuthzTokenRefresher {
     static final String AUTHORIZATION_MANAGER_APP_NAME = "authorization-manager";
@@ -46,6 +47,11 @@ class AuthzTokenRefresher {
             return RegExUtils.replaceFirst(newVal, mctx.getModuleName(), "kernel");
         });
         builderClone.getHeader().setStack(newStack);
+        //We need to set the header token with the default token so that when the request arrives at
+        // the authz refresh-token handler it will not call the refresh-token again and going in a refresh in a loop
+        if (Objects.nonNull(builderClone.getHeader().getContext())) {
+            builderClone.getHeader().getContext().setAuthzToken(DEFAULT_AUTHZ_TOKEN);
+        }
         return builderClone;
     }
 
@@ -73,16 +79,6 @@ class AuthzTokenRefresher {
     }
 
     /**
-     * If throwable is NotFoundException or NoSuchElementException return true
-     *
-     * @param th throwable
-     * @return boolean
-     */
-    public static boolean isNotFoundException(Throwable th) {
-        return th instanceof NotFoundException || th instanceof NoSuchElementException;
-    }
-
-    /**
      * @param initialDelay  initial retry delay in milliseconds
      * @param multiplier    multiplier for each retry
      * @param maxRetryCount maximum number of retries
@@ -100,7 +96,7 @@ class AuthzTokenRefresher {
         return ExponentialRetryRx.builder()
                 .withExponentialDelay(retryInitialDelay, retryMultiplier)
                 .withMaximumRetryCount(maximumRetryCount)
-                .withFailOnExceptionCheck(DnpException.class, ex -> !(isNotFoundException(ex)))
+                .withFailOnExceptionCheck(DnpException.class, ex -> false)
                 .withDoOnError((error, count) -> {
                     if (count == 0) {
                         logger.warn("Error:{}. Request will be retried.",

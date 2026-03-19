@@ -319,6 +319,7 @@ public class TLAuthzTokenClient {
             if (this.authzTokenRefresher == null) {
                 this.authzTokenRefresher = new AuthzTokenRefresher(this.builder);
             }
+            defaultLogger.info("Detected expired token. Attempting to refresh the token");
             return this.authzTokenRefresher.refreshToken(hashAndToken.getRight())
                     .onErrorResumeNext(error -> {
                         defaultLogger.error("Attempts to refresh the token failed with cause: " + error.getMessage());
@@ -330,7 +331,7 @@ public class TLAuthzTokenClient {
                     })
                     .flatMap(this::tokenToClaims)
                     .doOnSuccess(tokenClaims ->
-                            defaultLogger.debug(() -> "Successfully refreshed the token for subject: "
+                            defaultLogger.info(() -> "Successfully refreshed the token for subject: "
                                     + tokenClaims.getSubject()));
         }
         return Single.error(originalThrowable);

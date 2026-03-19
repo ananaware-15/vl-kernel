@@ -1,8 +1,10 @@
 package com.tracelink.dnp.sdk.authzclient.token;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.authorizationmanager.refreshtokenresponsev1.AuthorizationManagerRefreshTokenResponseV1;
 import com.tracelink.dnp.pojos.authorizationmanager.refreshtokenv1.AuthorizationManagerRefreshTokenV1;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -75,7 +77,7 @@ public class AuthzTokenRefresherTest {
                         any(AuthorizationManagerRefreshTokenV1.class),
                         eq(AuthorizationManagerRefreshTokenResponseV1.class)))
                 .thenAnswer(invocation -> attempts.incrementAndGet() < 4
-                        ? Single.error(new RuntimeException("temporary failure"))
+                        ? Single.error(new InternalServerErrorException("temporary failure"))
                         : Single.just(new AuthorizationManagerRefreshTokenResponseV1()
                         .withRefreshToken("fresh-token")));
         try {
@@ -160,6 +162,7 @@ public class AuthzTokenRefresherTest {
                 .withModuleName("source-module")
                 .build();
         HeadersInternalRequestHeaderV2 clonedHeader = new HeadersInternalRequestHeaderV2()
+                .withContext(new HeaderContextV2())
                 .withStack(new HashMap<>(Map.of("0", "stale|stack|entry|value")));
 
         Mockito.when(originalBuilder.clone()).thenReturn(clonedBuilder);

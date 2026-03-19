@@ -54,6 +54,7 @@ import java.util.stream.Stream;
 
 import static com.tracelink.dnp.sdk.authzclient.AuthzConstants.TokenClaimKeyName.USER;
 import static com.tracelink.dnp.sdk.authzclient.token.LocalAuthzTokenClientFactory.KEYS_AND_SIGNATURE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_AUTHZ_TOKEN;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.instanceOf;
@@ -137,8 +138,13 @@ public class TLAuthzTokenClientTest {
 
     @Test
     public void testInitializeSuccessEmptyToken() {
+        testInitializeSuccessEmptyOrDefaultToken(StringUtils.EMPTY);
+        testInitializeSuccessEmptyOrDefaultToken(DEFAULT_AUTHZ_TOKEN);
+    }
+
+    public void testInitializeSuccessEmptyOrDefaultToken(String jwt) {
         TLAuthzTokenClient tknClient = createTokenClient();
-        Single<TLAuthzTokenClient> clientTry = tknClient.initialize(StringUtils.EMPTY);
+        Single<TLAuthzTokenClient> clientTry = tknClient.initialize(jwt);
 
         clientTry
                 .doOnSuccess(client -> {

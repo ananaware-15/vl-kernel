@@ -18,6 +18,7 @@ public class ModuleInformation {
     private List<String> esMappings = Lists.newArrayList();
     private List<String> vdbSchemas = Lists.newArrayList();
     private List<String> vdbMappings = Lists.newArrayList();
+    private List<String> lakehouseSchemas = Lists.newArrayList();
     private boolean linking = false;
     private List<String> linkingOff = Lists.newArrayList();
 
@@ -126,5 +127,13 @@ public class ModuleInformation {
 
     public void setVdbMappings(List<String> vdbMappings) {
         this.vdbMappings = vdbMappings;
+    }
+
+    public List<String> getLakehouseSchemas() {
+        return lakehouseSchemas;
+    }
+
+    public void setLakehouseSchemas(List<String> lakehouseSchemas) {
+        this.lakehouseSchemas = lakehouseSchemas;
     }
 }

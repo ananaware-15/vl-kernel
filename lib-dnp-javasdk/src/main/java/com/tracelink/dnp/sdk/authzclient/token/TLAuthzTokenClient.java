@@ -40,6 +40,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -328,6 +329,10 @@ public class TLAuthzTokenClient {
                     .doOnSuccess(refreshedToken -> {
                         hashAndToken.setLeft(StringUtils.substringAfterLast(refreshedToken, "."));
                         hashAndToken.setRight(refreshedToken);
+                        //updating the token header with the refreshed token for further request processing.
+                        if (Objects.nonNull(this.builder.getHeader().getContext())) {
+                            this.builder.getHeader().getContext().setAuthzToken(refreshedToken);
+                        }
                     })
                     .flatMap(this::tokenToClaims)
                     .doOnSuccess(tokenClaims ->

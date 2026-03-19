@@ -156,17 +156,23 @@ public class AuthzTokenRefresherTest {
         ContextLogger logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(TLAuthzTokenClient.class));
         ContextLogger childLogger = UnitTestUtils.createUnitTestLogger(AuthzTokenRefresher.class);
         DnpContextBuilder originalBuilder = Mockito.mock(DnpContextBuilder.class);
-        DnpContextBuilder clonedBuilder = Mockito.mock(DnpContextBuilder.class);
+        Mockito.when(originalBuilder.getLogger()).thenReturn(logger);
+        HeadersInternalRequestHeaderV2 originalHeader = new HeadersInternalRequestHeaderV2()
+                .withContext(new HeaderContextV2())
+                .withStack(new HashMap<>(Map.of("0", "stale|stack|entry|value")));
+        Mockito.when(originalBuilder.getHeader()).thenReturn(originalHeader);
+
         ModuleContext moduleContext = ModuleContext.builder()
                 .withAppName("source-app")
                 .withModuleName("source-module")
                 .build();
+
+        DnpContextBuilder clonedBuilder = Mockito.mock(DnpContextBuilder.class);
         HeadersInternalRequestHeaderV2 clonedHeader = new HeadersInternalRequestHeaderV2()
                 .withContext(new HeaderContextV2())
                 .withStack(new HashMap<>(Map.of("0", "stale|stack|entry|value")));
 
         Mockito.when(originalBuilder.clone()).thenReturn(clonedBuilder);
-        Mockito.when(originalBuilder.getLogger()).thenReturn(logger);
         Mockito.when(clonedBuilder.getModuleContext()).thenReturn(moduleContext);
         Mockito.when(clonedBuilder.getHeader()).thenReturn(clonedHeader);
         Mockito.when(clonedBuilder.getLogger()).thenReturn(logger, childLogger);

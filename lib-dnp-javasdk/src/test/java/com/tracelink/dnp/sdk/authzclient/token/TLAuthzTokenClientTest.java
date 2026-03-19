@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.authzclient.AuthzConstants;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.DnpOpaInput;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.DnpFileUtils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -255,7 +256,9 @@ public class TLAuthzTokenClientTest {
                 .claim(USER, user)
                 .compact();
 
-        var client = createTokenClient();
+        var dataPair = createTokenClientAndGetContextBuilder(null);
+        var contextBuilder = dataPair.getLeft();
+        var client = dataPair.getRight();
         AuthzTokenRefresher refresher = mock(AuthzTokenRefresher.class);
         when(refresher.refreshToken(expiredJwt)).thenReturn(Single.just(refreshedJwt));
         client.setTestTokenRefresher(refresher);
@@ -269,6 +272,9 @@ public class TLAuthzTokenClientTest {
                 .test()
                 .assertNoErrors()
                 .awaitDone(10, TimeUnit.SECONDS);
+
+        assertEquals("The context builder expected to have the token refreshed but it is not",
+                refreshedJwt, contextBuilder.getHeader().getContext().getAuthzToken());
     }
 
     @Test
@@ -1144,9 +1150,13 @@ public class TLAuthzTokenClientTest {
     }
 
     private static TLAuthzTokenClient createTokenClient(VaultKeyLoader vaultKeyLoader) {
+        return createTokenClientAndGetContextBuilder(vaultKeyLoader).getRight();
+    }
+
+    private static Pair<DnpContextBuilder, TLAuthzTokenClient> createTokenClientAndGetContextBuilder(VaultKeyLoader vaultKeyLoader) {
         var vaultLoader = ObjectUtils.getIfNull(vaultKeyLoader, TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER);
         var contxtBuilder = AuthzTokenRefresherTest.createBuilderFixture().originalBuilder;
         Mockito.when(contxtBuilder.getVaultKeyLoader()).thenReturn(vaultLoader);
-        return new TLAuthzTokenClient(contxtBuilder);
+        return Pair.of(contxtBuilder, new TLAuthzTokenClient(contxtBuilder));
     }
 }

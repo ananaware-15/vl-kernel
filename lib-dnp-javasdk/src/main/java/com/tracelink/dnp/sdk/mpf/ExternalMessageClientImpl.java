@@ -690,13 +690,17 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                 .withVaultKeyLoader(mpfContextReqsCarrier.getVaultKeyLoader())
                                 .withPrefixLookupManager(mpfContextReqsCarrier.getPrefixLookupManager())
                                 .withPolicyVerifier(mpfContextReqsCarrier.getPolicyVerifier()))
-                .flatMap(tokenClient ->
-                        Strings.CS.equals(timerFactHolder.getAuthzToken(), originalHeader.getContext().getAuthzToken())
-                                ? Single.just(tokenClient)
-                                // We cannot update the TimerFactHolder with the refreshed token.
-                                // So for now throwing the exception to inform the sender of the timerFactHolder
-                                : Single.error(new TokenValidationException(
-                                TokenValidationException.Reason.AUTHORIZATION_TOKEN_EXPIRED,
-                                new IllegalArgumentException("Token is expired"))));
+                .flatMap(tokenClient -> {
+                    if (Strings.CS.equals(timerFactHolder.getAuthzToken(),
+                            originalHeader.getContext().getAuthzToken())) {
+                        return Single.just(tokenClient);
+                    }
+                    // We cannot update the TimerFactHolder with the refreshed token.
+                    // So for now throwing the exception to inform the sender of the timerFactHolder
+                    return Single.error(new TokenValidationException(
+                            TokenValidationException.Reason.AUTHORIZATION_TOKEN_EXPIRED,
+                            new IllegalArgumentException("Token is expired"))
+                    );
+                });
     }
 }

@@ -10,6 +10,7 @@ import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedef
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.OptOutResourceBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.ResourceCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
+import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -114,10 +115,10 @@ public class HandlerConfigurationHelperTest {
 
         KernelConfigurationSettingsTypeDefinition kernelConfig = new KernelConfigurationSettingsTypeDefinition()
                 .withDefaultHandlerCircuitBreaker(handlerConfig);
+        KernelConfigMonitor.notify(kernelConfig);
 
         ModuleContext moduleContext = ModuleContext.builder()
                 .withConfigMap(Maps.newHashMap())
-                .withKernelConfiguration(kernelConfig)
                 .build();
 
         HandlerConfigurationHelper configurationHelper = new HandlerConfigurationHelper(moduleContext);
@@ -172,10 +173,10 @@ public class HandlerConfigurationHelperTest {
 
         // Initialize
         KernelConfigurationSettingsTypeDefinition kernelConfig = new KernelConfigurationSettingsTypeDefinition();
+        KernelConfigMonitor.notify(kernelConfig);
 
         ModuleContext moduleContext = ModuleContext.builder()
                 .withConfigMap(Maps.newHashMap())
-                .withKernelConfiguration(kernelConfig)
                 .build();
 
         HandlerConfigurationHelper configurationHelper = new HandlerConfigurationHelper(moduleContext);
@@ -201,10 +202,10 @@ public class HandlerConfigurationHelperTest {
 
         // Initialize
         KernelConfigurationSettingsTypeDefinition kernelConfig = new KernelConfigurationSettingsTypeDefinition();
+        KernelConfigMonitor.notify(kernelConfig);
 
         ModuleContext moduleContext = ModuleContext.builder()
                 .withConfigMap(Maps.newHashMap())
-                .withKernelConfiguration(kernelConfig)
                 .build();
 
         HandlerConfigurationHelper configurationHelper = new HandlerConfigurationHelper(moduleContext);

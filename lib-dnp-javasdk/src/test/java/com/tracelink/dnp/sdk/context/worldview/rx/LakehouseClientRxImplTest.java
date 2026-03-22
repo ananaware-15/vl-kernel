@@ -1,0 +1,453 @@
+package com.tracelink.dnp.sdk.context.worldview.rx;
+
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.lakehouse.BulkItemResponse;
+import com.tracelink.dnp.api.context.worldview.lakehouse.BulkResponse;
+import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
+import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.wv.utils.common.lakehouse.LakehouseUtils;
+import com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils;
+import com.tracelink.wv.utils.common.schema.Schema;
+import io.reactivex.Single;
+import io.vertx.core.json.JsonArray;
+import io.vertx.core.json.JsonObject;
+import io.vertx.mysqlclient.MySQLPool;
+import io.vertx.sqlclient.Row;
+import io.vertx.sqlclient.RowSet;
+import io.vertx.sqlclient.RowIterator;
+import java.util.List;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mock;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.doReturn;
+import static org.powermock.api.mockito.PowerMockito.mock;
+
+@RunWith(PowerMockRunner.class)
+@PrepareForTest({LakehouseUtils.class, DnpContextRx.class, LakehouseSchemaUtils.class})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*",
+        "javax.security.*", "javax.security.auth.*", "sun.security.*"})
+public class LakehouseClientRxImplTest {
+    @Mock
+    private DnpContextRx dnpContextRx;
+
+    @Mock
+    private ContextLogger contextLogger;
+
+    private LakehouseClientRxImpl client;
+
+    @Before
+    public void setUp() {
+        PowerMockito.mockStatic(LakehouseUtils.class);
+
+        when(dnpContextRx.log()).thenReturn(contextLogger);
+
+        // ---- info(String, Object...)
+        doNothing().when(contextLogger)
+                .info(anyString(), ArgumentMatchers.<Object[]>any());
+
+        // ---- info(String, Throwable)
+        doNothing().when(contextLogger)
+                .info(anyString(), any(Throwable.class));
+
+        // ---- error(String, Object...)
+        doNothing().when(contextLogger)
+                .error(anyString(), ArgumentMatchers.<Object[]>any());
+
+        // ---- error(String, Throwable)
+        doNothing().when(contextLogger)
+                .error(anyString(), any(Throwable.class));
+
+        // ---- debug(String, Object...)
+        doNothing().when(contextLogger)
+                .debug(anyString(), ArgumentMatchers.<Object[]>any());
+
+        // ---- debug(String, Throwable)
+        doNothing().when(contextLogger)
+                .debug(anyString(), any(Throwable.class));
+
+        client = new LakehouseClientRxImpl(mock(MySQLPool.class), dnpContextRx);
+    }
+
+    @Test
+    public void testCreateDatabaseIfNotExistSuccess() {
+        Schema schema = mock(Schema.class);
+        RowSet<Row> mockRowSet = mock(RowSet.class);
+        WriteContext writeContext = mock(WriteContext.class);
+
+        PowerMockito.mockStatic(LakehouseSchemaUtils.class);
+        when(schema.getSchemaId()).thenReturn("schema-1");
+        when(LakehouseSchemaUtils.getDDLForDb("test_db")).thenReturn("CREATE DATABASE IF NOT EXISTS test_db");
+        when(LakehouseUtils.executeDirect("CREATE DATABASE IF NOT EXISTS test_db", true))
+                .thenReturn(Single.just(mockRowSet));
+        when(mockRowSet.rowCount()).thenReturn(1);
+
+        Boolean result = client.createDatabaseIfNotExist(schema, "test_db", writeContext).blockingGet();
+
+        assertTrue(result);
+    }
+
+    @Test
+    public void testCreateDatabaseIfNotExistFailure() {
+        Schema schema = mock(Schema.class);
+        WriteContext writeContext = mock(WriteContext.class);
+        RuntimeException expectedException = new RuntimeException("db create failed");
+
+        PowerMockito.mockStatic(LakehouseSchemaUtils.class);
+        when(schema.getSchemaId()).thenReturn("schema-1");
+        when(LakehouseSchemaUtils.getDDLForDb("test_db")).thenReturn("CREATE DATABASE IF NOT EXISTS test_db");
+        when(LakehouseUtils.executeDirect("CREATE DATABASE IF NOT EXISTS test_db", true))
+                .thenReturn(Single.error(expectedException));
+
+        try {
+            client.createDatabaseIfNotExist(schema, "test_db", writeContext).blockingGet();
+            fail("Expected exception");
+        } catch (RuntimeException ex) {
+            assertEquals(expectedException, ex);
+        }
+    }
+
+    @Test
+    public void testCreateTableIfNotExistsSuccess() {
+        Schema schema = mock(Schema.class);
+        RowSet<Row> mockRowSet = mock(RowSet.class);
+        WriteContext writeContext = mock(WriteContext.class);
+
+        PowerMockito.mockStatic(LakehouseSchemaUtils.class);
+        when(schema.getSchemaId()).thenReturn("schema-1");
+        when(LakehouseSchemaUtils.getDDLFromSchema(schema)).thenReturn("CREATE TABLE test_db.test_table (id INT)");
+        when(LakehouseUtils.executeDirect("CREATE TABLE test_db.test_table (id INT)", true))
+                .thenReturn(Single.just(mockRowSet));
+        when(mockRowSet.rowCount()).thenReturn(1);
+
+        Boolean result = client.createTableIfNotExists(schema, "test_db", "test_table", writeContext).blockingGet();
+
+        assertTrue(result);
+    }
+
+    @Test
+    public void testCreateTableIfNotExistsFailure() {
+        Schema schema = mock(Schema.class);
+        WriteContext writeContext = mock(WriteContext.class);
+        RuntimeException expectedException = new RuntimeException("table create failed");
+
+        PowerMockito.mockStatic(LakehouseSchemaUtils.class);
+        when(schema.getSchemaId()).thenReturn("schema-1");
+        when(LakehouseSchemaUtils.getDDLFromSchema(schema)).thenReturn("CREATE TABLE test_db.test_table (id INT)");
+        when(LakehouseUtils.executeDirect("CREATE TABLE test_db.test_table (id INT)", true))
+                .thenReturn(Single.error(expectedException));
+
+        try {
+            client.createTableIfNotExists(schema, "test_db", "test_table", writeContext).blockingGet();
+            fail("Expected exception");
+        } catch (RuntimeException ex) {
+            assertEquals(expectedException, ex);
+        }
+    }
+
+    @Test
+    public void TestCreateRecordsSuccess() {
+        RowSet<Row> mockRowSet = mock(RowSet.class);
+        when(LakehouseUtils.executeDirect(anyString(), anyBoolean())).thenReturn(Single.just(mockRowSet));
+        when(mockRowSet.rowCount()).thenReturn(2);
+
+        WriteContext writeContext = mock(WriteContext.class);
+
+        List<String> payload = List.of(
+                new JsonObject()
+                        .put("table", "test_table")
+                        .put("database", "test_db")
+                        .put("id", "1")
+                        .put("record", new JsonArray()
+                                .add(new JsonObject().put("name", "a")))
+                        .encode(),
+                new JsonObject()
+                        .put("table", "test_table")
+                        .put("database", "test_db")
+                        .put("id", "2")
+                        .put("record", new JsonArray()
+                                .add(new JsonObject().put("name", "b")))
+                        .encode()
+        );
+
+        BulkResponse response = client.createRecords(payload, writeContext)
+                        .blockingGet();
+
+        assertEquals(2, response.getTotalItems());
+        assertEquals(2, response.getSuccessfulItems());
+        assertEquals(0, response.getFailedItems());
+        assertFalse(response.hasFailures());
+        assertEquals(2, response.getItems().size());
+
+        for (BulkItemResponse item : response.getItems()) {
+            assertEquals("create", item.getOperation());
+            assertEquals(2, item.getAffectedRows());
+            assertTrue(item.isSuccessful());
+        }
+    }
+
+    @Test
+    public void TestCreateRecordsFailure() {
+        RowSet<Row> mockRowSet = mock(RowSet.class);
+        when(LakehouseUtils.executeDirect(anyString(), anyBoolean())).thenReturn(Single.just(mockRowSet));
+        when(mockRowSet.rowCount()).thenReturn(2);
+
+        WriteContext writeContext = mock(WriteContext.class);
+
+        List<String> payload = List.of(
+                new JsonObject()
+                        .put("table", "test_table")
+                        .put("id", "1")
+                        .put("record", new JsonArray()
+                                .add(new JsonObject().put("name", "a")))
+                        .encode(),
+                new JsonObject()
+                        .put("table", "test_table")
+                        .put("id", "2")
+                        .put("record", new JsonArray()
+                                .add(new JsonObject().put("name", "b")))
+                        .encode()
+        );
+
+        BulkResponse response = client.createRecords(payload, writeContext)
+                .blockingGet();
+
+        assertEquals(2, response.getTotalItems());
+        assertEquals(2, response.getFailedItems());
+        assertTrue(response.hasFailures());
+    }
+
+    @Test
+    public void TestUpdateRecordsSuccess() {
+        RowSet<Row> mockRowSet = mock(RowSet.class);
+        when(LakehouseUtils.executeDirect(anyString(), anyBoolean())).thenReturn(Single.just(mockRowSet));
+        when(mockRowSet.rowCount()).thenReturn(2);
+
+        WriteContext writeContext = mock(WriteContext.class);
+
+        List<String> payload = List.of(
+                new JsonObject()
+                        .put("table", "test_table")
+                        .put("database", "test_db")
+                        .put("id", "1")
+                        .put("updates", (new JsonObject().put("name", "aa")))
+                        .put("where", (new JsonObject().put("id", 1)))
+                        .encode(),
+                new JsonObject()
+                        .put("table", "test_table")
+                        .put("database", "test_db")
+                        .put("id", "2")
+                        .put("updates", (new JsonObject().put("name", "bb")))
+                        .put("where", (new JsonObject().put("id", 2)))
+                        .encode()
+        );
+
+        BulkResponse response = client.updateRecords(payload, writeContext)
+                .blockingGet();
+
+        assertEquals(2, response.getTotalItems());
+        assertEquals(2, response.getSuccessfulItems());
+        assertEquals(0, response.getFailedItems());
+        assertFalse(response.hasFailures());
+        assertEquals(2, response.getItems().size());
+
+        for (BulkItemResponse item : response.getItems()) {
+            assertEquals("update", item.getOperation());
+            assertEquals(2, item.getAffectedRows());
+            assertTrue(item.isSuccessful());
+        }
+    }
+
+    @Test
+    public void TestUpdateRecordsFailure() {
+        RowSet<Row> mockRowSet = mock(RowSet.class);
+        when(LakehouseUtils.executeDirect(anyString(), anyBoolean())).thenReturn(Single.just(mockRowSet));
+        when(mockRowSet.rowCount()).thenReturn(2);
+
+        WriteContext writeContext = mock(WriteContext.class);
+
+        List<String> payload = List.of(
+                new JsonObject()
+                        .put("table", "test_table")
+                        .put("id", "1")
+                        .put("updates", (new JsonObject().put("name", "aa")))
+                        .put("where", (new JsonObject().put("id", 1)))
+                        .encode(),
+                new JsonObject()
+                        .put("table", "test_table")
+                        .put("id", "2")
+                        .put("updates", (new JsonObject().put("name", "bb")))
+                        .put("where", (new JsonObject().put("id", 2)))
+                        .encode()
+        );
+
+        BulkResponse response = client.updateRecords(payload, writeContext)
+                .blockingGet();
+
+        assertEquals(2, response.getTotalItems());
+        assertEquals(2, response.getFailedItems());
+        assertTrue(response.hasFailures());
+    }
+
+    @Test
+    public void TestDeleteRecordsSuccess() {
+        RowSet<Row> mockRowSet = mock(RowSet.class);
+        when(LakehouseUtils.executeDirect(anyString(), anyBoolean())).thenReturn(Single.just(mockRowSet));
+        when(mockRowSet.rowCount()).thenReturn(0);
+
+        WriteContext writeContext = mock(WriteContext.class);
+
+        List<String> payload = List.of(
+                new JsonObject()
+                        .put("table", "test_table")
+                        .put("database", "test_db")
+                        .put("id", "1")
+                        .put("where", (new JsonObject().put("id", 1)))
+                        .encode(),
+                new JsonObject()
+                        .put("table", "test_table")
+                        .put("database", "test_db")
+                        .put("id", "2")
+                        .put("where", (new JsonObject().put("id", 2)))
+                        .encode()
+        );
+
+        BulkResponse response = client.deleteRecords(payload, writeContext)
+                .blockingGet();
+
+        assertEquals(2, response.getTotalItems());
+        assertEquals(0, response.getFailedItems());
+        assertFalse(response.hasFailures());
+        assertEquals(2, response.getItems().size());
+
+        for (BulkItemResponse item : response.getItems()) {
+            assertEquals("delete", item.getOperation());
+            assertTrue(item.isSuccessful());
+        }
+    }
+
+    @Test
+    public void TestDeleteRecordsFailure() {
+        RowSet<Row> mockRowSet = mock(RowSet.class);
+        when(LakehouseUtils.executeDirect(anyString(), anyBoolean())).thenReturn(Single.just(mockRowSet));
+        when(mockRowSet.rowCount()).thenReturn(0);
+
+        WriteContext writeContext = mock(WriteContext.class);
+
+        List<String> payload = List.of(
+                new JsonObject()
+                        .put("table", "test_table")
+                        .put("id", "1")
+                        .put("where", (new JsonObject().put("id", 1)))
+                        .encode(),
+                new JsonObject()
+                        .put("table", "test_table")
+                        .put("id", "2")
+                        .put("where", (new JsonObject().put("id", 2)))
+                        .encode()
+        );
+
+        BulkResponse response = client.deleteRecords(payload, writeContext)
+                .blockingGet();
+
+        assertEquals(2, response.getTotalItems());
+        assertEquals(2, response.getFailedItems());
+        assertTrue(response.hasFailures());
+    }
+
+    @Test
+    public void TestGetRecordsSuccess() {
+        Row row1 = mock(Row.class);
+        Row row2 = mock(Row.class);
+
+        RowIterator<Row> iterator = mock(RowIterator.class);
+        when(iterator.hasNext()).thenReturn(true, true, false);
+        when(iterator.next()).thenReturn(row1, row2);
+
+        RowSet<Row> rowSet = mock(RowSet.class);
+        doReturn(iterator).when(rowSet).iterator();
+        when(rowSet.rowCount()).thenReturn(2);
+
+        when(LakehouseUtils.executeDirect(anyString(), anyBoolean())).thenReturn(Single.just(rowSet));
+
+        ReadContext readContext = mock(ReadContext.class);
+
+        List<String> payload = List.of(
+                new JsonObject()
+                        .put("table", "test_table")
+                        .put("database", "test_db")
+                        .put("id", "1")
+                        .put("where", (new JsonObject().put("id", 1)))
+                        .encode(),
+                new JsonObject()
+                        .put("table", "test_table")
+                        .put("database", "test_db")
+                        .put("id", "2")
+                        .put("where", (new JsonObject().put("id", 2)))
+                        .encode()
+        );
+
+        BulkResponse response = client.getRecords(payload, readContext)
+                .blockingGet();
+
+        assertEquals(2, response.getTotalItems());
+        assertEquals(0, response.getFailedItems());
+        assertFalse(response.hasFailures());
+        assertEquals(2, response.getItems().size());
+
+        for (BulkItemResponse item : response.getItems()) {
+            assertEquals("get", item.getOperation());
+            assertTrue(item.isSuccessful());
+        }
+    }
+
+    @Test
+    public void TestGetRecordsFailure() {
+        Row row1 = mock(Row.class);
+        Row row2 = mock(Row.class);
+
+        RowIterator<Row> iterator = mock(RowIterator.class);
+        when(iterator.hasNext()).thenReturn(true, true, false);
+        when(iterator.next()).thenReturn(row1, row2);
+
+        RowSet<Row> rowSet = mock(RowSet.class);
+        doReturn(iterator).when(rowSet).iterator();
+        when(rowSet.rowCount()).thenReturn(1);
+
+        when(LakehouseUtils.executeDirect(anyString(), anyBoolean())).thenReturn(Single.just(rowSet));
+
+        ReadContext readContext = mock(ReadContext.class);
+
+        List<String> payload = List.of(
+                new JsonObject()
+                        .put("table", "test_table")
+                        .put("id", "1")
+                        .put("where", (new JsonObject().put("id", 1)))
+                        .encode()
+        );
+
+        BulkResponse response = client.getRecords(payload, readContext)
+                .blockingGet();
+
+        assertEquals(1, response.getTotalItems());
+        assertEquals(1, response.getFailedItems());
+        assertTrue(response.hasFailures());
+    }
+}

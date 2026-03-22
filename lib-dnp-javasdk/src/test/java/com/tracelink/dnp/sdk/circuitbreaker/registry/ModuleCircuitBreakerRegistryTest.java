@@ -132,6 +132,8 @@ public class ModuleCircuitBreakerRegistryTest {
         var handlerCBOverride = new KernelConfigurationSettingsTypeDefinition()
                 .withDefaultHandlerCircuitBreaker(new HandlerCircuitBreakerConfigurationTypeDefinition()
                         .withOptOutResourceBreakers(List.of(OptOutResourceBreaker.S_3)));
+        KernelConfigMonitor.notify(handlerCBOverride);
+
         moduleContext = ModuleContext.builder()
                 .withModuleName(getClass().getSimpleName())
                 .withModuleType(ModuleType.JAVA.name())
@@ -139,7 +141,6 @@ public class ModuleCircuitBreakerRegistryTest {
                 .withApplicationId(uuid())
                 .withManifestId(uuid())
                 .withConfigMap(configMap)
-                .withKernelConfiguration(handlerCBOverride)
                 .build();
 
         verticleMessenger = VerticleMessengerBuilder.builder()

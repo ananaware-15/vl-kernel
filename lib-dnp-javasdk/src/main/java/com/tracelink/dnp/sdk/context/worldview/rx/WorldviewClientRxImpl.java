@@ -30,6 +30,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
     private final ElasticsearchClientRx esClient;
     private final GlueClientRx glueClient;
     private final MemcachedClientRx memcachedClient;
+    private final LakehouseClientRx lakehouseClientRx;
     private final RedisClientRx redisClient;
     private final RedshiftClientRx redshiftClient;
     private final S3ClientRx s3Client;
@@ -50,6 +51,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         this.s3Client = getProxy(builder.s3Client, S3ClientRx.class);
         this.tls3Client = getProxy(builder.tls3Client, TLS3ClientRx.class);
         this.tldbClient = getProxy(builder.tldbClient, TLDBClientRx.class);
+        this.lakehouseClientRx = getProxy(builder.lakehouseClientRx, LakehouseClientRx.class);
 
         changeOwnerId = (ownerToBe) -> {
             S3ClientRxImpl s3ClientRxImpl = (S3ClientRxImpl) builder.s3Client;
@@ -94,6 +96,13 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
 
         // Memcached client can be used as-is
         this.memcachedClient = client.memcached();
+
+        LakehouseClientRx lakehouseClientRxRx = getProxyTarget(client.lakehouse(), LakehouseClientRx.class, logger);
+        var newLakehouseClient = Try.success(esClient)
+                .mapTry(LakehouseClientRxImpl.class::cast)
+                .map(cl -> cl.clone(context))
+                .orElse(lakehouseClientRxRx);
+        this.lakehouseClientRx = getProxy((LakehouseClientRx) newLakehouseClient, LakehouseClientRx.class);
 
         // Clone S3 client
         S3ClientRx s3Client = getProxyTarget(client.s3(), S3ClientRx.class, logger);
@@ -164,7 +173,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
 
     @Override
     public LakehouseClientRx lakehouse() {
-        return null;
+        return lakehouseClientRx;
     }
 
     @Override
@@ -251,6 +260,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         private S3ClientRx s3Client;
         private TLDBClientRx tldbClient;
         private TLS3ClientRx tls3Client;
+        private LakehouseClientRx lakehouseClientRx;
 
         private WALRxClientBuilder() {
         }
@@ -302,6 +312,11 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
 
         public WALRxClientBuilder withTLDB(TLDBClientRx tldb) {
             this.tldbClient = tldb;
+            return this;
+        }
+
+        public WALRxClientBuilder withLakehouse(LakehouseClientRx lakehouseClientRx) {
+            this.lakehouseClientRx = lakehouseClientRx;
             return this;
         }
 

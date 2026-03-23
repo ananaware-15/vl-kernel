@@ -1173,6 +1173,32 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void processConsumerRecordProcessMessageMPFPostProcessingException_RetriesExceeded_SendToDLQ() {
+        MessageHolder record = getMockMessageHolderRecord();
+
+        doReturn(Single.error(new MPFPostProcessingException("submit timer exception", new RetryableException("retryable exception"))))
+                .when(adapterV2).processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
+
+        int currRetryCount = 5;
+        record.getConsumerRecord().getDelegate().record().headers()
+                .add(new RecordHeader(RECEIVE_COUNT_HEADER, String.valueOf(currRetryCount).getBytes(StandardCharsets.UTF_8)));
+
+        int maxRetries = 6;
+        ActionFetchAppMessageInfoMessagePipelineTypeDef mockConfig = mock(ActionFetchAppMessageInfoMessagePipelineTypeDef.class);
+        when(pipeline.getConfig()).thenReturn(mockConfig);
+        when(mockConfig.getMpfSqsConfiguration()).thenReturn(new MpfSqsConfigurationTypeDefinition().withMpfSqsRetries(maxRetries));
+
+        spiedController.processConsumerRecord(record,"consumerClientId", "consumerBatchId")
+                .test()
+                .awaitCount(1)
+                .assertComplete();
+
+        // Should go to DLQ since receiveCount is equal to maxRetries - 1
+        // As per the code, the actual number of retries is one less than the value of maxRetries in the config
+        verify(adapterV2).updateAndReturnMessageForError(any(), any());
+    }
+
+    @Test
     public void processConsumerRecordProcessMessageMPFSubmitTimerException_PCEnabled_RetriesNotExceeded_SendToSQS() {
         MessageHolder record = getMockMessageHolderRecord();
 

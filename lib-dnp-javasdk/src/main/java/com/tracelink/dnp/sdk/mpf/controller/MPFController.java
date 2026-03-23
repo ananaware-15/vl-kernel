@@ -764,8 +764,9 @@ public class MPFController {
     private Single<List<MPFPayloadBase>> updateAndReturnMessageForError(MessageAdapter messageAdapter,
                                                                     KafkaConsumerRecord<String, String> consumerRecord,
                                                                     Throwable err, Timer.Sample sample) {
-        if (MPFErrorHandlingUtil.isMPFSubmitTimerException(err)) {
-            boolean shouldRetry = shouldRetryTimerSubmission(messageAdapter, consumerRecord, err);
+        if (MPFErrorHandlingUtil.isMPFSubmitTimerException(err)
+                || MPFErrorHandlingUtil.isMpfPostProcessingException(err)) {
+            boolean shouldRetry = shouldRetrySqsRecord(messageAdapter, consumerRecord, err);
             if (shouldRetry) {
                 return Single.error(err);
             }
@@ -779,23 +780,24 @@ public class MPFController {
         long time = sample.stop(mpfMetricRegistry.getTimer("message.process.consumer.record.failure"));
         mpfMetricRegistry.getFailureTimer("message.process.consumer.record.failure", err)
                 .record(time, TimeUnit.NANOSECONDS);
-        if (MPFErrorHandlingUtil.isS3ThrottlingException(err) || err instanceof MPFPostProcessingException) {
+        if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
             return Single.error(err);
         }
         return messageAdapter.updateAndReturnMessageForError(err, config).map(List::of);
     }
 
     /**
-     * Checks whether a message should be sent to SQS for backoff or DLQ when MPFSubmitTimerException is thrown
+     * Checks whether a message should be sent to SQS for backoff or DLQ when MPFSubmitTimerException or
+     * MPFPostProcessingException is thrown
      *
      * @param messageAdapter    Message Adapter
      * @param consumerRecord    Kafka consumer record
      * @param err               Encountered error
      * @return boolean value indicating whether it should be retried
      */
-    private boolean shouldRetryTimerSubmission(MessageAdapter messageAdapter,
-                                               KafkaConsumerRecord<String, String> consumerRecord,
-                                               Throwable err) {
+    private boolean shouldRetrySqsRecord(MessageAdapter messageAdapter,
+                                         KafkaConsumerRecord<String, String> consumerRecord,
+                                         Throwable err) {
         int receiveCount = Optional.ofNullable(consumerRecord.getDelegate().record().headers()
                         .lastHeader(RECEIVE_COUNT_HEADER))
                 .map(Header::value)

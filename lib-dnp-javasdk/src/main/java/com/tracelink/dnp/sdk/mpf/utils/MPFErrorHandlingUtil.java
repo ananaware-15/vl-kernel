@@ -246,6 +246,16 @@ public class MPFErrorHandlingUtil {
     }
 
     /**
+     * Returns true if the throwable is an MPFPostProcessingException
+     *
+     * @param exception Exception to check if it is a post-processing exception.
+     * @return True if the exception is an MPFPostProcessingException. False, otherwise.
+     */
+    public static boolean isMpfPostProcessingException(Throwable exception) {
+        return exception instanceof MPFPostProcessingException;
+    }
+
+    /**
      * Returns true if the throwable is an MPFPoisonMessageException
      *
      * @param exception Exception to check if it is a poison message exception.

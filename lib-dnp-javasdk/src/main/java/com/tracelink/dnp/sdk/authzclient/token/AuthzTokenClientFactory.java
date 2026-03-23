@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.authzclient.token;
 
-import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import io.reactivex.Single;
 
 interface AuthzTokenClientFactory {
@@ -9,10 +8,9 @@ interface AuthzTokenClientFactory {
     /**
      * Returns a new instance of TLAuthzTokenClient.
      *
-     * @param logger     - Context logger
+     * @param builder    - The Context builder
      * @param authzToken - AuthZ token
-     * @param vaultKeyLoader - the secret key loader
      * @return An initialized TLAuthzTokenClient instance
      */
-    Single<TLAuthzTokenClient> getInstance(ContextLogger logger, String authzToken, VaultKeyLoader vaultKeyLoader);
+    Single<TLAuthzTokenClient> getInstance(DnpContextBuilder builder, String authzToken);
 }

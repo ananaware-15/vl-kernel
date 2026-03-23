@@ -901,6 +901,8 @@
                         <param>schemas/events/mpf-dlq-manager:mark-message-as-poison:v1</param>
                         <param>schemas/events/company-object-manager:query-httpWhitelist:v1</param>
                         <param>schemas/events/company-object-manager:query-httpWhitelist-response:v1</param>
+                        <param>schemas/events/authorization-manager:refresh-token:v1</param>
+                        <param>schemas/events/authorization-manager:refresh-token-response:v1</param>
                     </schemas>
                 </configuration>
                 <executions>

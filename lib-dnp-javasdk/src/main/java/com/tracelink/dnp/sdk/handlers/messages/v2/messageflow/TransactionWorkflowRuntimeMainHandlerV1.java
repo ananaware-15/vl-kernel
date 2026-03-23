@@ -12,7 +12,6 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
-import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -218,9 +217,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     .flatMap(deciderMessageResponse ->
                             handleCtpaOperations(message, deciderMessageResponse, transaction, context, response))
                     .onErrorResumeNext(err ->
-                            (err instanceof RetryableException)
-                                    ? Single.error(err)
-                                    : handleErrorTPA(context, transaction, finalDeciderMessage, err)
+                            (err instanceof NonRetryableException)
+                                    ? handleErrorTPA(context, transaction, finalDeciderMessage, err)
+                                    : Single.error(err)
                     );
         } else if (!TransactionProcessStatus.ACTIVE.equals(processStatus)
                 && !TransactionProcessStatus.SUBMITTED.equals(processStatus)) {
@@ -358,10 +357,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         return WorldviewWorkflowHelper.updateTransactionInS3WithUpdatedDataVersion(
                                 context, transaction, objectId);
                     }
-                    if (err instanceof RetryableException) {
-                        return Single.error(err);
-                    }
-                    return Single.error(new NonRetryableException(err.getMessage(), err));
+                    return Single.error(err);
                 })
                 .map(esResponse -> deciderMessage);
     }
@@ -492,10 +488,10 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     }
                 })
                 .onErrorResumeNext(err -> {
-                    if (err instanceof RetryableException) {
-                        return Single.error(err);
+                    if (err instanceof NonRetryableException) {
+                        return handleErrorTPA(context, transaction, deciderMessage, err);
                     }
-                    return handleErrorTPA(context, transaction, deciderMessage, err);
+                    return Single.error(err);
                 });
     }
 
@@ -621,10 +617,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                             return WorldviewWorkflowHelper.updateTransactionInS3WithUpdatedDataVersion(
                                     context, transaction, objectId);
                         }
-                        if (err instanceof RetryableException) {
-                            return Single.error(err);
-                        }
-                        return Single.error(new NonRetryableException(err.getMessage(), err));
+                        return Single.error(err);
                     })
                     .flatMap(esResponse -> Single.just(transaction));
         } else {
@@ -1032,10 +1025,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         return WorldviewWorkflowHelper.updateTransactionInS3WithUpdatedDataVersion(
                                 context, transaction, keyRelative);
                     }
-                    if (err instanceof RetryableException) {
-                        return Single.error(err);
-                    }
-                    return Single.error(new NonRetryableException(err.getMessage(), err));
+                    return Single.error(err);
                 })
                 .flatMap(resp -> WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(
                         context, transaction, redisClient, false))

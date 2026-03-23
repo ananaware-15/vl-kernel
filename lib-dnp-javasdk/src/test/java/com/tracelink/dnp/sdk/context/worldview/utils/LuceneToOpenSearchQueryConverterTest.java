@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.cache.Cache;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -33,6 +34,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 
 
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.util.*;
 
 import static org.mockito.Mockito.*;
@@ -62,6 +64,10 @@ public class LuceneToOpenSearchQueryConverterTest {
      */
     @Before
     public void setUp() throws Exception {
+        Field cacheField = TLCustomizationCache.class.getDeclaredField("cache");
+        cacheField.setAccessible(true);
+        Cache<?, ?> cache = (Cache<?, ?>) cacheField.get(null);
+        cache.invalidateAll();
         MockitoAnnotations.initMocks(this);
 
         // Loads the Elasticsearch schema into the ClientSchemaManager to simulate application startup behavior

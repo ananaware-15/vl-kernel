@@ -12,6 +12,16 @@ public class EnvironmentUtils {
 
     private static final boolean WV_ENABLE =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("WV_ENABLE", false);
+    private static final boolean LAKEHOUSE_ENABLED =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("LAKEHOUSE_ENABLED", false);
+    private static final String LAKEHOUSE_HOST =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("LAKEHOUSE_HOST", StringUtils.EMPTY);
+    private static final int LAKEHOUSE_PORT =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("LAKEHOUSE_PORT", 9030);
+    private static final String LAKEHOUSE_USER =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("LAKEHOUSE_USER", StringUtils.EMPTY);
+    private static final String LAKEHOUSE_PASSWORD =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("LAKEHOUSE_PASSWORD", StringUtils.EMPTY);
     private static final List<String> EXCLUDE_TLDB_FOR_APPS =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("EXCLUDE_TLDB_FOR_APPS", new ArrayList<>());
     private static final int EVENT_PROCESSOR_BUFFER_SIZE =
@@ -96,6 +106,32 @@ public class EnvironmentUtils {
     public static boolean isWvEnabled() {
         return WV_ENABLE;
     }
+
+    /**
+     * Determines if the LakeHouse sidecar in enabled.
+     *
+     * @return true if the app is deployed with LakeHouse sidecar. False otherwise.
+     */
+    public static boolean isLakeHouseEnabled() {
+        return LAKEHOUSE_ENABLED;
+    }
+
+    public static String getLakeHouseHost() {
+        return LAKEHOUSE_HOST;
+    }
+
+    public static String getLakeHousePassword() {
+        return LAKEHOUSE_PASSWORD;
+    }
+
+    public static String getLakeHouseUser() {
+        return LAKEHOUSE_USER;
+    }
+
+    public static int getLakeHousePort() {
+        return LAKEHOUSE_PORT;
+    }
+
 
     /**
      * Gets the list of application names that should not create a TLDB client if WV_ENABLE is true

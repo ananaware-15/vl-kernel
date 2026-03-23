@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.authzclient.AuthzConstants;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.DnpOpaInput;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.DnpFileUtils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -27,6 +28,7 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import io.reactivex.Single;
+import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -34,6 +36,7 @@ import org.joda.time.DateTime;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -52,6 +55,7 @@ import java.util.stream.Stream;
 
 import static com.tracelink.dnp.sdk.authzclient.AuthzConstants.TokenClaimKeyName.USER;
 import static com.tracelink.dnp.sdk.authzclient.token.LocalAuthzTokenClientFactory.KEYS_AND_SIGNATURE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_AUTHZ_TOKEN;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.instanceOf;
@@ -135,8 +139,13 @@ public class TLAuthzTokenClientTest {
 
     @Test
     public void testInitializeSuccessEmptyToken() {
+        testInitializeSuccessEmptyOrDefaultToken(StringUtils.EMPTY);
+        testInitializeSuccessEmptyOrDefaultToken(DEFAULT_AUTHZ_TOKEN);
+    }
+
+    public void testInitializeSuccessEmptyOrDefaultToken(String jwt) {
         TLAuthzTokenClient tknClient = createTokenClient();
-        Single<TLAuthzTokenClient> clientTry = tknClient.initialize(StringUtils.EMPTY);
+        Single<TLAuthzTokenClient> clientTry = tknClient.initialize(jwt);
 
         clientTry
                 .doOnSuccess(client -> {
@@ -227,10 +236,52 @@ public class TLAuthzTokenClientTest {
     }
 
     @Test
+    public void testInitializeSuccessRefreshExpiredToken() {
+        Map<String, Object> user = generateUser();
+        user.remove(TLAuthzTokenClient.USER_ID);
+
+        String expiredJwt = Jwts.builder()
+                .setExpiration(DateTime.now().minusHours(1).toDate())
+                .setIssuedAt(DateTime.now().minusHours(2).toDate())
+                .setSubject("testUserId")
+                .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
+                .claim(USER, user)
+                .compact();
+
+        String refreshedJwt = Jwts.builder()
+                .setExpiration(DateTime.now().plusHours(1).toDate())
+                .setIssuedAt(DateTime.now().toDate())
+                .setSubject("testUserId")
+                .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
+                .claim(USER, user)
+                .compact();
+
+        var dataPair = createTokenClientAndGetContextBuilder(null);
+        var contextBuilder = dataPair.getLeft();
+        var client = dataPair.getRight();
+        AuthzTokenRefresher refresher = mock(AuthzTokenRefresher.class);
+        when(refresher.refreshToken(expiredJwt)).thenReturn(Single.just(refreshedJwt));
+        client.setTestTokenRefresher(refresher);
+
+        client.initialize(expiredJwt)
+                .doOnSuccess(cl -> {
+                    assertThat(cl.getUserId(), is(StringUtils.EMPTY));
+                    assertThat(cl.getUserEmail(), is(user.get(TLAuthzTokenClient.USER_EMAIL)));
+                    assertThat(cl.getNetworkNodeId(), is(StringUtils.EMPTY));
+                })
+                .test()
+                .assertNoErrors()
+                .awaitDone(10, TimeUnit.SECONDS);
+
+        assertEquals("The context builder expected to have the token refreshed but it is not",
+                refreshedJwt, contextBuilder.getHeader().getContext().getAuthzToken());
+    }
+
+    @Test
     public void testInitializeFailMissingPublicKey() {
         VaultKeyLoader vaultKeyLoader = mock(VaultKeyLoader.class);
         when(vaultKeyLoader.getTokenParser()).thenReturn(Single.error(new IllegalArgumentException("Expected")));
-        TLAuthzTokenClient client = new TLAuthzTokenClient(vaultKeyLoader, logger);
+        TLAuthzTokenClient client = createTokenClient(vaultKeyLoader);
 
         Single<TLAuthzTokenClient> clientTry = client.initialize("token");
         clientTry
@@ -265,10 +316,12 @@ public class TLAuthzTokenClientTest {
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
                 .compact();
 
-        Single<TLAuthzTokenClient> clientTry = createTokenClient()
-                .initialize(jwt);
+        var client = createTokenClient();
+        AuthzTokenRefresher refresher = mock(AuthzTokenRefresher.class);
+        when(refresher.refreshToken(jwt)).thenReturn(Single.error(new RuntimeException("temporary failure")));
+        client.setTestTokenRefresher(refresher);
 
-        clientTry
+        client.initialize(jwt)
                 .doOnError(err -> {
                     assertThat(err, is(instanceOf(AccessDeniedException.class)));
                 })
@@ -384,7 +437,7 @@ public class TLAuthzTokenClientTest {
         // membership 1 - owner of app 1
         Map<String, Object> m1 = generateAppMembership(app1, networkNodeId1, appName1, serviceId, roles1);
         // membership 2 - partner of app 1
-        Map<String, Object> m2 = generateAppMembership(app1, networkNodeId1, appName1, serviceId, roles1);
+        Map<String, Object> m2 = generateAppMembership(app1, networkNodeId1, appName1, serviceId, roles2);
         // membership 3 - owner of app 2
         Map<String, Object> m3 = generateAppMembership(app2, networkNodeId2, appName2, serviceId, roles2);
         // membership 4 - partner 1 of app 2
@@ -916,15 +969,6 @@ public class TLAuthzTokenClientTest {
         actualMemberships.forEach(membership -> verifyRoles(expectedRoles, membership.roles()));
     }
 
-    private static TLAuthzTokenClient createTokenClient(VaultKeyLoader vaultKeyLoader) {
-        var logger = UnitTestUtils.createUnitTestLogger(TLAuthzTokenClientTest.class);
-
-        var start = System.currentTimeMillis();
-        var client = new TLAuthzTokenClient(vaultKeyLoader, logger);
-        System.out.println("Create Token time: " + (System.currentTimeMillis() - start));
-        return client;
-    }
-
     private static Map<String, Object> generateCompany() {
         return Map.of(TLAuthzTokenClient.NETWORK_NODE_ID, uuid(),
                 TLAuthzTokenClient.COMPANY_ID, uuid(),
@@ -1019,6 +1063,7 @@ public class TLAuthzTokenClientTest {
                     roleObj.put("objectOperations", new ArrayList<>());
                     roleObj.put("menus", new ArrayList<>());
                     roleObj.put("menuItems", new ArrayList<>());
+                    roleObj.put("objectives", new ArrayList<>());
                     role.put(roleMap, roleObj);
                     return Pair.of(roleMap, roleObj);
                 }).collect(Collectors.toMap(Pair::getKey, Pair::getValue)));
@@ -1030,16 +1075,19 @@ public class TLAuthzTokenClientTest {
         String permissionDisplayName3 = "permission-3";
         String permissionDisplayName4 = "permission-4";
         String permissionDisplayName5 = "permission-5";
+        String permissionDisplayName6 = "permission-6";
         String permissionName1 = "permission-1-xyz";
         String permissionName2 = "permission-2-xyz";
         String permissionName3 = "permission-3-xyz";
         String permissionName4 = "permission-4-xyz";
         String permissionName5 = "permission-5-xyz";
+        String permissionName6 = "permission-6-xyz";
         String permissionType1 = AuthzConstants.PermissionType.APPLICATION_ACTION;
         String permissionType2 = AuthzConstants.PermissionType.EXPERIENCE_TASK;
         String permissionType3 = AuthzConstants.PermissionType.OBJECT_OPERATION;
         String permissionType4 = AuthzConstants.PermissionType.MENU;
         String permissionType5 = AuthzConstants.PermissionType.MENU_ITEM;
+        String permissionType6 = AuthzConstants.PermissionType.OBJECTIVE;
 
         String roleName1 = "role-1";
         String roleName2 = "role-2";
@@ -1055,12 +1103,15 @@ public class TLAuthzTokenClientTest {
                 permissionDisplayName4, permissionName4, permissionType4, false);
         Map<String, Object> permission5 = generatePermission(
                 permissionDisplayName5, permissionName5, permissionType5, false);
+        Map<String, Object> permission6 = generatePermission(
+                permissionDisplayName6, permissionName6, permissionType6, false);
         List<Map<String, Object>> permissions = new ArrayList<>();
         permissions.add(permission1);
         permissions.add(permission2);
         permissions.add(permission3);
         permissions.add(permission4);
         permissions.add(permission5);
+        permissions.add(permission6);
 
         // Generate roles
         Map<String, Object> role1 = generateAccessRole(roleName1, networkNodeId, permissions);
@@ -1095,6 +1146,17 @@ public class TLAuthzTokenClientTest {
     }
 
     private static TLAuthzTokenClient createTokenClient() {
-        return new TLAuthzTokenClient(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, logger);
+        return createTokenClient(null);
+    }
+
+    private static TLAuthzTokenClient createTokenClient(VaultKeyLoader vaultKeyLoader) {
+        return createTokenClientAndGetContextBuilder(vaultKeyLoader).getRight();
+    }
+
+    private static Pair<DnpContextBuilder, TLAuthzTokenClient> createTokenClientAndGetContextBuilder(VaultKeyLoader vaultKeyLoader) {
+        var vaultLoader = ObjectUtils.getIfNull(vaultKeyLoader, TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER);
+        var contxtBuilder = AuthzTokenRefresherTest.createBuilderFixture().originalBuilder;
+        Mockito.when(contxtBuilder.getVaultKeyLoader()).thenReturn(vaultLoader);
+        return Pair.of(contxtBuilder, new TLAuthzTokenClient(contxtBuilder));
     }
 }

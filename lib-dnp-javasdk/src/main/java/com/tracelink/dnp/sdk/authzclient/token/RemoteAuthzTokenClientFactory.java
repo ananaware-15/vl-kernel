@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.authzclient.token;
 
-import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import io.reactivex.Single;
 
 /**
@@ -12,15 +11,12 @@ class RemoteAuthzTokenClientFactory implements AuthzTokenClientFactory {
     /**
      * Returns an instance of TLAuthzTokenClient configured for remote deployment.
      *
-     * @param logger         - Context logger
-     * @param authzToken     - AuthZ token
-     * @param vaultKeyLoader - the secret key loader
+     * @param builder    the context builder
+     * @param authzToken - AuthZ token
      * @return An initialized TLAuthzTokenClient instance
      */
-    public Single<TLAuthzTokenClient> getInstance(ContextLogger logger,
-                                                  String authzToken,
-                                                  VaultKeyLoader vaultKeyLoader) {
-        return new TLAuthzTokenClient(vaultKeyLoader, logger)
+    public Single<TLAuthzTokenClient> getInstance(DnpContextBuilder builder, String authzToken) {
+        return new TLAuthzTokenClient(builder)
                 .initialize(authzToken);
     }
 }

@@ -9,6 +9,8 @@ package com.tracelink.dnp.sdk.handlers.messages.v2;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.tracing.LocalOTelContextMap;
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
@@ -16,6 +18,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -26,9 +29,11 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMessageOperationInformation;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.opentelemetry.context.Context;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.StringUtils;
 
@@ -37,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 
@@ -92,11 +98,37 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                 ? new ArrayList<>() :  new ArrayList<>(messageV2.getMessage().getStack());
         Map<String, Object> originalCallStack =
                 getOriginalCallStack(messageV2.getMessage().getContext().getHeaders().getStack());
+
+        AtomicReference<ProcessMessageOperationInformation> operationInfoRef = new AtomicReference<>();
+        AtomicReference<TLOperation> operationRef = new AtomicReference<>();
+        AtomicReference<String> licensePlateRef = new AtomicReference<>();
+        String processingId = com.tracelink.dnp.utils.DnpUtils.uuid();
+
         return setCallStackToOriginal(messageV2, originalCallStack)
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
+
+                .doOnSuccess(message -> {
+                    HeadersInternalRequestHeaderV2 headers = message.getUpdatedHeader();
+                    boolean tracingEnabled = headers != null && Boolean.TRUE.equals(headers.getEnableTracing());
+
+                    if (tracingEnabled) {
+                        String licensePlate = headers.getLicensePlate();
+                        licensePlateRef.set(licensePlate);
+                        ProcessMessageOperationInformation info = buildSpanOperationInfo(message, processingId);
+                        operationInfoRef.set(info);
+                        initiateSpan(info, tracingEnabled).onSuccess(operation -> {
+                            operationRef.set(operation);
+                            if (licensePlate != null && operation != null) {
+                                Context otelContext = Context.current().with(operation.span());
+                                LocalOTelContextMap.put(licensePlate, otelContext);
+                            }
+                        });
+                    }
+                })
+
                 .flatMap(message -> wrapMetricInSingle(preProcess(message, mpfs3Helper),preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
                 .flatMap(notificationReturn -> wrapMetricInSingle(postProcess(messageV2, notificationReturn,
@@ -116,7 +148,19 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                                 moduleContext,
                                                 disableTranslate,
                                                 err,
-                                                mpfs3Helper)));
+                                                mpfs3Helper)))
+
+                .doOnEvent((res, ex) -> {
+                    TLOperation operation = operationRef.get();
+                    if (operation != null) {
+                        endSpan(operation, operationInfoRef.get(), ex);
+
+                        String lp = licensePlateRef.get();
+                        if (lp != null) {
+                            LocalOTelContextMap.remove(lp);
+                        }
+                    }
+                });
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,

@@ -864,20 +864,16 @@ public class MPFController {
                     if (isFirstCall && !MPFErrorHandlingUtil.isErrorMessageType(adapter.getMessageType(),
                             pipelineManager.getModuleContext().getApplicationName())) {
                         return handlePostMessageProcessingError(adapter, err)
-                                .onErrorResumeNext(error -> updateAndReturnMessageForError(
-                                        adapter, consumerRecord, error, sample))
+                                .onErrorResumeNext(error -> {
+                                    Throwable errorToHandle = shouldFailImmediately(error, adapter.getModuleContext())
+                                            ? error
+                                            : new MPFPostProcessingException("Error encountered while handling previous"
+                                            + " error: " + err.getMessage(), error);
+                                    return updateAndReturnMessageForError(
+                                            adapter, consumerRecord, errorToHandle, sample);
+                                })
                                 .flatMapCompletable(errorMsgs -> uploadAndPublishMessages(holder, errorMsgs,
-                                        consumerRecord, false, sample))
-                                .onErrorResumeNext(newErr -> {
-                                    if (shouldRetrySqsRecord(adapter, consumerRecord, newErr)) {
-                                        return Completable.error(new MPFPostProcessingException("Error publishing " +
-                                                "message to recover from previous error: " + err.getMessage(), newErr));
-                                    } else {
-                                        return updateAndReturnMessageForError(adapter, consumerRecord, newErr, sample)
-                                                .flatMapCompletable(errorMsgs -> uploadAndPublishMessages(holder, errorMsgs,
-                                                        consumerRecord, false, sample));
-                                    }
-                                });
+                                        consumerRecord, false, sample));
                     } else {
                         return shouldFailImmediately(err, adapter.getModuleContext())
                                 ? Completable.error(err)

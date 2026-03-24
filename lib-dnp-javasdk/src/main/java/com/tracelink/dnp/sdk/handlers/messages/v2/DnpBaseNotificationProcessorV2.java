@@ -33,7 +33,6 @@ import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMessageOperationInfor
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.opentelemetry.context.Context;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.StringUtils;
 
@@ -95,10 +94,9 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                                        MPFS3Helper mpfs3Helper) {
         MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
         List<MessageStackEntry> originalMessageStack = messageV2.getMessage().getStack().isEmpty()
-                ? new ArrayList<>() :  new ArrayList<>(messageV2.getMessage().getStack());
+                ? new ArrayList<>() : new ArrayList<>(messageV2.getMessage().getStack());
         Map<String, Object> originalCallStack =
                 getOriginalCallStack(messageV2.getMessage().getContext().getHeaders().getStack());
-
         AtomicReference<ProcessMessageOperationInformation> operationInfoRef = new AtomicReference<>();
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
         AtomicReference<String> licensePlateRef = new AtomicReference<>();
@@ -109,30 +107,14 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
+                .doOnSuccess(message ->
+                        handleSpanInitiation(message, processingId, operationInfoRef, operationRef, licensePlateRef)
+                )
 
-                .doOnSuccess(message -> {
-                    HeadersInternalRequestHeaderV2 headers = message.getUpdatedHeader();
-                    boolean tracingEnabled = headers != null && Boolean.TRUE.equals(headers.getEnableTracing());
-
-                    if (tracingEnabled) {
-                        String licensePlate = headers.getLicensePlate();
-                        licensePlateRef.set(licensePlate);
-                        ProcessMessageOperationInformation info = buildSpanOperationInfo(message, processingId);
-                        operationInfoRef.set(info);
-                        initiateSpan(info, tracingEnabled).onSuccess(operation -> {
-                            operationRef.set(operation);
-                            if (licensePlate != null && operation != null) {
-                                Context otelContext = Context.current().with(operation.span());
-                                LocalOTelContextMap.put(licensePlate, otelContext);
-                            }
-                        });
-                    }
-                })
-
-                .flatMap(message -> wrapMetricInSingle(preProcess(message, mpfs3Helper),preProcessingTimer))
+                .flatMap(message -> wrapMetricInSingle(preProcess(message, mpfs3Helper), preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
                 .flatMap(notificationReturn -> wrapMetricInSingle(postProcess(messageV2, notificationReturn,
-                                mpfs3Helper), postProcessingTimer))
+                        mpfs3Helper), postProcessingTimer))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(this.moduleContext))
                 .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS, Schedulers.io())
                 .onErrorResumeNext(this::formatTimeoutError)
@@ -149,18 +131,9 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                                 disableTranslate,
                                                 err,
                                                 mpfs3Helper)))
-
-                .doOnEvent((res, ex) -> {
-                    TLOperation operation = operationRef.get();
-                    if (operation != null) {
-                        endSpan(operation, operationInfoRef.get(), ex);
-
-                        String lp = licensePlateRef.get();
-                        if (lp != null) {
-                            LocalOTelContextMap.remove(lp);
-                        }
-                    }
-                });
+                .doOnEvent((res, ex) ->
+                        handleSpanCompletion(ex, operationInfoRef, operationRef, licensePlateRef)
+                );
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
@@ -234,6 +207,44 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         false,
                                         mpfIntermediateMessage.getMessage().getMessageProcessingId()))))
                         .toList());
+    }
+
+    private void handleSpanInitiation(MPFIntermediateMessageV2 message,
+                                      String processingId,
+                                      AtomicReference<ProcessMessageOperationInformation> operationInfoRef,
+                                      AtomicReference<TLOperation> operationRef,
+                                      AtomicReference<String> licensePlateRef) {
+        HeadersInternalRequestHeaderV2 headers = message.getUpdatedHeader();
+        boolean tracingEnabled = headers != null && Boolean.TRUE.equals(headers.getEnableTracing());
+
+        if (tracingEnabled) {
+            String licensePlate = headers.getLicensePlate();
+            licensePlateRef.set(licensePlate);
+            ProcessMessageOperationInformation info = buildSpanOperationInfo(message, processingId);
+            operationInfoRef.set(info);
+            initiateSpan(info, tracingEnabled).onSuccess(operation -> {
+                operationRef.set(operation);
+                if (licensePlate != null && operation != null) {
+                    io.opentelemetry.context.Context otelContext = io.opentelemetry.context.Context.current().with(operation.span());
+                    LocalOTelContextMap.put(licensePlate, otelContext);
+                }
+            });
+        }
+    }
+
+    private void handleSpanCompletion(Throwable ex,
+                                      AtomicReference<ProcessMessageOperationInformation> operationInfoRef,
+                                      AtomicReference<TLOperation> operationRef,
+                                      AtomicReference<String> licensePlateRef) {
+        TLOperation operation = operationRef.get();
+        if (operation != null) {
+            endSpan(operation, operationInfoRef.get(), ex);
+
+            String lp = licensePlateRef.get();
+            if (lp != null) {
+                LocalOTelContextMap.remove(lp);
+            }
+        }
     }
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,

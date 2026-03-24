@@ -765,8 +765,20 @@ public class DnpContextRxImpl implements DnpContextRx {
                                               RedisClient redisClient,
                                               DnpContextRx dnpContextRx,
                                               boolean isLinking) {
-        S3ClientRxBuilder bldr = new S3ClientRxBuilder();
-        bldr.withVertx(vertx)
+        SolutionClient solutionClient = new SolutionClient() {
+            @Override
+            public String id() {
+                return StringUtils.EMPTY;
+            }
+
+            @Override
+            public String id(String serviceId) {
+                return StringUtils.EMPTY;
+            }
+        };
+
+        S3ClientRxBuilder bldr = new S3ClientRxBuilder()
+                .withVertx(vertx)
                 .withDnpContextRx(dnpContextRx)
                 .withModuleContext(moduleContext)
                 .withDnpHeaderData(DnpHeaderDataAdapter.from(dnpContextRx.headers().event()))
@@ -776,11 +788,13 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .withRedisClient(redisClient)
                 .withEventClientRx(dnpContextRx.transport().events())
                 .withWvFactGenerationConfig(WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap()))
+                .withSolutionClient(solutionClient)
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         isLinking,
                         moduleContext.getLinkingOff(),
                         dnpContextRx.log(),
-                        false));
+                        true));
+
         return (S3ClientRxImpl) new S3ClientRxFactory(bldr).createClientNoPolicyClient();
     }
 

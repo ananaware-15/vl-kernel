@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.handlers.messages.v2;
 
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
@@ -42,15 +43,23 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMessageOperationInformation;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.core.impl.ContextInternal;
+import io.vertx.core.impl.VertxInternal;
+import io.vertx.core.spi.tracing.SpanKind;
+import io.vertx.core.spi.tracing.VertxTracer;
+import io.vertx.core.tracing.TracingPolicy;
+import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -83,6 +92,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
@@ -109,9 +119,19 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     private DnpNotificationProcessorRxV2 processor;
     private final DnpContextRx context = mock(DnpContextRx.class);
     private MPFS3Helper mpfs3Helper;
+    private VertxTracer mockedTracer;
+    private Vertx localVertx;
 
     @Before
     public void beforeEach() throws Exception {
+        mockedTracer = mock(VertxTracer.class);
+        VertxInternal vertxInternal = mock(VertxInternal.class);
+        ContextInternal contextInternal = mock(ContextInternal.class);
+        when(vertxInternal.tracer()).thenReturn(mockedTracer);
+        when(vertxInternal.getOrCreateContext()).thenReturn(contextInternal);
+
+        localVertx = mock(Vertx.class);
+        when(localVertx.getDelegate()).thenReturn(vertxInternal);
         message.setPayloadSchemaName(TestMpfMessageV2.class.getName());
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext(this.getClass());
         ContextLogger contextLogger = UnitTestUtils.createUnitTestLogger(getClass());
@@ -426,6 +446,60 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         MessageUtils.trimLicensePlateIfNeeded(any(HeadersInternalRequestHeaderV2.class), any(ModuleContext.class), any(ContextLogger.class));
     }
 
+    @Test
+    public void testBuildSpanOperationInfo() {
+
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withLicensePlate("test-lp")
+                .withEnableTracing(true);
+        headers.setContext(new HeaderContextV2().withOwnerId("test-owner"));
+
+        intermediateMessageV2.setUpdatedHeader(headers);
+        intermediateMessageV2.getMessage().setMessageService("testSvc");
+        intermediateMessageV2.getMessage().setMessageType("testType");
+
+        ProcessMessageOperationInformation info = processor.buildSpanOperationInfo(intermediateMessageV2, "proc-123");
+
+        assertEquals("PROCESS_MESSAGE", info.getSpanOperationType().name());
+        assertEquals("testType", info.getOperationIdentifier());
+        assertEquals("proc-123", info.getProcessingIdentifier());
+        assertEquals("testSvc", info.getMessageService());
+        assertEquals("testType", info.getMessageType());
+        assertEquals("test-lp", info.getLicensePlate());
+        assertEquals("test-owner", info.getOwnerId());
+        assertEquals(headers, info.getInternalRequestHeaders());
+    }
+
+    @Test
+    public void testInitiateSpan() {
+        ProcessMessageOperationInformation info = new ProcessMessageOperationInformation();
+        info.withInternalRequestHeaders(new HeadersInternalRequestHeaderV2()); // Prevent NPE
+
+        TLOperation mockOp = mock(TLOperation.class);
+        when(mockedTracer.receiveRequest(any(), any(), any(), any(), any(), any(), any())).thenReturn(mockOp);
+
+        // Execute with enableTracing = true
+        Try<TLOperation> result = processor.initiateSpan(info, true);
+
+        // Verify Vert.x tracer was called with ALWAYS policy and MESSAGING SpanKind
+        assertTrue(result.isSuccess());
+        verify(mockedTracer).receiveRequest(any(), eq(SpanKind.MESSAGING), eq(TracingPolicy.ALWAYS), eq(info), any(), any(), any());
+    }
+
+    @Test
+    public void testEndSpan() {
+        ProcessMessageOperationInformation info = new ProcessMessageOperationInformation();
+        TLOperation mockOp = mock(TLOperation.class);
+        Throwable exception = new RuntimeException("test error");
+
+        // Execute
+        Try<Void> result = processor.endSpan(mockOp, info, exception);
+
+        // Verify Vert.x tracer sendResponse was triggered
+        assertTrue(result.isSuccess());
+        verify(mockedTracer).sendResponse(any(), eq(info), eq(mockOp), eq(exception), any());
+    }
+
     private DnpNotificationProcessorRxV2 createProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler) {
         return createProcessor(messageHandler, new JsonObject());
     }
@@ -434,7 +508,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         DnpMessageProcessorV2Builder messageProcessorBuilder =
             (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
                 .withMessageHandler(messageHandler)
-                .withVertx(VERTX)
+                .withVertx(localVertx)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withLicensePlate("lp")
@@ -455,7 +529,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         messageHandlerJs.setDisableTranslation(false);
         DnpMessageProcessorV2Builder messageProcessorBuilder =
                 (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
-                        .withVertx(VERTX)
+                        .withVertx(localVertx)
                         .withModuleConfig(new JsonObject())
                         .withModuleContext(moduleContext)
                         .withLicensePlate("lp")

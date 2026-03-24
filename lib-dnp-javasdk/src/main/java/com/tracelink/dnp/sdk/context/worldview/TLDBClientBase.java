@@ -651,25 +651,27 @@ public abstract class TLDBClientBase {
         Try<String> schemaIdTry = SchemaUtils.extractSchemaId(query);
         if (schemaIdTry.isSuccess()) {
             String schemaId = WorldviewDatabaseUtils.toEffectiveSchemaId(schemaIdTry.get());
-            String subType = SchemaUtils.extractSubType(query).orElse(TLCustomizationCache.TL_ALL_SUB_TYPES);
-            var schemaIdsAndSubTypes = List.of(Pair.of(schemaId, subType));
-            return getCustomization(getSolutionId(),
-                    schemaIdsAndSubTypes,
-                    getContextLogger())
-                    .flatMap(customizationMap -> {
-                        var schemaRegistryInfo = customizationMap.values().stream()
-                                .filter(customization -> !customization.isBaseSchema())
-                                .map(TLCustomizationCache.Customization::getSchemaRegistryInfo)
-                                .collect(Collectors.toList());
-                        if (!schemaRegistryInfo.isEmpty()) {
-                            return dbRx.insertSchema(schemaRegistryInfo, getContextLogger())
-                                    .flatMap(writeResults -> {
-                                        dbRx.populateSubtypeLuceneFields(query, schemaRegistryInfo, contextPack);
-                                        return Single.just(dbRx);
-                                    });
-                        }
-                        return Single.just(dbRx);
-                    });
+            Optional<String> subType = SchemaUtils.extractSubType(query);
+            if (subType.isPresent()) {
+                var schemaIdsAndSubTypes = List.of(Pair.of(schemaId, subType.get()));
+                return getCustomization(getSolutionId(),
+                        schemaIdsAndSubTypes,
+                        getContextLogger())
+                        .flatMap(customizationMap -> {
+                            var schemaRegistryInfo = customizationMap.values().stream()
+                                    .filter(customization -> !customization.isBaseSchema())
+                                    .map(TLCustomizationCache.Customization::getSchemaRegistryInfo)
+                                    .collect(Collectors.toList());
+                            if (!schemaRegistryInfo.isEmpty()) {
+                                return dbRx.insertSchema(schemaRegistryInfo, getContextLogger())
+                                        .flatMap(writeResults -> {
+                                            dbRx.populateSubtypeLuceneFields(query, schemaRegistryInfo, contextPack);
+                                            return Single.just(dbRx);
+                                        });
+                            }
+                            return Single.just(dbRx);
+                        });
+            }
         }
         return Single.just(dbRx);
     }

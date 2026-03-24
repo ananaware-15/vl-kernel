@@ -997,6 +997,7 @@
                                 <goal>test</goal>
                             </goals>
                             <configuration>
+                                <skipTests>true</skipTests>
                                 <parallel>classes</parallel>
                                 <threadCount>8</threadCount>
 

@@ -53,6 +53,7 @@ public class SolutionIdCache {
 
     private static final String BUSINESS_CTX_S3_FALLBACK = "s3SolutionIdFallback";
     private static final String BUSINESS_CTX_USE_REDIS = "useRedisForSolutionIdLookup";
+    private static final String NO_SOLUTION_ID_S3 = "Failed to obtain solution id from S3";
 
     private static final SolutionIdCache INSTANCE = new SolutionIdCache();
     private static final String DELIMITER = ".";
@@ -285,15 +286,12 @@ public class SolutionIdCache {
                             // Using null is fine here. Since I am only creating this to get the key.
                             SolutionIdUtils solutionIdUtils = new SolutionIdUtils(null);
                             String key = solutionIdUtils.generateS3Key(appName);
-                            startupContextRx.log().warn(appName + " configmap misconfigured."
+                            logger.warn(appName + " configmap misconfigured."
                                     + " s3SolutionIdFallback: true, TL_2564_REDIS_SOLUTION_ID:false."
                                     + " Recommended action is to turn on TL_2564_REDIS_SOLUTION_ID");
                             return getSolutionIdFromS3(startupContextRx, logger, key)
-                                    .onErrorResumeNext(error -> {
-                                        startupContextRx.log().error("Failed to obtain solution id from S3. "
-                                                + "App will be use empty solution id", error);
-                                        return Single.just(EMPTY);
-                                    });
+                                    .onErrorResumeNext(error -> Single.error(
+                                            new ServiceTemporaryUnavailableException(NO_SOLUTION_ID_S3, error)));
                         } else {
                             // Otherwise, send validateSolutionId with an empty String for the solution id
                             // An empty solution id means that validateSolutionId will use network-administration
@@ -355,15 +353,12 @@ public class SolutionIdCache {
             // Using null is fine here. Since I am only creating this to get the key.
             SolutionIdUtils solutionIdUtils = new SolutionIdUtils(null);
             String key = solutionIdUtils.generateS3Key(appName);
-            startupContextRx.log().warn(appName + " configmap misconfigured."
+            logger.warn(appName + " configmap misconfigured."
                     + " s3SolutionIdFallback: true, TL_2564_REDIS_SOLUTION_ID:false."
                     + " Recommended action is to turn on TL_2564_REDIS_SOLUTION_ID");
             return getSolutionIdFromS3(startupContextRx, logger, key)
-                    .onErrorResumeNext(error -> {
-                        startupContextRx.log().error("Failed to obtain solution id from S3. "
-                                + "App will be use empty solution id", error);
-                        return Single.just(EMPTY);
-                    })
+                    .onErrorResumeNext(error -> Single.error(
+                            new ServiceTemporaryUnavailableException(NO_SOLUTION_ID_S3, error)))
                     .map(solutionId -> {
                         logger.removeBusinessContext(BUSINESS_CTX_S3_FALLBACK);
                         logger.removeBusinessContext(BUSINESS_CTX_USE_REDIS);
@@ -569,29 +564,26 @@ public class SolutionIdCache {
                                                    TLContext tlContext,
                                                    String appName,
                                                    TLRedisClient tlRedisClient) {
-        logger.debug("Received Error From Redis: " + err.getMessage());
+        if (!(err instanceof KeyNotFoundException)) {
+            logger.warn("Failed to read solution ID from Redis", err);
+        }
+
         SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
         if (s3SolutionIdFallback) {
             String key = solutionIdUtils.generateS3Key(appName);
             return getSolutionIdFromS3(tlContext, logger, key)
-                    .doOnSuccess(solutionId -> tlContext.log().info("Received solution id from S3: " + solutionId))
-                    .onErrorResumeNext(error -> {
-                        tlContext.log().error("Failed to obtain solution id from S3. "
-                                + "App will be use empty solution id", error);
-                        return Single.just(EMPTY);
-                    });
+                    .doOnSuccess(solutionId -> logger.info("Received solution id from S3: " + solutionId))
+                    .onErrorResumeNext(error -> Single.error(
+                            new ServiceTemporaryUnavailableException(NO_SOLUTION_ID_S3, error)));
         } else if (err instanceof KeyNotFoundException) {
             // check to see if a population was in progress
-            return solutionIdUtils.getPopulationStatus(tlContext.log(), dataspace)
+            return solutionIdUtils.getPopulationStatus(logger, dataspace)
                     // if there was an issue trying to get the population status return failed
                     // as this will treat the solution id as empty
                     .onErrorResumeNext(ex -> Single.just(FAILED.value()))
                     // then handle the response, see method for more comments
-                    .flatMap(response -> handleGetPopulationStatusResponse(response, tlContext.log()));
+                    .flatMap(response -> handleGetPopulationStatusResponse(response, logger));
         } else {
-            // If it failed for any other reason,
-            // log the error, for debugging purposes if this is frequently logged (it shouldn't)
-            tlContext.log().error(err.getMessage(), err);
             return Single.error(err);
         }
     }

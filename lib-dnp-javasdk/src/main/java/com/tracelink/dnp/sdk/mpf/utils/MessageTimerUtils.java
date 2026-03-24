@@ -257,7 +257,6 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                     MessageOptions messageOptions = new MessageOptions()
                             .withRetrialConfiguration(message.getRetrialConfiguration())
                             .withPartitionGroupConfiguration(message.getPartitionGroupConfiguration());
-                    messageOptions = setTimerNameAsPartitionKey(messageOptions, timerName);
                     return new TLTimerMessageV2()
                             .withMessageOptions(messageOptions)
                             .withMessageService(message.getMessageService())

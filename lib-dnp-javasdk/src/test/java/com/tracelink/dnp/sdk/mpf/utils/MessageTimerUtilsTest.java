@@ -349,13 +349,11 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                     MessageServiceManagerTimerMessagePayloadV5 timerPayload =
                             Json.decodeValue(val.getPayload(), MessageServiceManagerTimerMessagePayloadV5.class).get();
                     TimerJsonData timerJsonData = Json.decodeValue(timerPayload.getData().getJsonBlob(), TimerJsonData.class).get();
-                    boolean isFact = MPFMessageClass.FACT == mpfIntermediateMessage.getMessage().getMessageClass();
                     assertEquals(Integer.valueOf(2), timerJsonData.getMaxRetryCount());
                     assertEquals(Long.valueOf(80000), timerJsonData.getParkBackOffInSeconds());
                     assertEquals(mpfIntermediateMessage.getMessage().getPartitionGroupConfiguration().getPartitionGroupName(),
                              timerJsonData.getPartitionGroupConfiguration().getPartitionGroupName());
-                    assertEquals(MessageTimerUtils.createTimerNameForRetry(
-                            mpfIntermediateMessage.getMessage().getMessageProcessingId(), isFact, "target-app"),
+                    assertEquals(mpfIntermediateMessage.getMessage().getPartitionGroupConfiguration().getPartitionKey(),
                             timerJsonData.getPartitionGroupConfiguration().getPartitionKey());
                     assertEquals(mpfIntermediateMessage.getMessage().getPartitionGroupConfiguration().getResponsePartitionGroupName(),
                             timerJsonData.getPartitionGroupConfiguration().getResponsePartitionGroupName());

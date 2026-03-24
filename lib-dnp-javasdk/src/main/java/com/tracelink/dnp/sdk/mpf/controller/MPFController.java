@@ -819,7 +819,7 @@ public class MPFController {
 
         if (receiveCount < maxRetries) {
             messageAdapter.getMessageLogger().info(
-                    String.format("MPFSubmitTimerException found for message with key: %s, ",
+                    String.format(err.getClass().getSimpleName() + " found for message with key: %s, ",
                             messageAdapter.getS3ObjectId())
                             + "Retrying to submit the message timer via SQS since "
                             + "the retries have not yet exceeded the "
@@ -829,7 +829,7 @@ public class MPFController {
             return true;
         }
         messageAdapter.getMessageLogger().error(
-                String.format("MPFSubmitTimerException found for message with key: %s, ",
+                String.format(err.getClass().getSimpleName() + " found for message with key: %s, ",
                         messageAdapter.getS3ObjectId())
                         + " and the retries have exceeded the "
                         + String.format("maximum configured number (Retry %d of %d), ",
@@ -867,7 +867,17 @@ public class MPFController {
                                 .onErrorResumeNext(error -> updateAndReturnMessageForError(
                                         adapter, consumerRecord, error, sample))
                                 .flatMapCompletable(errorMsgs -> uploadAndPublishMessages(holder, errorMsgs,
-                                        consumerRecord, false, sample));
+                                        consumerRecord, false, sample))
+                                .onErrorResumeNext(newErr -> {
+                                    if (shouldRetrySqsRecord(adapter, consumerRecord, newErr)) {
+                                        return Completable.error(new MPFPostProcessingException("Error publishing " +
+                                                "message to recover from previous error: " + err.getMessage(), newErr));
+                                    } else {
+                                        return updateAndReturnMessageForError(adapter, consumerRecord, newErr, sample)
+                                                .flatMapCompletable(errorMsgs -> uploadAndPublishMessages(holder, errorMsgs,
+                                                        consumerRecord, false, sample));
+                                    }
+                                });
                     } else {
                         return shouldFailImmediately(err, adapter.getModuleContext())
                                 ? Completable.error(err)

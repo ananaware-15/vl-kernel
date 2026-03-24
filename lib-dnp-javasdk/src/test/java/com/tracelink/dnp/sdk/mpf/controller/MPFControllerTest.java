@@ -1064,7 +1064,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         spiedController.processConsumerRecord(getMockMessageHolderV2(),"consumerClientId", "consumerBatchId")
                 .test()
                 .awaitCount(1)
-                .assertError(MPFPostProcessingException.class);
+                .assertError(CompositeException.class);
         verify(adapterV2).retrievePayload();
         verify(adapterV2, times(2)).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2, times(2)).uploadMessagesToS3(anyList());
@@ -1560,7 +1560,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                         offsetTracker,"consumerClientId", "consumerBatchId")
                 .test()
                 .awaitCount(1)
-                .assertError(MPFPostProcessingException.class);
+                .assertError(CompositeException.class);
         verify(adapterV2).retrievePayload();
         verify(adapterV2, times(2)).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2, times(2)).uploadMessagesToS3(anyList());

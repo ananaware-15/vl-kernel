@@ -175,6 +175,7 @@ public class TLDefaultMpfErrorHandler implements
         long waitIntervalSecs = waitInterval.orElse(MPFErrorHandlingUtil.calculateWaitIntervalSecs(dnpContextRx,
                 this,message.getPayload().getData().getCurrentRetryCount(),
                 retrialConfiguration.getParkBackOffInSeconds(), message));
+        String timerName = this.timerName.orElse(createTimerName(message));
         dnpContextRx.log().info("Default Error Message Handler Invoked for messageType: {} and "
                         + "messageService: {} with messageProcessingId: {} This is retry attempt {} of max "
                         + "{} with wait interval of {} seconds",
@@ -198,6 +199,7 @@ public class TLDefaultMpfErrorHandler implements
                 .withPartitionGroupConfiguration(
                         new PartitionGroupConfiguration()
                                 .withPartitionGroupName(message.getPayload().getData().getInitiatingPartitionGroup())
+                                .withPartitionKey(timerName)
                                 .withResponsePartitionGroupName(responsePartitionGroupConfig.getPartitionGroupName())
                                 .withResponsePartitionKey(responsePartitionGroupConfig.getPartitionKey())
                 );
@@ -205,8 +207,6 @@ public class TLDefaultMpfErrorHandler implements
             messageOptions.withHeadersOverride(new EventClientRx.HeadersOverride()
                     .withProcessNetworkId(initiatingProcessNetworkId));
         }
-
-        String timerName = this.timerName.orElse(createTimerName(message));
 
         messageOptions.setUseOriginalMessageProcessingId(true);
         TLTimerMessageV2 timer = new TLTimerMessageV2()

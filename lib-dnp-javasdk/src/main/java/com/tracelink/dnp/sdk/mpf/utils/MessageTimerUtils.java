@@ -102,7 +102,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         .withMessageType(messageType)
                         .withPayload(payload)
                         .withMsUntilExecute(msUntilExecute)
-                        .withMessageOptions(populateRetrialDefaultsIfNeeded(messageOptions))
+                        .withMessageOptions(buildTimerMessageOptions(messageOptions, timerName))
                         .withRecurInterval((int) timerRecurInterval)
                         .withRecurIntervalType(intervalType))
                 .flatMap(timerMessage -> MessageTimerUtils
@@ -121,8 +121,6 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                 getDestinationTLRegion(messageOptions).orElse(null),
                                 null, header.getContext().getEventId(), null, null, null))));
     }
-
-
 
     /**
      * Creates a timer message for a request or fact from a message handler.
@@ -255,16 +253,17 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                 .flatMap(message -> Json.decodeValue(message.getPayload(), GenericTLObject.class).toSingle())
                 .flatMap(payloadJson -> Single.fromCallable(() -> {
                     Message message = intermediateMessage.getMessage();
+                    String timerName = createTimerNameForRetry(message.getMessageProcessingId(), isFact, targetApp);
+                    MessageOptions messageOptions = new MessageOptions()
+                            .withRetrialConfiguration(message.getRetrialConfiguration())
+                            .withPartitionGroupConfiguration(message.getPartitionGroupConfiguration());
+                    messageOptions = setTimerNameAsPartitionKey(messageOptions, timerName);
                     return new TLTimerMessageV2()
-                            .withMessageOptions(new MessageOptions()
-                                    .withRetrialConfiguration(message.getRetrialConfiguration())
-                                    .withPartitionGroupConfiguration(message.getPartitionGroupConfiguration()))
+                            .withMessageOptions(messageOptions)
                             .withMessageService(message.getMessageService())
                             .withPayload(payloadJson)
                             .withMessageType(message.getMessageType())
-                            .withTimerName(createTimerNameForRetry(message.getMessageProcessingId(),
-                                    isFact,
-                                    targetApp))
+                            .withTimerName(timerName)
                             .withMsUntilExecute(waitIntervalSeconds * 1000)
                             .withRecurInterval(0)
                             .withRecurIntervalType(null);
@@ -275,6 +274,20 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         intermediateMessage.getMessage().getParentProcessingId(), targetApp, null))
                 .map(messageTimer -> messageTimer.withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                         .withPartitionGroupName(ERROR_RETRY_PARTITION_GROUP)));
+    }
+
+    /**
+     * Builds message options for timer creation by applying retrial defaults
+     * and setting the partition key to the timer name.
+     *
+     * @param messageOptions base message options to populate and update
+     * @param timerName      timer name to use as the partition key
+     * @return populated message options with retrial defaults and partition key set
+     */
+    private static MessageOptions buildTimerMessageOptions(MessageOptions messageOptions, String timerName) {
+        MessageOptions resolvedMessageOptions = populateRetrialDefaultsIfNeeded(messageOptions);
+        resolvedMessageOptions = setTimerNameAsPartitionKey(resolvedMessageOptions, timerName);
+        return resolvedMessageOptions;
     }
 
     /**
@@ -417,11 +430,34 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         timerMessage.getRecurInterval(), timerMessage.getRecurIntervalType(),
                                         timerMessage.getRecurIntervalType() != null,
                                         timerMessage.getTimerName(), defaultLogger, duplicateName
-                                ).andThen(Single.defer(() ->
-                                        MessageTimerUtils.createTimerMessage(mpfIntermediateMessage, translateClient,
-                                                timerMessage, disableTranslate, defaultLogger, parentProcessingId)))
+                                ).andThen(Single.defer(() -> {
+                                    TLTimerMessageV2 resolvedTimerMessage = timerMessage.withMessageOptions(
+                                            setTimerNameAsPartitionKey(timerMessage.getMessageOptions(),
+                                                    timerMessage.getTimerName()));
+                                    return MessageTimerUtils.createTimerMessage(mpfIntermediateMessage, translateClient,
+                                            resolvedTimerMessage, disableTranslate, defaultLogger, parentProcessingId);
+                                }))
                         ).doOnComplete(() -> MessageTimerUtils.cleanSet(duplicateName))
                         .toList());
+    }
+
+    /**
+     * Ensure message options contain a partition group configuration whose partition key is set
+     * to the timer name.
+     *
+     * @param messageOptions message options to update, allowed to be null
+     * @param timerName      timer name to use as the partition key
+     * @return message options with a partition key set to the timer name
+     */
+    private static MessageOptions setTimerNameAsPartitionKey(MessageOptions messageOptions, String timerName) {
+        MessageOptions resolvedMessageOptions = Optional
+                .ofNullable(messageOptions)
+                .orElseGet(MessageOptions::new);
+        PartitionGroupConfiguration resolvedPartitionGroupConfiguration = Optional
+                .ofNullable(resolvedMessageOptions.getPartitionGroupConfiguration())
+                .orElseGet(PartitionGroupConfiguration::new);
+        return resolvedMessageOptions.withPartitionGroupConfiguration(
+                resolvedPartitionGroupConfiguration.withPartitionKey(timerName));
     }
 
     /**

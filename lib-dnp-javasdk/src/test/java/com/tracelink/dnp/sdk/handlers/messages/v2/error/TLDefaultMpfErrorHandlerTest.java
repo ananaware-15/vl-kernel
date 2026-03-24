@@ -437,6 +437,8 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                         .get(0).getPayload()).get("key").equals("value"))
                 .assertValue(val -> (val.getTimerList()
                         .get(0).getMessageOptions().getPartitionGroupConfiguration().getPartitionGroupName().equals(PARTITION_GROUP_NAME)))
+                .assertValue(val -> val.getTimerList().get(0).getTimerName().equals(
+                        val.getTimerList().get(0).getMessageOptions().getPartitionGroupConfiguration().getPartitionKey()))
                 .assertValue(val -> null == (val.getTimerList().get(0).getMessageOptions().getPartitionGroupConfiguration()
                         .getResponsePartitionGroupName()))
                 .assertValue(val -> null == (val.getTimerList().get(0).getMessageOptions().getPartitionGroupConfiguration()
@@ -491,6 +493,8 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                         .get(0).getPayload()).get("key").equals("value"))
                 .assertValue(val -> (val.getTimerList()
                         .get(0).getMessageOptions().getPartitionGroupConfiguration().getPartitionGroupName().equals(PARTITION_GROUP_NAME)))
+                .assertValue(val -> val.getTimerList().get(0).getTimerName().equals(
+                        val.getTimerList().get(0).getMessageOptions().getPartitionGroupConfiguration().getPartitionKey()))
                 .assertValue(val -> (val.getTimerList().get(0).getMessageOptions().getPartitionGroupConfiguration()
                         .getResponsePartitionGroupName().equals(PARTITION_GROUP_NAME2)))
                 .assertValue(val -> (val.getTimerList().get(0).getMessageOptions().getPartitionGroupConfiguration()
@@ -543,6 +547,8 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                         .get(0).getPayload()).get("key").equals("value"))
                 .assertValue(val -> (val.getTimerList()
                         .get(0).getMessageOptions().getPartitionGroupConfiguration().getPartitionGroupName().equals(PARTITION_GROUP_NAME)))
+                .assertValue(val -> val.getTimerList().get(0).getTimerName().equals(
+                        val.getTimerList().get(0).getMessageOptions().getPartitionGroupConfiguration().getPartitionKey()))
                 .assertValue(val -> val.getTimerList().get(0).getTimerName().contains("pauseDurationTimer-"));
     }
 
@@ -734,6 +740,8 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .assertValue(val -> !spyPayload.getPayloadWrapper().isPaused())
                 .assertValue(val -> val.getTimerList().get(0).getMsUntilExecute() == CUSTOM_WAIT_INTERVAL * 1000)
                 .assertValue(val -> CUSTOM_TIMER_NAME.equals(val.getTimerList().get(0).getTimerName()))
+                .assertValue(val -> CUSTOM_TIMER_NAME.equals(val.getTimerList().get(0)
+                        .getMessageOptions().getPartitionGroupConfiguration().getPartitionKey()))
                 .assertValue(val -> ((GenericTLObject) val.getTimerList()
                         .get(0).getPayload()).get("key").equals("value"))
                 .assertValue(val -> (val.getTimerList()

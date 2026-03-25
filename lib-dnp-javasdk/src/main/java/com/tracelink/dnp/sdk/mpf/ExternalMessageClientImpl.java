@@ -684,6 +684,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                         .withAuthzToken(timerFactHolder.getAuthzToken()));
         return TLAuthzTokenFactory.getInstance().getTokenClient(
                         DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                                .withVertx(vertx)
                                 .withLogger(defaultLogger)
                                 .withModuleContext(moduleContext)
                                 .withHeader(originalHeader)

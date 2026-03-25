@@ -803,7 +803,7 @@ public class MPFController {
                 .map(Header::value)
                 .map(String::new)
                 .map(Integer::parseInt)
-                .orElse(1);
+                .orElse(0);
 
         MpfSqsConfigurationTypeDefinition mpfSqsConfiguration;
         if (pipeline.getConfig().getIsParallelConsumerEnabled()

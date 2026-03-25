@@ -1159,7 +1159,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         doReturn(Single.error(new MPFSubmitTimerException("submit timer exception")))
                 .when(adapterV2).processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
 
-        int maxRetries = 2;
+        int maxRetries = 1;
         ActionFetchAppMessageInfoMessagePipelineTypeDef mockConfig = mock(ActionFetchAppMessageInfoMessagePipelineTypeDef.class);
         when(pipeline.getConfig()).thenReturn(mockConfig);
         when(mockConfig.getMpfSqsConfiguration()).thenReturn(new MpfSqsConfigurationTypeDefinition().withMpfSqsRetries(maxRetries));

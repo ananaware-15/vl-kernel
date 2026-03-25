@@ -6,6 +6,7 @@ import com.tracelink.dnp.adminutils.FactGeneratorUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.adminutils.authorization.exception.TokenValidationException;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
@@ -27,8 +28,8 @@ import com.tracelink.dnp.pojos.mpfdlqmanager.markmessageaspoisonv1.MessageProces
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
-import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
@@ -44,6 +45,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -51,6 +53,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.nio.charset.StandardCharsets;
@@ -87,7 +90,6 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
         this.moduleContext = ModuleContext.builder()
                 .withConfigMap(moduleConfigMap)
                 .withModuleClassLoader(this.getClass().getClassLoader())
-                .withKernelConfiguration(KernelConfigMonitor.getCurrentConfig())
                 .withAppName(DNP_RUNTIME_APP_NAME)
                 .withModuleName(String.join(".", DNP_RUNTIME_APP_NAME, DNP_RUNTIME_MODULE_NAME))
                 .build();
@@ -669,19 +671,36 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     }
 
     private Single<MessageClientRxImpl> getMessageClient(TimerFactHolder timerFactHolder) {
-        /* getTokenClient validates authZ token from timerFactHolder and throws exception if not valid or expired,
+        return verifyAuthzTokenIfExpired(timerFactHolder)
+                .map(ignore -> timerFactHolder.getMessageClient())
+                .map(MessageClientRxImpl.class::cast);
+    }
+
+    Single<TLAuthzTokenClient> verifyAuthzTokenIfExpired(TimerFactHolder timerFactHolder) {
+        /* validates authZ token from timerFactHolder and throws exception if not valid or expired,
         this is very important step/validation to do before timer message actually gets published to kafka. */
+        var originalHeader = new HeadersInternalRequestHeaderV2()
+                .withContext(new HeaderContextV2()
+                        .withAuthzToken(timerFactHolder.getAuthzToken()));
         return TLAuthzTokenFactory.getInstance().getTokenClient(
                         DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                                 .withLogger(defaultLogger)
                                 .withModuleContext(moduleContext)
-                                .withHeader(new HeadersInternalRequestHeaderV2()
-                                        .withContext(new HeaderContextV2()
-                                                .withAuthzToken(timerFactHolder.getAuthzToken())))
+                                .withHeader(originalHeader)
                                 .withVaultKeyLoader(mpfContextReqsCarrier.getVaultKeyLoader())
                                 .withPrefixLookupManager(mpfContextReqsCarrier.getPrefixLookupManager())
                                 .withPolicyVerifier(mpfContextReqsCarrier.getPolicyVerifier()))
-                .map(ignore -> timerFactHolder.getMessageClient())
-                .map(MessageClientRxImpl.class::cast);
+                .flatMap(tokenClient -> {
+                    if (Strings.CS.equals(timerFactHolder.getAuthzToken(),
+                            originalHeader.getContext().getAuthzToken())) {
+                        return Single.just(tokenClient);
+                    }
+                    // We cannot update the TimerFactHolder with the refreshed token.
+                    // So for now throwing the exception to inform the sender of the timerFactHolder
+                    return Single.error(new TokenValidationException(
+                            TokenValidationException.Reason.AUTHORIZATION_TOKEN_EXPIRED,
+                            new IllegalArgumentException("Token is expired"))
+                    );
+                });
     }
 }

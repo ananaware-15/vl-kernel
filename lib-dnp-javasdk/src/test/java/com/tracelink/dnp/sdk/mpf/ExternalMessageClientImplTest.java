@@ -35,7 +35,6 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
-import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -130,7 +129,6 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         this.moduleContext = ModuleContext.builder()
                 .withConfigMap(moduleConfigMap)
                 .withModuleClassLoader(this.getClass().getClassLoader())
-                .withKernelConfiguration(KernelConfigMonitor.getCurrentConfig())
                 .withAppName(DNP_RUNTIME_APP_NAME)
                 .withModuleName(String.join(".", DNP_RUNTIME_APP_NAME, DNP_RUNTIME_MODULE_NAME))
                 .build();
@@ -552,6 +550,48 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
     }
 
     @Test
+    public void testVerifyAuthzTokenIfExpired_whenTokenIsStillValid() {
+        TLAuthzTokenFactory tlAuthzTokenFactory = mockAndGetAuthZTokenFactory();
+        TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
+        TimerFactHolder timerFactHolder = new TimerFactHolder.Builder()
+                .setAuthzToken("authz")
+                .build();
+        ArgumentCaptor<DnpContextBuilder> builderCaptor = ArgumentCaptor.forClass(DnpContextBuilder.class);
+
+        when(tlAuthzTokenFactory.getTokenClient(builderCaptor.capture())).thenReturn(Single.just(tokenClient));
+
+        createInitializedClient()
+                .flatMap(client -> client.verifyAuthzTokenIfExpired(timerFactHolder))
+                .test()
+                .assertComplete()
+                .assertNoErrors()
+                .assertValue(tokenClient);
+
+        assertEquals("authz", builderCaptor.getValue().getHeader().getContext().getAuthzToken());
+    }
+
+    @Test
+    public void testVerifyAuthzTokenIfExpired_whenTokenChangesDuringValidation() {
+        TLAuthzTokenFactory tlAuthzTokenFactory = mockAndGetAuthZTokenFactory();
+        TimerFactHolder timerFactHolder = new TimerFactHolder.Builder()
+                .setAuthzToken("expired-authz")
+                .build();
+
+        when(tlAuthzTokenFactory.getTokenClient(any(DnpContextBuilder.class))).thenAnswer(invocation -> {
+            DnpContextBuilder builder = invocation.getArgument(0);
+            builder.getHeader().getContext().withAuthzToken("refreshed-authz");
+            return Single.just(mock(TLAuthzTokenClient.class));
+        });
+
+        createInitializedClient()
+                .flatMap(client -> client.verifyAuthzTokenIfExpired(timerFactHolder))
+                .test()
+                .assertError(err -> TokenValidationException.matchReason(
+                        err,
+                        TokenValidationException.Reason.AUTHORIZATION_TOKEN_EXPIRED));
+    }
+
+    @Test
     public void testTimerPublishFact_whenGetTokenClientThrowsException() {
         MessageClientRxImpl messageClient = PowerMockito.mock(MessageClientRxImpl.class);
         TLAuthzTokenFactory tlAuthzTokenFactory = mockAndGetAuthZTokenFactory();
@@ -857,6 +897,19 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
 
         return Single.just(new ExternalMessageClientImpl())
                 .flatMap(client -> client.initialize(carrier));
+    }
+
+    private Single<ExternalMessageClientImpl> createInitializedClient() {
+        PrefixLookupManager prefixLookupManagerVertex = Mockito.mock(PrefixLookupManager.class);
+
+        MPFContextReqsCarrier carrier = new MPFContextReqsCarrier(
+                VaultKeyLoaderFactory.getVaultKeyLoader().blockingGet(),
+                prefixLookupManagerVertex,
+                new PolicyVerifier(vertx),
+                null);
+
+        ExternalMessageClientImpl client = new ExternalMessageClientImpl();
+        return client.initialize(carrier).map(ignore -> client);
     }
 
     private DnpContextRx getContextFromClient(ExternalMessageClient client) {

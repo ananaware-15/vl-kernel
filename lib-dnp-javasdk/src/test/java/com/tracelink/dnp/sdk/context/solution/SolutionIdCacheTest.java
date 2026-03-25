@@ -315,7 +315,7 @@ public class SolutionIdCacheTest {
                 })
                 .test()
                 .awaitCount(1)
-                .assertNoErrors();
+                .assertError(ServiceTemporaryUnavailableException.class);
         verify(solutionIdUtils, times(1))
                 .getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString());
     }
@@ -338,7 +338,7 @@ public class SolutionIdCacheTest {
                 })
                 .test()
                 .awaitCount(1)
-                .assertNoErrors();
+                .assertError(ServiceTemporaryUnavailableException.class);
         verify(solutionIdUtils, times(1))
                 .getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString());
     }
@@ -375,7 +375,7 @@ public class SolutionIdCacheTest {
                 mockedEventClientRx, mockedContextLogger,  true)
                 .doOnSuccess(id -> assertThat(id, is(EMPTY)))
                 .test()
-                .assertNoErrors();
+                .assertError(ServiceTemporaryUnavailableException.class);
         verify(solutionIdUtils, times(1))
                 .getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString());
     }

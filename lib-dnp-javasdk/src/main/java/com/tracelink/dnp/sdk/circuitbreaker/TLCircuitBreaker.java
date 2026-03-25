@@ -15,10 +15,10 @@ import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnFailureRateExceededEvent;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnSlowCallRateExceededEvent;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnStateTransitionEvent;
+import io.github.resilience4j.core.functions.CheckedSupplier;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.vavr.CheckedFunction0;
 import org.apache.commons.collections4.SetUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -336,7 +336,7 @@ public class TLCircuitBreaker implements Closeable {
      * @param <T>      - The type of results supplied by this supplier
      * @return A supplier which is decorated by a CircuitBreaker
      */
-    public <T> CheckedFunction0<T> decorateCheckedSupplier(CheckedFunction0<T> supplier) {
+    public <T> CheckedSupplier<T> decorateCheckedSupplier(CheckedSupplier<T> supplier) {
         return CircuitBreaker.decorateCheckedSupplier(circuitBreaker, supplier);
     }
 

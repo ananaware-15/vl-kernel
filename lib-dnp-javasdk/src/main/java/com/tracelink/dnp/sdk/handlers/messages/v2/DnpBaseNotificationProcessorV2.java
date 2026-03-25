@@ -224,8 +224,10 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
             operationInfoRef.set(info);
             initiateSpan(info, tracingEnabled).onSuccess(operation -> {
                 operationRef.set(operation);
+                // For recording Tracing span of downstream operations with same LP
                 if (licensePlate != null && operation != null) {
-                    io.opentelemetry.context.Context otelContext = io.opentelemetry.context.Context.current().with(operation.span());
+                    io.opentelemetry.context.Context otelContext =
+                            io.opentelemetry.context.Context.current().with(operation.span());
                     LocalOTelContextMap.put(licensePlate, otelContext);
                 }
             });

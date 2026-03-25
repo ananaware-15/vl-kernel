@@ -818,7 +818,8 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
     /**
      * Process Message Operation custom tag extractor
      */
-    public static class ProcessMessageOperationTagExtractor implements TagExtractor<ProcessMessageOperationInformation> {
+    public static class ProcessMessageOperationTagExtractor
+            implements TagExtractor<ProcessMessageOperationInformation> {
 
         @Override
         public int len(ProcessMessageOperationInformation operation) {
@@ -848,7 +849,8 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
         @Override
         public String value(ProcessMessageOperationInformation operation, int index) {
             switch (index) {
-                case 0: return operation.getSpanOperationType() != null ? operation.getSpanOperationType().toString() : null;
+                case 0: return operation.getSpanOperationType() != null
+                        ? operation.getSpanOperationType().toString() : null;
                 case 1: return operation.getOperationIdentifier();
                 case 2: return operation.getProcessingIdentifier();
                 case 3: return operation.getModuleName();

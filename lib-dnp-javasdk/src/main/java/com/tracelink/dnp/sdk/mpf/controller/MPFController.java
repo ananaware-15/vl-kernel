@@ -877,8 +877,13 @@ public class MPFController {
                     } else {
                         return shouldFailImmediately(err, adapter.getModuleContext())
                                 ? Completable.error(err)
-                                : Completable.error(new MPFPostProcessingException(EXCEPTION_THROWN_PUBLISHING_MESSAGES,
-                                err));
+                                : updateAndReturnMessageForError(adapter, consumerRecord,
+                                    new MPFPostProcessingException(EXCEPTION_THROWN_PUBLISHING_MESSAGES, err), sample)
+                                .map(kafkaMessageList -> kafkaMessageList.stream()
+                                        .collect(Collectors.toMap(msg -> adapter.getS3ObjectId(), msg -> msg)))
+                                .flatMap(kafkaMessageList -> getKafkaMessagesToPublish(holder, kafkaMessageList))
+                                .flatMapCompletable(outboundKafkaList ->
+                                        processOutgoingMessages(adapter, outboundKafkaList, consumerRecord));
                     }
                 });
     }

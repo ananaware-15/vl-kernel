@@ -575,6 +575,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         pipeline = mock(TLMessagePipeline.class);
         when(pipeline.getMaxWaitCycles()).thenReturn(DEFAULT_MAX_WAIT_CYCLES);
         when(pipeline.getPipelineManager()).thenReturn(pipelineManager);
+        when(pipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                .withIsParallelConsumerEnabled(true).withParallelConsumer(new ParallelConsumer()));
 
         mockMetrics();
         MPFController mpfController = new MPFController(pipeline, consumerConfig);

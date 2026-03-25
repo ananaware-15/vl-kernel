@@ -1921,7 +1921,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
 
         assertTimerRequestPartitionGroupConfig(returnSuccess, mpfIntermediateMessage,
-                PARTITION_GROUP_NAME, timerName, PARTITION_GROUP_NAME2, PARTITION_KEY2, true);
+                PARTITION_GROUP_NAME, PARTITION_KEY, PARTITION_GROUP_NAME2, PARTITION_KEY2, true);
     }
 
     @Test
@@ -1942,7 +1942,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
 
         assertTimerRequestPartitionGroupConfig(returnSuccess, mpfIntermediateMessage,
-                PARTITION_GROUP_NAME, timerName,
+                PARTITION_GROUP_NAME, PARTITION_KEY,
                 message.getPartitionGroupConfiguration().getPartitionGroupName(),
                 message.getPartitionGroupConfiguration().getPartitionKey(), true);
     }
@@ -1967,7 +1967,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
 
         assertTimerRequestPartitionGroupConfig(returnSuccess, responseMpfIntermediateMessage,
-                PARTITION_GROUP_NAME, timerName, PARTITION_GROUP_NAME2, PARTITION_KEY2, true);
+                PARTITION_GROUP_NAME, PARTITION_KEY, PARTITION_GROUP_NAME2, PARTITION_KEY2, true);
     }
 
     @Test
@@ -1983,7 +1983,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
 
         assertTimerRequestPartitionGroupConfig(returnSuccess, responseMpfIntermediateMessage,
-                null, timerName,
+                null, null,
                 parentDeciderMessage.getPartitionGroupConfiguration().getPartitionGroupName(),
                 parentDeciderMessage.getPartitionGroupConfiguration().getPartitionKey(), false);
     }
@@ -2026,6 +2026,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                             jsonBlob.getPartitionGroupConfiguration().getResponsePartitionKey());
                     assertEquals(expectedFailOnInvalidPartitionGroup,
                             jsonBlob.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
+                    assertEquals(timerPayload.getData().getTimerName(), ((Message) value.get(0)).getPartitionGroupConfiguration().getPartitionKey());
                     return true;
                 });
     }

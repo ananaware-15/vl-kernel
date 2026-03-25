@@ -102,7 +102,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         .withMessageType(messageType)
                         .withPayload(payload)
                         .withMsUntilExecute(msUntilExecute)
-                        .withMessageOptions(buildTimerMessageOptions(messageOptions, timerName))
+                        .withMessageOptions(populateRetrialDefaultsIfNeeded(messageOptions))
                         .withRecurInterval((int) timerRecurInterval)
                         .withRecurIntervalType(intervalType))
                 .flatMap(timerMessage -> MessageTimerUtils
@@ -276,20 +276,6 @@ public class MessageTimerUtils extends NotificationMessageUtils {
     }
 
     /**
-     * Builds message options for timer creation by applying retrial defaults
-     * and setting the partition key to the timer name.
-     *
-     * @param messageOptions base message options to populate and update
-     * @param timerName      timer name to use as the partition key
-     * @return populated message options with retrial defaults and partition key set
-     */
-    private static MessageOptions buildTimerMessageOptions(MessageOptions messageOptions, String timerName) {
-        MessageOptions resolvedMessageOptions = populateRetrialDefaultsIfNeeded(messageOptions);
-        resolvedMessageOptions = setTimerNameAsPartitionKey(resolvedMessageOptions, timerName);
-        return resolvedMessageOptions;
-    }
-
-    /**
      * Determine whether to use the existing message key or create a new one of requests,
      * or make new on consuming side for facts
      *
@@ -399,8 +385,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                 header,
                                 disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient),
                                 new MessageRetrialConfiguration().withMaxRetryCount(maxRetryCount)
-                                        .withParkBackOffInSeconds(parkBackOffInSeconds), parentProcessingID));
-
+                                        .withParkBackOffInSeconds(parkBackOffInSeconds), parentProcessingID))
+                        .map(message -> setTimerNameAsPartitionKey(message, timerMessage.getTimerName()));
     }
 
     /**
@@ -429,34 +415,28 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         timerMessage.getRecurInterval(), timerMessage.getRecurIntervalType(),
                                         timerMessage.getRecurIntervalType() != null,
                                         timerMessage.getTimerName(), defaultLogger, duplicateName
-                                ).andThen(Single.defer(() -> {
-                                    TLTimerMessageV2 resolvedTimerMessage = timerMessage.withMessageOptions(
-                                            setTimerNameAsPartitionKey(timerMessage.getMessageOptions(),
-                                                    timerMessage.getTimerName()));
-                                    return MessageTimerUtils.createTimerMessage(mpfIntermediateMessage, translateClient,
-                                            resolvedTimerMessage, disableTranslate, defaultLogger, parentProcessingId);
-                                }))
+                                ).andThen(Single.defer(() -> MessageTimerUtils.createTimerMessage(
+                                        mpfIntermediateMessage, translateClient, timerMessage,
+                                        disableTranslate, defaultLogger, parentProcessingId)))
                         ).doOnComplete(() -> MessageTimerUtils.cleanSet(duplicateName))
                         .toList());
     }
 
     /**
-     * Ensure message options contain a partition group configuration whose partition key is set
-     * to the timer name.
+     * Ensure partition group configuration has partition key set to the timer name.
      *
-     * @param messageOptions message options to update, allowed to be null
+     * @param message        Outgoing message
      * @param timerName      timer name to use as the partition key
      * @return message options with a partition key set to the timer name
      */
-    private static MessageOptions setTimerNameAsPartitionKey(MessageOptions messageOptions, String timerName) {
-        MessageOptions resolvedMessageOptions = Optional
-                .ofNullable(messageOptions)
-                .orElseGet(MessageOptions::new);
-        PartitionGroupConfiguration resolvedPartitionGroupConfiguration = Optional
-                .ofNullable(resolvedMessageOptions.getPartitionGroupConfiguration())
+    private static Message setTimerNameAsPartitionKey(
+            Message message, String timerName) {
+        PartitionGroupConfiguration partitionGroupConfiguration = Optional
+                .ofNullable(message.getPartitionGroupConfiguration())
                 .orElseGet(PartitionGroupConfiguration::new);
-        return resolvedMessageOptions.withPartitionGroupConfiguration(
-                resolvedPartitionGroupConfiguration.withPartitionKey(timerName));
+        partitionGroupConfiguration.setPartitionKey(timerName);
+        message.setPartitionGroupConfiguration(partitionGroupConfiguration);
+        return message;
     }
 
     /**

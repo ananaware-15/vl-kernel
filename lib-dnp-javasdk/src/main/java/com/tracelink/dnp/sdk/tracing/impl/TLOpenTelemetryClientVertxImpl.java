@@ -850,7 +850,8 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
         public String value(ProcessMessageOperationInformation operation, int index) {
             switch (index) {
                 case 0: return operation.getSpanOperationType() != null
-                        ? operation.getSpanOperationType().toString() : null;
+                        ? operation.getSpanOperationType().toString()
+                        : null;
                 case 1: return operation.getOperationIdentifier();
                 case 2: return operation.getProcessingIdentifier();
                 case 3: return operation.getModuleName();

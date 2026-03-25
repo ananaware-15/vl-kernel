@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMessageOperationInformation;
+import io.opentelemetry.context.Context;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -226,8 +227,7 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                 operationRef.set(operation);
                 // For recording Tracing span of downstream operations with same LP
                 if (licensePlate != null && operation != null) {
-                    io.opentelemetry.context.Context otelContext =
-                            io.opentelemetry.context.Context.current().with(operation.span());
+                    Context otelContext = Context.current().with(operation.span());
                     LocalOTelContextMap.put(licensePlate, otelContext);
                 }
             });

@@ -20,6 +20,7 @@ import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
@@ -43,6 +44,7 @@ import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
@@ -52,10 +54,16 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
+import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.DispatchMemoOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMessageOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.SendEventOperationInformation;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
@@ -67,6 +75,7 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.tracing.TracingPolicy;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.io.FilenameUtils;
@@ -81,6 +90,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import static com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder.MESSAGE_STATE_PREFIX;
@@ -112,6 +122,7 @@ public class MessageClientBase {
     private final DistributionSummary kafkaMetricThrottle;
     private final MPFContextReqsCarrier contextReqs;
     private MetricRegistry metricRegistry;
+    private final TLOpenTelemetryClientVertxImpl openTelemetryClient;
 
     protected static final String CANCEL_MESSAGE_TIMER_TYPE = "message-service-manager:cancel-message-timer:v1";
     protected static final String MESSAGE_SERVICE_MANAGER_APP = "message-service-manager";
@@ -143,6 +154,7 @@ public class MessageClientBase {
         kafkaMetricTimer = metricRegistry.timer("kafka.request.latency");
         kafkaMetricRecordSize = metricRegistry.summary("kafka.request.size.bytes");
         kafkaMetricThrottle = metricRegistry.summary("kafka.throttle.time");
+        this.openTelemetryClient = new TLOpenTelemetryClientVertxImpl(vertx, logger);
     }
 
     protected MessageClientBase(MessageClientBase client, HeadersImpl headers, ContextLogger logger) {
@@ -157,6 +169,7 @@ public class MessageClientBase {
         this.kafkaMetricRecordSize = client.kafkaMetricRecordSize;
         this.kafkaMetricThrottle = client.kafkaMetricThrottle;
         this.metricRegistry = client.metricRegistry;
+        this.openTelemetryClient = new TLOpenTelemetryClientVertxImpl(client.vertx, logger);
     }
 
     /**
@@ -442,6 +455,8 @@ public class MessageClientBase {
      * @return - Completable
      */
     protected Completable timerPublishFactBase(TimerFactHolder factHolder) {
+        AtomicReference<ProcessMessageOperationInformation> operationInfoRef = new AtomicReference<>();
+        AtomicReference<TLOperation> operationRef = new AtomicReference<>();
         return NotificationMessageUtils.validateFact(factHolder.getMessageType(), factHolder.getPayload())
                 .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
                         ? Completable.error(new IllegalArgumentException("MessageClass is missing for messageType "
@@ -450,8 +465,18 @@ public class MessageClientBase {
                         // Set the retry count on the message
                         .map(message -> message.withCurrentRetryCount(
                                 Optional.ofNullable(factHolder.getCurrentRetryCount()).orElse(0)))
+                        .map(message -> {
+                            operationInfoRef.set(buildSpanOperationInfo(message, message.getMessageProcessingId()));
+                            initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
+                            return message;
+                        })
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
-                                false, new EventClientHolder(context), factHolder.getTargetApplication())));
+                                false, new EventClientHolder(context), factHolder.getTargetApplication()))
+                        .doOnEvent(ex -> {
+                            if (operationRef.get() != null) {
+                                endSpan(operationRef.get(), operationInfoRef.get(), ex);
+                            }
+                        }));
     }
 
     /**
@@ -945,8 +970,20 @@ public class MessageClientBase {
     protected Completable sendKafkaMessage(Message message, boolean validatePayload,
                                            boolean updatePayloadForPresignedUrls, boolean wasMessagePreCreated,
                                            EventClientHolder holder) {
-        return sendKafkaMessage(message, validatePayload, updatePayloadForPresignedUrls, wasMessagePreCreated, holder,
-                null);
+        AtomicReference<ProcessMessageOperationInformation> operationInfoRef = new AtomicReference<>();
+        AtomicReference<TLOperation> operationRef = new AtomicReference<>();
+        operationInfoRef.set(buildSpanOperationInfo(message, message.getMessageProcessingId()));
+
+        return initiateSpan(operationInfoRef.get())
+                .onSuccess(operationRef::set)
+                .toCompletable()
+                .andThen(Completable.defer(() -> sendKafkaMessage(message,
+                validatePayload, updatePayloadForPresignedUrls, wasMessagePreCreated, holder, null)
+                .doOnEvent(ex -> {
+                    if (operationRef.get() != null) {
+                        endSpan(operationRef.get(), operationInfoRef.get(), ex);
+                    }
+                })));
     }
 
     /**
@@ -1143,5 +1180,54 @@ public class MessageClientBase {
                             optionalCurrentRegion.orElseThrow(() -> new IllegalStateException("Unable to determine "
                                     + "whether message should be sent multi-region.")));
         }
+    }
+
+    /**
+     * Builds the operation information needed for the OpenTelemetry span.
+     */
+    protected ProcessMessageOperationInformation buildSpanOperationInfo(
+            Message message, String processingId) {
+
+        HeadersInternalRequestHeaderV2 headers = message.getContext().getHeaders();
+        String messageService = message.getMessageService();
+        String messageType = message.getMessageType();
+
+        return new ProcessMessageOperationInformation()
+                .withSpanOperationType(OperationInformation.SpanOperationType.PROCESS_MESSAGE)
+                .withOperationIdentifier(messageType)
+                .withProcessingIdentifier(processingId)
+                .withModuleName(moduleContext.getModuleName())
+                .withApplicationName(moduleContext.getApplicationName())
+                .withApplicationId(moduleContext.getApplicationId())
+                .withDeploymentId(moduleContext.getDeploymentName())
+                .withManifestId(moduleContext.getManifestId())
+                .withOwnerId(headers != null && headers.getContext() != null ? headers.getContext().getOwnerId() : null)
+                .withContextualOwnerId(headers != null ? headers.getContextualOwner() : null)
+                .withLicensePlate(headers != null ? headers.getLicensePlate() : null)
+                .withMessageService(messageService)
+                .withMessageType(messageType)
+                .withInternalRequestHeaders(headers);
+    }
+
+    protected Try<TLOperation> initiateSpan(ProcessMessageOperationInformation processMessageOpInfo) {
+        TracingPolicy tracingPolicy = Optional.ofNullable(header.getEnableTracing())
+                .filter(enable -> enable)
+                .map(enable -> TracingPolicy.ALWAYS)
+                .orElse(TracingPolicy.PROPAGATE);
+        return openTelemetryClient.sendMessage(processMessageOpInfo, tracingPolicy)
+                .recover(ex -> {
+                    logger.warn("Failed to initiate span. Proceeding with sending message.", ex);
+                    return null;
+                });
+    }
+
+    protected Try<Void> endSpan(TLOperation operation,
+            ProcessMessageOperationInformation processMessageOpInfo,
+            Throwable exception) {
+        return openTelemetryClient.endMessageSending(operation, processMessageOpInfo, exception)
+                .recover(ex -> {
+                    logger.warn("Failed to end span. Proceeding with sending message.", ex);
+                    return null;
+                });
     }
 }

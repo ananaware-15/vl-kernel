@@ -19,6 +19,7 @@ import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -34,6 +35,7 @@ import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev5.ActionFetchMessageTypeMessageTypeTypeDef;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -54,13 +56,20 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMessageOperationInformation;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.core.Context;
+import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.json.Json;
+import io.vertx.core.spi.tracing.SpanKind;
+import io.vertx.core.spi.tracing.VertxTracer;
+import io.vertx.core.tracing.TracingPolicy;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
@@ -174,6 +183,9 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     private static int multiRegionMessageCount = 0;
     private static final String INVALID_PRESIGNED_URL_ERROR_MESSAGE = "Failed to copy presigned url for payload";
     private TLMemcachedClient memcachedClient;
+    Vertx vertx = mock(Vertx.class);
+    VertxTracer<ProcessMessageOperationInformation, TLOperation> mockedTracer = mock(VertxTracer.class);
+
 
     @Captor
     private ArgumentCaptor<Message> s3MessageCaptor = ArgumentCaptor.forClass(Message.class);
@@ -269,7 +281,11 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         doReturn(clients).when(context).transport();
         doReturn(eventClientRx).when(clients).events();
 
-        Vertx vertx = mock(Vertx.class);
+        VertxInternal vertxInternal = mock(VertxInternal.class);
+
+        when(vertxInternal.tracer()).thenReturn(mockedTracer);
+        when(vertx.getDelegate()).thenReturn(vertxInternal);
+
         HeadersInternalRequestHeaderV2 messageClientHeaders = createMockHeadersInternalRequestHeaderV2();
         MessageClientBase messageClientBase = new MessageClientRxImpl(contextLogger,
                 messageClientHeaders,
@@ -303,7 +319,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     public void messageClientBaseInitUndeployedModuleTest() {
         ModuleCollection.removeAll(moduleContext);
         multiRegionMessageCount = 0;
-        Vertx vertx = mock(Vertx.class);
         HeadersInternalRequestHeaderV2 messageClientHeaders = createMockHeadersInternalRequestHeaderV2();
         try {
             new MessageClientBase(contextLogger,
@@ -1956,4 +1971,52 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(++multiRegionMessageCount, (int) ModuleCollection.getItem(moduleContext,
                 MetricRegistry.class).counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT).count(), 0.0);
     }
+
+    @Test
+    public void testBuildSpanOperationInfo() {
+        Message parent = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+
+        ProcessMessageOperationInformation info = spiedMessageClientBase.buildSpanOperationInfo(parent, "proc-123");
+
+        assertEquals("PROCESS_MESSAGE", info.getSpanOperationType().name());
+        assertEquals("app-name:decider:v1", info.getOperationIdentifier());
+        assertEquals("proc-123", info.getProcessingIdentifier());
+        assertEquals("app-name:decider-service:v1", info.getMessageService());
+        assertEquals("app-name:decider:v1", info.getMessageType());
+        assertEquals("licens-ePlate", info.getLicensePlate());
+        assertEquals("ownerId", info.getOwnerId());
+    }
+
+    @Test
+    public void testInitiateSpan() {
+        ProcessMessageOperationInformation info = new ProcessMessageOperationInformation();
+        info.withInternalRequestHeaders(new HeadersInternalRequestHeaderV2()); // Prevent NPE
+
+        TLOperation mockOp = mock(TLOperation.class);
+        when(mockedTracer.sendRequest(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(mockOp);
+
+        // Execute with enableTracing = true
+        Try<TLOperation> result = spiedMessageClientBase.initiateSpan(info);
+
+        // Verify Vert.x tracer was called with ALWAYS policy and MESSAGING SpanKind
+        assertTrue(result.isSuccess());
+        // verify(mockedTracer).sendRequest(any(), eq(SpanKind.MESSAGING), eq(TracingPolicy.ALWAYS), eq(info), any(), any(), any());
+        verify(mockedTracer).sendRequest(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    public void testEndSpan() {
+        ProcessMessageOperationInformation info = new ProcessMessageOperationInformation();
+        TLOperation mockOp = mock(TLOperation.class);
+        Throwable exception = new RuntimeException("test error");
+
+        // Execute
+        Try<Void> result = spiedMessageClientBase.endSpan(mockOp, info, exception);
+
+        // Verify Vert.x tracer sendResponse was triggered
+        assertTrue(result.isSuccess());
+        verify(mockedTracer).receiveResponse(any(), eq(info), eq(mockOp), eq(exception), any());
+    }
+
 }

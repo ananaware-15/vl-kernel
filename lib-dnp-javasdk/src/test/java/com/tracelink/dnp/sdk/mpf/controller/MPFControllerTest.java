@@ -1077,6 +1077,27 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void processConsumerRecordPublishingErrorUnableToPublishToDLQNonRetryable() {
+        when(adapterV2.createKafkaMessages(anyMap(), any(MPFKafkaConfig.class)))
+                .thenReturn(Single.error(new NonRetryableException("Non-retry-able error")));
+
+        when(adapterV2.uploadMessagesToS3(anyList()))
+                .thenReturn(Single.just(Map.of("id", new Message())));
+        adapterV2.getModuleContext().getConfigMap().put(IS_RETRYABLE_BY_DEFAULT, "true");
+        spiedController.processConsumerRecord(getMockMessageHolderV2(),"consumerClientId", "consumerBatchId")
+                .test()
+                .awaitCount(1)
+                .assertError(NonRetryableException.class);
+        verify(adapterV2).retrievePayload();
+        verify(adapterV2, times(2)).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, times(2)).uploadMessagesToS3(anyList());
+        verify(adapterV2).setMessageStateInMemcached();
+        verify(adapterV2, times(2)).setErrorMessageState();
+        verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
+        verify(kafkaProducer, never()).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
+    }
+
+    @Test
     public void processConsumerRecordPublishingErrorUnableToUpdateMessageState() {
         when(adapterV2.createKafkaMessages(anyMap(), any(MPFKafkaConfig.class)))
                 .thenReturn(Single.error(new CompositeException(new KeyNotFoundException("Topic not found"),
@@ -1178,7 +1199,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     public void processConsumerRecordProcessMessageMPFPostProcessingException_RetriesExceeded_SendToDLQ() {
         MessageHolder record = getMockMessageHolderRecord();
 
-        doReturn(Single.error(new MPFPostProcessingException("submit timer exception", new RetryableException("retryable exception"))))
+        doReturn(Single.error(new MPFPostProcessingException("PostProcessing exception", new RetryableException("retryable exception"))))
                 .when(adapterV2).processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
 
         int currRetryCount = 5;

@@ -356,6 +356,63 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
     }
 
     /**
+     * Notify OpenTelemetry via Vert.x that an MPF message has been sent.
+     *
+     * @param operationInformation - the Process Message operation info
+     * @param tracingPolicy        - the Tracing Policy
+     * @return Try containing an object (TLOperation) representing the operation
+     */
+    public Try<TLOperation> sendMessage(ProcessMessageOperationInformation operationInformation,
+                                           TracingPolicy tracingPolicy) {
+        if (tracer != null) {
+            logger.debug(formatLog("Sending trace for MPF message...", operationInformation));
+            TLJsonObject headers = new TLJsonObject();
+            return Try.of(() ->
+                            tracer.sendRequest(
+                                    vertx.getDelegate().getOrCreateContext(),
+                                    SpanKind.MESSAGING,
+                                    tracingPolicy,
+                                    operationInformation,
+                                    operationInformation.getOperationIdentifier(),
+                                    headers::put,
+                                    PROCESS_MESSAGE_TAG_EXTRACTOR_INSTANCE))
+                    .onFailure(ex -> logger.warn(
+                            formatLog("Failed to initiate span for sending message", operationInformation), ex));
+        } else {
+            logger.warn(formatLog("Tracer is null, not initiating span.", operationInformation));
+            return Try.success(null);
+        }
+    }
+
+    /**
+     * Notify OpenTelemetry via Vert.x that an MPF message has been sent, thus ending the span.
+     *
+     * @param operation             - the operation object containing the span
+     * @param operationInformation  - the Process Message operation info
+     * @param failure               - optional throwable if the operation failed
+     * @return Try containing the success value of the operation
+     */
+    public Try<Void> endMessageSending(TLOperation operation,
+                                          ProcessMessageOperationInformation operationInformation,
+                                          Throwable failure) {
+        if (tracer != null) {
+            logger.debug(formatLog("Ending MPF message sending...", operationInformation));
+            return Try.run(() ->
+                            tracer.receiveResponse(
+                                    vertx.getDelegate().getOrCreateContext(),
+                                    operationInformation,
+                                    operation,
+                                    failure,
+                                    PROCESS_MESSAGE_TAG_EXTRACTOR_INSTANCE))
+                    .onFailure(ex -> logger.warn(
+                            formatLog("Failed to end span for message sending", operationInformation), ex));
+        } else {
+            logger.warn(formatLog("Tracer is null, not ending span.", operationInformation));
+            return Try.success(null);
+        }
+    }
+
+    /**
      * Notify OpenTelemetry via Vert.x that an MPF message has been received and is being processed.
      * Under the hood, this extracts context from headers and creates a Span.
      *

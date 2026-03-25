@@ -282,7 +282,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         doReturn(eventClientRx).when(clients).events();
 
         VertxInternal vertxInternal = mock(VertxInternal.class);
-
         when(vertxInternal.tracer()).thenReturn(mockedTracer);
         when(vertx.getDelegate()).thenReturn(vertxInternal);
 

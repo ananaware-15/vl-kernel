@@ -368,20 +368,12 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
             //TODO rohan to use debug logs
             logger.info(formatLog("Sending trace for MPF message...", operationInformation));
             var headers = operationInformation.getInternalRequestHeaders();
-            logger.info(formatLog(String.format("TL-96095: Headers in sendMessage"
+
+            logger.info(formatLog(String.format("TL-96095: Headers in sendMessage BEFORE injection"
                             + "- traceparent: %s, tracestate: %s",
-                    headers.getTraceparent(), headers.getTracestate()), operationInformation));
-            var tracingHeaders = MultiMap.caseInsensitiveMultiMap();
-            if (headers != null && headers.getTraceparent() != null) {
-                tracingHeaders.add(HEADER_TRACE_PARENT, headers.getTraceparent());
-                tracingHeaders.add(HEADER_TRACE_STATE, headers.getTracestate());
-                // Added Logger for OTEL Header context from MFP headers
-                logger.info(formatLog(String.format("Extracted OTEL context from "
-                                + "MPF headers - traceparent: %s, tracestate: %s",
-                        headers.getTraceparent(), headers.getTracestate()), operationInformation));
-            } else {
-                logger.info(formatLog("No Headers found: ", operationInformation));
-            }
+                    headers != null ? headers.getTraceparent() : "null",
+                    headers != null ? headers.getTracestate() : "null"), operationInformation));
+
             return Try.of(() ->
                             tracer.sendRequest(
                                     vertx.getDelegate().getOrCreateContext(),
@@ -389,12 +381,29 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                     tracingPolicy,
                                     operationInformation,
                                     operationInformation.getOperationIdentifier(),
-                                    tracingHeaders::set,
+                                    // Injecting the generated Trace IDs directly into the headers POJO
+                                    (key, value) -> {
+                                        if (headers != null) {
+                                            if (HEADER_TRACE_PARENT.equals(key)) {
+                                                headers.setTraceparent(value);
+                                            } else if (HEADER_TRACE_STATE.equals(key)) {
+                                                headers.setTracestate(value);
+                                            }
+                                        }
+                                    },
+
                                     PROCESS_MESSAGE_TAG_EXTRACTOR_INSTANCE))
-                    .onSuccess(op -> logger.info(formatLog("Successfully created PRODUCER span: ",
-                            operationInformation)))
+                    .onSuccess(op -> {
+                        logger.info(formatLog("Successfully created PRODUCER span.", operationInformation));
+                        if (headers != null) {
+                            logger.info(formatLog(String.format("TL-96095: Headers in sendMessage AFTER injection"
+                                            + "- traceparent: %s, tracestate: %s",
+                                    headers.getTraceparent(), headers.getTracestate()), operationInformation));
+                        }
+                    })
                     .onFailure(ex -> logger.warn(
-                            formatLog("Failed to initiate span for sending message", operationInformation), ex));
+                            formatLog("Failed to initiate span for sending message: "
+                                    + ex.getMessage(), operationInformation), ex));
         } else {
             logger.warn(formatLog("Tracer is null, not initiating span.", operationInformation));
             return Try.success(null);
@@ -930,20 +939,31 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
         public String value(ProcessMessageOperationInformation operation, int index) {
             switch (index) {
                 case 0: return operation.getSpanOperationType() != null
-                        ? operation.getSpanOperationType().toString()
-                        : null;
-                case 1: return operation.getOperationIdentifier();
-                case 2: return operation.getProcessingIdentifier();
-                case 3: return operation.getModuleName();
-                case 4: return operation.getApplicationName();
-                case 5: return operation.getApplicationId();
-                case 6: return operation.getDeploymentId();
-                case 7: return operation.getManifestId();
-                case 8: return operation.getOwnerId();
-                case 9: return operation.getContextualOwnerId();
-                case 10: return operation.getLicensePlate();
-                case 11: return operation.getMessageService();
-                case 12: return operation.getMessageType();
+                        ? operation.getSpanOperationType().toString() : "";
+                case 1: return operation.getOperationIdentifier() != null
+                        ? operation.getOperationIdentifier() : "";
+                case 2: return operation.getProcessingIdentifier() != null
+                        ? operation.getProcessingIdentifier() : "";
+                case 3: return operation.getModuleName() != null
+                        ? operation.getModuleName() : "";
+                case 4: return operation.getApplicationName() != null
+                        ? operation.getApplicationName() : "";
+                case 5: return operation.getApplicationId() != null
+                        ? operation.getApplicationId() : "";
+                case 6: return operation.getDeploymentId() != null
+                        ? operation.getDeploymentId() : "";
+                case 7: return operation.getManifestId() != null
+                        ? operation.getManifestId() : "";
+                case 8: return operation.getOwnerId() != null
+                        ? operation.getOwnerId() : "";
+                case 9: return operation.getContextualOwnerId() != null
+                        ? operation.getContextualOwnerId() : "";
+                case 10: return operation.getLicensePlate() != null
+                        ? operation.getLicensePlate() : "";
+                case 11: return operation.getMessageService() != null
+                        ? operation.getMessageService() : "";
+                case 12: return operation.getMessageType() != null
+                        ? operation.getMessageType() : "";
                 default: throw new IndexOutOfBoundsException("Invalid tag index " + index);
             }
         }

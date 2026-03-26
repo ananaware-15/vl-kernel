@@ -879,8 +879,7 @@ public class MPFController {
                                 ? Completable.error(err)
                                 : updateAndReturnMessageForError(adapter, consumerRecord,
                                     new MPFPostProcessingException(EXCEPTION_THROWN_PUBLISHING_MESSAGES, err), sample)
-                                .map(kafkaMessageList -> kafkaMessageList.stream()
-                                        .collect(Collectors.toMap(msg -> adapter.getS3ObjectId(), msg -> msg)))
+                                .flatMap(adapter::uploadMessagesToS3)
                                 .flatMap(kafkaMessageList -> getKafkaMessagesToPublish(holder, kafkaMessageList))
                                 .flatMapCompletable(outboundKafkaList ->
                                         processOutgoingMessages(adapter, outboundKafkaList, consumerRecord));

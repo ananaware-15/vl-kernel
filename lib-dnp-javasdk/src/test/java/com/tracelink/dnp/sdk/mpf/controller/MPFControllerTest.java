@@ -2133,6 +2133,31 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void retryableErrorPublishingMessageAndTimerForRetry() {
+        when(kafkaProducer.publishKafkaMessage(any(KafkaOutboundMessageWrapper.class)))
+                .thenReturn(Completable.error(new RetryableException("Error publishing to Message")))
+                .thenReturn(Completable.error(new RetryableException("Error publishing to Timer")))
+                .thenReturn(Completable.complete());
+        MessageHolder consumerRecord = getMockMessageHolderRecord();
+        consumerRecord.getConsumerRecord().getDelegate().record().headers()
+                .add(new RecordHeader(RECEIVE_COUNT_HEADER, String.valueOf(2).getBytes(StandardCharsets.UTF_8)));
+        ActionFetchAppMessageInfoMessagePipelineTypeDef mockConfig = mock(ActionFetchAppMessageInfoMessagePipelineTypeDef.class);
+        when(pipeline.getConfig()).thenReturn(mockConfig);
+        when(mockConfig.getMpfSqsConfiguration()).thenReturn(new MpfSqsConfigurationTypeDefinition().withMpfSqsRetries(3));
+        spiedController.processConsumerRecord(consumerRecord,"consumerClientId", "consumerBatchId")
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertComplete();
+        verify(adapterV2).updateAndReturnMessageForError(any(MPFPostProcessingException.class), any(MPFKafkaConfig.class));
+        verify(adapterV2, times(3)).uploadMessagesToS3(anyList());
+        verify(adapterV2, times(3)).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(msgPipelineManagerRegistry, times(1)).checkAndUpdateSize(anyLong(), anyString(),
+                any(ContextLogger.class), any());
+        verify(consumerCounter, times(1)).increment();
+    }
+
+    @Test
     public void throttleMessageTooBigForAllocationWithCallerTest() {
         Message message = createMockDeciderMessage(contextLogger)
                 .withStepName("a".repeat(20000))

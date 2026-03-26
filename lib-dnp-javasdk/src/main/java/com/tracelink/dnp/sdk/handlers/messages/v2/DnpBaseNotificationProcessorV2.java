@@ -101,17 +101,15 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
         AtomicReference<ProcessMessageOperationInformation> operationInfoRef = new AtomicReference<>();
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
         AtomicReference<String> licensePlateRef = new AtomicReference<>();
-        String processingId = com.tracelink.dnp.utils.DnpUtils.uuid();
 
         return setCallStackToOriginal(messageV2, originalCallStack)
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
-                .doOnSuccess(message ->
-                        handleSpanInitiation(message, processingId, operationInfoRef, operationRef, licensePlateRef)
+                .doOnSuccess(message -> handleSpanInitiation(message,
+                        operationInfoRef, operationRef, licensePlateRef)
                 )
-
                 .flatMap(message -> wrapMetricInSingle(preProcess(message, mpfs3Helper), preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
                 .flatMap(notificationReturn -> wrapMetricInSingle(postProcess(messageV2, notificationReturn,
@@ -211,7 +209,6 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
     }
 
     private void handleSpanInitiation(MPFIntermediateMessageV2 message,
-                                      String processingId,
                                       AtomicReference<ProcessMessageOperationInformation> operationInfoRef,
                                       AtomicReference<TLOperation> operationRef,
                                       AtomicReference<String> licensePlateRef) {
@@ -227,9 +224,10 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                     + " Headers object is null!");
         }
 
-        boolean tracingEnabled = headers != null && Boolean.TRUE.equals(headers.getEnableTracing());
+        boolean tracingEnabled = headers != null && headers.getEnableTracing();
 
         if (tracingEnabled) {
+            var processingId = message.getMessage().getMessageProcessingId();
             String licensePlate = headers.getLicensePlate();
             licensePlateRef.set(licensePlate);
             ProcessMessageOperationInformation info = buildSpanOperationInfo(message, processingId);

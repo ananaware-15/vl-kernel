@@ -1209,7 +1209,7 @@ public class MessageClientBase {
         String messageType = message.getMessageType();
 
         return new ProcessMessageOperationInformation()
-                .withSpanOperationType(OperationInformation.SpanOperationType.PROCESS_MESSAGE)
+                .withSpanOperationType(OperationInformation.SpanOperationType.SEND_MESSAGE)
                 .withOperationIdentifier(messageType)
                 .withProcessingIdentifier(processingId)
                 .withModuleName(moduleContext.getModuleName())

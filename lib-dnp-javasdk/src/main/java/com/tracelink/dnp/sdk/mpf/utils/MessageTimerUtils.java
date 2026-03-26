@@ -153,7 +153,10 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         }))
                 .map(messageTimer -> mpfIntermediateMessage.getMessage().getMessageType()
                         .equals(MPF_DECIDER_ERROR_MESSAGE_TYPE) ? messageTimer.withPartitionGroupConfiguration(
-                                new PartitionGroupConfiguration().withPartitionGroupName(ERROR_RETRY_PARTITION_GROUP))
+                                new PartitionGroupConfiguration()
+                                        .withPartitionGroupName(ERROR_RETRY_PARTITION_GROUP)
+                                        .withPartitionKey(messageTimer.getPartitionGroupConfiguration()
+                                                .getPartitionKey()))
                         : messageTimer);
     }
 
@@ -272,7 +275,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         intermediateMessage.getContextLogger(), intermediateMessage.getMessage().getS3MessageKey(),
                         intermediateMessage.getMessage().getParentProcessingId(), targetApp, null))
                 .map(messageTimer -> messageTimer.withPartitionGroupConfiguration(new PartitionGroupConfiguration()
-                        .withPartitionGroupName(ERROR_RETRY_PARTITION_GROUP)));
+                        .withPartitionGroupName(ERROR_RETRY_PARTITION_GROUP)
+                        .withPartitionKey(messageTimer.getPartitionGroupConfiguration().getPartitionKey())));
     }
 
     /**

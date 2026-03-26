@@ -12,7 +12,6 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
-import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -218,9 +217,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     .flatMap(deciderMessageResponse ->
                             handleCtpaOperations(message, deciderMessageResponse, transaction, context, response))
                     .onErrorResumeNext(err ->
-                            (err instanceof RetryableException)
-                                    ? Single.error(err)
-                                    : handleErrorTPA(context, transaction, finalDeciderMessage, err)
+                            (err instanceof NonRetryableException)
+                                    ? handleErrorTPA(context, transaction, finalDeciderMessage, err)
+                                    : Single.error(err)
                     );
         } else if (!TransactionProcessStatus.ACTIVE.equals(processStatus)
                 && !TransactionProcessStatus.SUBMITTED.equals(processStatus)) {
@@ -305,10 +304,15 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     private Single<TLRequestMessageV2> prepareRequestToBtpa(
             SingleMessage<TLJsonObject> message, TLDeciderReturnV2 response, TLRequestMessageV2 deciderMessage,
             TLJsonObject transaction, DnpContextRx context, TransitionPostActionStatus tpaStatus) {
-        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
-        String[] serviceAndType = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION).split("\\|");
+        TLJsonObject transactionDetails = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
+        String currentStatus = transactionDetails.getString(JsonAttributes.PROCESS_STATUS);
+        if (!(TransactionProcessStatus.ACTIVE.value().equals(currentStatus))
+                && transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)) {
+            transactionDetails.put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME,
+                    Instant.now().toEpochMilli());
+        }
+        transactionDetails.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
+        String[] serviceAndType = transactionDetails.getString(JsonAttributes.BASE_TRANSITION_POST_ACTION).split("\\|");
         deciderMessage.setMessageService(serviceAndType[0]);
         deciderMessage.setMessageType(serviceAndType[1]);
         if (TransitionPostActionStatus.BTPA_PERSIST_AND_REPEAT.equals(tpaStatus)) {
@@ -358,10 +362,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         return WorldviewWorkflowHelper.updateTransactionInS3WithUpdatedDataVersion(
                                 context, transaction, objectId);
                     }
-                    if (err instanceof RetryableException) {
-                        return Single.error(err);
-                    }
-                    return Single.error(new NonRetryableException(err.getMessage(), err));
+                    return Single.error(err);
                 })
                 .map(esResponse -> deciderMessage);
     }
@@ -492,10 +493,10 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     }
                 })
                 .onErrorResumeNext(err -> {
-                    if (err instanceof RetryableException) {
-                        return Single.error(err);
+                    if (err instanceof NonRetryableException) {
+                        return handleErrorTPA(context, transaction, deciderMessage, err);
                     }
-                    return handleErrorTPA(context, transaction, deciderMessage, err);
+                    return Single.error(err);
                 });
     }
 
@@ -621,10 +622,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                             return WorldviewWorkflowHelper.updateTransactionInS3WithUpdatedDataVersion(
                                     context, transaction, objectId);
                         }
-                        if (err instanceof RetryableException) {
-                            return Single.error(err);
-                        }
-                        return Single.error(new NonRetryableException(err.getMessage(), err));
+                        return Single.error(err);
                     })
                     .flatMap(esResponse -> Single.just(transaction));
         } else {
@@ -1032,10 +1030,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         return WorldviewWorkflowHelper.updateTransactionInS3WithUpdatedDataVersion(
                                 context, transaction, keyRelative);
                     }
-                    if (err instanceof RetryableException) {
-                        return Single.error(err);
-                    }
-                    return Single.error(new NonRetryableException(err.getMessage(), err));
+                    return Single.error(err);
                 })
                 .flatMap(resp -> WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(
                         context, transaction, redisClient, false))

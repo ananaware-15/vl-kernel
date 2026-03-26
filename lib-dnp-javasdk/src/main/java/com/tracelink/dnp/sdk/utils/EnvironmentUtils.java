@@ -15,7 +15,7 @@ public class EnvironmentUtils {
     private static final boolean LAKEHOUSE_ENABLED =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("LAKEHOUSE_ENABLED", false);
     private static final String LAKEHOUSE_HOST =
-            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("LAKEHOUSE_HOST", StringUtils.EMPTY);
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("LAKEHOUSE_HOST", "kube-starrocks-fe-service");
     private static final int LAKEHOUSE_PORT =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("LAKEHOUSE_PORT", 9030);
     private static final String LAKEHOUSE_USER =

@@ -466,6 +466,13 @@ public class MessageClientBase {
                         .map(message -> message.withCurrentRetryCount(
                                 Optional.ofNullable(factHolder.getCurrentRetryCount()).orElse(0)))
                         .map(message -> {
+                            if (message.getContext() != null && message.getContext().getHeaders() != null) {
+                                logger.info("MPF Tracing Inside timerPublishFactBase ->"
+                                        + " enableTracing: {}, licensePlate: {}, messageType: {}",
+                                        message.getContext().getHeaders().getEnableTracing(),
+                                        message.getContext().getHeaders().getLicensePlate(),
+                                        message.getMessageType());
+                            }
                             operationInfoRef.set(buildSpanOperationInfo(message, message.getMessageProcessingId()));
                             initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
                             return message;
@@ -973,6 +980,15 @@ public class MessageClientBase {
         AtomicReference<ProcessMessageOperationInformation> operationInfoRef = new AtomicReference<>();
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
         operationInfoRef.set(buildSpanOperationInfo(message, message.getMessageProcessingId()));
+        // Added Logging for testing
+        if (message.getContext() != null && message.getContext().getHeaders() != null) {
+            logger.info("MPF Tracing Inside sendKafkaMessage-> enableTracing: {}, licensePlate: {}, messageType: {}",
+                    message.getContext().getHeaders().getEnableTracing(),
+                    message.getContext().getHeaders().getLicensePlate(),
+                    message.getMessageType());
+        } else {
+            logger.warn("MPF Tracing Inside sendKafkaMessage -> Message Context or Headers are null!");
+        }
 
         return initiateSpan(operationInfoRef.get())
                 .onSuccess(operationRef::set)

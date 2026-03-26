@@ -216,6 +216,17 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                       AtomicReference<TLOperation> operationRef,
                                       AtomicReference<String> licensePlateRef) {
         HeadersInternalRequestHeaderV2 headers = message.getUpdatedHeader();
+        // Adding Logger with Headers For testing
+        if (headers != null) {
+            message.getContextLogger().info("MPF Tracing -> inside handleSpanInitiation:"
+                            + "enableTracing: {}, traceparent: {}, tracestate: {}, licensePlate: {}",
+                    headers.getEnableTracing(), headers.getTraceparent(),
+                    headers.getTracestate(), headers.getLicensePlate());
+        } else {
+            message.getContextLogger().warn("MPF Tracing -> inside handleSpanInitiation:"
+                    + " Headers object is null!");
+        }
+
         boolean tracingEnabled = headers != null && Boolean.TRUE.equals(headers.getEnableTracing());
 
         if (tracingEnabled) {

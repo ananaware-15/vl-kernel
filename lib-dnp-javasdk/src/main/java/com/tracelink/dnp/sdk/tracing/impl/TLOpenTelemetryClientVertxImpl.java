@@ -376,6 +376,8 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                     operationInformation.getOperationIdentifier(),
                                     headers::put,
                                     PROCESS_MESSAGE_TAG_EXTRACTOR_INSTANCE))
+                    .onSuccess(op -> logger.info(formatLog("Successfully created PRODUCER span: ",
+                            operationInformation)))
                     .onFailure(ex -> logger.warn(
                             formatLog("Failed to initiate span for sending message", operationInformation), ex));
         } else {
@@ -429,6 +431,12 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
             if (headers != null && headers.getTraceparent() != null) {
                 tracingHeaders.put(HEADER_TRACE_PARENT, headers.getTraceparent());
                 tracingHeaders.put(HEADER_TRACE_STATE, headers.getTracestate());
+                // Added Logger for OTEL Header context from MFP headers
+                logger.info(formatLog(String.format("Extracted OTEL context from "
+                                + "MPF headers - traceparent: %s, tracestate: %s",
+                        headers.getTraceparent(), headers.getTracestate()), operationInformation));
+            } else {
+                logger.info(formatLog("No Headers found: ", operationInformation));
             }
 
             return Try.of(() ->

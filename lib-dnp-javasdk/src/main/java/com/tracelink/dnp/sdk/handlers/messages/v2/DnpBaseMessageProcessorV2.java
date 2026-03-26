@@ -525,7 +525,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         header.setLicensePlate(new LogLicensePlate(header.getLicensePlate()).generateChildLicensePlate());
         trimLicensePlateIfNeeded(header, moduleContext, defaultLogger);
         HeaderContextV2 context = imMessage.getMessage().getContext().getHeaders().getContext();
-
+        defaultLogger.info("Rohan: Cloning headers : {}", header);
         var newHeader = InternalHeadersUtils.cloneHeaders(header)
                 .withEventName(String.format("%s:%s", messageService, messageType))
                 .withCorrelationId(StringUtils.EMPTY)
@@ -539,6 +539,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         .withPublisher(uuid())
                         .withTimestamp(utcNow()))
                 .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, messageType);
+        defaultLogger.info("Rohan: After Cloning headers : {}", newHeader);
         return Single.just(imMessage.withUpdatedHeader(newHeader));
     }
 

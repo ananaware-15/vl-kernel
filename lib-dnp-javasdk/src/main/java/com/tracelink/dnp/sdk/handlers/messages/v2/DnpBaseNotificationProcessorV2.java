@@ -216,7 +216,7 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
         // Adding Logger with Headers For testing
         if (headers != null) {
             message.getContextLogger().info("MPF Tracing -> inside handleSpanInitiation:"
-                            + "enableTracing: {}, traceparent: {}, tracestate: {}, licensePlate: {}",
+                            + " enableTracing: {}, traceparent: {}, tracestate: {}, licensePlate: {}",
                     headers.getEnableTracing(), headers.getTraceparent(),
                     headers.getTracestate(), headers.getLicensePlate());
         } else {

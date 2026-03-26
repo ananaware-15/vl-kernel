@@ -39,6 +39,9 @@ class AuthzTokenRefresher {
 
     static DnpContextBuilder cloneAndPrepareStack(DnpContextBuilder contextBuilder) {
         var builderClone = contextBuilder.clone();
+        if (StringUtils.isBlank(builderClone.getHeader().getLicensePlate())) {
+            builderClone.getHeader().withLicensePlate("refresh");
+        }
         builderClone.withLogger(builderClone.getLogger().createChildLogger(AuthzTokenRefresher.class.getName()));
         var mctx = builderClone.getModuleContext();
         var newStack = CallStackUtils.buildCallStackStartup(builderClone.getModuleContext(), builderClone.getLogger());

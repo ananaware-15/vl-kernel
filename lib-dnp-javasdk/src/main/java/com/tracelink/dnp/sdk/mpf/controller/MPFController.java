@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
+import com.tracelink.dnp.sdk.exceptions.MPFPostProcessingException;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -78,6 +79,7 @@ import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.WAIT_CYCLE_HEADER
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
 import static com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient.MPF_SQS_RETRIES_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isMPFPoisonMessageException;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.shouldFailImmediately;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MPF_TARGET_APP_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.censorSensitiveData;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isTransactionWorkflowClass;
@@ -106,6 +108,8 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_M
  * Created by alyman on 27Oct2021
  */
 public class MPFController {
+    public static final String EXCEPTION_THROWN_PUBLISHING_MESSAGES = "Retry-able exception thrown "
+            + "processing outgoing messages";
     private final PrefixLookupManager prefixLookupManager;
     private final MPFKafkaConfig config;
     private final TLMessagePipelineManager pipelineManager;
@@ -760,8 +764,9 @@ public class MPFController {
     private Single<List<MPFPayloadBase>> updateAndReturnMessageForError(MessageAdapter messageAdapter,
                                                                     KafkaConsumerRecord<String, String> consumerRecord,
                                                                     Throwable err, Timer.Sample sample) {
-        if (MPFErrorHandlingUtil.isMPFSubmitTimerException(err)) {
-            boolean shouldRetry = shouldRetryTimerSubmission(messageAdapter, consumerRecord, err);
+        if (MPFErrorHandlingUtil.isMPFSubmitTimerException(err)
+                || MPFErrorHandlingUtil.isMpfPostProcessingException(err)) {
+            boolean shouldRetry = shouldRetrySqsRecord(messageAdapter, consumerRecord, err);
             if (shouldRetry) {
                 return Single.error(err);
             }
@@ -782,18 +787,23 @@ public class MPFController {
     }
 
     /**
-     * Checks whether a message should be sent to SQS for backoff or DLQ when MPFSubmitTimerException is thrown
+     * Checks whether a message should be sent to SQS for backoff or DLQ when MPFSubmitTimerException or
+     * MPFPostProcessingException is thrown
      *
      * @param messageAdapter    Message Adapter
      * @param consumerRecord    Kafka consumer record
      * @param err               Encountered error
      * @return boolean value indicating whether it should be retried
      */
-    private boolean shouldRetryTimerSubmission(MessageAdapter messageAdapter,
-                                               KafkaConsumerRecord<String, String> consumerRecord,
-                                               Throwable err) {
-        int receiveCount = Integer.parseInt(new String(consumerRecord.getDelegate().record().headers()
-                .lastHeader(RECEIVE_COUNT_HEADER).value()));
+    private boolean shouldRetrySqsRecord(MessageAdapter messageAdapter,
+                                         KafkaConsumerRecord<String, String> consumerRecord,
+                                         Throwable err) {
+        int receiveCount = Optional.ofNullable(consumerRecord.getDelegate().record().headers()
+                        .lastHeader(RECEIVE_COUNT_HEADER))
+                .map(Header::value)
+                .map(String::new)
+                .map(Integer::parseInt)
+                .orElse(0);
 
         MpfSqsConfigurationTypeDefinition mpfSqsConfiguration;
         if (pipeline.getConfig().getIsParallelConsumerEnabled()
@@ -809,7 +819,7 @@ public class MPFController {
 
         if (receiveCount < maxRetries) {
             messageAdapter.getMessageLogger().info(
-                    String.format("MPFSubmitTimerException found for message with key: %s, ",
+                    String.format(err.getClass().getSimpleName() + " found for message with key: %s, ",
                             messageAdapter.getS3ObjectId())
                             + "Retrying to submit the message timer via SQS since "
                             + "the retries have not yet exceeded the "
@@ -819,7 +829,7 @@ public class MPFController {
             return true;
         }
         messageAdapter.getMessageLogger().error(
-                String.format("MPFSubmitTimerException found for message with key: %s, ",
+                String.format(err.getClass().getSimpleName() + " found for message with key: %s, ",
                         messageAdapter.getS3ObjectId())
                         + " and the retries have exceeded the "
                         + String.format("maximum configured number (Retry %d of %d), ",
@@ -854,12 +864,25 @@ public class MPFController {
                     if (isFirstCall && !MPFErrorHandlingUtil.isErrorMessageType(adapter.getMessageType(),
                             pipelineManager.getModuleContext().getApplicationName())) {
                         return handlePostMessageProcessingError(adapter, err)
-                                .onErrorResumeNext(error -> updateAndReturnMessageForError(
-                                        adapter, consumerRecord, error, sample))
+                                .onErrorResumeNext(error -> {
+                                    Throwable errorToHandle = shouldFailImmediately(error, adapter.getModuleContext())
+                                            ? error
+                                            : new MPFPostProcessingException("Error encountered while handling previous"
+                                            + " error: " + err.getMessage(), error);
+                                    return updateAndReturnMessageForError(
+                                            adapter, consumerRecord, errorToHandle, sample);
+                                })
                                 .flatMapCompletable(errorMsgs -> uploadAndPublishMessages(holder, errorMsgs,
                                         consumerRecord, false, sample));
                     } else {
-                        return Completable.error(err);
+                        return shouldFailImmediately(err, adapter.getModuleContext())
+                                ? Completable.error(err)
+                                : updateAndReturnMessageForError(adapter, consumerRecord,
+                                    new MPFPostProcessingException(EXCEPTION_THROWN_PUBLISHING_MESSAGES, err), sample)
+                                .flatMap(adapter::uploadMessagesToS3)
+                                .flatMap(kafkaMessageList -> getKafkaMessagesToPublish(holder, kafkaMessageList))
+                                .flatMapCompletable(outboundKafkaList ->
+                                        processOutgoingMessages(adapter, outboundKafkaList, consumerRecord));
                     }
                 });
     }
@@ -924,7 +947,8 @@ public class MPFController {
     private Single<List<MPFPayloadBase>> handlePreOrPostMessageProcessingError(MessageAdapter messageAdapter,
                                                                                Throwable error,
                                                                                boolean wasHandlerInvoked) {
-        messageAdapter.getMessageLogger().error("Error encountered in pre or post message processing", error);
+        String preOrPost = wasHandlerInvoked ? "post" : "pre";
+        messageAdapter.getMessageLogger().error("Error encountered in " + preOrPost + " message processing", error);
         Message message = (Message) messageAdapter.getMessage();
         MPFIntermediateMessageV2 messageV2 = new MPFIntermediateMessageV2(message)
                 .withContextLogger(messageAdapter.getMessageLogger())

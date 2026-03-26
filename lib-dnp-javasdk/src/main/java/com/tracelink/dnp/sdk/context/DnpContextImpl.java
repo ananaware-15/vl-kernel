@@ -62,6 +62,7 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -380,8 +381,20 @@ public class DnpContextImpl implements DnpContext {
                                             RedisClient redisClient,
                                             DnpContext dnpContext,
                                             boolean isLinking) {
-        S3ClientBuilder bldr = new S3ClientBuilder();
-        bldr.withVertx(vertx)
+        SolutionClient solutionClient = new SolutionClient() {
+            @Override
+            public String id() {
+                return StringUtils.EMPTY;
+            }
+
+            @Override
+            public String id(String serviceId) {
+                return StringUtils.EMPTY;
+            }
+        };
+
+        S3ClientBuilder bldr = new S3ClientBuilder()
+                .withVertx(vertx)
                 .withModuleContext(moduleContext)
                 .withDnpHeaderData(DnpHeaderDataAdapter.from(dnpContext.headers().event()))
                 .withContextLogger(dnpContext.log())
@@ -390,6 +403,7 @@ public class DnpContextImpl implements DnpContext {
                 .withMessageClient(dnpContext.transport().messages())
                 .withEventClient(dnpContext.transport().events())
                 .withWvFactGenerationConfig(WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap()))
+                .withSolutionClient(solutionClient)
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         isLinking,
                         moduleContext.getLinkingOff(),

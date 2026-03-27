@@ -319,7 +319,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>2.139.0-integration-TL-101835-subtype-issue-SNAPSHOT</version>
+            <version>2.139.0-CB-PR-389-DRAFT-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -997,7 +997,6 @@
                                 <goal>test</goal>
                             </goals>
                             <configuration>
-                                <skipTests>true</skipTests>
                                 <parallel>classes</parallel>
                                 <threadCount>8</threadCount>
 

@@ -41,6 +41,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.exceptions.MPFIllegalArgumentException;
+import com.tracelink.dnp.sdk.exceptions.MPFPostProcessingException;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
@@ -1010,7 +1011,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
-                .assertError(RuntimeException.class);
+                .assertError(MPFPostProcessingException.class);
         verify(errorMessageHandlerRx, times(0))
                 .processMessage(any(), any());
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
@@ -1031,7 +1032,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
-                .assertError(RuntimeException.class);
+                .assertError(MPFPostProcessingException.class);
         verify(errorMessageHandlerRx, times(0))
                 .processMessage(any(), any());
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());

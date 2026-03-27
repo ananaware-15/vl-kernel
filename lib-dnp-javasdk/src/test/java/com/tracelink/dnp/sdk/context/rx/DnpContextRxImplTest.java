@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.rx;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -14,6 +15,7 @@ import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.factory.LakehouseClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.LakehouseClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -46,6 +48,7 @@ import java.util.Set;
 
 import static com.tracelink.dnp.sdk.context.SchemasRepo.LH_SCHEMAS_KEY;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.sameInstance;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.hasEntry;
 import static org.hamcrest.Matchers.notNullValue;
@@ -58,7 +61,7 @@ import static org.mockito.Mockito.times;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({DnpContextRxImpl.class, SchemaUtils.class, SchemasRepo.class, AwsHub.class,
-        LakehouseClientRxFactory.class, EnvironmentUtils.class, LakehouseSchemaUtils.class})
+        LakehouseClientRxFactory.class, EnvironmentUtils.class, LakehouseSchemaUtils.class, WvUtils.class})
 public class DnpContextRxImplTest extends ContextTestHelper {
 
     @Before
@@ -317,19 +320,20 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         Mockito.when(schemaManager.getAllSchemas()).thenReturn(Set.of(schema));
 
         PowerMockito.mockStatic(AwsHub.class);
+        PowerMockito.mockStatic(WvUtils.class);
         PowerMockito.when(AwsHub.getInstance(vertx, moduleContext, contextLogger)).thenReturn(awsHub);
+        PowerMockito.when(WvUtils.getLakehouseUserDetails(WvUtils.LH_ADMIN_USER, dnpContextRx))
+                .thenReturn(Single.just("password"));
         Mockito.when(awsHub.getSchemaValidator(SchemaType.LAKEHOUSE)).thenReturn(schemaManager);
 
         PowerMockito.mockStatic(EnvironmentUtils.class);
         PowerMockito.when(EnvironmentUtils.getLakeHouseHost()).thenReturn("host");
-        PowerMockito.when(EnvironmentUtils.getLakeHousePassword()).thenReturn("password");
-        PowerMockito.when(EnvironmentUtils.getLakeHouseUser()).thenReturn("user");
         PowerMockito.when(EnvironmentUtils.getLakeHousePort()).thenReturn(3306);
 
         PowerMockito.whenNew(LakehouseClientRxFactory.class)
                 .withArguments(contextLogger, dnpContextRx)
                 .thenReturn(lakehouseClientRxFactory);
-        Mockito.when(lakehouseClientRxFactory.createAdminClient(vertx, "host", 3306, "user", "password"))
+        Mockito.when(lakehouseClientRxFactory.createAdminClient(vertx, "host", 3306, WvUtils.LH_ADMIN_USER, "password"))
                 .thenReturn(lakehouseClientRx);
 
         PowerMockito.doReturn(Single.just(true))
@@ -347,7 +351,7 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         PowerMockito.verifyPrivate(contextSpy, times(1))
                 .invoke("checkAndCreateLakehouseTable", lakehouseClientRx, schema, dnpContextRx);
         Mockito.verify(contextLogger, times(1)).debug("Schemas for lakehouse size :{}", 1);
-        Mockito.verify(contextLogger, times(1)).debug("createLakehouseDbTables Success for id={}", "schema-1");
+        Mockito.verify(contextLogger, times(1)).debug("createLakehouseDbTables Success id={}", "schema-1");
     }
 
     @Test
@@ -369,19 +373,20 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         Mockito.when(schemaManager.getAllSchemas()).thenReturn(Set.of(schemaWithDbFailure, schemaWithTableFailure));
 
         PowerMockito.mockStatic(AwsHub.class);
+        PowerMockito.mockStatic(WvUtils.class);
         PowerMockito.when(AwsHub.getInstance(vertx, moduleContext, contextLogger)).thenReturn(awsHub);
+        PowerMockito.when(WvUtils.getLakehouseUserDetails(WvUtils.LH_ADMIN_USER, dnpContextRx))
+                .thenReturn(Single.just("password"));
         Mockito.when(awsHub.getSchemaValidator(SchemaType.LAKEHOUSE)).thenReturn(schemaManager);
 
         PowerMockito.mockStatic(EnvironmentUtils.class);
         PowerMockito.when(EnvironmentUtils.getLakeHouseHost()).thenReturn("host");
-        PowerMockito.when(EnvironmentUtils.getLakeHousePassword()).thenReturn("password");
-        PowerMockito.when(EnvironmentUtils.getLakeHouseUser()).thenReturn("user");
         PowerMockito.when(EnvironmentUtils.getLakeHousePort()).thenReturn(3306);
 
         PowerMockito.whenNew(LakehouseClientRxFactory.class)
                 .withArguments(contextLogger, dnpContextRx)
                 .thenReturn(lakehouseClientRxFactory);
-        Mockito.when(lakehouseClientRxFactory.createAdminClient(vertx, "host", 3306, "user", "password"))
+        Mockito.when(lakehouseClientRxFactory.createAdminClient(vertx, "host", 3306, WvUtils.LH_ADMIN_USER, "password"))
                 .thenReturn(lakehouseClientRx);
 
         PowerMockito.doReturn(Single.error(dbException))
@@ -410,11 +415,42 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         Mockito.verify(contextLogger, times(1))
                 .error("checkAndCreateLakehouseDb failed for id={}", "schema-db-failure", dbException);
         Mockito.verify(contextLogger, times(1))
-                .error("checkAndCreateLakehouseTable failed for schema=schema-table-failure", tableException);
+                .error("checkAndCreateLakehouseTable fail schema=schema-table-failure", tableException);
         Mockito.verify(contextLogger, times(1))
-                .debug("createLakehouseDbTables Success for id={}", "schema-db-failure");
+                .debug("createLakehouseDbTables Success id={}", "schema-db-failure");
         Mockito.verify(contextLogger, times(1))
-                .debug("createLakehouseDbTables Success for id={}", "schema-table-failure");
+                .debug("createLakehouseDbTables Success id={}", "schema-table-failure");
+    }
+
+    @Test
+    public void testGetLakehouseUsesSecretBackedDmlUser() throws Exception {
+        DnpContextRx dnpContextRx = Mockito.mock(DnpContextRx.class);
+        SecretClientRx secretClientRx = Mockito.mock(SecretClientRx.class);
+        LakehouseClientRxFactory lakehouseClientRxFactory = Mockito.mock(LakehouseClientRxFactory.class);
+        LakehouseClientRxImpl lakehouseClientRx = Mockito.mock(LakehouseClientRxImpl.class);
+
+        Mockito.when(dnpContextRx.log()).thenReturn(contextLogger);
+        Mockito.when(dnpContextRx.secret()).thenReturn(secretClientRx);
+        Mockito.when(secretClientRx.getGlobalSecret(WvUtils.LH_SECRET_SUBPATH, WvUtils.LH_DML_USER))
+                .thenReturn(Single.just("dml-secret"));
+
+        PowerMockito.mockStatic(EnvironmentUtils.class);
+        PowerMockito.when(EnvironmentUtils.getLakeHouseHost()).thenReturn("host");
+        PowerMockito.when(EnvironmentUtils.getLakeHousePort()).thenReturn(3306);
+
+        PowerMockito.whenNew(LakehouseClientRxFactory.class)
+                .withArguments(contextLogger, dnpContextRx)
+                .thenReturn(lakehouseClientRxFactory);
+        Mockito.when(lakehouseClientRxFactory.createClient(vertx, "host", 3306, WvUtils.LH_DML_USER, "dml-secret"))
+                .thenReturn(lakehouseClientRx);
+
+        @SuppressWarnings("unchecked")
+        Single<LakehouseClientRxImpl> result = Whitebox.invokeMethod(DnpContextRxImpl.class, "getLakehouse",
+                vertx, contextLogger, dnpContextRx, null);
+
+        assertThat(result.blockingGet(), is(sameInstance(lakehouseClientRx)));
+        Mockito.verify(secretClientRx, times(1))
+                .getGlobalSecret(WvUtils.LH_SECRET_SUBPATH, WvUtils.LH_DML_USER);
     }
 
     @Test

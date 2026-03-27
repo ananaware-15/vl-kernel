@@ -14,6 +14,7 @@ import com.tracelink.dnp.pojos.authorization.tokenv2.AuthorizationTokenV2;
 import com.tracelink.dnp.pojos.authorization.tokenv4.Roles;
 import com.tracelink.dnp.pojos.authorization.tokenv4.User;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.headers.membership.ApplicationMembershipImpl;
 import com.tracelink.dnp.sdk.context.headers.membership.CompanyMembershipImpl;
 import com.tracelink.dnp.sdk.context.headers.membership.ProcessNetworkMembershipImpl;
@@ -31,6 +32,7 @@ import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.MutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
@@ -38,6 +40,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -89,16 +92,18 @@ public class TLAuthzTokenClient {
     private List<ProcessNetworkMembership> processNetworkMemberships = new ArrayList<>();
     private final VaultKeyLoader vaultKeyLoader;
     private final AtomicBoolean keyMismatchRetried = new AtomicBoolean();
+    private final DnpContextBuilder builder;
+    private AuthzTokenRefresher authzTokenRefresher;
 
     /**
      * Construct TLAuthzTokenClient.
      *
-     * @param vaultKeyLoader - the vault key loader
-     * @param logger         - The context logger
+     * @param contextBuilder - the contextBuilder
      */
-    public TLAuthzTokenClient(VaultKeyLoader vaultKeyLoader, ContextLogger logger) {
-        this.defaultLogger = logger;
-        this.vaultKeyLoader = vaultKeyLoader;
+    public TLAuthzTokenClient(DnpContextBuilder contextBuilder) {
+        this.builder = contextBuilder;
+        this.defaultLogger = contextBuilder.getLogger().createChildLogger(TLAuthzTokenClient.class.getName());
+        this.vaultKeyLoader = contextBuilder.getVaultKeyLoader();
     }
 
     /**
@@ -108,7 +113,8 @@ public class TLAuthzTokenClient {
      * @return This client, for chaining
      */
     public Single<TLAuthzTokenClient> initialize(String jwtAuthzToken) {
-        return validateAndDecodeToken(jwtAuthzToken)
+        return Single.just(jwtAuthzToken)
+                .flatMap(this::validateAndDecodeToken)
                 .flatMap(this::parseClaims)
                 .doOnSuccess(claims -> authzClaims = claims)
                 .map(x -> this);
@@ -275,30 +281,70 @@ public class TLAuthzTokenClient {
 
     private Single<Claims> getTokenClaimsFromCacheOrParseTokenAndUpdateCache(String jwtAuthzToken) {
         return Single.just(jwtAuthzToken)
-                .map(tok -> Pair.of(StringUtils.substringAfterLast(tok, "."), tok))
+                .map(tok -> MutablePair.of(StringUtils.substringAfterLast(tok, "."), tok))
                 .flatMap(hashAndToken -> {
                     if (StringUtils.isNotEmpty(hashAndToken.getLeft())) {
                         var claimsFromCache = TOKEN_CLAIMS_CACHE.getIfPresent(hashAndToken.getLeft());
                         return MapUtils.isNotEmpty(claimsFromCache)
                                 ? Single.just(claimsFromCache)
-                                : parseToken(hashAndToken.getRight())
-                                .doOnSuccess(claims -> updateTokenClaimsCache(hashAndToken.getLeft(), claims));
+                                : parseToken(hashAndToken)
+                                .flatMap(claims -> updateTokenClaimsCache(hashAndToken.getLeft(), claims));
                     } else {
-                        return parseToken(jwtAuthzToken);
+                        return parseToken(MutablePair.of(StringUtils.EMPTY, jwtAuthzToken));
                     }
                 });
     }
 
-    private void updateTokenClaimsCache(String hash, Claims claims) {
-        TOKEN_CLAIMS_CACHE.put(hash, claims);
-        defaultLogger.debug(() -> "Added token cache entry. Cache size " + TOKEN_CLAIMS_CACHE.size());
+    private Single<Claims> updateTokenClaimsCache(String hash, Claims claims) {
+        return Single.fromCallable(() -> {
+            TOKEN_CLAIMS_CACHE.put(hash, claims);
+            defaultLogger.debug(() -> "Added token cache entry. Cache size " + TOKEN_CLAIMS_CACHE.size());
+            return claims;
+        });
     }
 
-    private Single<Claims> parseToken(String jwtAuthzToken) {
-        return vaultKeyLoader.getTokenParser()
-                .map(parser -> parser.parseClaimsJws(jwtAuthzToken).getBody())
-                .onErrorResumeNext(throwable -> attemptParsingTokenV2(throwable, jwtAuthzToken))
+    private Single<Claims> parseToken(MutablePair<String, String> hashAndToken) {
+        return tokenToClaims(hashAndToken.getRight())
+                .onErrorResumeNext(throwable -> refreshToken(throwable, hashAndToken))
+                .onErrorResumeNext(throwable -> attemptParsingTokenV2(throwable, hashAndToken.getRight()))
                 .onErrorResumeNext(throwable -> Single.error(this.mapDecodeExceptions(throwable)));
+    }
+
+    private Single<Claims> tokenToClaims(String jwtAuthzToken) {
+        return vaultKeyLoader.getTokenParser()
+                .map(parser -> parser.parseClaimsJws(jwtAuthzToken).getBody());
+    }
+
+    private Single<Claims> refreshToken(Throwable originalThrowable, MutablePair<String, String> hashAndToken) {
+        if (originalThrowable instanceof ExpiredJwtException) {
+            if (this.authzTokenRefresher == null) {
+                this.authzTokenRefresher = new AuthzTokenRefresher(this.builder);
+            }
+            defaultLogger.info("Detected expired token. Attempting to refresh the token");
+            return this.authzTokenRefresher.refreshToken(hashAndToken.getRight())
+                    .onErrorResumeNext(error -> {
+                        defaultLogger.error("Attempts to refresh the token failed with cause: " + error.getMessage());
+                        return Single.error(originalThrowable);
+                    })
+                    .doOnSuccess(refreshedToken -> {
+                        hashAndToken.setLeft(StringUtils.substringAfterLast(refreshedToken, "."));
+                        hashAndToken.setRight(refreshedToken);
+                        //updating the token header with the refreshed token for further request processing.
+                        if (Objects.nonNull(this.builder.getHeader().getContext())) {
+                            this.builder.getHeader().getContext().setAuthzToken(refreshedToken);
+                        }
+                    })
+                    .flatMap(this::tokenToClaims)
+                    .doOnSuccess(tokenClaims ->
+                            defaultLogger.info(() -> "Successfully refreshed the token for subject: "
+                                    + tokenClaims.getSubject()));
+        }
+        return Single.error(originalThrowable);
+    }
+
+    //for testing purposes
+    void setTestTokenRefresher(AuthzTokenRefresher refresher) {
+        this.authzTokenRefresher = refresher;
     }
 
     //TODO remove when all tokens from queued messages will be in the v4 format

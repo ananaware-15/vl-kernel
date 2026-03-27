@@ -681,6 +681,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
         return Single.fromCallable(()
                         -> defaultLogger.getLicensePlate() + "-mpf-timer-" + timerFactHolder.getLicensePlate())
                 .map(lp -> new HeadersInternalRequestHeaderV2()
+                        .withDataspace(GlobalConstants.STARTUP_DATASPACE)
                         .withLicensePlate(lp)
                         .withContext(new HeaderContextV2()
                                 .withAuthzToken(timerFactHolder.getAuthzToken())))

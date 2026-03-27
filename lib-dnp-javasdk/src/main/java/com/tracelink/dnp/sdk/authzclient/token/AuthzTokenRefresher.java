@@ -8,6 +8,7 @@ import com.tracelink.dnp.pojos.authorizationmanager.refreshtokenv1.Authorization
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import io.reactivex.Flowable;
 import io.reactivex.Single;
@@ -41,6 +42,9 @@ class AuthzTokenRefresher {
         var builderClone = contextBuilder.clone();
         if (StringUtils.isBlank(builderClone.getHeader().getLicensePlate())) {
             builderClone.getHeader().withLicensePlate("refresh");
+        }
+        if (StringUtils.isBlank(builderClone.getHeader().getDataspace())) {
+            builderClone.getHeader().withDataspace(GlobalConstants.STARTUP_DATASPACE);
         }
         builderClone.withLogger(builderClone.getLogger().createChildLogger(AuthzTokenRefresher.class.getName()));
         var mctx = builderClone.getModuleContext();

@@ -102,7 +102,7 @@ public class TLAuthzTokenClient {
      */
     public TLAuthzTokenClient(DnpContextBuilder contextBuilder) {
         this.builder = contextBuilder;
-        this.defaultLogger = contextBuilder.getLogger().createChildLogger(TLAuthzTokenClient.class.getName());
+        this.defaultLogger = contextBuilder.getLogger();
         this.vaultKeyLoader = contextBuilder.getVaultKeyLoader();
     }
 

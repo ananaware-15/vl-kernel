@@ -47,7 +47,7 @@ public abstract class BaseClientBuilder<T extends BaseClientBuilder<T>> {
         return (T) this;
     }
 
-    public T withSolutionClientRx(SolutionClient solutionClient) {
+    public T withSolutionClient(SolutionClient solutionClient) {
         this.solutionClient = solutionClient;
         return (T) this;
     }

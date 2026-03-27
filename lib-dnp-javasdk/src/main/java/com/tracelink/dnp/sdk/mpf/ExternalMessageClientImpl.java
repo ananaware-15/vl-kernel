@@ -683,7 +683,9 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 .map(lp -> new HeadersInternalRequestHeaderV2()
                         .withDataspace(GlobalConstants.STARTUP_DATASPACE)
                         .withLicensePlate(lp)
+                        .withContextualOwner(timerFactHolder.getContextualOwner())
                         .withContext(new HeaderContextV2()
+                                .withOwnerId(timerFactHolder.getOwnerId())
                                 .withAuthzToken(timerFactHolder.getAuthzToken())))
                 .flatMap(originalHeader ->
                         TLAuthzTokenFactory.getInstance().getTokenClient(

@@ -150,7 +150,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
 
         return Single.just(messageV2)
                 .doOnSuccess(msg -> handleSpanInitiation(msg, operationInfoRef, operationRef, licensePlateRef))
-                .flatMap(msg -> setStacksToOriginalAndContextVariablesToEmptyMap(msg, originalMessageStack, originalCallStack))
+                .flatMap(msg ->
+                        setStacksToOriginalAndContextVariablesToEmptyMap(msg, originalMessageStack, originalCallStack))
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)

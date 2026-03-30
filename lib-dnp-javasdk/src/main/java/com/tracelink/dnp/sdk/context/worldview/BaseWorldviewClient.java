@@ -16,6 +16,7 @@ import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 public abstract class BaseWorldviewClient {
@@ -236,6 +238,21 @@ public abstract class BaseWorldviewClient {
                             recordExpirationMetricData(metric, expirationSeconds, ex);
                             recordBytesMetricData(metric, bytes, ex);
                         })).observeOn(Schedulers.io());
+    }
+
+    protected <T> Flowable<T> wrapInMetricsFlowable(Flowable<T> action, WorldviewMetricsEnum metric) {
+        return Flowable.fromCallable(Timer::start)
+                .flatMap(sample -> {
+                    AtomicReference<Throwable> errorRef = new AtomicReference<>();
+                    return action
+                            .doOnError(errorRef::set)
+                            .doFinally(() -> {
+                                Throwable ex = errorRef.get();
+                                recordCounterMetricData(metric, ex);
+                                recordTimerMetricData(metric, sample, ex);
+                            });
+                })
+                .observeOn(Schedulers.io());
     }
 
     /**

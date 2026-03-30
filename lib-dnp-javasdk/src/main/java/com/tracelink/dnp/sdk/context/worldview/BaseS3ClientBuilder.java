@@ -31,7 +31,6 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
     private ElasticsearchClientRx elasticsearchClientRx;
     private S3AsyncClient s3AsyncClient;
     private WvFactGenerationConfig wvFactGenerationConfig;
-    private SolutionClient solutionClient;
     private RedisClient redisClient;
     private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet(
             "worldviewMetricRegistry",
@@ -95,18 +94,9 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
         return (T) this;
     }
 
-    public T withSolutionClient(SolutionClient solutionClient) {
-        this.solutionClient = solutionClient;
-        return (T) this;
-    }
-
     public T withRedisClient(RedisClient redisClient) {
         this.redisClient = redisClient;
         return (T) this;
-    }
-
-    public SolutionClient getSolutionClient() {
-        return solutionClient;
     }
 
     public RedisClient getRedisClient() {

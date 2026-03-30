@@ -101,13 +101,13 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 getOriginalCallStack(messageV2.getMessage().getContext().getHeaders().getStack());
 
         return Single.just(messageV2)
-                .doOnSuccess(msg -> handleSpanInitiation(msg, operationInfoRef, operationRef, licensePlateRef))
                 .flatMap(msg -> setCallStackToOriginal(msg, originalCallStack))
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
                 .flatMap(message -> wrapMetricInSingle(preProcess(message, mpfS3Helper), preProcessingTimer))
+                .doOnSuccess(msg -> handleSpanInitiation(msg, operationInfoRef, operationRef, licensePlateRef))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
                 .flatMap(activityReturn -> wrapMetricInSingle(postProcess(messageV2, activityReturn, mpfS3Helper),
                         postProcessingTimer))

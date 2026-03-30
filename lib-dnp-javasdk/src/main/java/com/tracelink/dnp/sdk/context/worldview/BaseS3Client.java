@@ -106,6 +106,7 @@ import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
+import software.amazon.awssdk.core.async.ResponsePublisher;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -1534,6 +1535,30 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Single<Pair<Map<String, String>, JsonObject>> getModeledObjectAndMetadataInternal(
             S3TypeEnum s3TypeEnum, String keyRelative) {
         return getModeledObjectAndMetadataInternal(s3TypeEnum, keyRelative, null);
+    }
+
+    protected Single<ResponsePublisher<GetObjectResponse>> getObjectAsStreamInternal(S3TypeEnum s3TypeEnum,
+                                                                                     String keyRelative,
+                                                                                     String versionId) {
+        String bucket = getBucketByType(s3TypeEnum);
+        String fullKey = generateKey(s3TypeEnum, keyRelative);
+        GetObjectRequest.Builder builder = GetObjectRequest.builder()
+                .bucket(bucket)
+                .key(fullKey);
+
+        if (StringUtils.isNotEmpty(versionId)) {
+            builder.versionId(versionId);
+        }
+
+        CompletableFuture<ResponsePublisher<GetObjectResponse>> completableFuture =
+                s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toPublisher());
+
+        return ScheduledRxUtils.singleFromFuture(completableFuture);
+    }
+
+    protected Single<ResponsePublisher<GetObjectResponse>> getObjectAsStreamInternal(S3TypeEnum s3TypeEnum,
+                                                                                     String keyRelative) {
+        return getObjectAsStreamInternal(s3TypeEnum, keyRelative, null);
     }
 
     /**

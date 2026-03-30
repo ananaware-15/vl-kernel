@@ -304,10 +304,15 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     private Single<TLRequestMessageV2> prepareRequestToBtpa(
             SingleMessage<TLJsonObject> message, TLDeciderReturnV2 response, TLRequestMessageV2 deciderMessage,
             TLJsonObject transaction, DnpContextRx context, TransitionPostActionStatus tpaStatus) {
-        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
-        String[] serviceAndType = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION).split("\\|");
+        TLJsonObject transactionDetails = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
+        String currentStatus = transactionDetails.getString(JsonAttributes.PROCESS_STATUS);
+        if (!(TransactionProcessStatus.ACTIVE.value().equals(currentStatus))
+                && transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)) {
+            transactionDetails.put(JsonAttributes.TRANSACTION_PROCESSING_START_TIME,
+                    Instant.now().toEpochMilli());
+        }
+        transactionDetails.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
+        String[] serviceAndType = transactionDetails.getString(JsonAttributes.BASE_TRANSITION_POST_ACTION).split("\\|");
         deciderMessage.setMessageService(serviceAndType[0]);
         deciderMessage.setMessageType(serviceAndType[1]);
         if (TransitionPostActionStatus.BTPA_PERSIST_AND_REPEAT.equals(tpaStatus)) {

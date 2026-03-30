@@ -1,8 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient.token;
 
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.NoOpPublicKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.utils.ResourceUtils;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
@@ -51,15 +50,13 @@ public class LocalAuthzTokenClientFactory implements AuthzTokenClientFactory {
     /**
      * Returns an instance of TLAuthzTokenClient configured for local development.
      *
-     * @param logger         - Context logger
-     * @param authzToken     - AuthZ token
-     * @param vaultKeyLoader - The vaultKey loader
+     * @param builder    the context builder
+     * @param authzToken - AuthZ token
      * @return An initialized TLAuthzTokenClient instance
      */
-    public Single<TLAuthzTokenClient> getInstance(ContextLogger logger, String authzToken,
-                                                  VaultKeyLoader vaultKeyLoader) {
-        var tokenToUse = vaultKeyLoader instanceof NoOpPublicKeyLoader ? authzToken : generatedAuthToken;
-        return new TLAuthzTokenClient(vaultKeyLoader, logger)
+    public Single<TLAuthzTokenClient> getInstance(DnpContextBuilder builder, String authzToken) {
+        var tokenToUse = builder.getVaultKeyLoader() instanceof NoOpPublicKeyLoader ? authzToken : generatedAuthToken;
+        return new TLAuthzTokenClient(builder)
                 .initialize(tokenToUse);
     }
 

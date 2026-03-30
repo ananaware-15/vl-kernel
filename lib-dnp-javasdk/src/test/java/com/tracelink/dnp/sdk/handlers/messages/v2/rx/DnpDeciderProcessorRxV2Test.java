@@ -1903,12 +1903,13 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void deciderRequestSendTimerRequestPartitionGroupConfigTest() {
+        String timerName = "timerRequest";
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withTimer(new TLTimerMessageV2()
                         .withMessageType(ACTIVITY_MESSAGE_TYPE)
                         .withMessageService(ACTIVITY_MESSAGE_SERVICE)
                         .withPayload(new MessagePayload())
-                        .withTimerName("timerRequest")
+                        .withTimerName(timerName)
                         .withMsUntilExecute(5000)
                         .withMessageOptions(new MessageOptions()
                                 .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
@@ -1925,12 +1926,13 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void deciderRequestSendTimerRequestDefaultPartitionGroupConfigTest() {
+        String timerName = "timerRequest";
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withTimer(new TLTimerMessageV2()
                         .withMessageType(ACTIVITY_MESSAGE_TYPE)
                         .withMessageService(ACTIVITY_MESSAGE_SERVICE)
                         .withPayload(new MessagePayload())
-                        .withTimerName("timerRequest")
+                        .withTimerName(timerName)
                         .withMsUntilExecute(5000)
                         .withMessageOptions(new MessageOptions()
                                 .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
@@ -1947,12 +1949,13 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void deciderResponseSendTimerRequestPartitionGroupConfigTest() {
+        String timerName = "timerRequest";
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withTimer(new TLTimerMessageV2()
                         .withMessageType(ACTIVITY_MESSAGE_TYPE)
                         .withMessageService(ACTIVITY_MESSAGE_SERVICE)
                         .withPayload(new MessagePayload())
-                        .withTimerName("timerRequest")
+                        .withTimerName(timerName)
                         .withMsUntilExecute(5000)
                         .withMessageOptions(new MessageOptions()
                                 .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
@@ -1969,12 +1972,13 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void deciderResponseSendTimerRequestDefaultPartitionGroupConfigTest() {
+        String timerName = "timerRequest";
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withTimer(new TLTimerMessageV2()
                         .withMessageType(ACTIVITY_MESSAGE_TYPE)
                         .withMessageService(ACTIVITY_MESSAGE_SERVICE)
                         .withPayload(new MessagePayload())
-                        .withTimerName("timerRequest")
+                        .withTimerName(timerName)
                         .withMsUntilExecute(5000))
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
 
@@ -2022,6 +2026,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                             jsonBlob.getPartitionGroupConfiguration().getResponsePartitionKey());
                     assertEquals(expectedFailOnInvalidPartitionGroup,
                             jsonBlob.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
+                    assertEquals(timerPayload.getData().getTimerName(), ((Message) value.get(0)).getPartitionGroupConfiguration().getPartitionKey());
                     return true;
                 });
     }

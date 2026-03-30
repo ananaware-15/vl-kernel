@@ -41,6 +41,7 @@ public class TLAuthzTokenFactory {
     /**
      * Returns a Authz Token Client instance based on the runtime environment.
      * For local development, set local property is true. This will configure the use of the local authz token client.
+     *
      * @param builder - The dnp context builder.
      * @return - The authz token client for decoding tokens.
      */
@@ -50,7 +51,7 @@ public class TLAuthzTokenFactory {
             this.createTokenClientTimer = metricRegistry.timer(this.getClass(), "parseToken");
         }
         var timerStart = Timer.start();
-        return clientFactory.getInstance(builder.getLogger(), getAuthzToken(builder), builder.getVaultKeyLoader())
+        return clientFactory.getInstance(builder, getAuthzToken(builder))
                 .doOnEvent((cl, th) -> timerStart.stop(createTokenClientTimer));
     }
 

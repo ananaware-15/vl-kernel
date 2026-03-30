@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.utils.functional.Try;
@@ -12,6 +13,7 @@ import com.tracelink.wv.utils.common.util.DbUtils;
 import com.tracelink.wv.utils.security.RequestAccessControl;
 import io.reactivex.Completable;
 
+import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.time.Instant;
@@ -32,6 +34,10 @@ public class WvUtils {
     public static final String SUBTYPE = "subType";
     public static final long DEFAULT_MAX_PAYLOAD_SIZE_KB = 500000L;
     public static final long DEFAULT_WARN_PAYLOAD_SIZE_KB = 100L;
+    public static final String LH_SECRET_SUBPATH = "starrocks";
+    public static final String LH_ADMIN_USER = "sr_admin_user";
+    public static final String LH_DML_USER = "sr_dml_user";
+    public static final String LH_READ_ONLY_USER = "sr_readonly_user";
 
     /**
      * Given json representing an object, this method attempts to build the effective primary key
@@ -171,6 +177,10 @@ public class WvUtils {
         if (!processTeamMemberships.isEmpty()) {
             requestAccessControlBuilder.withPartnersByAppMemberships(processTeamMemberships);
         }
+    }
+
+    public static Single<String> getLakehouseUserDetails(String secretName, DnpContextRx dnpContextRx) {
+        return dnpContextRx.secret().getGlobalSecret(LH_SECRET_SUBPATH, secretName);
     }
 
 }

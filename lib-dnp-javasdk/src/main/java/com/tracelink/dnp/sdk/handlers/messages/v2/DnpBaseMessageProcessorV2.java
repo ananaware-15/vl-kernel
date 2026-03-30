@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.tracing.LocalOTelContextMap;
 import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
@@ -74,6 +75,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.Timer;
+import io.opentelemetry.context.Context;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -100,6 +102,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
@@ -295,6 +298,56 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .withMessageService(messageService)
                 .withMessageType(messageType)
                 .withInternalRequestHeaders(headers);
+    }
+
+    protected void handleSpanInitiation(MPFIntermediateMessageV2 message,
+                                      AtomicReference<ProcessMessageOperationInformation> operationInfoRef,
+                                      AtomicReference<TLOperation> operationRef,
+                                      AtomicReference<String> licensePlateRef) {
+        HeadersInternalRequestHeaderV2 headers = message.getUpdatedHeader();
+        // Adding Logger with Headers For testing
+        if (headers != null) {
+            message.getContextLogger().info("MPF Tracing -> inside handleSpanInitiation:"
+                            + " enableTracing: {}, traceparent: {}, tracestate: {}, licensePlate: {}",
+                    headers.getEnableTracing(), headers.getTraceparent(),
+                    headers.getTracestate(), headers.getLicensePlate());
+        } else {
+            message.getContextLogger().warn("MPF Tracing -> inside handleSpanInitiation:"
+                    + " Headers object is null!");
+        }
+
+        boolean tracingEnabled = headers != null && headers.getEnableTracing();
+
+        if (tracingEnabled) {
+            var processingId = message.getMessage().getMessageProcessingId();
+            String licensePlate = headers.getLicensePlate();
+            licensePlateRef.set(licensePlate);
+            ProcessMessageOperationInformation info = buildSpanOperationInfo(message, processingId);
+            operationInfoRef.set(info);
+            initiateSpan(info, tracingEnabled).onSuccess(operation -> {
+                operationRef.set(operation);
+                // For recording Tracing span of downstream operations with same LP
+                if (licensePlate != null && operation != null) {
+                    Context otelContext = Context.current().with(operation.span());
+                    LocalOTelContextMap.put(licensePlate, otelContext);
+                }
+            });
+        }
+    }
+
+    protected void handleSpanCompletion(Throwable ex,
+                                      AtomicReference<ProcessMessageOperationInformation> operationInfoRef,
+                                      AtomicReference<TLOperation> operationRef,
+                                      AtomicReference<String> licensePlateRef) {
+        TLOperation operation = operationRef.get();
+        if (operation != null) {
+            endSpan(operation, operationInfoRef.get(), ex);
+
+            String lp = licensePlateRef.get();
+            if (lp != null) {
+                LocalOTelContextMap.remove(lp);
+            }
+        }
     }
 
     protected Try<TLOperation> initiateSpan(ProcessMessageOperationInformation operationInfo,

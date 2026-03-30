@@ -16,6 +16,8 @@ import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildResponseDetails;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageErrorDetails;
+import com.tracelink.dnp.adminutils.tracing.LocalOTelContextMap;
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -47,6 +49,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMessageOperationInformation;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -64,6 +67,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
@@ -137,10 +141,16 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage,
                                                        MPFS3Helper mpfS3Helper) {
         MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
+        AtomicReference<ProcessMessageOperationInformation> operationInfoRef = new AtomicReference<>();
+        AtomicReference<TLOperation> operationRef = new AtomicReference<>();
+        AtomicReference<String> licensePlateRef = new AtomicReference<>();
         List<MessageStackEntry> originalMessageStack = new ArrayList<>(messageV2.getMessage().getStack());
         Map<String, Object> originalCallStack =
                 getOriginalCallStack(messageV2.getMessage().getContext().getHeaders().getStack());
-        return setStacksToOriginalAndContextVariablesToEmptyMap(messageV2, originalMessageStack, originalCallStack)
+
+        return Single.just(messageV2)
+                .doOnSuccess(msg -> handleSpanInitiation(msg, operationInfoRef, operationRef, licensePlateRef))
+                .flatMap(msg -> setStacksToOriginalAndContextVariablesToEmptyMap(msg, originalMessageStack, originalCallStack))
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
@@ -165,7 +175,15 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                 moduleContext,
                                                 disableTranslate,
                                                 err,
-                                                mpfS3Helper)));
+                                                mpfS3Helper)))
+                .doOnEvent((res, ex) -> {
+                    if (operationRef.get() != null) {
+                        endSpan(operationRef.get(), operationInfoRef.get(), ex);
+                    }
+                    if (licensePlateRef.get() != null) {
+                        LocalOTelContextMap.remove(licensePlateRef.get());
+                    }
+                });
     }
 
     /**

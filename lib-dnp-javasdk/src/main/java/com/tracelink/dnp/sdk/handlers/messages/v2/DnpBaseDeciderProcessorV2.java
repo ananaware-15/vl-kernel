@@ -147,7 +147,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         List<MessageStackEntry> originalMessageStack = new ArrayList<>(messageV2.getMessage().getStack());
         Map<String, Object> originalCallStack =
                 getOriginalCallStack(messageV2.getMessage().getContext().getHeaders().getStack());
-        defaultLogger.info("Inside processMessage.....");
+        messageV2.getContextLogger().info("Inside processMessage.....");
         return Single.just(messageV2)
                 .flatMap(msg ->
                         setStacksToOriginalAndContextVariablesToEmptyMap(msg, originalMessageStack, originalCallStack))

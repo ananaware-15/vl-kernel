@@ -887,7 +887,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         Message messageWithUpdatedOwner = message.clone();
         messageWithUpdatedOwner.getContext().withPublishingOwnerId(OWNER_ID_2);
         MPFIntermediateMessageV2 intermediateMessageV2 = new MPFIntermediateMessageV2(messageWithUpdatedOwner,
-                contextReqs);
+                contextReqs)
+                .withContextLogger(logger);
 
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withRequest(new TLRequestMessageV2()
@@ -1035,7 +1036,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     public void deciderResponseTest_legacyMessage() {
         Message legacyMessage = MPFBaseUtil.createMockLegacyMessage(message);
         legacyMessage.setS3MessageKey(MessageKeyUtils.determineS3MessageKey(legacyMessage));
-        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs);
+        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs)
+                .withContextLogger(logger);
         when(mpfs3Helper.getAndDecodeS3File(eq(MessageKeyUtils.determineS3MessageKey(legacyMessage)),
                 any(ContextLogger.class))).thenReturn(Single.just(legacyMessage));
 
@@ -1802,7 +1804,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         Message legacyResponseMessage = MPFBaseUtil.createMockLegacyMessage(responseMessage);
         MPFIntermediateMessageV2 legacyResponseIntermediateMessage = new MPFIntermediateMessageV2(legacyResponseMessage,
-                contextReqs);
+                contextReqs)
+                .withContextLogger(logger);
 
         Message parentDeciderMessage = MPFBaseUtil.createMockLegacyMessage(MPFBaseUtil
                 .createMockParentDeciderMessage(context.log(), legacyResponseMessage, false));
@@ -2869,8 +2872,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         MPFIntermediateMessageV2 mockResponseIntermediateMessageV2 = new MPFIntermediateMessageV2(responseMessage, contextReqs)
+                .withContextLogger(logger)
                 .withUpdatedHeader(responseMessage.getContext().getHeaders());
-
         String originalAuthzToken = responseMessage.getContext().getHeaders().getContext().getAuthzToken();
         String newContextualOwner = "newContextualOwner";
         String newAuthzToken = "newAuthzToken";

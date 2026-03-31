@@ -19,6 +19,7 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.impl.DefaultClaims;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.Test;
+import org.mockito.Mockito;
 
 import java.util.Map;
 
@@ -28,6 +29,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
 
 public class DnpOpaInputTest {
     private final String authzToken =
@@ -191,6 +193,30 @@ public class DnpOpaInputTest {
         DnpOpaInput input = DnpOpaInput.generate(createTokenClaims(operationAuthzToken), headers, Map.of(), logger);
         var json = input.toJson("analytics:browse-analyticsLot:v1");
         assertFalse(json.getJsonObject("input").containsKey("processingOperationPermission"));
+    }
+
+    @Test
+    public void objectOperationRequestWithBadBOHeaders() {
+        var spyLogger = Mockito.spy(logger);
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
+        headers.withContext(new HeaderContextV2().withAppName("testapp"));
+        //empty BO header should be skipped without any error logs
+        headers.withBusinessObject("");
+        headers.withOperationType("new");
+        headers.withBaseObjectType("");
+        DnpOpaInput input = DnpOpaInput.generate(createTokenClaims(operationAuthzToken), headers, Map.of(), spyLogger);
+        var json = input.toJson("analytics:browse-analyticsLot:v1");
+        assertFalse(json.getJsonObject("input").containsKey("processingOperationPermission"));
+        Mockito.verify(spyLogger, Mockito.never()).error(anyString());
+
+        //bad format BO header should log an error
+        headers.withBusinessObject("");
+        headers.withOperationType("new");
+        headers.withBaseObjectType("badObjectWithNoApp");
+        DnpOpaInput input2 = DnpOpaInput.generate(createTokenClaims(operationAuthzToken), headers, Map.of(), spyLogger);
+        var json2 = input2.toJson("analytics:browse-analyticsLot:v1");
+        assertFalse(json2.getJsonObject("input").containsKey("processingOperationPermission"));
+        Mockito.verify(spyLogger, Mockito.atLeastOnce()).error(anyString());
     }
 
     @Test

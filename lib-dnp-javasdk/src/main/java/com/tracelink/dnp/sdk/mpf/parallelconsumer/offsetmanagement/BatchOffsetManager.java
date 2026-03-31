@@ -6,6 +6,8 @@
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement;
 
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -20,6 +22,9 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
+import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
@@ -27,6 +32,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.kafka.client.common.TopicPartition;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.map.LinkedMap;
 import org.apache.commons.lang3.tuple.Pair;
@@ -43,12 +49,16 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
 import static com.tracelink.dnp.sdk.mpf.kafka.OffsetTracker.PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.getRetryCountTagValue;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isS3ThrottlingException;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.buildSpanOperationInfo;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.endSpan;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.initiateSpan;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_ERROR_RETRY_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER;
@@ -205,8 +215,8 @@ public class BatchOffsetManager extends OffsetManager {
                         .flatMapCompletable(entry -> invokePreCommitHook(entry.getKey(), entry.getValue()))
                         .toSingleDefault(recordListHandlerMapPair.getKey()))
         // Send any s3-throttled messages to SQS
-        .flatMap(messageHolders -> sendFailedMessagesToSqs(messageHolders)
-                .andThen(Completable.defer(() -> publishCoupledRequestMessages(messageHolders)))
+        .flatMap(messageHolders -> sendFailedMessagesToSqs(vertx, messageHolders)
+                .andThen(Completable.defer(() -> publishCoupledRequestMessages(vertx, messageHolders)))
                 .toSingleDefault(messageHolders))
         .flatMapCompletable(messageHolders -> Observable.fromIterable(messageHolders)
                 // Set message state in memcached and mark as ready to commit
@@ -337,11 +347,11 @@ public class BatchOffsetManager extends OffsetManager {
      * @param messageHolders Holders of messages that have been processed by preCommitHook with messages to publish
      * @return Completable once any outgoing coupled request messages have successfully been published to Kafka.
      */
-    private Completable publishCoupledRequestMessages(List<MessageHolder> messageHolders) {
+    private Completable publishCoupledRequestMessages(Vertx vertx, List<MessageHolder> messageHolders) {
         return Observable.fromIterable(messageHolders)
                 .filter(holder -> CollectionUtils.isNotEmpty(holder.getOutgoingMessages()))
                 .flatMapCompletable(holder -> Completable.defer(() ->
-                                publishKafkaMessages(holder)
+                                publishKafkaMessages(vertx, holder)
                                 .doOnError(err -> logger.error("Failed to publish messages to Kafka after "
                                         + "preCommitHook for message with id " + holder.getMessageProcessingId()
                                         + ", retrying.", err)))
@@ -354,12 +364,33 @@ public class BatchOffsetManager extends OffsetManager {
      * @param holder message holder
      * @return Completable
      */
-    private Completable publishKafkaMessages(MessageHolder holder) {
+    private Completable publishKafkaMessages(Vertx vertx, MessageHolder holder) {
+        var msgAdapter = holder.getMessageAdapter();
+        var openTelemetryClient = new TLOpenTelemetryClientVertxImpl(vertx,
+                msgAdapter.getMessageLogger());
         return Observable.fromIterable(holder.getOutgoingMessages())
-                .flatMapCompletable(message ->
-                        MPFKafkaProducer.getInstance().publishKafkaMessage(message)
-                                .andThen(Completable.defer(() ->
-                                        MPFController.tagFileIfNeeded(holder.getMessageAdapter(), message))));
+                .flatMapCompletable(message -> {
+                    AtomicReference<TraceMessageOperationInformation> operationInfoRef = new AtomicReference<>();
+                    AtomicReference<TLOperation> operationRef = new AtomicReference<>();
+                    var messageTmp = (Message) msgAdapter.getMessage();
+                    var span = buildSpanOperationInfo(messageTmp,
+                            msgAdapter.getMessageProcessingId(), msgAdapter.getModuleContext(),
+                            OperationInformation.SpanOperationType.SEND_MESSAGE);
+                    operationInfoRef.set(span);
+                    initiateSpan(openTelemetryClient, msgAdapter.getMessageLogger(),
+                            operationInfoRef.get(), messageTmp.getContext().getHeaders())
+                            .onSuccess(operationRef::set);
+
+                    return MPFKafkaProducer.getInstance().publishKafkaMessage(message)
+                            .doOnEvent(ex -> {
+                                if (operationRef.get() != null) {
+                                    endSpan(openTelemetryClient, msgAdapter.getMessageLogger(),
+                                            operationRef.get(), operationInfoRef.get(), ex);
+                                }
+                            })
+                            .andThen(Completable.defer(() ->
+                                    MPFController.tagFileIfNeeded(holder.getMessageAdapter(), message)));
+                });
     }
 
     /**
@@ -400,7 +431,7 @@ public class BatchOffsetManager extends OffsetManager {
      * @param messageHolders Messages
      * @return Completable
      */
-    private Completable sendFailedMessagesToSqs(List<MessageHolder> messageHolders) {
+    private Completable sendFailedMessagesToSqs(Vertx vertx, List<MessageHolder> messageHolders) {
         return Single.fromCallable(() -> messageHolders
                 .stream().map(MessageHolder::getConsumerRecord)
                 .filter(record -> doesConsumerRecordContainHeader(record, PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER))
@@ -410,7 +441,7 @@ public class BatchOffsetManager extends OffsetManager {
                         return Completable.complete();
                     } else {
                         return messagePipeline.getPipelineManager().handleSqsRateLimitError(failedMessages)
-                                .onErrorResumeNext(err -> handleSqsSendError(messageHolders, err));
+                                .onErrorResumeNext(err -> handleSqsSendError(vertx, messageHolders, err));
                     }
                 });
 
@@ -424,7 +455,7 @@ public class BatchOffsetManager extends OffsetManager {
      * @param err            Encountered error
      * @return Completable error of encountered error
      */
-    private Completable handleSqsSendError(List<MessageHolder> messageHolders, Throwable err) {
+    private Completable handleSqsSendError(Vertx vertx, List<MessageHolder> messageHolders, Throwable err) {
         if (!MPFSqsClient.isSqsSendErrorRetryable(err)) {
             List<MessageHolder> skippedMessages = messageHolders.stream()
                     .filter(holder -> doesConsumerRecordContainHeader(holder.getConsumerRecord(),
@@ -441,7 +472,7 @@ public class BatchOffsetManager extends OffsetManager {
                     + skippedMessageIds, err);
             metricRegistry.counter(ProcessingManager.class, SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER)
                     .increment(skippedMessages.size());
-            return publishCoupledRequestMessages(messageHolders)
+            return publishCoupledRequestMessages(vertx, messageHolders)
                     .andThen(Completable.defer(() -> Completable.error(err)));
         } else {
             requeueMessages(messageHolders, err);

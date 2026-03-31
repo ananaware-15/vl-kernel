@@ -18,6 +18,7 @@ import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -45,6 +46,9 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
+import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
+import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -57,6 +61,7 @@ import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.core.tracing.TracingPolicy;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
@@ -1315,5 +1320,67 @@ public class MessageUtils {
         Pattern pattern = Pattern.compile(
                 "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}");
         return pattern.matcher(input).find();
+    }
+
+    /**
+     * Builds the operation information needed for the OpenTelemetry span.
+     * @param message           MPF Message
+     * @param processingId      processing Id of message
+     * @param moduleContext     module context
+     * @param spanOperationType Span Operation Type
+     * @return Operation information for message tracing
+     */
+    public static TraceMessageOperationInformation buildSpanOperationInfo(
+            Message message,
+            String processingId,
+            ModuleContext moduleContext,
+            OperationInformation.SpanOperationType spanOperationType) {
+
+        HeadersInternalRequestHeaderV2 headers = message.getContext().getHeaders();
+        String messageService = message.getMessageService();
+        String messageType = message.getMessageType();
+
+        return new TraceMessageOperationInformation()
+                .withSpanOperationType(spanOperationType)
+                .withOperationIdentifier(messageType)
+                .withProcessingIdentifier(processingId)
+                .withModuleName(moduleContext.getModuleName())
+                .withApplicationName(moduleContext.getApplicationName())
+                .withApplicationId(moduleContext.getApplicationId())
+                .withDeploymentId(moduleContext.getDeploymentName())
+                .withManifestId(moduleContext.getManifestId())
+                .withOwnerId(headers != null && headers.getContext() != null ? headers.getContext().getOwnerId() : null)
+                .withContextualOwnerId(headers != null ? headers.getContextualOwner() : null)
+                .withLicensePlate(headers != null ? headers.getLicensePlate() : null)
+                .withMessageService(messageService)
+                .withMessageType(messageType)
+                .withInternalRequestHeaders(headers);
+    }
+
+    public static Try<TLOperation> initiateSpan(TLOpenTelemetryClientVertxImpl openTelemetryClient,
+                                                ContextLogger logger,
+                                                TraceMessageOperationInformation processMessageOpInfo,
+                                                HeadersInternalRequestHeaderV2 header) {
+        TracingPolicy tracingPolicy = Optional.ofNullable(header.getEnableTracing())
+                .filter(enable -> enable)
+                .map(enable -> TracingPolicy.ALWAYS)
+                .orElse(TracingPolicy.PROPAGATE);
+        return openTelemetryClient.sendMessage(processMessageOpInfo, tracingPolicy)
+                .recover(ex -> {
+                    logger.warn("Failed to initiate span. Proceeding with sending message.", ex);
+                    return null;
+                });
+    }
+
+    public static Try<Void> endSpan(TLOpenTelemetryClientVertxImpl openTelemetryClient,
+                                    ContextLogger logger,
+                                    TLOperation operation,
+                                    TraceMessageOperationInformation processMessageOpInfo,
+                                    Throwable exception) {
+        return openTelemetryClient.endMessageSending(operation, processMessageOpInfo, exception)
+                .recover(ex -> {
+                    logger.warn("Failed to end span. Proceeding with sending message.", ex);
+                    return null;
+                });
     }
 }

@@ -43,7 +43,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMessageOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -458,7 +458,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         intermediateMessageV2.getMessage().setMessageService("testSvc");
         intermediateMessageV2.getMessage().setMessageType("testType");
 
-        ProcessMessageOperationInformation info = processor.buildSpanOperationInfo(intermediateMessageV2, "proc-123");
+        TraceMessageOperationInformation info = processor.buildSpanOperationInfo(intermediateMessageV2, "proc-123");
 
         assertEquals("PROCESS_MESSAGE", info.getSpanOperationType().name());
         assertEquals("testType", info.getOperationIdentifier());
@@ -472,7 +472,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
 
     @Test
     public void testInitiateSpan() {
-        ProcessMessageOperationInformation info = new ProcessMessageOperationInformation();
+        TraceMessageOperationInformation info = new TraceMessageOperationInformation();
         info.withInternalRequestHeaders(new HeadersInternalRequestHeaderV2()); // Prevent NPE
 
         TLOperation mockOp = mock(TLOperation.class);
@@ -488,7 +488,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
 
     @Test
     public void testEndSpan() {
-        ProcessMessageOperationInformation info = new ProcessMessageOperationInformation();
+        TraceMessageOperationInformation info = new TraceMessageOperationInformation();
         TLOperation mockOp = mock(TLOperation.class);
         Throwable exception = new RuntimeException("test error");
 

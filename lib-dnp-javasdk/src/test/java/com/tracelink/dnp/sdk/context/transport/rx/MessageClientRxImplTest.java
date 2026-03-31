@@ -48,7 +48,7 @@ import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
-import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMessageOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -262,7 +262,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         doReturn(contextLogger).when(context).log();
 
         vertx = mock(Vertx.class);
-        VertxTracer<ProcessMessageOperationInformation, TLOperation> mockedTracer = mock(VertxTracer.class);
+        VertxTracer<TraceMessageOperationInformation, TLOperation> mockedTracer = mock(VertxTracer.class);
         VertxInternal vertxInternal = mock(VertxInternal.class);
         when(vertxInternal.tracer()).thenReturn(mockedTracer);
         when(vertx.getDelegate()).thenReturn(vertxInternal);

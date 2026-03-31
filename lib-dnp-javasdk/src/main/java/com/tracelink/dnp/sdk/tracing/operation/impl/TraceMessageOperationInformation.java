@@ -7,7 +7,7 @@ import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
  * OperationInformation implementation corresponding to the Process Message operation
  * (Opus SDK processing of an async message off Kafka via MPF).
  */
-public class ProcessMessageOperationInformation extends OperationInformation {
+public class TraceMessageOperationInformation extends OperationInformation {
 
     private String messageService;
     private String messageType;
@@ -15,7 +15,7 @@ public class ProcessMessageOperationInformation extends OperationInformation {
     /**
      * Create a new ProcessMessageOperationInformation.
      */
-    public ProcessMessageOperationInformation() {
+    public TraceMessageOperationInformation() {
         super();
     }
 
@@ -25,7 +25,7 @@ public class ProcessMessageOperationInformation extends OperationInformation {
      * @param messageService - message service
      * @return operation information
      */
-    public ProcessMessageOperationInformation withMessageService(String messageService) {
+    public TraceMessageOperationInformation withMessageService(String messageService) {
         this.messageService = messageService;
         return this;
     }
@@ -45,7 +45,7 @@ public class ProcessMessageOperationInformation extends OperationInformation {
      * @param messageType - message type
      * @return operation information
      */
-    public ProcessMessageOperationInformation withMessageType(String messageType) {
+    public TraceMessageOperationInformation withMessageType(String messageType) {
         this.messageType = messageType;
         return this;
     }
@@ -65,7 +65,7 @@ public class ProcessMessageOperationInformation extends OperationInformation {
      * @param spanOperationType - span operation type
      * @return operation information
      */
-    public ProcessMessageOperationInformation withSpanOperationType(SpanOperationType spanOperationType) {
+    public TraceMessageOperationInformation withSpanOperationType(SpanOperationType spanOperationType) {
         this.spanOperationType = spanOperationType;
         return this;
     }
@@ -76,7 +76,7 @@ public class ProcessMessageOperationInformation extends OperationInformation {
      * @param operationIdentifier - operation identifier
      * @return operation information
      */
-    public ProcessMessageOperationInformation withOperationIdentifier(String operationIdentifier) {
+    public TraceMessageOperationInformation withOperationIdentifier(String operationIdentifier) {
         this.operationIdentifier = operationIdentifier;
         return this;
     }
@@ -87,7 +87,7 @@ public class ProcessMessageOperationInformation extends OperationInformation {
      * @param processingIdentifier - processing identifier
      * @return operation information
      */
-    public ProcessMessageOperationInformation withProcessingIdentifier(String processingIdentifier) {
+    public TraceMessageOperationInformation withProcessingIdentifier(String processingIdentifier) {
         this.processingIdentifier = processingIdentifier;
         return this;
     }
@@ -98,7 +98,7 @@ public class ProcessMessageOperationInformation extends OperationInformation {
      * @param moduleName - module name
      * @return operation information
      */
-    public ProcessMessageOperationInformation withModuleName(String moduleName) {
+    public TraceMessageOperationInformation withModuleName(String moduleName) {
         this.moduleName = moduleName;
         return this;
     }
@@ -109,7 +109,7 @@ public class ProcessMessageOperationInformation extends OperationInformation {
      * @param applicationName - application name
      * @return operation information
      */
-    public ProcessMessageOperationInformation withApplicationName(String applicationName) {
+    public TraceMessageOperationInformation withApplicationName(String applicationName) {
         this.applicationName = applicationName;
         return this;
     }
@@ -120,7 +120,7 @@ public class ProcessMessageOperationInformation extends OperationInformation {
      * @param applicationId - application ID
      * @return operation information
      */
-    public ProcessMessageOperationInformation withApplicationId(String applicationId) {
+    public TraceMessageOperationInformation withApplicationId(String applicationId) {
         this.applicationId = applicationId;
         return this;
     }
@@ -131,7 +131,7 @@ public class ProcessMessageOperationInformation extends OperationInformation {
      * @param deploymentId - deployment ID
      * @return operation information
      */
-    public ProcessMessageOperationInformation withDeploymentId(String deploymentId) {
+    public TraceMessageOperationInformation withDeploymentId(String deploymentId) {
         this.deploymentId = deploymentId;
         return this;
     }
@@ -142,7 +142,7 @@ public class ProcessMessageOperationInformation extends OperationInformation {
      * @param manifestId - manifest ID
      * @return operation information
      */
-    public ProcessMessageOperationInformation withManifestId(String manifestId) {
+    public TraceMessageOperationInformation withManifestId(String manifestId) {
         this.manifestId = manifestId;
         return this;
     }
@@ -153,7 +153,7 @@ public class ProcessMessageOperationInformation extends OperationInformation {
      * @param ownerId - owner ID
      * @return operation information
      */
-    public ProcessMessageOperationInformation withOwnerId(String ownerId) {
+    public TraceMessageOperationInformation withOwnerId(String ownerId) {
         this.ownerId = ownerId;
         return this;
     }
@@ -164,7 +164,7 @@ public class ProcessMessageOperationInformation extends OperationInformation {
      * @param contextualOwnerId - contextual owner ID
      * @return operation information
      */
-    public ProcessMessageOperationInformation withContextualOwnerId(String contextualOwnerId) {
+    public TraceMessageOperationInformation withContextualOwnerId(String contextualOwnerId) {
         this.contextualOwnerId = contextualOwnerId;
         return this;
     }
@@ -175,7 +175,7 @@ public class ProcessMessageOperationInformation extends OperationInformation {
      * @param licensePlate - license plate
      * @return operation information
      */
-    public ProcessMessageOperationInformation withLicensePlate(String licensePlate) {
+    public TraceMessageOperationInformation withLicensePlate(String licensePlate) {
         this.licensePlate = licensePlate;
         return this;
     }
@@ -186,7 +186,7 @@ public class ProcessMessageOperationInformation extends OperationInformation {
      * @param internalRequestHeaders - internal request headers
      * @return operation information
      */
-    public ProcessMessageOperationInformation withInternalRequestHeaders(
+    public TraceMessageOperationInformation withInternalRequestHeaders(
             HeadersInternalRequestHeaderV2 internalRequestHeaders) {
         this.internalRequestHeaders = internalRequestHeaders;
         return this;

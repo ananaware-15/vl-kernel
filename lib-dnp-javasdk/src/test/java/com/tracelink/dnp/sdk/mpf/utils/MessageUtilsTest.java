@@ -37,10 +37,9 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMessageOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -48,14 +47,11 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.reactivex.observers.TestObserver;
-import io.reactivex.rxjava3.plugins.RxJavaPlugins;
 import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.json.Json;
 import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -214,7 +210,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
         doReturn(eventClient).when(clients).events();
 
         Vertx vertx = Mockito.mock(Vertx.class);
-        VertxTracer<ProcessMessageOperationInformation, TLOperation> mockedTracer = Mockito.mock(VertxTracer.class);
+        VertxTracer<TraceMessageOperationInformation, TLOperation> mockedTracer = Mockito.mock(VertxTracer.class);
         VertxInternal vertxInternal = Mockito.mock(VertxInternal.class);
         Mockito.when(vertxInternal.tracer()).thenReturn(mockedTracer);
         Mockito.when(vertx.getDelegate()).thenReturn(vertxInternal);
@@ -280,7 +276,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
         doReturn(eventClient).when(clients).events();
 
         Vertx vertx = Mockito.mock(Vertx.class);
-        VertxTracer<ProcessMessageOperationInformation, TLOperation> mockedTracer = Mockito.mock(VertxTracer.class);
+        VertxTracer<TraceMessageOperationInformation, TLOperation> mockedTracer = Mockito.mock(VertxTracer.class);
         VertxInternal vertxInternal = Mockito.mock(VertxInternal.class);
         Mockito.when(vertxInternal.tracer()).thenReturn(mockedTracer);
         Mockito.when(vertx.getDelegate()).thenReturn(vertxInternal);

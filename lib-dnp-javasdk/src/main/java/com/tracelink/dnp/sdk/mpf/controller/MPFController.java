@@ -10,6 +10,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
@@ -47,6 +48,9 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLTransactionWorkflowHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
+import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -81,7 +85,10 @@ import static com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient.MPF_SQS_RETRIES_DEFAULT
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isMPFPoisonMessageException;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.shouldFailImmediately;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MPF_TARGET_APP_HEADER;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.buildSpanOperationInfo;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.censorSensitiveData;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.endSpan;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.initiateSpan;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isTransactionWorkflowClass;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
@@ -96,6 +103,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SUCCESS_COUNTE
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER;
+import static com.tracelink.dnp.sdk.tracing.operation.OperationInformation.SpanOperationType.SEND_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
@@ -989,11 +997,31 @@ public class MPFController {
                 return Completable.complete();
             }
         }
+        var openTelemetryClient = new TLOpenTelemetryClientVertxImpl(pipelineManager.getVertx(),
+                messageAdapter.getMessageLogger());
 
         return Observable.fromIterable(outputMessages)
-                .flatMapCompletable(message -> MPFKafkaProducer.getInstance()
-                        .publishKafkaMessage(message)
-                        .andThen(Completable.defer(() -> tagFileIfNeeded(messageAdapter, message))));
+                .flatMapCompletable(message -> {
+                    AtomicReference<TraceMessageOperationInformation> operationInfoRef = new AtomicReference<>();
+                    AtomicReference<TLOperation> operationRef = new AtomicReference<>();
+                    var messageTmp = (Message) messageAdapter.getMessage();
+                    var span = buildSpanOperationInfo((Message) messageAdapter.getMessage(),
+                            messageAdapter.getMessageProcessingId(), messageAdapter.getModuleContext(),
+                            OperationInformation.SpanOperationType.SEND_MESSAGE);
+                    operationInfoRef.set(span);
+                    initiateSpan(openTelemetryClient, messageAdapter.getMessageLogger(),
+                            operationInfoRef.get(), messageTmp.getContext().getHeaders())
+                            .onSuccess(operationRef::set);
+                    return MPFKafkaProducer.getInstance()
+                            .publishKafkaMessage(message)
+                            .doOnEvent(ex -> {
+                                if (operationRef.get() != null) {
+                                    endSpan(openTelemetryClient, messageAdapter.getMessageLogger(),
+                                            operationRef.get(), operationInfoRef.get(), ex);
+                                }
+                            })
+                            .andThen(Completable.defer(() -> tagFileIfNeeded(messageAdapter, message)));
+                });
     }
 
     /**

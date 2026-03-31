@@ -10,7 +10,7 @@ import com.tracelink.dnp.sdk.tracing.operation.impl.DispatchMemoOperationInforma
 import com.tracelink.dnp.sdk.tracing.operation.impl.InternalOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessEventOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMemoOperationInformation;
-import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMessageOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.SendEventOperationInformation;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.context.Scope;
@@ -70,7 +70,7 @@ public class TLOpenTelemetryClientVertxImplTest {
     private ArgumentCaptor<Iterable<Map.Entry<String, String>>> vertxHeadersCaptor;
     private ArgumentCaptor<TLOperation> operationCaptor;
     private ArgumentCaptor<Throwable> failureCaptor;
-    private ArgumentCaptor<ProcessMessageOperationInformation> processMessageOpInfoCaptor;
+    private ArgumentCaptor<TraceMessageOperationInformation> processMessageOpInfoCaptor;
 
     @Mock
     private TLOpenTelemetryVertxTracer mockedVertxTracer;
@@ -94,7 +94,7 @@ public class TLOpenTelemetryClientVertxImplTest {
         vertxHeadersCaptor = ArgumentCaptor.forClass(Iterable.class);
         operationCaptor = ArgumentCaptor.forClass(TLOperation.class);
         failureCaptor = ArgumentCaptor.forClass(Throwable.class);
-        processMessageOpInfoCaptor = ArgumentCaptor.forClass(ProcessMessageOperationInformation.class);
+        processMessageOpInfoCaptor = ArgumentCaptor.forClass(TraceMessageOperationInformation.class);
     }
 
     @Test
@@ -491,7 +491,7 @@ public class TLOpenTelemetryClientVertxImplTest {
         Vertx mockedVertx = mockVertxForTracing(true);
         ContextLogger mockedLogger = mock(ContextLogger.class);
 
-        ProcessMessageOperationInformation operationInformation = buildProcessMessageOperationInfo();
+        TraceMessageOperationInformation operationInformation = buildProcessMessageOperationInfo();
         TLOpenTelemetryClientVertxImpl openTelemetryClient =
                 new TLOpenTelemetryClientVertxImpl(mockedVertx, mockedLogger);
 
@@ -508,7 +508,7 @@ public class TLOpenTelemetryClientVertxImplTest {
         Vertx mockedVertx = mockVertxForTracing(false);
         ContextLogger mockedLogger = mock(ContextLogger.class);
 
-        ProcessMessageOperationInformation operationInformation = buildProcessMessageOperationInfo();
+        TraceMessageOperationInformation operationInformation = buildProcessMessageOperationInfo();
         TLOpenTelemetryClientVertxImpl openTelemetryClient =
                 new TLOpenTelemetryClientVertxImpl(mockedVertx, mockedLogger);
 
@@ -525,7 +525,7 @@ public class TLOpenTelemetryClientVertxImplTest {
         Vertx mockedVertx = mockVertxForTracing(true);
         ContextLogger mockedLogger = mock(ContextLogger.class);
 
-        ProcessMessageOperationInformation operationInformation = buildProcessMessageOperationInfo();
+        TraceMessageOperationInformation operationInformation = buildProcessMessageOperationInfo();
         TLOperation operation = createTLOperation();
         Throwable failure = new BadRequestException("Request is very bad.");
 
@@ -542,7 +542,7 @@ public class TLOpenTelemetryClientVertxImplTest {
         Vertx mockedVertx = mockVertxForTracing(false);
         ContextLogger mockedLogger = mock(ContextLogger.class);
 
-        ProcessMessageOperationInformation operationInformation = buildProcessMessageOperationInfo();
+        TraceMessageOperationInformation operationInformation = buildProcessMessageOperationInfo();
         TLOperation operation = createTLOperation();
         Throwable failure = new BadRequestException("Request is very bad.");
 
@@ -559,7 +559,7 @@ public class TLOpenTelemetryClientVertxImplTest {
 
     @Test
     public void testProcessMessageOperationTagExtractor() {
-        ProcessMessageOperationInformation operationInfo = buildProcessMessageOperationInfo();
+        TraceMessageOperationInformation operationInfo = buildProcessMessageOperationInfo();
         TLOpenTelemetryClientVertxImpl.ProcessMessageOperationTagExtractor tagExtractor =
                 new TLOpenTelemetryClientVertxImpl.ProcessMessageOperationTagExtractor();
 
@@ -645,7 +645,7 @@ public class TLOpenTelemetryClientVertxImplTest {
                     .thenReturn(createTLOperation());
             when(mockedVertxTracer.receiveRequest(
                     any(Context.class), any(SpanKind.class),
-                    any(TracingPolicy.class), any(ProcessMessageOperationInformation.class),
+                    any(TracingPolicy.class), any(TraceMessageOperationInformation.class),
                     any(String.class), any(Iterable.class), any(TagExtractor.class)))
                     .thenReturn(createTLOperation());
             when(mockedVertxTracer.sendRequest(
@@ -682,12 +682,12 @@ public class TLOpenTelemetryClientVertxImplTest {
                             any(TLOperation.class), any(Throwable.class), any(TagExtractor.class));
             when(mockedVertxTracer.receiveRequest(
                     any(Context.class), any(SpanKind.class),
-                    any(TracingPolicy.class), any(ProcessMessageOperationInformation.class),
+                    any(TracingPolicy.class), any(TraceMessageOperationInformation.class),
                     any(String.class), any(Iterable.class), any(TagExtractor.class)))
                     .thenThrow(new RuntimeException(SPAN_FAILURE_MESSAGE));
             doThrow(new RuntimeException(SPAN_FAILURE_MESSAGE))
                     .when(mockedVertxTracer)
-                    .sendResponse(any(Context.class), any(ProcessMessageOperationInformation.class),
+                    .sendResponse(any(Context.class), any(TraceMessageOperationInformation.class),
                             any(TLOperation.class), any(Throwable.class), any(TagExtractor.class));
             when(mockedVertxTracer.sendRequest(
                     any(Context.class), any(SpanKind.class),
@@ -780,8 +780,8 @@ public class TLOpenTelemetryClientVertxImplTest {
                 .withCustomAttributes(customAttributes);
     }
 
-    private ProcessMessageOperationInformation buildProcessMessageOperationInfo() {
-        return new ProcessMessageOperationInformation()
+    private TraceMessageOperationInformation buildProcessMessageOperationInfo() {
+        return new TraceMessageOperationInformation()
                 .withOperationIdentifier("testMessageType")
                 .withSpanOperationType(OperationInformation.SpanOperationType.PROCESS_MESSAGE)
                 .withDeploymentId(uuid())
@@ -930,7 +930,7 @@ public class TLOpenTelemetryClientVertxImplTest {
         assertThat(failureCaptor.getValue(), is(failure));
     }
 
-    private void verifyProcessMessageArguments(ProcessMessageOperationInformation operationInformation) {
+    private void verifyProcessMessageArguments(TraceMessageOperationInformation operationInformation) {
         verify(mockedVertxTracer, times(1))
                 .receiveRequest(vertxContextCaptor.capture(), spanKindCaptor.capture(),
                         tracingPolicyCaptor.capture(), processMessageOpInfoCaptor.capture(),
@@ -944,7 +944,7 @@ public class TLOpenTelemetryClientVertxImplTest {
         assertThat(operationIdCaptor.getValue(), is(operationInformation.getOperationIdentifier()));
     }
 
-    private void verifyEndMessageProcessingArguments(ProcessMessageOperationInformation operationInformation,
+    private void verifyEndMessageProcessingArguments(TraceMessageOperationInformation operationInformation,
                                                      TLOperation operation,
                                                      Throwable failure) {
         verify(mockedVertxTracer, times(1))

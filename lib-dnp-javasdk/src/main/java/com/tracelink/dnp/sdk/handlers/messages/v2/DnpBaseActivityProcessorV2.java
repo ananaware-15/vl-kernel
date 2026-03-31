@@ -28,7 +28,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMessageOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -94,7 +94,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
     public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage,
                                                        MPFS3Helper mpfS3Helper) {
         MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
-        AtomicReference<ProcessMessageOperationInformation> operationInfoRef = new AtomicReference<>();
+        AtomicReference<TraceMessageOperationInformation> operationInfoRef = new AtomicReference<>();
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
         AtomicReference<String> licensePlateRef = new AtomicReference<>();
         Map<String, Object> originalCallStack =

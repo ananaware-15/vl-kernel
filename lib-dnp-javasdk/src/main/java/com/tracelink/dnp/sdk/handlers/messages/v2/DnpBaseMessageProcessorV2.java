@@ -62,7 +62,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
 import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
-import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMessageOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -276,14 +276,14 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     /**
      * Builds the operation information needed for the OpenTelemetry span.
      */
-    protected ProcessMessageOperationInformation buildSpanOperationInfo(
+    protected TraceMessageOperationInformation buildSpanOperationInfo(
             MPFIntermediateMessageV2 intermediateMessage, String processingId) {
 
         HeadersInternalRequestHeaderV2 headers = intermediateMessage.getUpdatedHeader();
         String messageService = intermediateMessage.getMessage().getMessageService();
         String messageType = intermediateMessage.getMessage().getMessageType();
 
-        return new ProcessMessageOperationInformation()
+        return new TraceMessageOperationInformation()
                 .withSpanOperationType(OperationInformation.SpanOperationType.PROCESS_MESSAGE)
                 .withOperationIdentifier(messageType)
                 .withProcessingIdentifier(processingId)
@@ -301,7 +301,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     }
 
     protected void handleSpanInitiation(MPFIntermediateMessageV2 message,
-                                      AtomicReference<ProcessMessageOperationInformation> operationInfoRef,
+                                      AtomicReference<TraceMessageOperationInformation> operationInfoRef,
                                       AtomicReference<TLOperation> operationRef,
                                       AtomicReference<String> licensePlateRef) {
         HeadersInternalRequestHeaderV2 headers = message.getUpdatedHeader();
@@ -322,7 +322,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
             var processingId = message.getMessage().getMessageProcessingId();
             String licensePlate = headers.getLicensePlate();
             licensePlateRef.set(licensePlate);
-            ProcessMessageOperationInformation info = buildSpanOperationInfo(message, processingId);
+            TraceMessageOperationInformation info = buildSpanOperationInfo(message, processingId);
             operationInfoRef.set(info);
             initiateSpan(info, tracingEnabled).onSuccess(operation -> {
                 operationRef.set(operation);
@@ -336,7 +336,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     }
 
     protected void handleSpanCompletion(Throwable ex,
-                                      AtomicReference<ProcessMessageOperationInformation> operationInfoRef,
+                                      AtomicReference<TraceMessageOperationInformation> operationInfoRef,
                                       AtomicReference<TLOperation> operationRef,
                                       AtomicReference<String> licensePlateRef) {
         TLOperation operation = operationRef.get();
@@ -350,7 +350,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         }
     }
 
-    protected Try<TLOperation> initiateSpan(ProcessMessageOperationInformation operationInfo,
+    protected Try<TLOperation> initiateSpan(TraceMessageOperationInformation operationInfo,
                                             boolean enableTracing) {
         TracingPolicy tracingPolicy = enableTracing ? TracingPolicy.ALWAYS : TracingPolicy.PROPAGATE;
         return openTelemetryClient.processMessage(operationInfo, tracingPolicy)
@@ -361,7 +361,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     }
 
     protected Try<Void> endSpan(TLOperation operation,
-                                ProcessMessageOperationInformation operationInfo,
+                                TraceMessageOperationInformation operationInfo,
                                 Throwable exception) {
         return openTelemetryClient.endMessageProcessing(operation, operationInfo, exception)
                 .recover(ex -> {

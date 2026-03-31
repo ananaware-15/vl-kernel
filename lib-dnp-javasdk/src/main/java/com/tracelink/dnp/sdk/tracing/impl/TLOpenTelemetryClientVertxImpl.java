@@ -10,7 +10,7 @@ import com.tracelink.dnp.sdk.tracing.operation.impl.InternalOperationInformation
 import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessEventOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMemoOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.SendEventOperationInformation;
-import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMessageOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.spi.tracing.SpanKind;
@@ -362,8 +362,8 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
      * @param tracingPolicy        - the Tracing Policy
      * @return Try containing an object (TLOperation) representing the operation
      */
-    public Try<TLOperation> sendMessage(ProcessMessageOperationInformation operationInformation,
-                                           TracingPolicy tracingPolicy) {
+    public Try<TLOperation> sendMessage(TraceMessageOperationInformation operationInformation,
+                                        TracingPolicy tracingPolicy) {
         if (tracer != null) {
             //TODO rohan to use debug logs
             logger.info(formatLog("Sending trace for MPF message...", operationInformation));
@@ -419,7 +419,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
      * @return Try containing the success value of the operation
      */
     public Try<Void> endMessageSending(TLOperation operation,
-                                          ProcessMessageOperationInformation operationInformation,
+                                          TraceMessageOperationInformation operationInformation,
                                           Throwable failure) {
         if (tracer != null) {
             logger.debug(formatLog("Ending MPF message sending...", operationInformation));
@@ -446,7 +446,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
      * @param tracingPolicy        - the Tracing Policy
      * @return Try containing an object (TLOperation) representing the operation
      */
-    public Try<TLOperation> processMessage(ProcessMessageOperationInformation operationInformation,
+    public Try<TLOperation> processMessage(TraceMessageOperationInformation operationInformation,
                                            TracingPolicy tracingPolicy) {
         if (tracer != null) {
             logger.debug(formatLog("Processing MPF message...", operationInformation));
@@ -489,7 +489,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
      * @return Try containing the success value of the operation
      */
     public Try<Void> endMessageProcessing(TLOperation operation,
-                                          ProcessMessageOperationInformation operationInformation,
+                                          TraceMessageOperationInformation operationInformation,
                                           Throwable failure) {
         if (tracer != null) {
             logger.debug(formatLog("Ending MPF message processing...", operationInformation));
@@ -908,15 +908,15 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
      * Process Message Operation custom tag extractor
      */
     public static class ProcessMessageOperationTagExtractor
-            implements TagExtractor<ProcessMessageOperationInformation> {
+            implements TagExtractor<TraceMessageOperationInformation> {
 
         @Override
-        public int len(ProcessMessageOperationInformation operation) {
+        public int len(TraceMessageOperationInformation operation) {
             return 13; // Increased to 13 to account for messageService and messageType
         }
 
         @Override
-        public String name(ProcessMessageOperationInformation operation, int index) {
+        public String name(TraceMessageOperationInformation operation, int index) {
             switch (index) {
                 case 0: return "spanOperationType";
                 case 1: return "operationIdentifier";
@@ -936,7 +936,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
         }
 
         @Override
-        public String value(ProcessMessageOperationInformation operation, int index) {
+        public String value(TraceMessageOperationInformation operation, int index) {
             switch (index) {
                 case 0: return operation.getSpanOperationType() != null
                         ? operation.getSpanOperationType().toString() : "";

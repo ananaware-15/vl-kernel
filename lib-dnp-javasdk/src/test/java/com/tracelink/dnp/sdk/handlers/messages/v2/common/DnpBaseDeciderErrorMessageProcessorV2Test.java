@@ -23,7 +23,7 @@ import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMessageOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -97,7 +97,7 @@ public class DnpBaseDeciderErrorMessageProcessorV2Test {
         when(TLMessagePipelineManager.isPodShuttingDown()).thenReturn(false);
 
         vertx = mock(Vertx.class);
-        VertxTracer<ProcessMessageOperationInformation, TLOperation> mockedTracer = mock(VertxTracer.class);
+        VertxTracer<TraceMessageOperationInformation, TLOperation> mockedTracer = mock(VertxTracer.class);
         VertxInternal vertxInternal = mock(VertxInternal.class);
         when(vertxInternal.tracer()).thenReturn(mockedTracer);
         when(vertx.getDelegate()).thenReturn(vertxInternal);

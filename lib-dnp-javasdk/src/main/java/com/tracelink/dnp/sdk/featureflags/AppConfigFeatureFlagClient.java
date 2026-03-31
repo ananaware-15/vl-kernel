@@ -116,7 +116,7 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
                                         + entityStr + "]", ex);
                                 return null;
                             });
-                } else if (status > 400) {
+                } else if (status >= 400) {
                     logger.warn("AppConfigFeatureFlagClient failed to request flag from AppConfig Agent [{} '{}']",
                             status, entityStr);
                 }

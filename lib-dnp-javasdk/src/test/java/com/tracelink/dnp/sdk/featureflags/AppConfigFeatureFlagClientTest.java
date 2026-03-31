@@ -29,17 +29,18 @@ import static org.mockito.ArgumentMatchers.any;
 
 public class AppConfigFeatureFlagClientTest {
 
-    private static final String FLAG_NOT_FOUND_RESPONSE = "{\n"
-            + "  \"Details\": {\n"
-            + "    \"Value\": {\n"
-            + "      \"no-such-flag\": {\n"
-            + "        \"Problem\": \"NoSuchFlag\"\n"
-            + "      }\n"
-            + "    }\n"
-            + "  },\n"
-            + "  \"Message\": \"Configuration data missing one or more flag values\",\n"
-            + "  \"Reason\": \"InvalidParameters\"\n"
-            + "}";
+    private static final String FLAG_NOT_FOUND_RESPONSE = """
+            {
+              "Details": {
+                "Value": {
+                  "no-such-flag": {
+                    "Problem": "NoSuchFlag"
+                  }
+                }
+              },
+              "Message": "Configuration data missing one or more flag values",
+              "Reason": "InvalidParameters"
+            }""".replaceAll("\\s+", "");
     private static final String AWS_INVALID_RESPONSE = "{\"foo\":\"bar\"}";
     private static final String AWS_FORBIDDEN_RESPONSE = "Forbidden";
     private static final String FLAG = "feature-flag";

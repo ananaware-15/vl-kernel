@@ -39,6 +39,8 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
+import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -50,6 +52,7 @@ import io.reactivex.Single;
 import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.json.Json;
 import io.vertx.core.spi.tracing.VertxTracer;
+import io.vertx.core.tracing.TracingPolicy;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.junit.AfterClass;
@@ -110,6 +113,7 @@ import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -1135,6 +1139,95 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
 
         String inputWithoutUUID = "mpf-test:top-level-decider-messageService";
         assertFalse(MessageUtils.containsUUID(inputWithoutUUID));
+    }
+
+    @Test
+    public void testBuildSpanOperationInfo() {
+        String processingId = "test-processing-id";
+        HeadersInternalRequestHeaderV2 mockHeaders = MPFBaseUtil.createMockHeadersInternalRequestHeaderV2();
+        mockHeaders.getContext().setOwnerId("test-owner-id");
+        mockHeaders.setContextualOwner("test-contextual-owner");
+        mockHeaders.setLicensePlate("test-lp");
+
+        Message message = new Message()
+                .withMessageType("test-message-type")
+                .withMessageService("test-message-service")
+                .withContext(new MessageContext().withHeaders(mockHeaders));
+
+        when(moduleContext.getModuleName()).thenReturn("test-module");
+        when(moduleContext.getApplicationName()).thenReturn("test-app");
+        when(moduleContext.getApplicationId()).thenReturn("test-app-id");
+        when(moduleContext.getDeploymentName()).thenReturn("test-deployment");
+        when(moduleContext.getManifestId()).thenReturn("test-manifest");
+
+        TraceMessageOperationInformation result = MessageUtils.buildSpanOperationInfo(
+                message, processingId, moduleContext, OperationInformation.SpanOperationType.SEND_MESSAGE);
+
+        assertNotNull(result);
+        assertEquals(OperationInformation.SpanOperationType.SEND_MESSAGE, result.getSpanOperationType());
+        assertEquals("test-message-type", result.getOperationIdentifier());
+        assertEquals(processingId, result.getProcessingIdentifier());
+        assertEquals("test-module", result.getModuleName());
+        assertEquals("test-app", result.getApplicationName());
+        assertEquals("test-app-id", result.getApplicationId());
+        assertEquals("test-deployment", result.getDeploymentId());
+        assertEquals("test-manifest", result.getManifestId());
+        assertEquals("test-owner-id", result.getOwnerId());
+        assertEquals("test-contextual-owner", result.getContextualOwnerId());
+        assertEquals("test-lp", result.getLicensePlate());
+        assertEquals("test-message-service", result.getMessageService());
+        assertEquals("test-message-type", result.getMessageType());
+        assertEquals(mockHeaders, result.getInternalRequestHeaders());
+    }
+
+    @Test
+    public void testInitiateSpan_TracingEnabled() {
+        TLOpenTelemetryClientVertxImpl otelClient = mock(TLOpenTelemetryClientVertxImpl.class);
+        TraceMessageOperationInformation opInfo = new TraceMessageOperationInformation();
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2().withEnableTracing(true);
+        TLOperation mockOperation = mock(TLOperation.class);
+
+        when(otelClient.sendMessage(eq(opInfo), eq(TracingPolicy.ALWAYS)))
+                .thenReturn(Try.success(mockOperation));
+
+        Try<TLOperation> result = MessageUtils.initiateSpan(otelClient, contextLogger, opInfo, headers);
+
+        assertTrue(result.isSuccess());
+        assertEquals(mockOperation, result.get());
+        verify(otelClient, times(1)).sendMessage(opInfo, TracingPolicy.ALWAYS);
+    }
+
+    @Test
+    public void testInitiateSpan_TracingDisabled() {
+        TLOpenTelemetryClientVertxImpl otelClient = mock(TLOpenTelemetryClientVertxImpl.class);
+        TraceMessageOperationInformation opInfo = new TraceMessageOperationInformation();
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2().withEnableTracing(false); // or null
+        TLOperation mockOperation = mock(TLOperation.class);
+
+        when(otelClient.sendMessage(eq(opInfo), eq(TracingPolicy.PROPAGATE)))
+                .thenReturn(Try.success(mockOperation));
+
+        Try<TLOperation> result = MessageUtils.initiateSpan(otelClient, contextLogger, opInfo, headers);
+
+        assertTrue(result.isSuccess());
+        assertEquals(mockOperation, result.get());
+        verify(otelClient, times(1)).sendMessage(opInfo, TracingPolicy.PROPAGATE);
+    }
+
+    @Test
+    public void testEndSpan_Success() {
+        TLOpenTelemetryClientVertxImpl otelClient = mock(TLOpenTelemetryClientVertxImpl.class);
+        TraceMessageOperationInformation opInfo = new TraceMessageOperationInformation();
+        TLOperation mockOperation = mock(TLOperation.class);
+        Throwable failureTrace = new RuntimeException("Business logic failed");
+
+        when(otelClient.endMessageSending(mockOperation, opInfo, failureTrace))
+                .thenReturn(Try.success(null));
+
+        Try<Void> result = MessageUtils.endSpan(otelClient, contextLogger, mockOperation, opInfo, failureTrace);
+
+        assertTrue(result.isSuccess());
+        verify(otelClient, times(1)).endMessageSending(mockOperation, opInfo, failureTrace);
     }
 
     /**

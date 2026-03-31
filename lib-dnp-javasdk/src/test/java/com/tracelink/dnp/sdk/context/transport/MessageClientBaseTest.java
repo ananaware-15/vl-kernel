@@ -59,7 +59,6 @@ import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInforma
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -1966,53 +1965,5 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(++multiRegionMessageCount, (int) ModuleCollection.getItem(moduleContext,
                 MetricRegistry.class).counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT).count(), 0.0);
     }
-/*
-    @Test
-    public void testBuildSpanOperationInfo() {
-        Message parent = MPFBaseUtil.createMockDeciderMessage(contextLogger);
-
-        TraceMessageOperationInformation info = spiedMessageClientBase.buildSpanOperationInfo(parent, "proc-123");
-
-        assertEquals("PROCESS_MESSAGE", info.getSpanOperationType().name());
-        assertEquals("app-name:decider:v1", info.getOperationIdentifier());
-        assertEquals("proc-123", info.getProcessingIdentifier());
-        assertEquals("app-name:decider-service:v1", info.getMessageService());
-        assertEquals("app-name:decider:v1", info.getMessageType());
-        assertEquals("licens-ePlate", info.getLicensePlate());
-        assertEquals("ownerId", info.getOwnerId());
-    }
-
-    @Test
-    public void testInitiateSpan() {
-        TraceMessageOperationInformation info = new TraceMessageOperationInformation();
-        info.withInternalRequestHeaders(new HeadersInternalRequestHeaderV2()); // Prevent NPE
-
-        TLOperation mockOp = mock(TLOperation.class);
-        when(mockedTracer.sendRequest(any(), any(), any(), any(), any(), any(), any()))
-                .thenReturn(mockOp);
-
-        // Execute with enableTracing = true
-        Try<TLOperation> result = spiedMessageClientBase.initiateSpan(info);
-
-        // Verify Vert.x tracer was called with ALWAYS policy and MESSAGING SpanKind
-        assertTrue(result.isSuccess());
-        // verify(mockedTracer).sendRequest(any(), eq(SpanKind.MESSAGING), eq(TracingPolicy.ALWAYS), eq(info), any(), any(), any());
-        verify(mockedTracer).sendRequest(any(), any(), any(), any(), any(), any(), any());
-    }
-
-    @Test
-    public void testEndSpan() {
-        TraceMessageOperationInformation info = new TraceMessageOperationInformation();
-        TLOperation mockOp = mock(TLOperation.class);
-        Throwable exception = new RuntimeException("test error");
-
-        // Execute
-        Try<Void> result = spiedMessageClientBase.endSpan(mockOp, info, exception);
-
-        // Verify Vert.x tracer sendResponse was triggered
-        assertTrue(result.isSuccess());
-        verify(mockedTracer).receiveResponse(any(), eq(info), eq(mockOp), eq(exception), any());
-    }
- */
 
 }

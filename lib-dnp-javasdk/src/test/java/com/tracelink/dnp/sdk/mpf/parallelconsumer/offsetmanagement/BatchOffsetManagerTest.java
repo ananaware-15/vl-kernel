@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement;
 
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
@@ -38,6 +39,10 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
+import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
@@ -47,6 +52,8 @@ import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.TestScheduler;
 import io.vertx.core.Handler;
+import io.vertx.core.impl.VertxInternal;
+import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.map.LinkedMap;
@@ -61,6 +68,7 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -112,7 +120,8 @@ import static org.powermock.api.mockito.PowerMockito.spy;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({MPFConfigRetriever.class, MPFKafkaProducer.class})
+@PrepareForTest({MPFConfigRetriever.class, MPFKafkaProducer.class,
+                MessageUtils.class, TLOpenTelemetryClientVertxImpl.class})
 public class BatchOffsetManagerTest {
 
     private static final Long BATCH_INTERVAL_MILLISEC = 10_000L;
@@ -161,9 +170,24 @@ public class BatchOffsetManagerTest {
     }
 
     @Before
-    public void beforeEach() {
+    public void beforeEach() throws Exception {
         preCommitHookCaptor = ArgumentCaptor.forClass(List.class);
         publishMessageCaptor = ArgumentCaptor.forClass(KafkaOutboundMessageWrapper.class);
+
+        PowerMockito.spy(MessageUtils.class);
+
+        TraceMessageOperationInformation mockOpInfo = new TraceMessageOperationInformation();
+        PowerMockito.doReturn(mockOpInfo).when(MessageUtils.class, "buildSpanOperationInfo",
+                any(Message.class), anyString(), any(ModuleContext.class), any());
+
+        TLOperation mockOperation = mock(TLOperation.class);
+        PowerMockito.doReturn(Try.success(mockOperation)).when(MessageUtils.class, "initiateSpan",
+                any(TLOpenTelemetryClientVertxImpl.class), any(ContextLogger.class),
+                any(TraceMessageOperationInformation.class), any());
+
+        PowerMockito.doReturn(Try.success(null)).when(MessageUtils.class, "endSpan",
+                any(TLOpenTelemetryClientVertxImpl.class), any(ContextLogger.class),
+                any(TLOperation.class), any(TraceMessageOperationInformation.class), any());
 
         mpfRedisClient = mock(MPFRedisClient.class);
         Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFRedisClient.class, "INSTANCE", mpfRedisClient, true));
@@ -198,6 +222,10 @@ public class BatchOffsetManagerTest {
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(this.getClass());
 
         vertx = mock(Vertx.class);
+        VertxInternal vertxInternal = mock(VertxInternal.class);
+        VertxTracer mockedTracer = mock(VertxTracer.class);
+        when(vertxInternal.tracer()).thenReturn(mockedTracer);
+        when(vertx.getDelegate()).thenReturn(vertxInternal);
 
         MPFContextReqsCarrier contxtReqs = mock(MPFContextReqsCarrier.class);
 
@@ -689,6 +717,31 @@ public class BatchOffsetManagerTest {
         assertEquals(0, messagesReadyToCommit.get());
     }
 
+    @Test
+    public void testPublishKafkaMessages_OpenTelemetryTracingExecuted() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            String mpId = "mpId-trace-test-" + i;
+            MessageAdapter messageAdapter = mockAdapter(mpId);
+            when(messageAdapter.getMessageLogger()).thenReturn(mock(ContextLogger.class));
+            when(messageAdapter.getMpfS3Helper()).thenReturn(mock(MPFS3Helper.class));
+            MessageHolder holder = getMessageHolder(TOPIC, i, messageAdapter)
+                    .withOutgoingMessages(getMockKafkaOutboundMessageWrappers(1));
+            batchOffsetManager.onCompletedProcessing(holder);
+        }
+        testIoScheduler.advanceTimeBy(2, TimeUnit.SECONDS);
+        PowerMockito.verifyStatic(MessageUtils.class, times(5));
+        MessageUtils.buildSpanOperationInfo(
+                any(Message.class), anyString(), any(ModuleContext.class), eq(OperationInformation.SpanOperationType.SEND_MESSAGE));
+        PowerMockito.verifyStatic(MessageUtils.class, times(5));
+        MessageUtils.initiateSpan(
+                any(TLOpenTelemetryClientVertxImpl.class), any(ContextLogger.class),
+                any(TraceMessageOperationInformation.class), any());
+        PowerMockito.verifyStatic(MessageUtils.class, times(5));
+        MessageUtils.endSpan(
+                any(TLOpenTelemetryClientVertxImpl.class), any(ContextLogger.class),
+                any(TLOperation.class), any(TraceMessageOperationInformation.class), eq(null));
+    }
+
     /**
      * Mock s3 throttling error in preCommitHook and provided error when sending to SQS to test that messages will
      * be re-queued or skipped based on shouldSkip and that the appropriate metrics are incremented.
@@ -801,6 +854,13 @@ public class BatchOffsetManagerTest {
         MessageAdapter messageAdapter = mock(MessageAdapter.class);
         when(messageAdapter.getMessageProcessingId()).thenReturn(mpId);
         when(messageAdapter.getMessageType()).thenReturn(MESSAGE_TYPE);
+        Message mockMessage = mock(Message.class);
+        MessageContext mockContext = mock(MessageContext.class);
+        HeadersInternalRequestHeaderV2 mockHeaders = mock(HeadersInternalRequestHeaderV2.class);
+        when(mockContext.getHeaders()).thenReturn(mockHeaders);
+        when(mockMessage.getContext()).thenReturn(mockContext);
+        when(messageAdapter.getMessage()).thenReturn(mockMessage);
+        when(messageAdapter.getModuleContext()).thenReturn(mock(ModuleContext.class));
         return messageAdapter;
     }
 

@@ -243,7 +243,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         s3StaticMessageCaptor = ArgumentCaptor.forClass(Message.class);
         s3TransferMessageCaptor = ArgumentCaptor.forClass(Message.class);
         message = MPFBaseUtil.createMockNotificationMessage(logger);
-        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs)
+                .withContextLogger(logger);
 
         when(messageHeaders.messageType()).thenReturn(message.getMessageType());
 
@@ -638,7 +639,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 new ForwardingOutboundMpfMessageV1().withData(
                         new Data().withDestinationTLRegion(OTHER_REGION).withAppS3Message(Json.encode(forwardingMessage))
                 ));
-        mpfIntermediateMessageOutbound = new MPFIntermediateMessageV2(outboundMessage, contextReqs);
+        mpfIntermediateMessageOutbound = new MPFIntermediateMessageV2(outboundMessage, contextReqs)
+                .withContextLogger(logger);
 
         when(notificationMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
@@ -678,7 +680,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 new ForwardingOutboundMpfMessageV1().withData(
                         new Data().withDestinationTLRegion(OTHER_REGION).withPresignedS3MessageFile("S3MessageFile")
                 ));
-        mpfIntermediateMessageOutbound = new MPFIntermediateMessageV2(outboundMessage, contextReqs);
+        mpfIntermediateMessageOutbound = new MPFIntermediateMessageV2(outboundMessage, contextReqs)
+                .withContextLogger(logger);
 
         String presignedS3MessageFile = "presignedS3MessageFile";
 
@@ -774,7 +777,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void notificationPositiveTest_legacyMessage() {
         Message legacyMessage = MPFBaseUtil.createMockLegacyMessage(message);
-        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs);
+        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs)
+                .withContextLogger(logger);
         TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
         TLFactMessageV2 tlFactMessage = new TLFactMessageV2();
         tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);

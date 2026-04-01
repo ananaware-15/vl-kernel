@@ -95,10 +95,12 @@ public class AppConfigFeatureFlagClientTest {
         ArgumentCaptor<String> logFmt = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object> logArg0 = ArgumentCaptor.forClass(Object.class);
         ArgumentCaptor<Object> logArg1 = ArgumentCaptor.forClass(Object.class);
-        Mockito.verify(logger).warn(logFmt.capture(), logArg0.capture(), logArg1.capture());
-        assertThat(logFmt.getValue(), is("AppConfigFeatureFlagClient failed to request flag from AppConfig Agent [{} '{}']"));
-        assertThat(logArg0.getValue(), is(403));
-        assertThat(logArg1.getValue(), is(AWS_FORBIDDEN_RESPONSE));
+        ArgumentCaptor<Object> logArg2 = ArgumentCaptor.forClass(Object.class);
+        Mockito.verify(logger).warn(logFmt.capture(), logArg0.capture(), logArg1.capture(), logArg2.capture());
+        assertThat(logFmt.getValue(), is("AppConfigClient failed to request flag '{}' from AppConfig Agent: ({}) '{}'"));
+        assertThat(logArg0.getValue(), is(FLAG));
+        assertThat(logArg1.getValue(), is(403));
+        assertThat(logArg2.getValue(), is(AWS_FORBIDDEN_RESPONSE));
     }
 
     @Test
@@ -114,7 +116,7 @@ public class AppConfigFeatureFlagClientTest {
         ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Throwable> logEx = ArgumentCaptor.forClass(Throwable.class);
         Mockito.verify(logger).warn(logMsg.capture(), logEx.capture());
-        assertThat(logMsg.getValue(), is("AppConfigFeatureFlagClient failed to decode response [" + AWS_INVALID_RESPONSE + "]"));
+        assertThat(logMsg.getValue(), is("AppConfigClient request for flag '%s' failed to decode response [%s]".formatted(FLAG, AWS_INVALID_RESPONSE)));
         assertThat(logEx.getValue(), is(instanceOf(DecodeException.class)));
     }
 

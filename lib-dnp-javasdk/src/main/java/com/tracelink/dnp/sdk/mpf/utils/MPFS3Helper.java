@@ -662,7 +662,8 @@ public class MPFS3Helper {
                                         localKey, S3TypeEnum.TRANSFER, finalKey, contextLogger)
                                         .doOnEvent((resp, ex) -> transferSample.stop(multiRegionTransferCopyTimer))
                                         .doOnSuccess(cl -> {
-                                            logCopySuccess(fieldPathKey, message.getS3MessageKey(), true, finalKey, contentLength, logger);
+                                            logCopySuccess(fieldPathKey, message.getS3MessageKey(), true, finalKey,
+                                                    contentLength, logger);
                                             payload.put(fieldNames.get(0), finalKey);
                                         })
                                         .ignoreElement())))

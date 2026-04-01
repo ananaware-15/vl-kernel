@@ -365,31 +365,35 @@ public class BatchOffsetManager extends OffsetManager {
      * @return Completable
      */
     private Completable publishKafkaMessages(Vertx vertx, MessageHolder holder) {
-        var msgAdapter = holder.getMessageAdapter();
+        var messageAdapter = holder.getMessageAdapter();
         var openTelemetryClient = new TLOpenTelemetryClientVertxImpl(vertx,
-                msgAdapter.getMessageLogger());
+                messageAdapter.getMessageLogger());
+        messageAdapter.getMessageLogger()
+                .info("Rohan TL-96095: tracing publishKafkaMessages, outputMessages: {}, service: {}, type: {}",
+                        holder.getOutgoingMessages().size(),
+                        messageAdapter.getMessageService(), messageAdapter.getMessageType());
         return Observable.fromIterable(holder.getOutgoingMessages())
-                .flatMapCompletable(message -> {
+                .flatMapCompletable(kakfaMsgWrapper -> {
                     AtomicReference<TraceMessageOperationInformation> operationInfoRef = new AtomicReference<>();
                     AtomicReference<TLOperation> operationRef = new AtomicReference<>();
-                    var messageTmp = (Message) msgAdapter.getMessage();
-                    var span = buildSpanOperationInfo(messageTmp,
-                            msgAdapter.getMessageProcessingId(), msgAdapter.getModuleContext(),
+                    var message = (Message) messageAdapter.getMessage();
+                    var span = buildSpanOperationInfo(message,
+                            messageAdapter.getMessageProcessingId(), messageAdapter.getModuleContext(),
                             OperationInformation.SpanOperationType.SEND_MESSAGE);
                     operationInfoRef.set(span);
-                    initiateSpan(openTelemetryClient, msgAdapter.getMessageLogger(),
-                            operationInfoRef.get(), messageTmp.getContext().getHeaders())
+                    initiateSpan(openTelemetryClient, messageAdapter.getMessageLogger(),
+                            operationInfoRef.get(), message.getContext().getHeaders())
                             .onSuccess(operationRef::set);
 
-                    return MPFKafkaProducer.getInstance().publishKafkaMessage(message)
+                    return MPFKafkaProducer.getInstance().publishKafkaMessage(kakfaMsgWrapper)
                             .doOnEvent(ex -> {
                                 if (operationRef.get() != null) {
-                                    endSpan(openTelemetryClient, msgAdapter.getMessageLogger(),
+                                    endSpan(openTelemetryClient, messageAdapter.getMessageLogger(),
                                             operationRef.get(), operationInfoRef.get(), ex);
                                 }
                             })
                             .andThen(Completable.defer(() ->
-                                    MPFController.tagFileIfNeeded(holder.getMessageAdapter(), message)));
+                                    MPFController.tagFileIfNeeded(holder.getMessageAdapter(), kakfaMsgWrapper)));
                 });
     }
 

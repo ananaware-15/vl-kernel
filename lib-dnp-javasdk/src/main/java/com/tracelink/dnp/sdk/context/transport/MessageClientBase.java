@@ -18,6 +18,7 @@ import com.tracelink.dnp.adminutils.memcached.TLMemcachedClientRegistry;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.tracing.TLOperation;
@@ -465,7 +466,7 @@ public class MessageClientBase {
                                 Optional.ofNullable(factHolder.getCurrentRetryCount()).orElse(0)))
                         .map(message -> {
                             if (message.getContext() != null && message.getContext().getHeaders() != null) {
-                                logger.info("MPF Tracing Inside timerPublishFactBase ->"
+                                logger.info("Rohan TL:96095: MPF Tracing Inside timerPublishFactBase ->"
                                         + " enableTracing: {}, licensePlate: {}, messageType: {}",
                                         message.getContext().getHeaders().getEnableTracing(),
                                         message.getContext().getHeaders().getLicensePlate(),
@@ -982,13 +983,15 @@ public class MessageClientBase {
         operationInfoRef.set(
                 buildSpanOperationInfo(message, message.getMessageProcessingId(), moduleContext, SEND_MESSAGE));
         // Added Logging for testing
-        if (message.getContext() != null && message.getContext().getHeaders() != null) {
-            logger.info("MPF Tracing Inside sendKafkaMessage-> enableTracing: {}, licensePlate: {}, messageType: {}",
-                    message.getContext().getHeaders().getEnableTracing(),
-                    message.getContext().getHeaders().getLicensePlate(),
+        MessageContext msgContext = message.getContext();
+        if (msgContext != null && msgContext.getHeaders() != null) {
+            logger.info("Rohan TL:96095: MPF Tracing Inside sendKafkaMessage-> "
+                            + "enableTracing: {}, licensePlate: {}, messageType: {}",
+                    msgContext.getHeaders().getEnableTracing(),
+                    msgContext.getHeaders().getLicensePlate(),
                     message.getMessageType());
         } else {
-            logger.warn("MPF Tracing Inside sendKafkaMessage -> Message Context or Headers are null!");
+            logger.info("Rohan TL:96095: MPF Tracing Inside sendKafkaMessage -> Message Context or Headers are null!");
         }
 
         return initiateSpan(openTelemetryClient, logger, operationInfoRef.get(), header)

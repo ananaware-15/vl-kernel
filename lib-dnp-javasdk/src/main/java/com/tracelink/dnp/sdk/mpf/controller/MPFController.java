@@ -998,28 +998,30 @@ public class MPFController {
         }
         var openTelemetryClient = new TLOpenTelemetryClientVertxImpl(pipelineManager.getVertx(),
                 messageAdapter.getMessageLogger());
-
+        messageAdapter.getMessageLogger()
+                .info("Rohan TL-96095: tracing processOutgoingMessages, outputMessages: {}, service: {}, type: {}",
+                        outputMessages.size(),  messageAdapter.getMessageService(), messageAdapter.getMessageType());
         return Observable.fromIterable(outputMessages)
-                .flatMapCompletable(message -> {
+                .flatMapCompletable(kafkaMsgWrapper -> {
                     AtomicReference<TraceMessageOperationInformation> operationInfoRef = new AtomicReference<>();
                     AtomicReference<TLOperation> operationRef = new AtomicReference<>();
-                    var messageTmp = (Message) messageAdapter.getMessage();
+                    var message = (Message) messageAdapter.getMessage();
                     var span = buildSpanOperationInfo((Message) messageAdapter.getMessage(),
                             messageAdapter.getMessageProcessingId(), messageAdapter.getModuleContext(),
                             OperationInformation.SpanOperationType.SEND_MESSAGE);
                     operationInfoRef.set(span);
                     initiateSpan(openTelemetryClient, messageAdapter.getMessageLogger(),
-                            operationInfoRef.get(), messageTmp.getContext().getHeaders())
+                            operationInfoRef.get(), message.getContext().getHeaders())
                             .onSuccess(operationRef::set);
                     return MPFKafkaProducer.getInstance()
-                            .publishKafkaMessage(message)
+                            .publishKafkaMessage(kafkaMsgWrapper)
                             .doOnEvent(ex -> {
                                 if (operationRef.get() != null) {
                                     endSpan(openTelemetryClient, messageAdapter.getMessageLogger(),
                                             operationRef.get(), operationInfoRef.get(), ex);
                                 }
                             })
-                            .andThen(Completable.defer(() -> tagFileIfNeeded(messageAdapter, message)));
+                            .andThen(Completable.defer(() -> tagFileIfNeeded(messageAdapter, kafkaMsgWrapper)));
                 });
     }
 

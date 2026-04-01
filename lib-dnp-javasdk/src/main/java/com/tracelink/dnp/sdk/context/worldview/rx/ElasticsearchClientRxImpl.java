@@ -664,7 +664,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                                 int hits = response.getHits().getHits().length;
                                                                 contextLogger.debug("Search response: {}", hits);
 
-                                                                if (hits <= 0 || rerank == null
+                                                                if (hits <= 1 || rerank == null
                                                                         || isEmpty(rerank.getQuery())) {
                                                                     dnpContextRx.log().debug("Not calling rerank api "
                                                                             + "returning original response.");

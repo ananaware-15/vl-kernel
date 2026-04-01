@@ -307,12 +307,12 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         HeadersInternalRequestHeaderV2 headers = message.getUpdatedHeader();
         // Adding Logger with Headers For testing
         if (headers != null) {
-            message.getContextLogger().info("MPF Tracing -> inside handleSpanInitiation:"
+            message.getContext().log().info("MPF Tracing -> inside handleSpanInitiation:"
                             + " enableTracing: {}, traceparent: {}, tracestate: {}, licensePlate: {}",
                     headers.getEnableTracing(), headers.getTraceparent(),
                     headers.getTracestate(), headers.getLicensePlate());
         } else {
-            message.getContextLogger().warn("MPF Tracing -> inside handleSpanInitiation:"
+            message.getContext().log().warn("MPF Tracing -> inside handleSpanInitiation:"
                     + " Headers object is null!");
         }
 
@@ -792,7 +792,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                 + payloadSchemaName + "] doesn't match configured schema", ex))))
                 .onErrorResumeNext(ex -> {
                     if (ex instanceof ClassNotFoundException) {
-                        mpfIntermediateMessage.getContextLogger().info(
+                        mpfIntermediateMessage.getContext().log().info(
                                 "Unable to find class for [{}], creating TLJsonObject instead",
                                 payloadSchemaName);
                         return TLJsonObject.tlFromJson(payload)
